@@ -1,0 +1,116 @@
+pragma Singleton
+import QtQuick
+import Quickshell
+import Quickshell.Hyprland
+
+// Shared state of the dotz shell: which panel is open and what the OSD shows.
+Singleton {
+    id: root
+
+    property string panel: ""            // "", "dashboard", "launcher", "notifications", "mediaPopup", "trayMenu", "power"
+    property string dashboardTab: "home" // "home", "calendar", "notes", "pomodoro", "clock", "media"
+    property bool locked: false
+    property double lastPowerToggleMs: 0
+    property var trayMenuHandle: null
+    property string trayMenuTitle: ""
+    property real trayMenuX: 0
+    property ShellScreen screen: Quickshell.screens[0] ?? null
+    property bool osdVisible: false
+    property string osdKind: "volume"
+    property real osdValue: 0
+    property string osdNote: ""
+    property int osdToken: 0
+
+    function overlayScreen() {
+        const name = Hyprland.focusedMonitor?.name
+        const list = Quickshell.screens
+        return list.find(s => s.name === name) ?? list[0] ?? null
+    }
+
+    function openPanel(name) {
+        const s = overlayScreen()
+        if (s) screen = s
+        panel = name
+    }
+
+    function openDashboardTab(tab) {
+        dashboardTab = tab
+        openPanel("dashboard")
+    }
+
+    function openTrayMenu(handle, title, anchorX) {
+        const s = overlayScreen()
+        if (s) screen = s
+        if (panel === "trayMenu" && trayMenuHandle === handle) {
+            panel = ""
+            return
+        }
+        trayMenuHandle = handle
+        trayMenuTitle = title || "MENU"
+        trayMenuX = anchorX
+        panel = "trayMenu"
+    }
+
+    function closePanel() {
+        panel = ""
+    }
+
+    function lockScreen() {
+        panel = ""
+        locked = true
+    }
+
+    function unlockScreen() {
+        locked = false
+    }
+
+    function togglePanel(name) {
+        if (panel === name) {
+            panel = ""
+            return
+        }
+        openPanel(name)
+    }
+
+    // Debounce duplicate hardware KEY_POWER events (e.g. HP laptops emit from
+    // both /dev/input/event0 and /dev/input/event3 at the exact same timestamp,
+    // which otherwise opens and immediately closes PowerMenu in 0ms!).
+    function togglePower() {
+        const now = Date.now()
+        if (now - lastPowerToggleMs < 350) return
+        lastPowerToggleMs = now
+        togglePanel("power")
+    }
+
+    function showOsd(kind, value, note) {
+        osdKind = kind
+        osdValue = Math.max(0, Math.min(1, value))
+        osdNote = note ?? ""
+        osdToken++
+        osdVisible = true
+        osdTimer.restart()
+    }
+
+    Timer {
+        id: osdTimer
+        interval: 1500
+        onTriggered: root.osdVisible = false
+    }
+
+    // Hyprland Lua IPC dispatch API (hl.dispatch(...))
+    function dispatch(luaExpr) {
+        Hyprland.dispatch(luaExpr)
+    }
+
+    function focusWorkspace(id) {
+        Hyprland.dispatch("hl.dsp.focus({ workspace = " + id + " })")
+    }
+
+    function exitSession() {
+        Hyprland.dispatch("hl.dsp.exit()")
+    }
+
+    function run(args) {
+        Quickshell.execDetached(args)
+    }
+}

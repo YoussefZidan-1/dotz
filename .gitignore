@@ -1,0 +1,29 @@
+# Python bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Logs & runtime files
+*.log
+*.qslog
+*.pid
+*.tmp
+
+# Local user overrides / runtime data (never commit personal data)
+config.local.json
+notifications.json
+notes.json
+alarms.json
+clock.json
+clipboard.json
+taskmgr.json
+link-previews/
+
+# Editor & OS junk
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db

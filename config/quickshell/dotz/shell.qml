@@ -1,0 +1,327 @@
+//@ pragma UseQApplication
+//@ pragma DropExpensiveFonts
+//@ pragma Env QML_FORCE_DISK_CACHE=1
+//@ pragma Env QSG_TRANSIENT_IMAGES=1
+//@ pragma Env QSG_ATLAS_WIDTH=1024
+//@ pragma Env QSG_ATLAS_HEIGHT=1024
+//@ pragma Env QSG_ATLAS_SIZE_LIMIT=256
+import QtQuick
+import Quickshell
+import Quickshell.Hyprland
+import Quickshell.Io
+import Quickshell.Wayland
+import qs.theme
+import qs.services
+import qs.modules
+
+// dotz shell for Hyprland — theme "Mania".
+// Start:     qs -c dotz -d
+// Dashboard: qs -c dotz ipc call dotz toggleDashboard
+// Launcher:  qs -c dotz ipc call dotz toggleLauncher
+ShellRoot {
+    id: root
+
+    // Dedicated top-edge-only reserve surface per screen so Hyprland ALWAYS
+    // reserves space for the bar (wlr-layer-shell ignores exclusiveZone on
+    // 4-edge anchored full-screen surfaces like Bar.qml). 100% click-through.
+    Variants {
+        model: Quickshell.screens
+        PanelWindow {
+            required property ShellScreen modelData
+            screen: modelData
+            anchors {
+                top: true
+                left: true
+                right: true
+            }
+            implicitHeight: Config.barReserveHeight
+            color: "transparent"
+            mask: Region {}
+            exclusiveZone: Config.barReserveHeight
+            WlrLayershell.layer: WlrLayer.Bottom
+            WlrLayershell.namespace: "dotz-bar-reserve"
+        }
+    }
+
+    // One bar per screen (expands seamlessly downward into the Mania Hub!).
+    Variants {
+        model: Quickshell.screens
+        Bar {}
+    }
+
+    // Keep overlays lazy-loaded so idle RAM/VRAM stays tiny: only the Bar
+    // lives permanently. Hold timers (~460ms) let every exit animation finish
+    // smoothly before destroying the PanelWindow and its GPU buffers.
+    property bool osdArmed: false
+    property bool holdLauncher: false
+    property bool holdOsd: false
+    property bool holdNotifs: false
+    property bool holdNotifCenter: false
+    property bool holdMediaPopup: false
+    property bool holdTrayPopup: false
+    property bool holdPower: false
+    property bool holdAlarm: false
+
+    Timer {
+        interval: Config.osdArmDelayMs
+        running: true
+        onTriggered: root.osdArmed = true
+    }
+
+    Connections {
+        target: Audio
+        function onVolumeChanged() {
+            if (root.osdArmed && Audio.ready && !Audio.muted && ShellState.panel === "")
+                ShellState.showOsd("volume", Audio.volume, "")
+        }
+        function onMutedChanged() {
+            if (root.osdArmed && Audio.ready && ShellState.panel === "")
+                ShellState.showOsd("volume", Audio.muted ? 0 : Audio.volume, Audio.muted ? "MUTED" : "")
+        }
+    }
+
+    Connections {
+        target: Brightness
+        function onPercentChanged() {
+            if (root.osdArmed && Brightness.available && ShellState.panel === "")
+                ShellState.showOsd("bright", Brightness.percent, "")
+        }
+    }
+
+    function syncCava() {
+        Cava.active = (ShellState.panel === "mediaPopup")
+            || (ShellState.panel === "dashboard" && ShellState.dashboardTab === "media")
+    }
+
+    function updatePanelHolds() {
+        const p = ShellState.panel
+        if (p === "launcher") { launcherUnload.stop(); root.holdLauncher = true }
+        else if (root.holdLauncher) { launcherUnload.restart() }
+
+        if (p === "notifications") { notifCenterUnload.stop(); root.holdNotifCenter = true }
+        else if (root.holdNotifCenter) { notifCenterUnload.restart() }
+
+        if (p === "mediaPopup") { mediaPopupUnload.stop(); root.holdMediaPopup = true }
+        else if (root.holdMediaPopup) { mediaPopupUnload.restart() }
+
+        if (p === "trayMenu") { trayPopupUnload.stop(); root.holdTrayPopup = true }
+        else if (root.holdTrayPopup) { trayPopupUnload.restart() }
+
+        if (p === "power") { powerUnload.stop(); root.holdPower = true }
+        else if (root.holdPower) { powerUnload.restart() }
+
+        root.syncCava()
+    }
+
+    Connections {
+        target: ShellState
+        function onPanelChanged() { root.updatePanelHolds() }
+        function onDashboardTabChanged() { root.syncCava() }
+        function onOsdVisibleChanged() {
+            if (ShellState.osdVisible) { osdUnload.stop(); root.holdOsd = true }
+            else if (root.holdOsd) { osdUnload.restart() }
+        }
+    }
+
+    Connections {
+        target: Alarms
+        function onRingingChanged() {
+            if (Alarms.ringing) { alarmUnload.stop(); root.holdAlarm = true }
+            else if (root.holdAlarm) { alarmUnload.restart() }
+        }
+    }
+
+    Connections {
+        target: Notifs.activeModel
+        function onCountChanged() {
+            if (Notifs.activeModel.count > 0) { notifsUnload.stop(); root.holdNotifs = true }
+            else if (root.holdNotifs) { notifsUnload.restart() }
+        }
+    }
+
+    Timer { id: launcherUnload; interval: Config.overlayUnloadHoldMs; onTriggered: { if (ShellState.panel !== "launcher") root.holdLauncher = false } }
+    Timer { id: osdUnload; interval: Config.overlayUnloadHoldMs; onTriggered: { if (!ShellState.osdVisible) root.holdOsd = false } }
+    Timer { id: notifsUnload; interval: Config.toastUnloadHoldMs; onTriggered: { if (Notifs.activeModel.count === 0) root.holdNotifs = false } }
+    Timer { id: notifCenterUnload; interval: Config.overlayUnloadHoldMs; onTriggered: { if (ShellState.panel !== "notifications") root.holdNotifCenter = false } }
+    Timer { id: mediaPopupUnload; interval: Config.overlayUnloadHoldMs; onTriggered: { if (ShellState.panel !== "mediaPopup") root.holdMediaPopup = false } }
+    Timer { id: trayPopupUnload; interval: Config.overlayUnloadHoldMs; onTriggered: { if (ShellState.panel !== "trayMenu") root.holdTrayPopup = false } }
+    Timer { id: powerUnload; interval: Config.overlayUnloadHoldMs; onTriggered: { if (ShellState.panel !== "power") root.holdPower = false } }
+    Timer { id: alarmUnload; interval: Config.overlayUnloadHoldMs; onTriggered: { if (!Alarms.ringing) root.holdAlarm = false } }
+
+    // Deferred V4 JS garbage collection strictly AFTER heavy overlays finish
+    // unloading (zero animation stutter; flushes dead wrappers back to jemalloc!)
+    Timer {
+        id: idleGcTimer
+        interval: Config.idleGcDelayMs
+        onTriggered: gc()
+    }
+    onAnyDrawerActiveChanged: {
+        if (!anyDrawerActive) idleGcTimer.restart()
+    }
+    Connections {
+        target: TaskMgr
+        function onOpenChanged() { if (!TaskMgr.open) idleGcTimer.restart() }
+    }
+    Connections {
+        target: ShellState
+        function onLockedChanged() { if (!ShellState.locked) idleGcTimer.restart() }
+    }
+
+    Component.onCompleted: {
+        if (ShellState.panel !== "") root.updatePanelHolds()
+        if (ShellState.osdVisible) root.holdOsd = true
+        if (Notifs.activeModel.count > 0) root.holdNotifs = true
+        if (Alarms.ringing) root.holdAlarm = true
+        root.syncCava()
+    }
+
+    readonly property bool anyDrawerActive: (ShellState.panel === "launcher" || root.holdLauncher)
+        || (ShellState.osdVisible || root.holdOsd)
+        || (Notifs.activeModel.count > 0 || root.holdNotifs)
+        || (ShellState.panel === "notifications" || root.holdNotifCenter)
+        || (ShellState.panel === "mediaPopup" || root.holdMediaPopup)
+        || (ShellState.panel === "trayMenu" || root.holdTrayPopup)
+        || (ShellState.panel === "power" || root.holdPower)
+        || (Alarms.ringing || root.holdAlarm)
+
+    // Caelestia-style single Drawers overlay surface + end-4 LazyLoader:
+    // 0 overlay GPU buffers when idle, 1 surface max even with multiple overlays open!
+    LazyLoader {
+        active: root.anyDrawerActive
+        Drawers {
+            showLauncher: ShellState.panel === "launcher" || root.holdLauncher
+            showOsd: ShellState.osdVisible || root.holdOsd
+            showNotifs: Notifs.activeModel.count > 0 || root.holdNotifs
+            showNotifCenter: ShellState.panel === "notifications" || root.holdNotifCenter
+            showMediaPopup: ShellState.panel === "mediaPopup" || root.holdMediaPopup
+            showTrayPopup: ShellState.panel === "trayMenu" || root.holdTrayPopup
+            showPower: ShellState.panel === "power" || root.holdPower
+            showAlarm: Alarms.ringing || root.holdAlarm
+        }
+    }
+    LazyLoader {
+        active: ShellState.locked
+        LockScreen {}
+    }
+    LazyLoader {
+        active: TaskMgr.open
+        TaskManager {}
+    }
+
+    // Native Hyprland GlobalShortcuts (zero subprocess spawn! Bind in Hyprland as:
+    // bind = ..., global, dotz:toggleLauncher)
+    GlobalShortcut {
+        appid: "dotz"
+        name: "toggleDashboard"
+        description: "Toggle Mania Hub dashboard"
+        onPressed: ShellState.togglePanel("dashboard")
+    }
+    GlobalShortcut {
+        appid: "dotz"
+        name: "toggleLauncher"
+        description: "Toggle Smart Spotlight launcher"
+        onPressed: ShellState.togglePanel("launcher")
+    }
+    GlobalShortcut {
+        appid: "dotz"
+        name: "toggleNotifications"
+        description: "Toggle Notification Center"
+        onPressed: ShellState.togglePanel("notifications")
+    }
+    GlobalShortcut {
+        appid: "dotz"
+        name: "togglePower"
+        description: "Toggle Power Menu"
+        onPressed: ShellState.togglePower()
+    }
+    GlobalShortcut {
+        appid: "dotz"
+        name: "lock"
+        description: "Lock screen"
+        onPressed: ShellState.lockScreen()
+    }
+    GlobalShortcut {
+        appid: "dotz"
+        name: "toggleTaskManager"
+        description: "Toggle Task Manager"
+        onPressed: TaskMgr.toggleWindow()
+    }
+    GlobalShortcut {
+        appid: "dotz"
+        name: "toggleMedia"
+        description: "Toggle Sound Test media view"
+        onPressed: {
+            if (ShellState.panel === "dashboard" && ShellState.dashboardTab === "media")
+                ShellState.closePanel()
+            else
+                ShellState.openDashboardTab("media")
+        }
+    }
+    GlobalShortcut {
+        appid: "dotz"
+        name: "closePanel"
+        description: "Close active Mania overlay"
+        onPressed: ShellState.closePanel()
+    }
+
+    IpcHandler {
+        target: "dotz"
+
+        function openDashboard(): void {
+            ShellState.openPanel("dashboard")
+        }
+        function toggleDashboard(): void {
+            ShellState.togglePanel("dashboard")
+        }
+        function openLauncher(): void {
+            ShellState.openPanel("launcher")
+        }
+        function toggleLauncher(): void {
+            ShellState.togglePanel("launcher")
+        }
+        function toggleNotifications(): void {
+            ShellState.togglePanel("notifications")
+        }
+        function togglePower(): void {
+            ShellState.togglePower()
+        }
+        function lock(): void {
+            ShellState.lockScreen()
+        }
+        function toggleTaskManager(): void {
+            TaskMgr.toggleWindow()
+        }
+        function toggleMedia(): void {
+            if (ShellState.panel === "dashboard" && ShellState.dashboardTab === "media") {
+                ShellState.closePanel()
+            } else {
+                ShellState.openDashboardTab("media")
+            }
+        }
+        function openTab(tab: string): void {
+            ShellState.openDashboardTab(tab)
+        }
+        function closePanel(): void {
+            ShellState.closePanel()
+        }
+        function osd(kind: string, value: real): void {
+            ShellState.showOsd(kind, value, "")
+        }
+        function notifyTest(): void {
+            Notifs.pushTest("MANIA", "RING BONUS!", "Normal notification toast — hover to pause or click X.", 1)
+            Notifs.pushTest("ALERT", "WARNING!", "Urgent notification toast with crimson Mania border.", 2)
+        }
+        function notify(appName: string, summary: string, body: string, urgency: int): void {
+            Notifs.pushTest(appName, summary, body, urgency)
+        }
+        function clearNotifs(): void {
+            Notifs.clear()
+        }
+        function theme(): string {
+            return Theme.name
+        }
+        function version(): string {
+            return "0.1.0"
+        }
+    }
+}

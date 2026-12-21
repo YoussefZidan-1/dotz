@@ -1,0 +1,78 @@
+import QtQuick
+import QtQuick.Shapes
+import qs.theme
+
+// Authentic Sonic Mania slanted bar: right-leaning parallelogram (/) with sharp
+// corners, flat fill, crisp border, and a solid parallel offset under-bar
+// (e.g. #C80800 crimson on active/hovered menu items).
+// Content is NOT clipped so 3D cutout text can pop cleanly above the top edge.
+Item {
+    id: root
+
+    property real slant: Theme.slant
+    property color fill: Theme.cardInk
+    property color borderColor: Theme.ink
+    property real borderWidth: 0
+    property color shadowColor: Theme.crimson
+    property real shadowX: Theme.shadowOffset
+    property real shadowY: Theme.shadowOffset
+    property bool shadowVisible: false
+    property real lift: 0
+    property real padLeft: 0
+    property real padRight: 0
+    property real padTop: 0
+    property real padBottom: 0
+    default property alias content: contentItem.data
+
+    readonly property real s: Math.min(slant, Math.max(0, width * 0.45))
+
+    Behavior on lift {
+        NumberAnimation { duration: 95; easing.type: Easing.OutCubic }
+    }
+
+    // Parallel offset under-bar (e.g. crimson #C80800 tucked under bottom-right/bottom)
+    Shape {
+        visible: root.shadowVisible
+        width: root.width + Math.abs(root.shadowX)
+        height: root.height + Math.abs(root.shadowY)
+        ShapePath {
+            fillColor: root.shadowColor
+            strokeWidth: 0
+            startX: root.shadowX + root.s
+            startY: root.shadowY
+            PathLine { x: root.shadowX + root.width; y: root.shadowY }
+            PathLine { x: root.shadowX + Math.max(0, root.width - root.s); y: root.shadowY + root.height }
+            PathLine { x: root.shadowX; y: root.shadowY + root.height }
+            PathLine { x: root.shadowX + root.s; y: root.shadowY }
+        }
+    }
+
+    // Main right-leaning slanted face (/)
+    Shape {
+        x: -root.lift
+        y: -root.lift
+        width: root.width
+        height: root.height
+        ShapePath {
+            fillColor: root.fill
+            strokeColor: root.borderColor
+            strokeWidth: root.borderWidth
+            joinStyle: ShapePath.MiterJoin
+            startX: root.s + root.borderWidth * 0.4
+            startY: root.borderWidth / 2
+            PathLine { x: root.width - root.borderWidth / 2; y: root.borderWidth / 2 }
+            PathLine { x: Math.max(root.borderWidth / 2, root.width - root.s - root.borderWidth * 0.4); y: root.height - root.borderWidth / 2 }
+            PathLine { x: root.borderWidth / 2; y: root.height - root.borderWidth / 2 }
+            PathLine { x: root.s + root.borderWidth * 0.4; y: root.borderWidth / 2 }
+        }
+    }
+
+    // Unclipped content container so 3D cutout letters can protrude cleanly
+    Item {
+        id: contentItem
+        x: -root.lift + root.padLeft + root.s * 0.5 + root.borderWidth
+        y: -root.lift + root.padTop + root.borderWidth
+        width: Math.max(0, root.width - root.padLeft - root.padRight - root.s - root.borderWidth * 2)
+        height: Math.max(0, root.height - root.padTop - root.padBottom - root.borderWidth * 2)
+    }
+}

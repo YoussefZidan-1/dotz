@@ -1,0 +1,149 @@
+pragma Singleton
+import QtQuick
+import Quickshell
+import Quickshell.Io
+
+// Theme token loader for dotz.
+// A theme is a JSON file in theme/themes/<name>.json.
+// Pick a theme with the DOTZ_THEME environment variable, for example:
+//   DOTZ_THEME=mania qs -c dotz -d
+Singleton {
+    id: root
+
+    readonly property string requested: Quickshell.env("DOTZ_THEME") || "mania"
+    readonly property string dir: Qt.resolvedUrl("themes/").toString().replace(/^file:\/\//, "")
+
+    FileView {
+        id: fileView
+        path: root.dir + root.requested + ".json"
+        blockLoading: true
+        watchChanges: true
+        onFileChanged: reload()
+        onLoadFailed: console.warn("dotz: could not load theme '" + root.requested + "', using Mania defaults")
+    }
+
+    readonly property var raw: {
+        const t = fileView.text()
+        if (!t) return ({})
+        try {
+            return JSON.parse(t)
+        } catch (e) {
+            console.warn("dotz: theme JSON error in '" + root.requested + "':", e)
+            return ({})
+        }
+    }
+
+    function get(path, fallback) {
+        let cur = raw
+        const keys = path.split(".")
+        for (let i = 0; i < keys.length; i++) {
+            if (cur === undefined || cur === null || cur[keys[i]] === undefined) return fallback
+            cur = cur[keys[i]]
+        }
+        return cur
+    }
+
+    // ---- identity ----
+    readonly property string name: get("name", "Mania")
+    readonly property string version: String(get("version", 3))
+
+    // ---- authentic Sonic Mania Main Menu palette ----
+    readonly property color ink: get("colors.ink", "#000000")
+    readonly property color outline: get("colors.outline", "#000000")
+    readonly property color night: get("colors.night", "#040424")
+    readonly property color canvas: get("colors.canvas", "#F8D000")
+    readonly property color ringAmber: get("colors.ringAmber", "#F0A800")
+    readonly property color ringSlate: get("colors.ringSlate", "#88A0B8")
+    readonly property color blue: get("colors.blue", "#0028D8")
+    readonly property color blueDeep: get("colors.blueDeep", "#001A94")
+    readonly property color panelFill: get("colors.panel", "#F8D000")
+    readonly property color panelTop: get("colors.panelTop", "#F8D000")
+    readonly property color panelBottom: get("colors.panelBottom", "#F8D000")
+    readonly property color cardTop: get("colors.cardTop", "#000000")
+    readonly property color cardBottom: get("colors.cardBottom", "#000000")
+    readonly property color cardInk: get("colors.cardInk", "#000000")
+    readonly property color tagFill: get("colors.tagFill", "#24262E")
+    readonly property color checkerA: get("colors.checkerA", "#FFFFFF")
+    readonly property color checkerB: get("colors.checkerB", "#000000")
+    readonly property color gold: get("colors.gold", "#F8E000")
+    readonly property color goldDeep: get("colors.goldDeep", "#D86800")
+    readonly property color red: get("colors.red", "#D81800")
+    readonly property color redDeep: get("colors.redDeep", "#C80800")
+    readonly property color crimson: get("colors.crimson", "#C80800")
+    readonly property color cyan: get("colors.cyan", "#28D8FF")
+    readonly property color cyanDeep: get("colors.cyanDeep", "#0088CC")
+    readonly property color green: get("colors.green", "#00A838")
+    readonly property color greenDeep: get("colors.greenDeep", "#007828")
+    readonly property color white: get("colors.white", "#FFFFFF")
+    readonly property color text: get("colors.text", "#FFFFFF")
+    readonly property color muted: get("colors.muted", "#D8E4FF")
+    readonly property color track: get("colors.track", "#16182A")
+    readonly property color dim: get("colors.dim", "#000000")
+
+    // ---- semantic surface, text & viewport tokens (for full JSON theming) ----
+    readonly property color surfaceDark: get("colors.surfaceDark", "#0B1240")
+    readonly property color surfaceDeep: get("colors.surfaceDeep", "#080C28")
+    readonly property color surfaceNav: get("colors.surfaceNav", "#11163A")
+    readonly property color surfaceRow: get("colors.surfaceRow", "#0B0D18")
+    readonly property color surfaceRowAlt: get("colors.surfaceRowAlt", "#111424")
+    readonly property color surfaceHover: get("colors.surfaceHover", "#1E2864")
+    readonly property color surfaceDisabled: get("colors.surfaceDisabled", "#12131E")
+    readonly property color gridLine: get("colors.gridLine", "#1D2A62")
+    readonly property color textBody: get("colors.textBody", "#1B1B24")
+    readonly property color textSub: get("colors.textSub", "#8EA0CC")
+    readonly property color textPlaceholder: get("colors.textPlaceholder", "#8A98C4")
+    readonly property color textDim: get("colors.textDim", "#7884A8")
+    readonly property color textDisabled: get("colors.textDisabled", "#6F7896")
+    readonly property color iconMetalShade: get("colors.iconMetalShade", "#B8C0D0")
+    readonly property color badgeInk: get("colors.badgeInk", "#221010")
+    readonly property color spaceTop: get("colors.spaceTop", "#0A0738")
+    readonly property color spaceBottom: get("colors.spaceBottom", "#120B4D")
+    readonly property color cavaIdle: get("colors.cavaIdle", "#181C34")
+
+    // ---- bundled FontLoaders (works immediately even on hot reload without fc-cache) ----
+    FontLoader { id: maniaMainLoader; source: Qt.resolvedUrl("fonts/sonic-mania.otf") }
+    FontLoader { id: maniaEggTvLoader; source: Qt.resolvedUrl("fonts/sonic-mania-eggtvv.otf") }
+    FontLoader { id: maniaZoneLoader; source: Qt.resolvedUrl("fonts/mania-zone-cardd.otf") }
+    FontLoader { id: maniaLeadLoader; source: Qt.resolvedUrl("fonts/mania.ttf") }
+    FontLoader { id: maniaSmallLoader; source: Qt.resolvedUrl("fonts/Mani.ttf") }
+
+    function resolveFont(req) {
+        if (req === "Sonic Mania EggTV" && maniaEggTvLoader.status === FontLoader.Ready) return maniaEggTvLoader.name
+        if (req === "Mania Zone Card" && maniaZoneLoader.status === FontLoader.Ready) return maniaZoneLoader.name
+        if (req === "Sonic Mania" && maniaMainLoader.status === FontLoader.Ready) return maniaMainLoader.name
+        if (req === "Sonic Mania Leaderboard Font" && maniaLeadLoader.status === FontLoader.Ready) return maniaLeadLoader.name
+        if (req === "Mania UISmallFont" && maniaSmallLoader.status === FontLoader.Ready) return maniaSmallLoader.name
+        return req
+    }
+
+    // ---- fonts ----
+    readonly property string titleFamily: resolveFont(get("fonts.title", "Sonic Mania EggTV"))
+    readonly property string zoneFamily: resolveFont(get("fonts.zone", "Mania Zone Card"))
+    readonly property string logoFamily: resolveFont(get("fonts.logo", "Sonic Mania"))
+    readonly property string displayFamily: resolveFont(get("fonts.display", "Sonic Mania"))
+    readonly property string bodyFamily: resolveFont(get("fonts.body", "Mania UISmallFont"))
+    readonly property string monoFamily: resolveFont(get("fonts.mono", "Mania UISmallFont"))
+    readonly property int weightBold: get("fonts.weightBold", 400)
+    readonly property int weightHeavy: get("fonts.weightHeavy", 400)
+
+    // ---- shape ----
+    readonly property real radius: get("shape.radius", 0)
+    readonly property real radiusSmall: get("shape.radiusSmall", 0)
+    readonly property real radiusCard: get("shape.radiusCard", 0)
+    readonly property real slant: get("shape.slant", 24)
+    readonly property real slantSmall: get("shape.slantSmall", 14)
+    readonly property real slantCard: get("shape.slantCard", 18)
+    readonly property real outlineWidth: get("shape.outline", 3)
+    readonly property real shadowOffset: get("shape.shadow", 6)
+
+    // ---- motion ----
+    readonly property int stagger: get("motion.stagger", 18)
+    readonly property int wipeHold: get("motion.wipeHold", 140)
+    readonly property int openDuration: get("motion.openDuration", 240)
+    readonly property int spinDuration: get("motion.spinDuration", 5200)
+
+    // ---- effects (no flashy white stripes in authentic Mania Menu) ----
+    readonly property bool fxChecker: get("fx.checkerRail", false)
+    readonly property bool fxStripes: get("fx.stripes", false)
+    readonly property bool fxLogoSpin: get("fx.logoSpin", false)
+}

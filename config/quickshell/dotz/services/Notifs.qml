@@ -1,0 +1,265 @@
+pragma Singleton
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import Quickshell.Services.Notifications
+
+// Notification daemon with:
+// 1) Stable ListModel (`activeModel`) for live toasts.
+// 2) Persistent history (`historyModel`) saved to ~/.local/share/dotz/notifications.json
+//    so notifications survive reboots until the user explicitly removes them.
+// 3) Persistent `unreadCount` for the Bar bell icon badge.
+Singleton {
+    id: root
+
+    property int nextUid: 1
+    property int unreadCount: 0
+    property var liveMap: ({})     // uid -> real Notification QObject
+    property var mockActions: ({}) // uid -> array of { text, idx }
+    property bool loaded: false
+
+    readonly property string storeDir: (Quickshell.env("XDG_DATA_HOME") || (Quickshell.env("HOME") + "/.local/share")) + "/dotz"
+    readonly property string storePath: storeDir + "/notifications.json"
+
+    property alias activeModel: activeModel
+    property alias historyModel: historyModel
+
+    ListModel { id: activeModel }
+    ListModel { id: historyModel }
+
+    FileView {
+        id: storeFile
+        path: root.storePath
+        blockLoading: true
+        printErrors: false
+        onLoaded: root.loadFromDisk()
+        onLoadFailed: {
+            root.loaded = true
+            Quickshell.execDetached(["mkdir", "-p", root.storeDir])
+        }
+    }
+
+    Component.onCompleted: {
+        Quickshell.execDetached(["mkdir", "-p", root.storeDir])
+        if (!root.loaded) root.loadFromDisk()
+    }
+
+    function loadFromDisk() {
+        if (root.loaded) return
+        root.loaded = true
+        const raw = storeFile.text()
+        if (!raw || raw.trim().length === 0) return
+        try {
+            const data = JSON.parse(raw)
+            historyModel.clear()
+            const items = Array.isArray(data.items) ? data.items : []
+            let maxUid = 0
+            for (let i = 0; i < items.length; i++) {
+                const it = items[i]
+                const uid = Number(it.uid) || (i + 1)
+                if (uid > maxUid) maxUid = uid
+                historyModel.append({
+                    uid: uid,
+                    appName: String(it.appName || "NOTICE"),
+                    appIcon: String(it.appIcon || ""),
+                    summary: String(it.summary || ""),
+                    body: String(it.body || ""),
+                    urgency: Number(it.urgency ?? 1),
+                    timestamp: String(it.timestamp || "")
+                })
+            }
+            root.nextUid = Math.max(Number(data.nextUid) || 1, maxUid + 1)
+            root.unreadCount = Math.max(0, Number(data.unreadCount) || 0)
+        } catch (e) {
+            console.warn("dotz: could not parse notifications.json:", e)
+        }
+    }
+
+    function persist() {
+        const items = []
+        for (let i = 0; i < historyModel.count; i++) {
+            const row = historyModel.get(i)
+            items.push({
+                uid: row.uid,
+                appName: row.appName,
+                appIcon: row.appIcon,
+                summary: row.summary,
+                body: row.body,
+                urgency: row.urgency,
+                timestamp: row.timestamp
+            })
+        }
+        const payload = JSON.stringify({
+            nextUid: root.nextUid,
+            unreadCount: root.unreadCount,
+            items: items
+        }, null, 2)
+        try {
+            Quickshell.execDetached(["mkdir", "-p", root.storeDir])
+            storeFile.setText(payload)
+        } catch (e) {
+            console.warn("dotz: failed saving notifications.json:", e)
+        }
+    }
+
+    NotificationServer {
+        id: server
+        keepOnReload: true
+        bodySupported: true
+        bodyMarkupSupported: false
+        actionsSupported: true
+        imageSupported: false
+        onNotification: (n) => {
+            const uid = root.nextUid++
+            n.tracked = true
+            root.liveMap[uid] = n
+
+            const actionList = []
+            if (n.actions) {
+                for (let i = 0; i < Math.min(2, n.actions.length); i++) {
+                    actionList.push({ text: n.actions[i].text, idx: i })
+                }
+            }
+            root.mockActions[uid] = actionList
+
+            const now = Qt.formatTime(new Date(), "HH:mm")
+            const timeoutSec = (n.expireTimeout && n.expireTimeout > 0)
+                ? Math.min(15, Math.max(2, n.expireTimeout))
+                : 5
+
+            const rec = {
+                uid: uid,
+                isMock: false,
+                appName: n.appName || "NOTICE",
+                appIcon: n.appIcon || "",
+                summary: n.summary || "",
+                body: n.body || "",
+                urgency: n.urgency ?? 1,
+                expireMs: Math.round(timeoutSec * 1000),
+                timestamp: now
+            }
+
+            n.closed.connect(() => root.removeActiveByUid(uid))
+
+            activeModel.append(rec)
+            root.saveHistory(rec)
+        }
+    }
+
+    function saveHistory(rec) {
+        historyModel.insert(0, {
+            uid: rec.uid,
+            appName: rec.appName,
+            appIcon: rec.appIcon,
+            summary: rec.summary,
+            body: rec.body,
+            urgency: rec.urgency,
+            timestamp: rec.timestamp
+        })
+        root.unreadCount++
+        root.persist()
+    }
+
+    function pushTest(appName, summary, body, urgency) {
+        const uid = root.nextUid++
+        const now = Qt.formatTime(new Date(), "HH:mm")
+        root.mockActions[uid] = [{ text: "NICE!", idx: 0 }]
+
+        const rec = {
+            uid: uid,
+            isMock: true,
+            appName: appName || "MANIA",
+            appIcon: "",
+            summary: summary || "ACT CLEAR!",
+            body: body || "Notification toast preview.",
+            urgency: urgency ?? 1,
+            expireMs: 5500,
+            timestamp: now
+        }
+
+        activeModel.append(rec)
+        root.saveHistory(rec)
+    }
+
+    function actionsFor(uid) {
+        return root.mockActions[uid] || []
+    }
+
+    function invokeAction(uid, idx) {
+        const n = root.liveMap[uid]
+        if (n && n.actions && n.actions[idx]) {
+            try { n.actions[idx].invoke() } catch (e) {}
+        }
+        root.removeActiveByUid(uid)
+    }
+
+    function removeActiveByUid(uid) {
+        for (let i = activeModel.count - 1; i >= 0; i--) {
+            if (activeModel.get(i).uid === uid) {
+                activeModel.remove(i)
+            }
+        }
+        delete root.liveMap[uid]
+        delete root.mockActions[uid]
+    }
+
+    function dismiss(uid, isMock) {
+        const n = root.liveMap[uid]
+        if (n && !isMock) {
+            try { n.dismiss() } catch (e) {}
+        }
+        root.removeActiveByUid(uid)
+    }
+
+    function expire(uid, isMock) {
+        const n = root.liveMap[uid]
+        if (n && !isMock) {
+            try { n.expire() } catch (e) {}
+        }
+        root.removeActiveByUid(uid)
+    }
+
+    function markAllRead() {
+        if (root.unreadCount !== 0) {
+            root.unreadCount = 0
+            root.persist()
+        }
+    }
+
+    function removeHistoryByUid(uid) {
+        for (let i = historyModel.count - 1; i >= 0; i--) {
+            if (historyModel.get(i).uid === uid) {
+                historyModel.remove(i)
+                if (historyModel.count === 0) root.unreadCount = 0
+                root.persist()
+                return
+            }
+        }
+    }
+
+    function removeHistoryAt(index) {
+        if (index >= 0 && index < historyModel.count) {
+            historyModel.remove(index)
+            root.persist()
+        }
+    }
+
+    function clearHistory() {
+        historyModel.clear()
+        root.unreadCount = 0
+        root.persist()
+    }
+
+    function clear() {
+        for (let i = activeModel.count - 1; i >= 0; i--) {
+            const row = activeModel.get(i)
+            const n = root.liveMap[row.uid]
+            if (n && !row.isMock) {
+                try { n.dismiss() } catch (e) {}
+            }
+        }
+        activeModel.clear()
+        root.liveMap = ({})
+        root.mockActions = ({})
+    }
+}

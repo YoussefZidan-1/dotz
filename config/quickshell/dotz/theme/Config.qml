@@ -1,0 +1,79 @@
+pragma Singleton
+import QtQuick
+import Quickshell
+import Quickshell.Io
+
+// Central customizable configuration singleton for dotz.
+// Holds layout dimensions, polling intervals, animation hold windows, and
+// history caps in one place so you can tweak the shell without hunting
+// through dozens of QML files.
+//
+// Optional user overrides: create ~/.config/dotz/config.json matching any
+// dot-path below (for example: {"bar":{"height":54},"stats":{"intervalMs":2500}}).
+// Missing keys fall back to the exact default values below.
+Singleton {
+    id: root
+
+    readonly property string configDir: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/dotz"
+    readonly property string configPath: configDir + "/config.json"
+
+    FileView {
+        id: cfgFile
+        path: root.configPath
+        blockLoading: true
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+    }
+
+    readonly property var overrides: {
+        const raw = cfgFile.text()
+        if (!raw || raw.trim().length === 0) return ({})
+        try {
+            const parsed = JSON.parse(raw)
+            return (parsed && typeof parsed === "object") ? parsed : ({})
+        } catch (e) {
+            console.warn("dotz: ignoring invalid config.json:", e)
+            return ({})
+        }
+    }
+
+    function get(path, fallback) {
+        let cur = root.overrides
+        const keys = path.split(".")
+        for (let i = 0; i < keys.length; i++) {
+            if (cur === undefined || cur === null || cur[keys[i]] === undefined) return fallback
+            cur = cur[keys[i]]
+        }
+        return cur
+    }
+
+    // ---- Top Bar & reserved space ----
+    readonly property int barReserveHeight: get("bar.reserveHeight", 74)
+    readonly property int barCompactMediaWidth: get("bar.compactMediaWidth", 1140)
+    readonly property bool barAlwaysShowMedia: get("bar.alwaysShowMedia", true)
+
+    // ---- Overlay unloading & deferred GC timings (ms) ----
+    readonly property int overlayUnloadHoldMs: get("motion.overlayUnloadHoldMs", 460)
+    readonly property int toastUnloadHoldMs: get("motion.toastUnloadHoldMs", 260)
+    readonly property int osdArmDelayMs: get("motion.osdArmDelayMs", 1600)
+    readonly property int idleGcDelayMs: get("motion.idleGcDelayMs", 900)
+
+    // ---- Smart Spotlight Launcher ----
+    readonly property int spotlightMaxWidth: get("spotlight.maxWidth", 760)
+    readonly property int spotlightMinWidth: get("spotlight.minWidth", 320)
+    readonly property int spotlightMaxVisibleRows: get("spotlight.maxVisibleRows", 6)
+    readonly property int spotlightMinVisibleRows: get("spotlight.minVisibleRows", 3)
+    readonly property int spotlightEmojiResultLimit: get("spotlight.emojiResultLimit", 120)
+    readonly property int spotlightLinkBadgeSize: get("spotlight.linkBadgeSize", 26)
+    readonly property int spotlightLinkDecodeSize: get("spotlight.linkDecodeSize", 128)
+
+    // ---- Background polling & history caps ----
+    readonly property int statsIntervalMs: get("stats.intervalMs", 2500)
+    readonly property int clipboardMaxEntries: get("clipboard.maxEntries", 500)
+    readonly property int notifTopMargin: get("notifications.topMargin", 78)
+    readonly property int notifRightMargin: get("notifications.rightMargin", 16)
+    readonly property int notifWidth: get("notifications.width", 420)
+    readonly property int alarmTopMargin: get("alarm.topMargin", 84)
+    readonly property int osdBottomMargin: get("osd.bottomMargin", 54)
+}
