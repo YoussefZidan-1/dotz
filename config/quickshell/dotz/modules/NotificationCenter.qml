@@ -49,6 +49,13 @@ Item {
     readonly property real drawerW: Math.round(Math.min(Math.max(460, Math.min(540, screenW * 0.26)), Math.max(220, screenW - sideMargin * 2)))
     readonly property real uiScale: Math.max(0.68, Math.min(1.06, Math.min(drawerW / 460, Math.max(260, screenH - topMargin - bottomMargin) / 560)))
 
+    function imageSource(val) {
+        if (!val) return ""
+        if (val.indexOf("/") === 0) return "file://" + val
+        if (val.indexOf("file:") === 0 || val.indexOf("image:") === 0) return val
+        return Quickshell.iconPath(val, "")
+    }
+
     function iconSource(name) {
         if (!name) return ""
         if (name.indexOf("/") === 0) return "file://" + name
@@ -268,10 +275,14 @@ Item {
                         required property int uid
                         required property string appName
                         required property string appIcon
+                        required property string image
                         required property string summary
                         required property string body
                         required property int urgency
                         required property string timestamp
+
+                        readonly property string imgUrl: win.imageSource(image)
+                        readonly property string iconUrl: win.iconSource(appIcon)
 
                         readonly property bool urgent: urgency === 2
                         property bool dragging: false
@@ -506,9 +517,54 @@ Item {
                                 }
                             }
 
+                            // Real notification image (avatar/art/thumb) -> appIcon fallback -> ring
+                            ClippingRectangle {
+                                id: histImgBadge
+                                visible: histImg.status === Image.Ready
+                                x: 0
+                                y: 2
+                                width: 32
+                                height: 32
+                                radius: 4
+                                color: Theme.ink
+                                border.color: Theme.ink
+                                border.width: 2
+                                contentInsideBorder: true
+
+                                Image {
+                                    id: histImg
+                                    anchors.fill: parent
+                                    source: itemWrap.imgUrl
+                                    sourceSize.width: 96
+                                    sourceSize.height: 96
+                                    fillMode: Image.PreserveAspectCrop
+                                    smooth: true
+                                    mipmap: true
+                                    asynchronous: true
+                                    cache: false
+                                }
+                            }
+                            IconImage {
+                                visible: !histImgBadge.visible && itemWrap.iconUrl.length > 0
+                                x: 2
+                                y: 4
+                                source: itemWrap.iconUrl
+                                implicitSize: 28
+                            }
+                            PixelIcon {
+                                visible: !histImgBadge.visible && itemWrap.iconUrl.length === 0
+                                x: 2
+                                y: 4
+                                kind: "ring"
+                                size: 28
+                                color: Theme.gold
+                                accentColor: Theme.goldDeep
+                            }
+
                             Column {
                                 id: histCol
                                 anchors.left: parent.left
+                                anchors.leftMargin: 42
                                 anchors.right: parent.right
                                 anchors.rightMargin: 28
                                 anchors.top: parent.top

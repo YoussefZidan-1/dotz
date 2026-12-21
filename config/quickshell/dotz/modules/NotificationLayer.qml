@@ -18,6 +18,13 @@ Item {
     height: Math.max(0, column.implicitHeight + 28)
     visible: Notifs.activeModel.count > 0
 
+    function imageSource(val) {
+        if (!val) return ""
+        if (val.indexOf("/") === 0) return "file://" + val
+        if (val.indexOf("file:") === 0 || val.indexOf("image:") === 0) return val
+        return Quickshell.iconPath(val, "")
+    }
+
     function iconSource(name) {
         if (!name) return ""
         if (name.indexOf("/") === 0) return "file://" + name
@@ -40,6 +47,7 @@ Item {
                 required property bool isMock
                 required property string appName
                 required property string appIcon
+                required property string image
                 required property string summary
                 required property string body
                 required property int urgency
@@ -47,6 +55,7 @@ Item {
 
                 readonly property bool urgent: urgency === 2
                 readonly property color accent: urgent ? Theme.red : Theme.crimson
+                readonly property string imgUrl: win.imageSource(image)
                 readonly property string iconUrl: win.iconSource(appIcon)
                 readonly property var actionList: Notifs.actionsFor(uid)
 
@@ -355,17 +364,45 @@ Item {
                         }
                     }
 
-                    IconImage {
-                        visible: toast.iconUrl.length > 0
+                    // Prefer actual notification image (avatar / album art / thumbnail)
+                    // over generic app icon; fall back cleanly to appIcon, then ring.
+                    ClippingRectangle {
+                        id: imgBadge
+                        visible: toastImg.status === Image.Ready
                         x: 0
                         y: 0
+                        width: 36
+                        height: 36
+                        radius: 4
+                        color: Theme.ink
+                        border.color: Theme.ink
+                        border.width: 2
+                        contentInsideBorder: true
+
+                        Image {
+                            id: toastImg
+                            anchors.fill: parent
+                            source: toast.imgUrl
+                            sourceSize.width: 96
+                            sourceSize.height: 96
+                            fillMode: Image.PreserveAspectCrop
+                            smooth: true
+                            mipmap: true
+                            asynchronous: true
+                            cache: false
+                        }
+                    }
+                    IconImage {
+                        visible: !imgBadge.visible && toast.iconUrl.length > 0
+                        x: 2
+                        y: 2
                         source: toast.iconUrl
                         implicitSize: 32
                     }
                     PixelIcon {
-                        visible: toast.iconUrl.length === 0
-                        x: 0
-                        y: 0
+                        visible: !imgBadge.visible && toast.iconUrl.length === 0
+                        x: 2
+                        y: 2
                         kind: "ring"
                         size: 32
                         color: Theme.gold
@@ -375,7 +412,7 @@ Item {
                     Column {
                         id: col
                         anchors.left: parent.left
-                        anchors.leftMargin: 44
+                        anchors.leftMargin: 46
                         anchors.right: parent.right
                         anchors.rightMargin: 28
                         anchors.top: parent.top

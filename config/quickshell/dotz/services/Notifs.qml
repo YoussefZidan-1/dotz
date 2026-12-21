@@ -62,6 +62,7 @@ Singleton {
                     uid: uid,
                     appName: String(it.appName || "NOTICE"),
                     appIcon: String(it.appIcon || ""),
+                    image: String(it.image || ""),
                     summary: String(it.summary || ""),
                     body: String(it.body || ""),
                     urgency: Number(it.urgency ?? 1),
@@ -79,10 +80,14 @@ Singleton {
         const items = []
         for (let i = 0; i < historyModel.count; i++) {
             const row = historyModel.get(i)
+            const rawImg = String(row.image || "")
+            // Skip ephemeral in-memory image://qsimage/ URLs (invalid after reboot)
+            const persistImg = rawImg.startsWith("image://") ? "" : rawImg
             items.push({
                 uid: row.uid,
                 appName: row.appName,
                 appIcon: row.appIcon,
+                image: persistImg,
                 summary: row.summary,
                 body: row.body,
                 urgency: row.urgency,
@@ -108,7 +113,7 @@ Singleton {
         bodySupported: true
         bodyMarkupSupported: false
         actionsSupported: true
-        imageSupported: false
+        imageSupported: true
         onNotification: (n) => {
             const uid = root.nextUid++
             n.tracked = true
@@ -132,6 +137,7 @@ Singleton {
                 isMock: false,
                 appName: n.appName || "NOTICE",
                 appIcon: n.appIcon || "",
+                image: n.image || "",
                 summary: n.summary || "",
                 body: n.body || "",
                 urgency: n.urgency ?? 1,
@@ -151,6 +157,7 @@ Singleton {
             uid: rec.uid,
             appName: rec.appName,
             appIcon: rec.appIcon,
+            image: rec.image || "",
             summary: rec.summary,
             body: rec.body,
             urgency: rec.urgency,
@@ -170,6 +177,7 @@ Singleton {
             isMock: true,
             appName: appName || "MANIA",
             appIcon: "",
+            image: "",
             summary: summary || "ACT CLEAR!",
             body: body || "Notification toast preview.",
             urgency: urgency ?? 1,
