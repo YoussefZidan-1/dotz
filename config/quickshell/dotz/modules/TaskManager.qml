@@ -32,16 +32,23 @@ FloatingWindow {
     property bool sortDesc: true
     property int selectedPid: -1
     property string selectedProcName: ""
+    property var selectedPids: []
     property string selectedUnit: ""
     property var selectedStartup: null
     property int pageToken: 0
+    // Persistent map of expanded user-app group keys (survives refreshes!)
+    property var expandedGroups: ({})
+    property int expandVersion: 0
     // Inline modal state ("", "run", "end") & right-click context menu
     property string dialogKind: ""
     property bool ctxOpen: false
     property real ctxX: 0
     property real ctxY: 0
     property int ctxPid: -1
+    property var ctxPids: []
     property string ctxName: ""
+    property string ctxGroupKey: ""
+    property bool ctxIsGroup: false
 
     // Persistent in-place ListModel so scrolling NEVER jumps back to top on refresh!
     ListModel { id: procModel }
@@ -56,49 +63,99 @@ FloatingWindow {
         { id: "services",    label: "Services",     icon: "bell" }
     ]
 
-    // Fast lookup map: executable / desktop name -> icon name from DesktopEntries
-    readonly property var appIconMap: {
+    // System, session, compositor & generic runtime processes that must NEVER
+    // act as a parent group (prevents hiding the whole desktop under sddm/systemd/Hyprland!).
+    readonly property var groupDenylist: ({
+        "sddm": 1, "sddm-helper": 1, "systemd": 1, "init": 1, "kthreadd": 1,
+        "hyprland": 1, "start-hyprland": 1, "hyprpaper": 1, "hypridle": 1, "hyprlock": 1,
+        "xdg-desktop-portal": 1, "xdg-desktop-portal-hyprland": 1, "xdg-desktop-portal-gtk": 1,
+        "xdg-document-portal": 1, "xdg-permission-store": 1,
+        "dbus-daemon": 1, "dbus-broker": 1, "dbus-broker-launch": 1,
+        "pipewire": 1, "pipewire-pulse": 1, "wireplumber": 1,
+        "bash": 1, "zsh": 1, "fish": 1, "sh": 1, "dash": 1, "csh": 1, "tcsh": 1,
+        "qs": 1, "quickshell": 1, "python": 1, "python3": 1, "node": 1, "perl": 1, "ruby": 1,
+        "sudo": 1, "su": 1, "login": 1, "polkitd": 1, "upowerd": 1,
+        "networkmanager": 1, "wpa_supplicant": 1, "bluetoothd": 1, "udevd": 1, "systemd-udevd": 1,
+        "journald": 1, "systemd-journald": 1, "systemd-logind": 1, "awk": 1, "grep": 1, "cat": 1, "sleep": 1
+    })
+
+    // Lookup map from normalized name / desktop id / executable -> { key, name, icon }
+    readonly property var appMetaMap: {
         const map = ({})
         const list = DesktopEntries.applications ? DesktopEntries.applications.values : []
         for (let i = 0; i < list.length; i++) {
             const a = list[i]
-            if (!a || !a.icon) continue
+            if (!a) continue
+            const idClean = String(a.id || "").toLowerCase().replace(/\.desktop$/, "")
+            const displayName = String(a.name || idClean || "")
+            const icon = String(a.icon || "")
+            const meta = { key: "app:" + (idClean || displayName.toLowerCase()), name: displayName, icon: icon }
             const keys = []
-            if (a.name) keys.push(String(a.name).toLowerCase())
-            if (a.id) keys.push(String(a.id).toLowerCase().replace(/\.desktop$/, ""))
+            if (displayName) keys.push(displayName.toLowerCase())
+            if (idClean) {
+                keys.push(idClean)
+                const tail = idClean.split(".").pop()
+                if (tail && tail.length > 2) keys.push(tail)
+            }
             if (a.command && a.command.length > 0) {
                 const bin = String(a.command[0]).split("/").pop().toLowerCase()
-                if (bin) keys.push(bin)
+                if (bin) {
+                    keys.push(bin)
+                    const stripped = bin.replace(/-(bin|esr|wrapper|gui|app|electron)$/i, "")
+                    if (stripped && stripped.length > 1) keys.push(stripped)
+                }
             }
             for (let k = 0; k < keys.length; k++) {
-                if (keys[k] && !map[keys[k]]) map[keys[k]] = a.icon
+                const kk = keys[k]
+                if (kk && !win.groupDenylist[kk] && !map[kk]) map[kk] = meta
             }
         }
         return map
     }
 
-    function resolveProcIcon(procName, cmdLine) {
-        const m = win.appIconMap
+    function matchAppMeta(procName, cmdLine) {
+        const m = win.appMetaMap
         const n = String(procName || "").toLowerCase()
-        if (m[n]) return Quickshell.iconPath(m[n], "")
-        // Try stripped suffix (e.g. "zen-bin" -> "zen", "firefox-esr" -> "firefox")
+        if (win.groupDenylist[n]) return null
+        if (n && m[n]) return m[n]
         const base = n.replace(/-(bin|esr|wrapper|gui|app|electron)$/i, "")
-        if (base && m[base]) return Quickshell.iconPath(m[base], "")
-        // Try first token of cmdline
+        if (base && !win.groupDenylist[base] && m[base]) return m[base]
         if (cmdLine) {
             const first = String(cmdLine).split(/\s+/)[0].split("/").pop().toLowerCase()
-            if (first && m[first]) return Quickshell.iconPath(m[first], "")
+            if (first && !win.groupDenylist[first]) {
+                if (m[first]) return m[first]
+                const fb = first.replace(/-(bin|esr|wrapper|gui|app|electron)$/i, "")
+                if (fb && !win.groupDenylist[fb] && m[fb]) return m[fb]
+            }
         }
-        return ""
+        return null
     }
 
-    function openContextMenu(pid, name, gx, gy) {
+    function resolveProcIcon(procName, cmdLine) {
+        const meta = win.matchAppMeta(procName, cmdLine)
+        return (meta && meta.icon) ? Quickshell.iconPath(meta.icon, "") : ""
+    }
+
+    function toggleGroup(key) {
+        if (!key) return
+        const next = Object.assign({}, win.expandedGroups)
+        if (next[key]) delete next[key]
+        else next[key] = true
+        win.expandedGroups = next
+        win.expandVersion++
+    }
+
+    function openContextMenu(pid, pids, name, gx, gy, groupKey, isGroup) {
         win.selectedPid = pid
+        win.selectedPids = Array.isArray(pids) && pids.length > 0 ? pids : [pid]
         win.selectedProcName = name
         win.ctxPid = pid
+        win.ctxPids = win.selectedPids
         win.ctxName = name
+        win.ctxGroupKey = groupKey || ""
+        win.ctxIsGroup = !!isGroup
         win.ctxX = Math.max(8, Math.min(gx, rootFrame.width - 210))
-        win.ctxY = Math.max(8, Math.min(gy, rootFrame.height - 128))
+        win.ctxY = Math.max(8, Math.min(gy, rootFrame.height - 156))
         win.ctxOpen = true
     }
 
@@ -147,45 +204,205 @@ FloatingWindow {
         return out
     }
 
+    // Smart user-app grouping (Windows 11 style):
+    // ONLY groups processes belonging to real user desktop apps (e.g. Zen Browser
+    // + all its Web Content/RDD/Socket helper processes -> ONE expandable row!).
+    // Never nests unrelated apps under sddm, systemd, Hyprland, or shells.
+    readonly property var displayProcRows: {
+        const _ev = win.expandVersion
+        const q = win.searchQuery.trim().toLowerCase()
+        const src = TaskMgr.processes
+        const byPid = ({})
+        const rootAppByPid = ({})
+        for (let i = 0; i < src.length; i++) {
+            const p = src[i]
+            byPid[p.pid] = p
+            if (p.user !== "root") {
+                const meta = win.matchAppMeta(p.name, p.cmd)
+                if (meta) rootAppByPid[p.pid] = meta
+            }
+        }
+
+        // Resolve nearest non-root matched app ancestor (stopping at denylist/shells/other users)
+        function resolveGroup(p) {
+            if (p.user === "root") return null
+            const own = rootAppByPid[p.pid]
+            if (own) return own
+            let cur = p
+            const seen = ({})
+            for (let depth = 0; depth < 12; depth++) {
+                const pp = cur.ppid
+                if (!pp || pp <= 1 || seen[pp]) break
+                seen[pp] = true
+                const parent = byPid[pp]
+                if (!parent || parent.user !== p.user) break
+                const pn = String(parent.name || "").toLowerCase()
+                if (win.groupDenylist[pn]) break
+                if (rootAppByPid[pp]) return rootAppByPid[pp]
+                cur = parent
+            }
+            return null
+        }
+
+        const groups = ({})
+        const singles = []
+        for (let i = 0; i < src.length; i++) {
+            const p = src[i]
+            const meta = resolveGroup(p)
+            if (!meta) {
+                singles.push(p)
+                continue
+            }
+            let g = groups[meta.key]
+            if (!g) {
+                g = {
+                    key: meta.key,
+                    name: meta.name,
+                    icon: meta.icon,
+                    user: p.user,
+                    status: p.status,
+                    cpu: 0,
+                    memMb: 0,
+                    mainPid: p.pid,
+                    mainScore: (rootAppByPid[p.pid] ? 1000000 : 0) + (Number(p.memMb) || 0),
+                    children: []
+                }
+                groups[meta.key] = g
+            }
+            g.cpu += Number(p.cpu) || 0
+            g.memMb += Number(p.memMb) || 0
+            if (p.status === "Running") g.status = "Running"
+            const sc = (rootAppByPid[p.pid] ? 1000000 : 0) + (Number(p.memMb) || 0)
+            if (sc > g.mainScore) {
+                g.mainScore = sc
+                g.mainPid = p.pid
+            }
+            g.children.push(p)
+        }
+
+        // Build sortable top-level entries (applying search query cleanly)
+        const entries = []
+        const gKeys = Object.keys(groups)
+        for (let i = 0; i < gKeys.length; i++) {
+            const g = groups[gKeys[i]]
+            if (g.children.length === 1) {
+                const only = g.children[0]
+                if (q.length > 0) {
+                    const hay = (g.name + " " + only.name + " " + only.user + " " + only.pid + " " + only.cmd).toLowerCase()
+                    if (hay.indexOf(q) < 0) continue
+                }
+                entries.push({
+                    isGroup: false, isChild: false, groupKey: "", childCount: 1, expanded: false,
+                    pid: only.pid, pidsCsv: String(only.pid),
+                    name: g.name || only.name,
+                    iconUrl: g.icon ? Quickshell.iconPath(g.icon, "") : "",
+                    user: only.user, status: only.status,
+                    cpu: Number(only.cpu) || 0, memMb: Number(only.memMb) || 0,
+                    cmd: String(only.cmd || "")
+                })
+                continue
+            }
+            // Match either parent app name OR any child process when searching
+            if (q.length > 0) {
+                let hit = (g.name + " " + g.user + " " + g.mainPid).toLowerCase().indexOf(q) >= 0
+                if (!hit) {
+                    for (let c = 0; c < g.children.length; c++) {
+                        const cp = g.children[c]
+                        if ((cp.name + " " + cp.pid + " " + cp.cmd).toLowerCase().indexOf(q) >= 0) { hit = true; break }
+                    }
+                }
+                if (!hit) continue
+            }
+            const pidsCsv = g.children.map(cp => cp.pid).join(",")
+            const isExp = !!win.expandedGroups[g.key] || (q.length > 0)
+            entries.push({
+                isGroup: true, isChild: false, groupKey: g.key, childCount: g.children.length, expanded: isExp,
+                pid: g.mainPid, pidsCsv: pidsCsv,
+                name: g.name,
+                iconUrl: g.icon ? Quickshell.iconPath(g.icon, "") : "",
+                user: g.user, status: g.status,
+                cpu: Math.round(g.cpu * 10) / 10,
+                memMb: Math.round(g.memMb * 10) / 10,
+                cmd: g.children[0] ? String(g.children[0].cmd || "") : "",
+                _children: g.children
+            })
+        }
+
+        for (let i = 0; i < singles.length; i++) {
+            const p = singles[i]
+            if (q.length > 0) {
+                const hay = (p.name + " " + p.user + " " + p.pid + " " + p.cmd).toLowerCase()
+                if (hay.indexOf(q) < 0) continue
+            }
+            entries.push({
+                isGroup: false, isChild: false, groupKey: "", childCount: 1, expanded: false,
+                pid: p.pid, pidsCsv: String(p.pid),
+                name: String(p.name || ""),
+                iconUrl: win.resolveProcIcon(p.name, p.cmd),
+                user: String(p.user || ""), status: String(p.status || ""),
+                cpu: Number(p.cpu) || 0, memMb: Number(p.memMb) || 0,
+                cmd: String(p.cmd || "")
+            })
+        }
+
+        const k = win.sortKey
+        const dir = win.sortDesc ? -1 : 1
+        const cmp = (a, b) => {
+            if (k === "name" || k === "status" || k === "user") {
+                return String(a[k] || "").localeCompare(String(b[k] || "")) * dir
+            }
+            return ((Number(a[k]) || 0) - (Number(b[k]) || 0)) * dir
+        }
+        entries.sort(cmp)
+
+        const flat = []
+        for (let i = 0; i < entries.length; i++) {
+            const e = entries[i]
+            const ch = e._children
+            delete e._children
+            flat.push(e)
+            if (e.isGroup && e.expanded && ch) {
+                const sortedCh = ch.slice().sort(cmp)
+                for (let c = 0; c < sortedCh.length; c++) {
+                    const cp = sortedCh[c]
+                    flat.push({
+                        isGroup: false, isChild: true, groupKey: e.groupKey, childCount: 1, expanded: false,
+                        pid: cp.pid, pidsCsv: String(cp.pid),
+                        name: String(cp.name || ""),
+                        iconUrl: e.iconUrl,
+                        user: String(cp.user || ""), status: String(cp.status || ""),
+                        cpu: Number(cp.cpu) || 0, memMb: Number(cp.memMb) || 0,
+                        cmd: String(cp.cmd || "")
+                    })
+                }
+            }
+        }
+        return flat
+    }
+
     function syncProcModel() {
-        const list = win.filteredProcs
+        const list = win.displayProcRows
         const oldCount = procModel.count
         const newCount = list.length
         const common = Math.min(oldCount, newCount)
         for (let i = 0; i < common; i++) {
             const p = list[i]
             const row = procModel.get(i)
-            if (row.pid !== p.pid || row.name !== p.name || row.cpu !== p.cpu || row.memMb !== p.memMb || row.status !== p.status || row.user !== p.user || row.cmd !== p.cmd) {
-                procModel.set(i, {
-                    pid: p.pid,
-                    name: String(p.name || ""),
-                    user: String(p.user || ""),
-                    status: String(p.status || ""),
-                    cpu: Number(p.cpu) || 0,
-                    memMb: Number(p.memMb) || 0,
-                    cmd: String(p.cmd || "")
-                })
+            if (row.pid !== p.pid || row.isGroup !== p.isGroup || row.isChild !== p.isChild
+                || row.expanded !== p.expanded || row.childCount !== p.childCount
+                || row.name !== p.name || row.cpu !== p.cpu || row.memMb !== p.memMb
+                || row.status !== p.status || row.pidsCsv !== p.pidsCsv || row.iconUrl !== p.iconUrl) {
+                procModel.set(i, p)
             }
         }
         if (newCount > oldCount) {
-            for (let i = oldCount; i < newCount; i++) {
-                const p = list[i]
-                procModel.append({
-                    pid: p.pid,
-                    name: String(p.name || ""),
-                    user: String(p.user || ""),
-                    status: String(p.status || ""),
-                    cpu: Number(p.cpu) || 0,
-                    memMb: Number(p.memMb) || 0,
-                    cmd: String(p.cmd || "")
-                })
-            }
+            for (let i = oldCount; i < newCount; i++) procModel.append(list[i])
         } else if (oldCount > newCount) {
             procModel.remove(newCount, oldCount - newCount)
         }
     }
 
-    onFilteredProcsChanged: win.syncProcModel()
+    onDisplayProcRowsChanged: win.syncProcModel()
     Component.onCompleted: win.syncProcModel()
 
     readonly property var filteredServices: {
@@ -555,19 +772,25 @@ FloatingWindow {
                             delegate: Rectangle {
                                 id: pRow
                                 required property int index
+                                required property bool isGroup
+                                required property bool isChild
+                                required property string groupKey
+                                required property int childCount
+                                required property bool expanded
                                 required property int pid
+                                required property string pidsCsv
                                 required property string name
+                                required property string iconUrl
                                 required property string user
                                 required property string status
                                 required property real cpu
                                 required property real memMb
                                 required property string cmd
-                                readonly property bool sel: win.selectedPid === pid
+                                readonly property bool sel: win.selectedPid === pid && !pRow.isChild ? true : (win.selectedPid === pid && pRow.isChild)
                                 readonly property bool showEnd: rowHover.hovered || pRow.sel
-                                readonly property string iconUrl: win.resolveProcIcon(name, cmd)
                                 width: procList.width
-                                height: 32
-                                color: sel ? Theme.blue : (rowHover.hovered ? Theme.surfaceHover : (index % 2 === 0 ? Theme.surfaceRow : Theme.surfaceRowAlt))
+                                height: pRow.isChild ? 28 : 32
+                                color: sel ? Theme.blue : (rowHover.hovered ? Theme.surfaceHover : (pRow.isChild ? Theme.surfaceDeep : (index % 2 === 0 ? Theme.surfaceRow : Theme.surfaceRowAlt)))
 
                                 // Stable HoverHandler eliminates the MouseArea rightMargin flicker loop!
                                 HoverHandler { id: rowHover }
@@ -576,8 +799,12 @@ FloatingWindow {
                                     visible: pRow.sel
                                     anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 4; color: Theme.gold
                                 }
+                                Rectangle {
+                                    visible: pRow.isChild && !pRow.sel
+                                    anchors.left: parent.left; anchors.leftMargin: 19; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 2; color: Theme.blue
+                                }
 
-                                // Full-row click handler strictly behind END button (never shrinks!)
+                                // Full-row click handler strictly behind chevron & END button (never shrinks!)
                                 MouseArea {
                                     id: pM
                                     anchors.fill: parent
@@ -586,12 +813,17 @@ FloatingWindow {
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: (m) => {
                                         win.ctxOpen = false
+                                        const pidArr = pRow.pidsCsv ? pRow.pidsCsv.split(",").map(Number) : [pRow.pid]
                                         win.selectedPid = pRow.pid
-                                        win.selectedProcName = pRow.name
+                                        win.selectedPids = pidArr
+                                        win.selectedProcName = pRow.isGroup ? (pRow.name + " (" + pRow.childCount + ")") : pRow.name
                                         if (m.button === Qt.RightButton) {
                                             const pt = mapToItem(rootFrame, m.x, m.y)
-                                            win.openContextMenu(pRow.pid, pRow.name, pt.x, pt.y)
+                                            win.openContextMenu(pRow.pid, pidArr, win.selectedProcName, pt.x, pt.y, pRow.groupKey, pRow.isGroup)
                                         }
+                                    }
+                                    onDoubleClicked: {
+                                        if (pRow.isGroup) win.toggleGroup(pRow.groupKey)
                                     }
                                 }
 
@@ -600,33 +832,62 @@ FloatingWindow {
                                     z: 1
 
                                     Row {
-                                        width: parent.width * 0.42; height: 32; spacing: 8; clip: true
+                                        width: parent.width * 0.42; height: parent.height; spacing: 6; clip: true
+
+                                        // Expand/collapse chevron strictly for grouped user apps (e.g. Zen Browser)
+                                        Item {
+                                            visible: pRow.isGroup
+                                            width: 18; height: parent.height
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: pRow.expanded ? "▾" : "▸"
+                                                color: chevM.containsMouse ? Theme.gold : Theme.cyan
+                                                font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 13; font.bold: true
+                                            }
+                                            MouseArea {
+                                                id: chevM
+                                                anchors.fill: parent
+                                                z: 12
+                                                hoverEnabled: true
+                                                preventStealing: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: win.toggleGroup(pRow.groupKey)
+                                            }
+                                        }
+
+                                        // Clean indentation spacer for expanded child rows
+                                        Item {
+                                            visible: pRow.isChild
+                                            width: 24; height: 1
+                                        }
 
                                         Item {
-                                            width: 20; height: 20; anchors.verticalCenter: parent.verticalCenter
+                                            width: pRow.isChild ? 16 : 20
+                                            height: pRow.isChild ? 16 : 20
+                                            anchors.verticalCenter: parent.verticalCenter
                                             IconImage {
                                                 visible: pRow.iconUrl.length > 0
                                                 anchors.fill: parent
                                                 source: pRow.iconUrl
-                                                implicitSize: 20
+                                                implicitSize: pRow.isChild ? 16 : 20
                                             }
                                             PixelIcon {
                                                 visible: pRow.iconUrl.length === 0
                                                 anchors.centerIn: parent
                                                 kind: pRow.user === "root" ? "ring" : "star"
-                                                size: 16
+                                                size: pRow.isChild ? 14 : 16
                                                 color: pRow.user === "root" ? Theme.cyan : Theme.gold
                                                 accentColor: pRow.user === "root" ? Theme.blue : Theme.goldDeep
                                             }
                                         }
 
                                         Text {
-                                            width: Math.max(20, parent.width - 30)
+                                            width: Math.max(20, parent.width - (pRow.isGroup ? 54 : (pRow.isChild ? 50 : 30)))
                                             anchors.verticalCenter: parent.verticalCenter
-                                            text: pRow.name
+                                            text: pRow.isGroup ? (pRow.name + "  (" + pRow.childCount + ")") : pRow.name
                                             elide: Text.ElideRight
-                                            color: pRow.sel ? Theme.gold : Theme.white
-                                            font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: pRow.sel
+                                            color: pRow.sel ? Theme.gold : (pRow.isChild ? Theme.muted : Theme.white)
+                                            font.family: "JetBrainsMono Nerd Font"; font.pixelSize: pRow.isChild ? 11 : 12; font.bold: pRow.sel || pRow.isGroup
                                         }
                                     }
 
@@ -678,8 +939,10 @@ FloatingWindow {
                                             MouseArea {
                                                 id: endM; anchors.fill: parent; hoverEnabled: true; preventStealing: true; cursorShape: Qt.PointingHandCursor
                                                 onClicked: {
+                                                    const pidArr = pRow.pidsCsv ? pRow.pidsCsv.split(",").map(Number) : [pRow.pid]
                                                     win.selectedPid = pRow.pid
-                                                    win.selectedProcName = pRow.name
+                                                    win.selectedPids = pidArr
+                                                    win.selectedProcName = pRow.isGroup ? (pRow.name + " (" + pRow.childCount + ")") : pRow.name
                                                     win.dialogKind = "end"
                                                 }
                                             }
@@ -1179,11 +1442,13 @@ FloatingWindow {
                 Rectangle { width: parent.width; height: 2; color: Theme.blue }
 
                 Repeater {
-                    model: [
-                        { lbl: "End task",   act: "end",   col: Theme.white },
-                        { lbl: "Force kill", act: "kill",  col: Theme.red },
-                        { lbl: "Copy PID",   act: "copy",  col: Theme.cyan }
-                    ]
+                    model: (win.ctxIsGroup
+                        ? [{ lbl: "Expand / Collapse", act: "expand", col: Theme.gold }]
+                        : []).concat([
+                        { lbl: win.ctxIsGroup ? "End app group" : "End task",   act: "end",   col: Theme.white },
+                        { lbl: win.ctxIsGroup ? "Force kill group" : "Force kill", act: "kill", col: Theme.red },
+                        { lbl: "Copy PID", act: "copy", col: Theme.cyan }
+                    ])
                     Rectangle {
                         required property var modelData
                         width: parent.width; height: 26
@@ -1193,8 +1458,9 @@ FloatingWindow {
                             id: cmM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 win.ctxOpen = false
-                                if (modelData.act === "end") TaskMgr.endTask(win.ctxPid, false)
-                                else if (modelData.act === "kill") TaskMgr.endTask(win.ctxPid, true)
+                                if (modelData.act === "expand") win.toggleGroup(win.ctxGroupKey)
+                                else if (modelData.act === "end") TaskMgr.endTasks(win.ctxPids, false, win.ctxName)
+                                else if (modelData.act === "kill") TaskMgr.endTasks(win.ctxPids, true, win.ctxName)
                                 else if (modelData.act === "copy") Clipboard.copyText(String(win.ctxPid), "PID")
                             }
                         }
@@ -1233,11 +1499,11 @@ FloatingWindow {
                 Column {
                     visible: win.dialogKind === "end"; anchors.fill: parent; spacing: 14
                     CutoutText { text: "END TASK?"; color: Theme.red; outlineColor: Theme.ink; shadowColor: Theme.ink; outlineWidth: 2.2; shadowX: 1.5; shadowY: 2; shadowSteps: 1; font.family: Theme.titleFamily; font.pixelSize: 24 }
-                    Text { width: parent.width; wrapMode: Text.Wrap; text: "Terminate " + win.selectedProcName + " (PID " + win.selectedPid + ")?"; color: Theme.white; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 14 }
+                    Text { width: parent.width; wrapMode: Text.Wrap; text: win.selectedPids.length > 1 ? ("Terminate " + win.selectedProcName + " — " + win.selectedPids.length + " processes?") : ("Terminate " + win.selectedProcName + " (PID " + win.selectedPid + ")?"); color: Theme.white; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 14 }
                     Row {
                         anchors.right: parent.right; spacing: 10
-                        ManiaButton { text: "END TASK"; accent: true; fontSize: 12; barHeight: 26; popRoom: 8; slant: 7; shadowSize: 3; onClicked: { TaskMgr.endTask(win.selectedPid, false); win.selectedPid = -1; win.dialogKind = "" } }
-                        ManiaButton { text: "FORCE KILL"; danger: true; fontSize: 12; barHeight: 26; popRoom: 8; slant: 7; shadowSize: 3; onClicked: { TaskMgr.endTask(win.selectedPid, true); win.selectedPid = -1; win.dialogKind = "" } }
+                        ManiaButton { text: "END TASK"; accent: true; fontSize: 12; barHeight: 26; popRoom: 8; slant: 7; shadowSize: 3; onClicked: { TaskMgr.endTasks(win.selectedPids.length > 0 ? win.selectedPids : [win.selectedPid], false, win.selectedProcName); win.selectedPid = -1; win.selectedPids = []; win.dialogKind = "" } }
+                        ManiaButton { text: "FORCE KILL"; danger: true; fontSize: 12; barHeight: 26; popRoom: 8; slant: 7; shadowSize: 3; onClicked: { TaskMgr.endTasks(win.selectedPids.length > 0 ? win.selectedPids : [win.selectedPid], true, win.selectedProcName); win.selectedPid = -1; win.selectedPids = []; win.dialogKind = "" } }
                         ManiaButton { text: "CANCEL"; quiet: true; fontSize: 12; barHeight: 26; popRoom: 8; slant: 7; shadowSize: 3; onClicked: win.dialogKind = "" }
                     }
                 }

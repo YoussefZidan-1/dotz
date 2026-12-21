@@ -397,6 +397,16 @@ Singleton {
         pollLater.restart()
     }
 
+    function endTasks(pids, force, label) {
+        const list = (Array.isArray(pids) ? pids : [pids]).map(x => String(Number(x) || 0)).filter(x => x !== "0")
+        if (list.length === 0) return
+        if (list.length === 1) { root.endTask(list[0], force); return }
+        const sig = force ? "-9" : "-15"
+        Quickshell.execDetached(["kill", sig].concat(list))
+        Notifs.pushTest("TASK MANAGER", force ? "GROUP TERMINATED" : "END APP SENT", (label || "App") + " (" + list.length + " processes)", 1)
+        pollLater.restart()
+    }
+
     function runTask(cmdLine) {
         const c = String(cmdLine || "").trim()
         if (c.length === 0) return
