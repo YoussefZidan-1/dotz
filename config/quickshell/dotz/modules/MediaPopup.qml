@@ -187,7 +187,7 @@ Item {
                             Text {
                                 width: parent.width
                                 text: Media.hasPlayer ? (Media.artist.length > 0 ? Media.artist : "UNKNOWN ARTIST") : "PLAY SOMETHING TO START"
-                                elide: Text.ElideRight; color: Theme.ink
+                                elide: Text.ElideRight; color: Theme.textOnCanvas
                                 font.family: Theme.bodyFamily; font.pixelSize: 12; textFormat: Text.PlainText
                             }
                         }

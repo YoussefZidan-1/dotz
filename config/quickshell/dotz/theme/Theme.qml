@@ -89,6 +89,7 @@ Singleton {
     readonly property color surfaceHover: get("colors.surfaceHover", "#1E2864")
     readonly property color surfaceDisabled: get("colors.surfaceDisabled", "#12131E")
     readonly property color gridLine: get("colors.gridLine", "#1D2A62")
+    readonly property color textOnCanvas: get("colors.textOnCanvas", ink)
     readonly property color textBody: get("colors.textBody", "#1B1B24")
     readonly property color textSub: get("colors.textSub", "#8EA0CC")
     readonly property color textPlaceholder: get("colors.textPlaceholder", "#8A98C4")

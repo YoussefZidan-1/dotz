@@ -26,6 +26,15 @@ Item {
 
     readonly property real minDim: Math.min(width, height)
 
+    Connections {
+        target: Theme
+        function onRawChanged() {
+            outerRingCanvas.requestPaint()
+            lowerRingCanvas.requestPaint()
+            innerRingCanvas.requestPaint()
+        }
+    }
+
     // Hard flat offset shadow (hidden when parent draws its own independent trailing layer)
     Rectangle {
         visible: root.showShadow
@@ -77,6 +86,7 @@ Item {
             y: face.height * 0.52 - height / 2
 
             Canvas {
+                id: outerRingCanvas
                 anchors.fill: parent
                 onWidthChanged: requestPaint()
                 onPaint: {
@@ -138,6 +148,7 @@ Item {
             y: face.height * 1.02 - height / 2
 
             Canvas {
+                id: lowerRingCanvas
                 anchors.fill: parent
                 onWidthChanged: requestPaint()
                 onPaint: {
@@ -182,6 +193,7 @@ Item {
             y: face.height * 0.52 - height / 2
 
             Canvas {
+                id: innerRingCanvas
                 anchors.fill: parent
                 onWidthChanged: requestPaint()
                 onPaint: {

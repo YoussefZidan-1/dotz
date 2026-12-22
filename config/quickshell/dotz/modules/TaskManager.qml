@@ -1136,7 +1136,7 @@ FloatingWindow {
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: win.selectedStartup ? ("Selected: " + win.selectedStartup.name) : "Select a startup app or click its status pill"
-                            color: Theme.ink; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true
+                            color: Theme.textOnCanvas; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true
                         }
                     }
                     Rectangle {

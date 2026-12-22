@@ -420,22 +420,24 @@ FloatingWindow {
                             Text { text: "ACTIVE THEME PALETTE  (" + Theme.name.toUpperCase() + ")"; color: Theme.gold; font.family: Theme.displayFamily; font.pixelSize: 14 }
                             SettingRow {
                                 title: "Theme Preset"
-                                desc: "Switch instantly with zero restart — Night lowers glare & softens halation."
+                                desc: "Live color-only switch with zero restart — layout & fonts stay pure Mania."
                                 Row {
                                     spacing: 8
-                                    ManiaButton {
-                                        text: "MANIA"
-                                        accent: (Config.activeTheme === "" || Config.activeTheme === "mania")
-                                        quiet: !(Config.activeTheme === "" || Config.activeTheme === "mania")
-                                        fontSize: 11; barHeight: 26; popRoom: 6; minWidth: 84; slant: 6; shadowSize: 2
-                                        onClicked: Config.setValue("theme.active", "mania")
-                                    }
-                                    ManiaButton {
-                                        text: "MANIA NIGHT"
-                                        accent: Config.activeTheme === "mania-night"
-                                        quiet: Config.activeTheme !== "mania-night"
-                                        fontSize: 11; barHeight: 26; popRoom: 6; minWidth: 118; slant: 6; shadowSize: 2
-                                        onClicked: Config.setValue("theme.active", "mania-night")
+                                    Repeater {
+                                        model: [
+                                            { id: "mania", label: "MANIA", w: 80 },
+                                            { id: "mania-night", label: "MANIA NIGHT", w: 112 },
+                                            { id: "tokyo-night", label: "TOKYO NIGHT", w: 112 }
+                                        ]
+                                        ManiaButton {
+                                            required property var modelData
+                                            readonly property bool isAct: (modelData.id === "mania" && Config.activeTheme === "") || Config.activeTheme === modelData.id
+                                            text: modelData.label
+                                            accent: isAct
+                                            quiet: !isAct
+                                            fontSize: 11; barHeight: 26; popRoom: 6; minWidth: modelData.w; slant: 6; shadowSize: 2
+                                            onClicked: Config.setValue("theme.active", modelData.id)
+                                        }
                                     }
                                 }
                             }

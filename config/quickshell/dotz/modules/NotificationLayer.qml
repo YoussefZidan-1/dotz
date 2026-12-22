@@ -425,7 +425,7 @@ Item {
                             font.family: Theme.displayFamily
                             font.pixelSize: 18
                             font.weight: Theme.weightHeavy
-                            color: Theme.ink
+                            color: Theme.textOnCanvas
                             textFormat: Text.PlainText
                         }
 

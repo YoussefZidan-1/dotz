@@ -159,7 +159,7 @@ Item {
                         CutoutText {
                             id: ringTimeTxt
                             text: Alarms.ringTime
-                            color: Theme.ink
+                            color: Theme.textOnCanvas
                             outlineColor: Theme.gold
                             shadowColor: Theme.red
                             outlineWidth: 2
