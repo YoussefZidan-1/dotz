@@ -1,14 +1,15 @@
 import QtQuick
 import QtQuick.Shapes
+import Quickshell.Widgets
 import qs.theme
 import qs.components
 import qs.services
 
 // Renders all 6 customizable Layer 2 CAVA Audio Visualizer widgets using
-// 100% PURE GPU SCENE GRAPH primitives (batched Rectangles + flat Shape polyline).
+// 100% PURE GPU SCENE GRAPH primitives (batched Rectangles + smooth CurveRenderer Shape).
 // ZERO software Canvas! ZERO RGBA texture uploads!
-// Cost scales ONLY with barCount — resizing a widget from 200px to 4K (3840×1080)
-// takes the EXACT SAME tiny CPU/GPU time even while music is blasting!
+// Full 60 FPS when audio is playing, 0% repaints in silence, and cost scales
+// ONLY with barCount — resizing from 200px to 4K takes the exact same tiny CPU time!
 Item {
     id: root
 
@@ -44,7 +45,7 @@ Item {
     readonly property bool reverseBars: !!(widget && widget.cavaReverse)
     readonly property bool mirrorX: !!(widget && widget.cavaMirrorX)
     readonly property bool monstercat: !!(widget && widget.cavaMonstercat)
-    readonly property int targetFps: Math.max(10, Math.min(120, widget && widget.cavaFramerate !== undefined ? Math.round(Number(widget.cavaFramerate)) : 30))
+    readonly property int targetFps: Math.max(10, Math.min(120, widget && widget.cavaFramerate !== undefined ? Math.round(Number(widget.cavaFramerate)) : 60))
 
     // Unlimited direct crisp vector size (customWidth/customHeight overrides vizWidth/vizHeight!)
     readonly property real padSubtract: (!previewMode && widget && widget.bgEnabled) ? ((Number(widget.bgPadding) || 18) * 2 + (Number(widget.bgSlant) || 0)) : 0
@@ -161,10 +162,10 @@ Item {
         root._settledZero = (peakMax < 0.004)
     }
 
-    // Smooth gravity settle after audio stops -> self-pauses at 0% CPU!
+    // Smooth 60 FPS gravity settle after audio stops -> self-pauses at 0% CPU!
     Timer {
         id: settleTimer
-        interval: 34
+        interval: 16
         repeat: true
         running: !Cava.hasSignal && !root._settledZero && root.visible && !root.previewMode
         onTriggered: root.processFrame()
@@ -175,10 +176,13 @@ Item {
         function onFrameCounterChanged() {
             if (!root.visible || root.previewMode) return
             if (!Cava.hasSignal && root._settledZero) return
-            const now = Date.now()
-            const minInterval = 1000 / Math.max(10, root.targetFps)
-            if (now - root.lastPaintMs < minInterval * 0.85) return
-            root.lastPaintMs = now
+            // Only throttle when user explicitly picked a lower widget FPS than CAVA engine FPS
+            if (root.targetFps < Cava.engineFramerate) {
+                const now = Date.now()
+                const minInterval = 1000 / Math.max(10, root.targetFps)
+                if (now - root.lastPaintMs < minInterval * 0.92) return
+                root.lastPaintMs = now
+            }
             root.processFrame()
         }
     }
@@ -195,15 +199,16 @@ Item {
             readonly property real maxLen: Math.max(6, minSide * 0.48 - baseR)
             readonly property real barW: Math.max(2, (2 * Math.PI * baseR / root.barCount) - root.barGap * 0.65)
 
-            // Ring outline
+            // Ring outline (centered on baseR to match original Canvas stroke)
             Rectangle {
                 anchors.centerIn: parent
-                width: Math.round(radBox.baseR * 2)
+                readonly property real lw: Math.max(1.5, 2.2 * root.uiScale)
+                width: Math.round(radBox.baseR * 2 + lw)
                 height: width
                 radius: width / 2
                 color: "transparent"
                 border.color: root.col1
-                border.width: Math.max(1.5, 2.2 * root.uiScale)
+                border.width: lw
             }
 
             Repeater {
@@ -241,7 +246,7 @@ Item {
         }
     }
 
-    // ---- 2) CYBER WAVE (single flat GPU PathPolyline Shape!) ----
+    // ---- 2) CYBER WAVE (smooth curved GPU CurveRenderer + LinearGradient!) ----
     Loader {
         anchors.fill: parent
         active: root.wType === "cava_wave"
@@ -251,37 +256,72 @@ Item {
             readonly property real baseLine: root.mirrorY ? height / 2 : height - 4
             readonly property real ampScale: root.mirrorY ? (height * 0.46) : (height * 0.88)
 
-            function ptsFor(sign) {
+            function buildWaveSvg(sign) {
                 const vals = root.displayVals
                 const n = vals.length
-                const step = waveBox.width / Math.max(1, n - 1)
-                const pts = [Qt.point(0, waveBox.baseLine)]
+                if (n < 2) return ""
+                const w = Math.max(1, waveBox.width)
+                const step = w / (n - 1)
+                const bl = waveBox.baseLine
+                const amp = waveBox.ampScale
+                let d = "M 0 " + bl.toFixed(1)
                 for (let i = 0; i < n; i++) {
-                    pts.push(Qt.point(i * step, waveBox.baseLine - sign * waveBox.ampScale * vals[i]))
+                    const px = i * step
+                    const py = bl - sign * amp * vals[i]
+                    if (i === 0) {
+                        d += " L " + px.toFixed(1) + " " + py.toFixed(1)
+                    } else {
+                        const ppx = (i - 1) * step
+                        const ppy = bl - sign * amp * vals[i - 1]
+                        const mx = (ppx + px) * 0.5
+                        const my = (ppy + py) * 0.5
+                        d += " Q " + ppx.toFixed(1) + " " + ppy.toFixed(1) + " " + mx.toFixed(1) + " " + my.toFixed(1)
+                    }
                 }
-                pts.push(Qt.point(waveBox.width, waveBox.baseLine))
-                return pts
+                const lastY = bl - sign * amp * vals[n - 1]
+                d += " L " + w.toFixed(1) + " " + lastY.toFixed(1) + " L " + w.toFixed(1) + " " + bl.toFixed(1) + " Z"
+                return d
             }
 
-            readonly property var topPts: ptsFor(1)
-            readonly property var botPts: root.mirrorY ? ptsFor(-1) : []
+            readonly property string topSvg: buildWaveSvg(1)
+            readonly property string botSvg: root.mirrorY ? buildWaveSvg(-1) : ""
 
             Shape {
                 anchors.fill: parent
+                preferredRendererType: Shape.CurveRenderer
                 ShapePath {
-                    fillColor: root.waveFill ? Qt.alpha(root.col1, 0.56) : "transparent"
-                    strokeColor: root.colorMode === "solid" ? Theme.white : root.col2
+                    fillColor: "transparent"
+                    strokeColor: root.colorMode === "solid" ? Theme.white : (root.colorMode === "rainbow" ? Theme.cyan : root.col2)
                     strokeWidth: Math.max(2, root.outW > 0 ? root.outW : 3 * root.uiScale)
                     joinStyle: ShapePath.RoundJoin
-                    PathPolyline { path: waveBox.topPts }
+                    fillGradient: root.waveFill ? topGrad : null
+                    PathSvg { path: waveBox.topSvg }
                 }
                 ShapePath {
-                    fillColor: (root.mirrorY && root.waveFill) ? Qt.alpha(root.col2, 0.42) : "transparent"
-                    strokeColor: root.mirrorY ? (root.colorMode === "solid" ? Theme.white : root.col1) : "transparent"
+                    fillColor: "transparent"
+                    strokeColor: root.mirrorY ? (root.colorMode === "solid" ? Theme.white : (root.colorMode === "rainbow" ? Theme.cyan : root.col1)) : "transparent"
                     strokeWidth: root.mirrorY ? Math.max(2, root.outW > 0 ? root.outW : 3 * root.uiScale) : 0
                     joinStyle: ShapePath.RoundJoin
-                    PathPolyline { path: waveBox.botPts }
+                    fillGradient: (root.mirrorY && root.waveFill) ? botGrad : null
+                    PathSvg { path: waveBox.botSvg }
                 }
+            }
+
+            LinearGradient {
+                id: topGrad
+                x1: 0; y1: 0; x2: waveBox.width; y2: 0
+                GradientStop { position: 0.0; color: Qt.alpha(root.colorMode === "rainbow" ? Theme.green : root.col1, 0.62) }
+                GradientStop { position: 0.33; color: Qt.alpha(root.colorMode === "rainbow" ? Theme.cyan : root.col1, 0.62) }
+                GradientStop { position: 0.66; color: Qt.alpha(root.colorMode === "rainbow" ? Theme.gold : (root.colorMode === "solid" ? root.col1 : root.col2), 0.62) }
+                GradientStop { position: 1.0; color: Qt.alpha(root.colorMode === "rainbow" ? Theme.red : (root.colorMode === "solid" ? root.col1 : root.col2), 0.62) }
+            }
+            LinearGradient {
+                id: botGrad
+                x1: 0; y1: 0; x2: waveBox.width; y2: 0
+                GradientStop { position: 0.0; color: Qt.alpha(root.colorMode === "rainbow" ? Theme.green : root.col1, 0.40) }
+                GradientStop { position: 0.33; color: Qt.alpha(root.colorMode === "rainbow" ? Theme.cyan : root.col1, 0.40) }
+                GradientStop { position: 0.66; color: Qt.alpha(root.colorMode === "rainbow" ? Theme.gold : (root.colorMode === "solid" ? root.col1 : root.col2), 0.40) }
+                GradientStop { position: 1.0; color: Qt.alpha(root.colorMode === "rainbow" ? Theme.red : (root.colorMode === "solid" ? root.col1 : root.col2), 0.40) }
             }
         }
     }
@@ -291,12 +331,13 @@ Item {
         anchors.fill: parent
         active: root.wType === "cava_horizon"
         sourceComponent: Item {
+            id: horBox
             anchors.fill: parent
             readonly property real barW: Math.max(2, (width - root.barGap * (root.barCount - 1)) / root.barCount)
 
             Rectangle {
                 anchors.left: parent.left; anchors.right: parent.right
-                y: Math.round(parent.height / 2 - 1)
+                y: Math.round(horBox.height / 2 - 1)
                 height: 2
                 color: Qt.rgba(1, 1, 1, 0.28)
             }
@@ -306,14 +347,15 @@ Item {
                 Rectangle {
                     required property int index
                     readonly property real v: index < root.displayVals.length ? root.displayVals[index] : 0
-                    readonly property real halfH: Math.max(2, v * (parent.height * 0.46))
-                    x: Math.round(index * (parent.barW + root.barGap))
-                    y: Math.round(parent.height / 2 - halfH)
-                    width: Math.ceil(parent.barW)
-                    height: Math.round(halfH * 2)
+                    readonly property real halfH: Math.max(2, v * (horBox.height * 0.46))
+                    readonly property color barCol: root.barColor(v, index, root.barCount)
+                    x: index * (horBox.barW + root.barGap)
+                    y: horBox.height / 2 - halfH
+                    width: horBox.barW
+                    height: halfH * 2
                     radius: root.roundedBars ? width / 2 : 0
-                    color: root.barColor(v, index, root.barCount)
-                    border.color: root.glowBars ? Qt.alpha(color, 0.55) : "transparent"
+                    color: barCol
+                    border.color: root.glowBars ? Qt.alpha(barCol, 0.55) : "transparent"
                     border.width: root.glowBars ? 2 : 0
                 }
             }
@@ -344,28 +386,29 @@ Item {
                     readonly property int lit: Math.round(v * barsBox.segs)
                     readonly property int peakSeg: Math.min(barsBox.segs - 1, Math.floor(pk * barsBox.segs))
 
-                    x: Math.round(index * (barsBox.barW + root.barGap))
+                    x: index * (barsBox.barW + root.barGap)
                     y: 0
-                    width: Math.ceil(barsBox.barW)
+                    width: barsBox.barW
                     height: barsBox.height
 
-                    // Upper / standard LED segments
+                    // Upper / standard LED segments (exact uniform spacing, zero rounding overlap!)
                     Repeater {
                         model: barsBox.segs
                         Rectangle {
                             required property int index
                             readonly property real frac: (index + 1) / barsBox.segs
                             readonly property bool isLit: index < col.lit
+                            readonly property color segCol: root.barColor(frac, col.index, barsBox.n)
                             visible: isLit || (barsBox.isBlocks && !root.previewMode)
                             x: 0
                             y: barsBox.mirrorY
-                                ? Math.round(barsBox.height / 2 - (index + 1) * barsBox.segH - index * root.segGap)
-                                : Math.round(barsBox.height - (index + 1) * barsBox.segH - index * root.segGap)
+                                ? (barsBox.height / 2 - (index + 1) * barsBox.segH - index * root.segGap)
+                                : (barsBox.height - (index + 1) * barsBox.segH - index * root.segGap)
                             width: col.width
-                            height: Math.ceil(barsBox.segH)
+                            height: barsBox.segH
                             radius: root.roundedBars ? Math.min(width, height) * 0.45 : 0
-                            color: isLit ? root.barColor(frac, col.index, barsBox.n) : Qt.rgba(0, 0, 0, 0.22)
-                            border.color: (isLit && barsBox.isBlocks && root.outW > 0) ? root.outCol : ((isLit && root.glowBars) ? Qt.alpha(color, 0.5) : "transparent")
+                            color: isLit ? segCol : Qt.rgba(0, 0, 0, 0.22)
+                            border.color: (isLit && barsBox.isBlocks && root.outW > 0) ? root.outCol : ((isLit && root.glowBars) ? Qt.alpha(segCol, 0.5) : "transparent")
                             border.width: (isLit && barsBox.isBlocks && root.outW > 0) ? Math.max(1, root.outW) : ((isLit && root.glowBars) ? 1.5 : 0)
                         }
                     }
@@ -377,13 +420,16 @@ Item {
                             required property int index
                             readonly property real frac: (index + 1) / barsBox.segs
                             readonly property bool isLit: index < col.lit
+                            readonly property color segCol: root.barColor(frac, col.index, barsBox.n)
                             visible: isLit || (barsBox.isBlocks && !root.previewMode)
                             x: 0
-                            y: Math.round(barsBox.height / 2 + index * (barsBox.segH + root.segGap))
+                            y: barsBox.height / 2 + index * (barsBox.segH + root.segGap)
                             width: col.width
-                            height: Math.ceil(barsBox.segH)
+                            height: barsBox.segH
                             radius: root.roundedBars ? Math.min(width, height) * 0.45 : 0
-                            color: isLit ? root.barColor(frac, col.index, barsBox.n) : Qt.rgba(0, 0, 0, 0.22)
+                            color: isLit ? segCol : Qt.rgba(0, 0, 0, 0.22)
+                            border.color: (isLit && barsBox.isBlocks && root.outW > 0) ? root.outCol : ((isLit && root.glowBars) ? Qt.alpha(segCol, 0.5) : "transparent")
+                            border.width: (isLit && barsBox.isBlocks && root.outW > 0) ? Math.max(1, root.outW) : ((isLit && root.glowBars) ? 1.5 : 0)
                         }
                     }
 
@@ -391,7 +437,7 @@ Item {
                     Rectangle {
                         visible: col.lit === 0 && !root.previewMode
                         x: 0
-                        y: barsBox.mirrorY ? Math.round(barsBox.height / 2 - 1) : Math.round(barsBox.height - 3)
+                        y: barsBox.mirrorY ? (barsBox.height / 2 - 1) : (barsBox.height - 3)
                         width: col.width
                         height: 2
                         color: Qt.rgba(1, 1, 1, 0.22)
@@ -402,19 +448,19 @@ Item {
                         visible: root.showPeaks && col.pk > 0.05
                         x: 0
                         y: barsBox.mirrorY
-                            ? Math.round(barsBox.height / 2 - (col.peakSeg + 1) * barsBox.segH - col.peakSeg * root.segGap)
-                            : Math.round(barsBox.height - (col.peakSeg + 1) * barsBox.segH - col.peakSeg * root.segGap)
+                            ? (barsBox.height / 2 - (col.peakSeg + 1) * barsBox.segH - col.peakSeg * root.segGap)
+                            : (barsBox.height - (col.peakSeg + 1) * barsBox.segH - col.peakSeg * root.segGap)
                         width: col.width
-                        height: Math.max(2, Math.round(barsBox.segH * 0.55))
+                        height: Math.max(2, barsBox.segH * 0.55)
                         color: Theme.white
                     }
 
                     // Crisp white peak cap (lower mirror)
                     Rectangle {
                         visible: barsBox.mirrorY && root.showPeaks && col.pk > 0.05
-                        readonly property real capH: Math.max(2, Math.round(barsBox.segH * 0.55))
+                        readonly property real capH: Math.max(2, barsBox.segH * 0.55)
                         x: 0
-                        y: Math.round(barsBox.height / 2 + col.peakSeg * (barsBox.segH + root.segGap) + barsBox.segH - capH)
+                        y: barsBox.height / 2 + col.peakSeg * (barsBox.segH + root.segGap) + barsBox.segH - capH
                         width: col.width
                         height: capH
                         color: Theme.white
@@ -424,8 +470,8 @@ Item {
         }
     }
 
-    // Optional center album art disc inside Sonic Ring EQ (with capped sourceSize!)
-    Rectangle {
+    // Optional center album art disc inside Sonic Ring EQ (true circular clip + capped sourceSize!)
+    ClippingRectangle {
         visible: root.wType === "cava_radial" && root.radialArt
         anchors.centerIn: parent
         readonly property real d: Math.max(24, Math.min(root.width, root.height) * 0.44)
@@ -435,6 +481,7 @@ Item {
         color: Theme.ink
         border.color: root.col1
         border.width: 2
+        contentInsideBorder: true
 
         Image {
             anchors.fill: parent

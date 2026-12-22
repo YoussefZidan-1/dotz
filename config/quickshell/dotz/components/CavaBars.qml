@@ -62,9 +62,9 @@ Item {
             readonly property int litSegs: Math.round(v * root.segs)
             readonly property int peakSeg: Math.min(root.segs - 1, Math.floor(pk * root.segs))
 
-            x: Math.round(index * (root.barW + root.gap))
+            x: index * (root.barW + root.gap)
             y: 0
-            width: Math.ceil(root.barW)
+            width: root.barW
             height: root.height
 
             Repeater {
@@ -74,9 +74,9 @@ Item {
                     readonly property real frac: (index + 1) / root.segs
                     readonly property bool lit: index < col.litSegs
                     x: 0
-                    y: Math.round(root.height - (index + 1) * root.segH - index * root.segGap)
+                    y: root.height - (index + 1) * root.segH - index * root.segGap
                     width: col.width
-                    height: Math.ceil(root.segH)
+                    height: root.segH
                     color: lit
                         ? (frac > 0.82 ? Theme.red : (frac > 0.56 ? Theme.gold : (frac > 0.30 ? Theme.cyan : Theme.green)))
                         : Theme.cavaIdle
@@ -87,9 +87,9 @@ Item {
             Rectangle {
                 visible: col.pk > 0.04
                 x: 0
-                y: Math.round(root.height - (col.peakSeg + 1) * root.segH - col.peakSeg * root.segGap)
+                y: root.height - (col.peakSeg + 1) * root.segH - col.peakSeg * root.segGap
                 width: col.width
-                height: Math.max(2, Math.round(root.segH * 0.6))
+                height: Math.max(2, root.segH * 0.6)
                 color: Theme.white
             }
         }

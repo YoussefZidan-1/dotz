@@ -21,8 +21,8 @@ Singleton {
     readonly property int rawBinCount: 48
 
     // Configurable live cava engine parameters (restart-debounced!)
-    // Default 30 FPS keeps spectrum silky while cutting CPU/GPU upload load in half!
-    property int engineFramerate: 30
+    // Runs at full silky 60 FPS whenever audio is active; drops to 0% repaints in silence!
+    property int engineFramerate: 60
     property string engineSource: "auto"
     property bool engineAutosens: true
     property int engineSensitivity: 100
@@ -158,10 +158,10 @@ Singleton {
                     if (nv > maxVal) maxVal = nv
                 }
 
-                // Silence gate: emit 6 trailing frames so gravity/peaks settle cleanly,
-                // then STOP bumping frameCounter so widgets burn 0% CPU & 0 GPU uploads!
-                if (maxVal < 0.005) {
-                    if (root._silentTicks >= 6) {
+                // Silence gate: wait 18 quiet frames (~300ms at 60 FPS) so even soft
+                // notes & full gravity falloff animate smoothly, then idle at 0% CPU!
+                if (maxVal <= 0.001) {
+                    if (root._silentTicks >= 18) {
                         root.hasSignal = false
                         return
                     }
