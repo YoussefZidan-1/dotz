@@ -877,11 +877,10 @@ PanelWindow {
         }
 
         // ---- LAZY LEFT-SIDE KDE WIDGET EXPLORER DRAWER (0 bytes when closed!) ----
+        // Unsized Loader (or LazyLoader) so Qt NEVER forces width/height to 1920x1080!
         Loader {
             id: menuLoader
             active: Depth.editMode && Depth.widgetMenuOpen
-            width: parent.width
-            height: parent.height
             sourceComponent: Component {
                 DepthWidgetMenu {
                     property bool userDragged: false
@@ -890,11 +889,11 @@ PanelWindow {
                     open: true
                     x: userDragged ? dragX : 16
                     y: userDragged ? dragY : 78
-                    height: Math.min(menuLoader.height - 134, 680)
+                    height: Math.min(editRoot.height - 134, 680)
                     onDraggedTo: (nx, ny) => {
                         userDragged = true
-                        dragX = Math.max(10, Math.min(menuLoader.width - width - 10, nx))
-                        dragY = Math.max(70, Math.min(menuLoader.height - height - 10, ny))
+                        dragX = Math.max(10, Math.min(editRoot.width - width - 10, nx))
+                        dragY = Math.max(70, Math.min(editRoot.height - height - 10, ny))
                     }
                 }
             }
@@ -904,8 +903,6 @@ PanelWindow {
         Loader {
             id: inspLoader
             active: Depth.editMode && Depth.inspectorOpen
-            width: parent.width
-            height: parent.height
             sourceComponent: Component {
                 DepthWidgetInspector {
                     property bool userDragged: false
@@ -913,13 +910,13 @@ PanelWindow {
                     property real dragY: 0
                     readonly property bool widgetOnRight: !!win.selWidget && (Number(win.selWidget.x) || 0.5) > 0.52
                     open: true
-                    x: userDragged ? dragX : (widgetOnRight ? 16 : Math.max(16, inspLoader.width - width - 16))
+                    x: userDragged ? dragX : (widgetOnRight ? 16 : Math.max(16, editRoot.width - width - 16))
                     y: userDragged ? dragY : 78
-                    height: Math.min(inspLoader.height - 134, 720)
+                    height: Math.min(editRoot.height - 134, 720)
                     onDraggedTo: (nx, ny) => {
                         userDragged = true
-                        dragX = Math.max(10, Math.min(inspLoader.width - width - 10, nx))
-                        dragY = Math.max(70, Math.min(inspLoader.height - height - 10, ny))
+                        dragX = Math.max(10, Math.min(editRoot.width - width - 10, nx))
+                        dragY = Math.max(70, Math.min(editRoot.height - height - 10, ny))
                     }
                     Behavior on x { enabled: !userDragged; SpringAnimation { spring: 5.5; damping: 0.42 } }
                 }
