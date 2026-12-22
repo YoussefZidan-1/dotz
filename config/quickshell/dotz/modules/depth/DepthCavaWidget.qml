@@ -61,6 +61,7 @@ Item {
     property var smoothVals: []
     property var peaks: []
     property double lastPaintMs: 0
+    property bool _settledZero: false
 
     function computePreviewValues() {
         const n = root.barCount
@@ -121,6 +122,7 @@ Item {
         const nextPeaks = new Array(n)
         const s = root.smoothFactor
         const g = root.gravityStep
+        let peakMax = 0
         for (let k = 0; k < n; k++) {
             const prevS = k < root.smoothVals.length ? root.smoothVals[k] : 0
             const tgt = raw[k]
@@ -130,10 +132,14 @@ Item {
             nextSmooth[k] = cur
 
             const prevP = k < root.peaks.length ? root.peaks[k] : 0
-            nextPeaks[k] = cur >= prevP ? cur : Math.max(0, prevP - g)
+            const pk = cur >= prevP ? cur : Math.max(0, prevP - g)
+            nextPeaks[k] = pk
+            if (cur > peakMax) peakMax = cur
+            if (pk > peakMax) peakMax = pk
         }
         root.smoothVals = nextSmooth
         root.peaks = nextPeaks
+        root._settledZero = (peakMax < 0.004)
     }
 
     function barColor(fracY, i, n) {
@@ -166,10 +172,22 @@ Item {
         ctx.fill()
     }
 
+    Timer {
+        id: settleTimer
+        interval: 34
+        repeat: true
+        running: !Cava.hasSignal && !root._settledZero && root.visible && !root.previewMode
+        onTriggered: {
+            root.processFrame()
+            vizCanvas.requestPaint()
+        }
+    }
+
     Connections {
         target: Cava
         function onFrameCounterChanged() {
             if (!root.visible || root.previewMode) return
+            if (!Cava.hasSignal && root._settledZero) return
             const now = Date.now()
             const minInterval = 1000 / Math.max(10, root.targetFps)
             if (now - root.lastPaintMs < minInterval * 0.85) return

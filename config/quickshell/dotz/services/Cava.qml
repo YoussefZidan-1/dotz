@@ -21,7 +21,8 @@ Singleton {
     readonly property int rawBinCount: 48
 
     // Configurable live cava engine parameters (restart-debounced!)
-    property int engineFramerate: 60
+    // Default 30 FPS keeps spectrum silky while cutting CPU/GPU upload load in half!
+    property int engineFramerate: 30
     property string engineSource: "auto"
     property bool engineAutosens: true
     property int engineSensitivity: 100
@@ -43,6 +44,8 @@ Singleton {
     property bool running: proc.running
     property bool available: true
     property int frameCounter: 0
+    property bool hasSignal: false
+    property int _silentTicks: 0
 
     readonly property string configPath: "/tmp/dotz-cava.conf"
     readonly property string configContent:
@@ -146,24 +149,43 @@ Singleton {
                 if (!line) return
                 const parts = line.trim().split(";")
                 const rn = root.rawBinCount
+                let maxVal = 0
                 const raw = new Array(rn)
                 for (let i = 0; i < rn; i++) {
                     const v = i < parts.length ? parseInt(parts[i], 10) : 0
-                    raw[i] = isNaN(v) ? 0 : Math.max(0, Math.min(1, v / 100))
+                    const nv = isNaN(v) ? 0 : Math.max(0, Math.min(1, v / 100))
+                    raw[i] = nv
+                    if (nv > maxVal) maxVal = nv
                 }
+
+                // Silence gate: emit 6 trailing frames so gravity/peaks settle cleanly,
+                // then STOP bumping frameCounter so widgets burn 0% CPU & 0 GPU uploads!
+                if (maxVal < 0.005) {
+                    if (root._silentTicks >= 6) {
+                        root.hasSignal = false
+                        return
+                    }
+                    root._silentTicks++
+                } else {
+                    root._silentTicks = 0
+                    root.hasSignal = true
+                }
+
                 root.rawValues = raw
 
-                // Downsample smoothly to 28 legacy bars for MediaView/Popup
-                const bn = root.barCount
-                const next = new Array(bn)
-                for (let j = 0; j < bn; j++) {
-                    const pos = (j / Math.max(1, bn - 1)) * (rn - 1)
-                    const lo = Math.floor(pos)
-                    const hi = Math.min(rn - 1, lo + 1)
-                    const f = pos - lo
-                    next[j] = raw[lo] * (1 - f) + raw[hi] * f
+                // Downsample smoothly to 28 legacy bars only when MediaView/Popup needs them
+                if (root.active) {
+                    const bn = root.barCount
+                    const next = new Array(bn)
+                    for (let j = 0; j < bn; j++) {
+                        const pos = (j / Math.max(1, bn - 1)) * (rn - 1)
+                        const lo = Math.floor(pos)
+                        const hi = Math.min(rn - 1, lo + 1)
+                        const f = pos - lo
+                        next[j] = raw[lo] * (1 - f) + raw[hi] * f
+                    }
+                    root.values = next
                 }
-                root.values = next
                 root.frameCounter++
             }
         }
