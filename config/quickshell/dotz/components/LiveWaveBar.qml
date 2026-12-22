@@ -44,6 +44,14 @@ Item {
 
     implicitHeight: Math.max(16, Math.round(18 * uiScale))
 
+    NumberAnimation on phase {
+        from: 0
+        to: root.period
+        duration: 2100
+        loops: Animation.Infinite
+        running: root.active && root.playing && root.visible && waveClip.width > 10
+    }
+
     Item {
         id: waveClip
         anchors.left: parent.left
@@ -52,14 +60,6 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         height: parent.height
         clip: true
-
-        NumberAnimation on phase {
-            from: 0
-            to: root.period
-            duration: 2100
-            loops: Animation.Infinite
-            running: root.active && root.playing && root.visible && waveClip.width > 10
-        }
 
         // Subtle horizontal baseline rail
         Rectangle {
