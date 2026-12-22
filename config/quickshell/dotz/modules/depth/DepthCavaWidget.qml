@@ -1,13 +1,14 @@
 import QtQuick
-import Quickshell.Widgets
+import QtQuick.Shapes
 import qs.theme
 import qs.components
 import qs.services
 
-// Renders all 6 customizable Layer 2 CAVA Audio Visualizer widgets with
-// INDEPENDENT per-widget DSP (smoothing, gravity, noise gate, low/high freq
-// cutoffs, reverse, horizontal mirror, monstercat envelope, target FPS throttle!)
-// fed by the single shared 48-bin `Cava.rawValues` stream.
+// Renders all 6 customizable Layer 2 CAVA Audio Visualizer widgets using
+// 100% PURE GPU SCENE GRAPH primitives (batched Rectangles + flat Shape polyline).
+// ZERO software Canvas! ZERO RGBA texture uploads!
+// Cost scales ONLY with barCount — resizing a widget from 200px to 4K (3840×1080)
+// takes the EXACT SAME tiny CPU/GPU time even while music is blasting!
 Item {
     id: root
 
@@ -43,9 +44,9 @@ Item {
     readonly property bool reverseBars: !!(widget && widget.cavaReverse)
     readonly property bool mirrorX: !!(widget && widget.cavaMirrorX)
     readonly property bool monstercat: !!(widget && widget.cavaMonstercat)
-    readonly property int targetFps: Math.max(10, Math.min(120, widget && widget.cavaFramerate !== undefined ? Math.round(Number(widget.cavaFramerate)) : 60))
+    readonly property int targetFps: Math.max(10, Math.min(120, widget && widget.cavaFramerate !== undefined ? Math.round(Number(widget.cavaFramerate)) : 30))
 
-    // Unlimited direct crisp canvas resolution (customWidth/customHeight overrides vizWidth/vizHeight!)
+    // Unlimited direct crisp vector size (customWidth/customHeight overrides vizWidth/vizHeight!)
     readonly property real padSubtract: (!previewMode && widget && widget.bgEnabled) ? ((Number(widget.bgPadding) || 18) * 2 + (Number(widget.bgSlant) || 0)) : 0
     readonly property real padVSubtract: (!previewMode && widget && widget.bgEnabled) ? Math.max(12, (Number(widget.bgPadding) || 18) * 1.2) : 0
     readonly property real baseW: widget && widget.vizWidth !== undefined ? Number(widget.vizWidth) : (wType === "cava_radial" ? 260 : 560)
@@ -61,7 +62,16 @@ Item {
     property var smoothVals: []
     property var peaks: []
     property double lastPaintMs: 0
-    property bool _settledZero: false
+    property bool _settledZero: true
+
+    readonly property var displayVals: previewMode ? computePreviewValues() : (smoothVals.length === barCount ? smoothVals : zeroArray(barCount))
+    readonly property var displayPeaks: previewMode ? displayVals : (peaks.length === barCount ? peaks : zeroArray(barCount))
+
+    function zeroArray(n) {
+        const a = new Array(n)
+        for (let i = 0; i < n; i++) a[i] = 0
+        return a
+    }
 
     function computePreviewValues() {
         const n = root.barCount
@@ -75,6 +85,18 @@ Item {
         return out
     }
 
+    function barColor(fracY, i, n) {
+        if (root.colorMode === "rainbow") {
+            return Qt.hsla(((i / Math.max(1, n)) * 0.83) % 1.0, 0.92, 0.58, 1.0)
+        }
+        if (root.colorMode === "solid") return root.col1
+        if (root.colorMode === "dual") return fracY > 0.52 ? root.col2 : root.col1
+        if (fracY > 0.80) return Theme.red
+        if (fracY > 0.54) return Theme.gold
+        if (fracY > 0.28) return Theme.cyan
+        return Theme.green
+    }
+
     function processFrame() {
         const src = Cava.rawValues || []
         const sLen = src.length
@@ -86,10 +108,7 @@ Item {
         const span = Math.max(1, endBin - startBin)
 
         for (let i = 0; i < n; i++) {
-            if (sLen === 0) {
-                raw[i] = 0
-                continue
-            }
+            if (sLen === 0) { raw[i] = 0; continue }
             let t = i / Math.max(1, n - 1)
             if (root.mirrorX) t = Math.abs(t * 2 - 1)
             if (root.reverseBars) t = 1 - t
@@ -102,7 +121,7 @@ Item {
             raw[i] = Math.max(0, Math.min(1.0, v))
         }
 
-        // Optional Monstercat-style neighbor envelope smoothing
+        // Optional Monstercat neighbor envelope smoothing
         if (root.monstercat && n > 2) {
             const m = raw.slice()
             for (let a = 0; a < n; a++) {
@@ -117,7 +136,6 @@ Item {
             }
         }
 
-        // Per-widget temporal smoothing & gravity falloff
         const nextSmooth = new Array(n)
         const nextPeaks = new Array(n)
         const s = root.smoothFactor
@@ -126,8 +144,9 @@ Item {
         for (let k = 0; k < n; k++) {
             const prevS = k < root.smoothVals.length ? root.smoothVals[k] : 0
             const tgt = raw[k]
-            // Rise fast, fall with widget's own smoothing + gravity!
-            let cur = tgt >= prevS ? (prevS * (s * 0.45) + tgt * (1 - s * 0.45)) : Math.max(tgt, prevS - Math.max(g * 0.55, (prevS - tgt) * (1 - s)))
+            let cur = tgt >= prevS
+                ? (prevS * (s * 0.45) + tgt * (1 - s * 0.45))
+                : Math.max(tgt, prevS - Math.max(g * 0.55, (prevS - tgt) * (1 - s)))
             cur = Math.max(0, Math.min(1.0, cur))
             nextSmooth[k] = cur
 
@@ -142,45 +161,13 @@ Item {
         root._settledZero = (peakMax < 0.004)
     }
 
-    function barColor(fracY, i, n) {
-        if (root.colorMode === "rainbow") {
-            const hue = ((i / Math.max(1, n)) * 300) % 360
-            return "hsl(" + Math.round(hue) + ",92%,58%)"
-        }
-        if (root.colorMode === "solid") return String(root.col1)
-        if (root.colorMode === "dual") return fracY > 0.52 ? String(root.col2) : String(root.col1)
-        if (fracY > 0.80) return String(Theme.red)
-        if (fracY > 0.54) return String(Theme.gold)
-        if (fracY > 0.28) return String(Theme.cyan)
-        return String(Theme.green)
-    }
-
-    function roundRect(ctx, x, y, w, h, r) {
-        const rr = Math.min(r, w / 2, h / 2)
-        if (rr <= 0.5) { ctx.fillRect(x, y, w, h); return }
-        ctx.beginPath()
-        ctx.moveTo(x + rr, y)
-        ctx.lineTo(x + w - rr, y)
-        ctx.quadraticCurveTo(x + w, y, x + w, y + rr)
-        ctx.lineTo(x + w, y + h - rr)
-        ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h)
-        ctx.lineTo(x + rr, y + h)
-        ctx.quadraticCurveTo(x, y + h, x, y + h - rr)
-        ctx.lineTo(x, y + rr)
-        ctx.quadraticCurveTo(x, y, x + rr, y)
-        ctx.closePath()
-        ctx.fill()
-    }
-
+    // Smooth gravity settle after audio stops -> self-pauses at 0% CPU!
     Timer {
         id: settleTimer
         interval: 34
         repeat: true
         running: !Cava.hasSignal && !root._settledZero && root.visible && !root.previewMode
-        onTriggered: {
-            root.processFrame()
-            vizCanvas.requestPaint()
-        }
+        onTriggered: root.processFrame()
     }
 
     Connections {
@@ -193,232 +180,252 @@ Item {
             if (now - root.lastPaintMs < minInterval * 0.85) return
             root.lastPaintMs = now
             root.processFrame()
-            vizCanvas.requestPaint()
         }
     }
 
-    onWTypeChanged: vizCanvas.requestPaint()
-    onBarCountChanged: vizCanvas.requestPaint()
-    onSegmentsChanged: vizCanvas.requestPaint()
-    onBarGapChanged: vizCanvas.requestPaint()
-    onSegGapChanged: vizCanvas.requestPaint()
-    onColorModeChanged: vizCanvas.requestPaint()
-    onCol1Changed: vizCanvas.requestPaint()
-    onCol2Changed: vizCanvas.requestPaint()
-    onShowPeaksChanged: vizCanvas.requestPaint()
-    onMirrorYChanged: vizCanvas.requestPaint()
-    onMirrorXChanged: vizCanvas.requestPaint()
-    onReverseBarsChanged: vizCanvas.requestPaint()
-    onRoundedBarsChanged: vizCanvas.requestPaint()
-    onGlowBarsChanged: vizCanvas.requestPaint()
-    onWaveFillChanged: vizCanvas.requestPaint()
-    onInnerRChanged: vizCanvas.requestPaint()
-    onSensChanged: vizCanvas.requestPaint()
-    onWidthChanged: vizCanvas.requestPaint()
-    onHeightChanged: vizCanvas.requestPaint()
-
-    Canvas {
-        id: vizCanvas
+    // ---- 1) SONIC RING EQ (360° RADIAL — pure GPU rotated Rectangles!) ----
+    Loader {
         anchors.fill: parent
-        Component.onCompleted: requestPaint()
+        active: root.wType === "cava_radial"
+        sourceComponent: Item {
+            id: radBox
+            anchors.fill: parent
+            readonly property real minSide: Math.min(width, height)
+            readonly property real baseR: Math.min(minSide * 0.36, root.innerR * (minSide / Math.max(1, 260 * root.uiScale)))
+            readonly property real maxLen: Math.max(6, minSide * 0.48 - baseR)
+            readonly property real barW: Math.max(2, (2 * Math.PI * baseR / root.barCount) - root.barGap * 0.65)
 
-        onPaint: {
-            const ctx = getContext("2d")
-            const w = width
-            const h = height
-            ctx.reset()
-            if (w <= 2 || h <= 2) return
-
-            const vals = root.previewMode ? root.computePreviewValues() : (root.smoothVals.length === root.barCount ? root.smoothVals : new Array(root.barCount).fill(0))
-            const n = vals.length
-            const pks = root.previewMode ? vals : root.peaks
-
-            if (root.glowBars) {
-                ctx.shadowBlur = Math.max(4, 12 * root.uiScale)
-                ctx.shadowColor = String(root.col1)
-            } else {
-                ctx.shadowBlur = 0
+            // Ring outline
+            Rectangle {
+                anchors.centerIn: parent
+                width: Math.round(radBox.baseR * 2)
+                height: width
+                radius: width / 2
+                color: "transparent"
+                border.color: root.col1
+                border.width: Math.max(1.5, 2.2 * root.uiScale)
             }
 
-            // ---- 1) SONIC RING EQ (360° RADIAL) ----
-            if (root.wType === "cava_radial") {
-                const cx = w / 2, cy = h / 2
-                const minSide = Math.min(w, h)
-                const baseR = Math.min(minSide * 0.36, root.innerR * (minSide / Math.max(1, 260 * root.uiScale)))
-                const maxLen = Math.max(6, minSide * 0.48 - baseR)
-                const barW = Math.max(2, (2 * Math.PI * baseR / n) - root.barGap * 0.65)
+            Repeater {
+                model: root.barCount
+                Item {
+                    id: spoke
+                    required property int index
+                    readonly property real v: index < root.displayVals.length ? root.displayVals[index] : 0
+                    readonly property real pk: index < root.displayPeaks.length ? root.displayPeaks[index] : 0
+                    readonly property real angDeg: (index / root.barCount) * 360 - 90
+                    x: radBox.width / 2
+                    y: radBox.height / 2
+                    width: 0; height: 0
+                    rotation: angDeg
 
-                ctx.beginPath()
-                ctx.arc(cx, cy, baseR, 0, Math.PI * 2)
-                ctx.lineWidth = Math.max(1.5, 2.2 * root.uiScale)
-                ctx.strokeStyle = root.col1
-                ctx.stroke()
-
-                for (let i = 0; i < n; i++) {
-                    const ang = (i / n) * Math.PI * 2 - Math.PI / 2
-                    const v = vals[i]
-                    const len = Math.max(2, v * maxLen)
-                    ctx.beginPath()
-                    ctx.moveTo(cx + Math.cos(ang) * (baseR + 3), cy + Math.sin(ang) * (baseR + 3))
-                    ctx.lineTo(cx + Math.cos(ang) * (baseR + 3 + len), cy + Math.sin(ang) * (baseR + 3 + len))
-                    ctx.lineWidth = barW
-                    ctx.lineCap = root.roundedBars ? "round" : "butt"
-                    ctx.strokeStyle = root.barColor(v, i, n)
-                    ctx.stroke()
-
-                    if (root.showPeaks && i < pks.length && pks[i] > 0.08) {
-                        const pr = baseR + 6 + pks[i] * maxLen
-                        ctx.beginPath()
-                        ctx.arc(cx + Math.cos(ang) * pr, cy + Math.sin(ang) * pr, Math.max(1.5, barW * 0.42), 0, Math.PI * 2)
-                        ctx.fillStyle = "#FFFFFF"
-                        ctx.fill()
-                    }
-                }
-                return
-            }
-
-            // ---- 2) CYBER WAVE (SMOOTH AREA RIBBON) ----
-            if (root.wType === "cava_wave") {
-                const step = w / Math.max(1, n - 1)
-                const baseLine = root.mirrorY ? h / 2 : h - 4
-                const grad = ctx.createLinearGradient(0, 0, w, 0)
-                if (root.colorMode === "rainbow") {
-                    grad.addColorStop(0.0, "#00A838")
-                    grad.addColorStop(0.33, "#28D8FF")
-                    grad.addColorStop(0.66, "#F8E000")
-                    grad.addColorStop(1.0, "#D81800")
-                } else {
-                    grad.addColorStop(0.0, String(root.col1))
-                    grad.addColorStop(1.0, root.colorMode === "solid" ? String(root.col1) : String(root.col2))
-                }
-
-                function buildCurve(sign) {
-                    ctx.beginPath()
-                    ctx.moveTo(0, baseLine)
-                    for (let i = 0; i < n; i++) {
-                        const amp = (root.mirrorY ? (h * 0.46) : (h * 0.88)) * vals[i]
-                        const px = i * step
-                        const py = baseLine - sign * amp
-                        if (i === 0) ctx.lineTo(px, py)
-                        else {
-                            const prevAmp = (root.mirrorY ? (h * 0.46) : (h * 0.88)) * vals[i - 1]
-                            const mx = ((i - 1) * step + px) / 2
-                            const my = ((baseLine - sign * prevAmp) + py) / 2
-                            ctx.quadraticCurveTo((i - 1) * step, baseLine - sign * prevAmp, mx, my)
-                        }
-                    }
-                    ctx.lineTo(w, baseLine - sign * (root.mirrorY ? h * 0.46 : h * 0.88) * vals[n - 1])
-                    ctx.lineTo(w, baseLine)
-                    ctx.closePath()
-                }
-
-                buildCurve(1)
-                if (root.waveFill) {
-                    ctx.globalAlpha = 0.62
-                    ctx.fillStyle = grad
-                    ctx.fill()
-                    ctx.globalAlpha = 1.0
-                }
-                ctx.lineWidth = Math.max(2, root.outW > 0 ? root.outW : 3 * root.uiScale)
-                ctx.strokeStyle = root.colorMode === "solid" ? "#FFFFFF" : grad
-                ctx.stroke()
-
-                if (root.mirrorY) {
-                    buildCurve(-1)
-                    if (root.waveFill) {
-                        ctx.globalAlpha = 0.40
-                        ctx.fillStyle = grad
-                        ctx.fill()
-                        ctx.globalAlpha = 1.0
-                    }
-                    ctx.stroke()
-                }
-                return
-            }
-
-            // ---- 3) HORIZON PULSE LINE ----
-            if (root.wType === "cava_horizon") {
-                const barW = Math.max(2, (w - root.barGap * (n - 1)) / n)
-                const mid = h / 2
-                ctx.fillStyle = "rgba(255,255,255,0.28)"
-                ctx.fillRect(0, mid - 1, w, 2)
-                for (let i = 0; i < n; i++) {
-                    const bx = i * (barW + root.barGap)
-                    const halfH = Math.max(2, vals[i] * (h * 0.46))
-                    ctx.fillStyle = root.barColor(vals[i], i, n)
-                    root.roundRect(ctx, bx, mid - halfH, barW, halfH * 2, root.roundedBars ? barW / 2 : 0)
-                }
-                return
-            }
-
-            // ---- 4) BARS / MIRROR / MATRIX BLOCKS ----
-            const barW = Math.max(2, (w - root.barGap * (n - 1)) / n)
-            const segs = root.mirrorY ? Math.max(3, Math.floor(root.segments / 2)) : root.segments
-            const availH = root.mirrorY ? (h / 2 - 2) : h
-            const segH = Math.max(1.5, (availH - root.segGap * (segs - 1)) / segs)
-            const isBlocks = root.wType === "cava_blocks"
-
-            for (let i = 0; i < n; i++) {
-                const bx = Math.round(i * (barW + root.barGap))
-                const v = vals[i]
-                const lit = Math.round(v * segs)
-
-                for (let s = 0; s < segs; s++) {
-                    const frac = (s + 1) / segs
-                    if (s >= lit) {
-                        if (isBlocks && !root.previewMode) {
-                            ctx.fillStyle = "rgba(0,0,0,0.22)"
-                            const byIdle = root.mirrorY ? Math.round(h / 2 - (s + 1) * segH - s * root.segGap) : Math.round(h - (s + 1) * segH - s * root.segGap)
-                            ctx.fillRect(bx, byIdle, Math.ceil(barW), Math.ceil(segH))
-                        }
-                        continue
+                    Rectangle {
+                        x: radBox.baseR + 3
+                        y: -radBox.barW / 2
+                        width: Math.max(2, spoke.v * radBox.maxLen)
+                        height: radBox.barW
+                        radius: root.roundedBars ? height / 2 : 0
+                        color: root.barColor(spoke.v, spoke.index, root.barCount)
                     }
 
-                    ctx.fillStyle = root.barColor(frac, i, n)
-                    if (root.mirrorY) {
-                        const topY = Math.round(h / 2 - (s + 1) * segH - s * root.segGap)
-                        const botY = Math.round(h / 2 + s * (segH + root.segGap))
-                        const r = root.roundedBars ? Math.min(barW, segH) * 0.45 : 0
-                        root.roundRect(ctx, bx, topY, Math.ceil(barW), Math.ceil(segH), r)
-                        root.roundRect(ctx, bx, botY, Math.ceil(barW), Math.ceil(segH), r)
-                    } else {
-                        const by = Math.round(h - (s + 1) * segH - s * root.segGap)
-                        const r = root.roundedBars ? Math.min(barW, segH) * 0.45 : 0
-                        root.roundRect(ctx, bx, by, Math.ceil(barW), Math.ceil(segH), r)
-                        if (isBlocks && root.outW > 0) {
-                            ctx.strokeStyle = root.outCol
-                            ctx.lineWidth = Math.max(1, root.outW)
-                            ctx.strokeRect(bx + 0.5, by + 0.5, Math.ceil(barW) - 1, Math.ceil(segH) - 1)
-                        }
-                    }
-                }
-
-                if (lit === 0 && !root.previewMode) {
-                    ctx.fillStyle = "rgba(255,255,255,0.22)"
-                    if (root.mirrorY) ctx.fillRect(bx, Math.round(h / 2 - 1), Math.ceil(barW), 2)
-                    else ctx.fillRect(bx, Math.round(h - 3), Math.ceil(barW), 2)
-                }
-
-                if (root.showPeaks && i < pks.length && pks[i] > 0.05) {
-                    const ps = Math.min(segs - 1, Math.floor(pks[i] * segs))
-                    ctx.fillStyle = "#FFFFFF"
-                    const capH = Math.max(2, Math.round(segH * 0.55))
-                    if (root.mirrorY) {
-                        const topPy = Math.round(h / 2 - (ps + 1) * segH - ps * root.segGap)
-                        const botPy = Math.round(h / 2 + ps * (segH + root.segGap) + segH - capH)
-                        ctx.fillRect(bx, topPy, Math.ceil(barW), capH)
-                        ctx.fillRect(bx, botPy, Math.ceil(barW), capH)
-                    } else {
-                        const py = Math.round(h - (ps + 1) * segH - ps * root.segGap)
-                        ctx.fillRect(bx, py, Math.ceil(barW), capH)
+                    Rectangle {
+                        visible: root.showPeaks && spoke.pk > 0.08
+                        readonly property real d: Math.max(3, radBox.barW * 0.84)
+                        x: radBox.baseR + 6 + spoke.pk * radBox.maxLen - d / 2
+                        y: -d / 2
+                        width: d; height: d; radius: d / 2
+                        color: Theme.white
                     }
                 }
             }
         }
     }
 
-    // Optional live album art circle nestled inside the Sonic Ring EQ core!
-    ClippingRectangle {
+    // ---- 2) CYBER WAVE (single flat GPU PathPolyline Shape!) ----
+    Loader {
+        anchors.fill: parent
+        active: root.wType === "cava_wave"
+        sourceComponent: Item {
+            id: waveBox
+            anchors.fill: parent
+            readonly property real baseLine: root.mirrorY ? height / 2 : height - 4
+            readonly property real ampScale: root.mirrorY ? (height * 0.46) : (height * 0.88)
+
+            function ptsFor(sign) {
+                const vals = root.displayVals
+                const n = vals.length
+                const step = waveBox.width / Math.max(1, n - 1)
+                const pts = [Qt.point(0, waveBox.baseLine)]
+                for (let i = 0; i < n; i++) {
+                    pts.push(Qt.point(i * step, waveBox.baseLine - sign * waveBox.ampScale * vals[i]))
+                }
+                pts.push(Qt.point(waveBox.width, waveBox.baseLine))
+                return pts
+            }
+
+            readonly property var topPts: ptsFor(1)
+            readonly property var botPts: root.mirrorY ? ptsFor(-1) : []
+
+            Shape {
+                anchors.fill: parent
+                ShapePath {
+                    fillColor: root.waveFill ? Qt.alpha(root.col1, 0.56) : "transparent"
+                    strokeColor: root.colorMode === "solid" ? Theme.white : root.col2
+                    strokeWidth: Math.max(2, root.outW > 0 ? root.outW : 3 * root.uiScale)
+                    joinStyle: ShapePath.RoundJoin
+                    PathPolyline { path: waveBox.topPts }
+                }
+                ShapePath {
+                    fillColor: (root.mirrorY && root.waveFill) ? Qt.alpha(root.col2, 0.42) : "transparent"
+                    strokeColor: root.mirrorY ? (root.colorMode === "solid" ? Theme.white : root.col1) : "transparent"
+                    strokeWidth: root.mirrorY ? Math.max(2, root.outW > 0 ? root.outW : 3 * root.uiScale) : 0
+                    joinStyle: ShapePath.RoundJoin
+                    PathPolyline { path: waveBox.botPts }
+                }
+            }
+        }
+    }
+
+    // ---- 3) HORIZON PULSE LINE (1 GPU Rectangle per bar!) ----
+    Loader {
+        anchors.fill: parent
+        active: root.wType === "cava_horizon"
+        sourceComponent: Item {
+            anchors.fill: parent
+            readonly property real barW: Math.max(2, (width - root.barGap * (root.barCount - 1)) / root.barCount)
+
+            Rectangle {
+                anchors.left: parent.left; anchors.right: parent.right
+                y: Math.round(parent.height / 2 - 1)
+                height: 2
+                color: Qt.rgba(1, 1, 1, 0.28)
+            }
+
+            Repeater {
+                model: root.barCount
+                Rectangle {
+                    required property int index
+                    readonly property real v: index < root.displayVals.length ? root.displayVals[index] : 0
+                    readonly property real halfH: Math.max(2, v * (parent.height * 0.46))
+                    x: Math.round(index * (parent.barW + root.barGap))
+                    y: Math.round(parent.height / 2 - halfH)
+                    width: Math.ceil(parent.barW)
+                    height: Math.round(halfH * 2)
+                    radius: root.roundedBars ? width / 2 : 0
+                    color: root.barColor(v, index, root.barCount)
+                    border.color: root.glowBars ? Qt.alpha(color, 0.55) : "transparent"
+                    border.width: root.glowBars ? 2 : 0
+                }
+            }
+        }
+    }
+
+    // ---- 4) BARS / MIRROR / MATRIX BLOCKS (batched pure GPU Rectangles — 1 draw call!) ----
+    Loader {
+        anchors.fill: parent
+        active: root.wType !== "cava_radial" && root.wType !== "cava_wave" && root.wType !== "cava_horizon"
+        sourceComponent: Item {
+            id: barsBox
+            anchors.fill: parent
+            readonly property int n: root.barCount
+            readonly property real barW: Math.max(2, (width - root.barGap * (n - 1)) / n)
+            readonly property int segs: root.mirrorY ? Math.max(3, Math.floor(root.segments / 2)) : root.segments
+            readonly property real availH: root.mirrorY ? (height / 2 - 2) : height
+            readonly property real segH: Math.max(1.5, (availH - root.segGap * (segs - 1)) / segs)
+            readonly property bool isBlocks: root.wType === "cava_blocks"
+
+            Repeater {
+                model: barsBox.n
+                Item {
+                    id: col
+                    required property int index
+                    readonly property real v: index < root.displayVals.length ? root.displayVals[index] : 0
+                    readonly property real pk: index < root.displayPeaks.length ? root.displayPeaks[index] : 0
+                    readonly property int lit: Math.round(v * barsBox.segs)
+                    readonly property int peakSeg: Math.min(barsBox.segs - 1, Math.floor(pk * barsBox.segs))
+
+                    x: Math.round(index * (barsBox.barW + root.barGap))
+                    y: 0
+                    width: Math.ceil(barsBox.barW)
+                    height: barsBox.height
+
+                    // Upper / standard LED segments
+                    Repeater {
+                        model: barsBox.segs
+                        Rectangle {
+                            required property int index
+                            readonly property real frac: (index + 1) / barsBox.segs
+                            readonly property bool isLit: index < col.lit
+                            visible: isLit || (barsBox.isBlocks && !root.previewMode)
+                            x: 0
+                            y: barsBox.mirrorY
+                                ? Math.round(barsBox.height / 2 - (index + 1) * barsBox.segH - index * root.segGap)
+                                : Math.round(barsBox.height - (index + 1) * barsBox.segH - index * root.segGap)
+                            width: col.width
+                            height: Math.ceil(barsBox.segH)
+                            radius: root.roundedBars ? Math.min(width, height) * 0.45 : 0
+                            color: isLit ? root.barColor(frac, col.index, barsBox.n) : Qt.rgba(0, 0, 0, 0.22)
+                            border.color: (isLit && barsBox.isBlocks && root.outW > 0) ? root.outCol : ((isLit && root.glowBars) ? Qt.alpha(color, 0.5) : "transparent")
+                            border.width: (isLit && barsBox.isBlocks && root.outW > 0) ? Math.max(1, root.outW) : ((isLit && root.glowBars) ? 1.5 : 0)
+                        }
+                    }
+
+                    // Mirrored lower LED segments (only instantiated when mirrorY is true!)
+                    Repeater {
+                        model: barsBox.mirrorY ? barsBox.segs : 0
+                        Rectangle {
+                            required property int index
+                            readonly property real frac: (index + 1) / barsBox.segs
+                            readonly property bool isLit: index < col.lit
+                            visible: isLit || (barsBox.isBlocks && !root.previewMode)
+                            x: 0
+                            y: Math.round(barsBox.height / 2 + index * (barsBox.segH + root.segGap))
+                            width: col.width
+                            height: Math.ceil(barsBox.segH)
+                            radius: root.roundedBars ? Math.min(width, height) * 0.45 : 0
+                            color: isLit ? root.barColor(frac, col.index, barsBox.n) : Qt.rgba(0, 0, 0, 0.22)
+                        }
+                    }
+
+                    // Quiet baseline dot when column is at 0
+                    Rectangle {
+                        visible: col.lit === 0 && !root.previewMode
+                        x: 0
+                        y: barsBox.mirrorY ? Math.round(barsBox.height / 2 - 1) : Math.round(barsBox.height - 3)
+                        width: col.width
+                        height: 2
+                        color: Qt.rgba(1, 1, 1, 0.22)
+                    }
+
+                    // Crisp white peak cap (upper)
+                    Rectangle {
+                        visible: root.showPeaks && col.pk > 0.05
+                        x: 0
+                        y: barsBox.mirrorY
+                            ? Math.round(barsBox.height / 2 - (col.peakSeg + 1) * barsBox.segH - col.peakSeg * root.segGap)
+                            : Math.round(barsBox.height - (col.peakSeg + 1) * barsBox.segH - col.peakSeg * root.segGap)
+                        width: col.width
+                        height: Math.max(2, Math.round(barsBox.segH * 0.55))
+                        color: Theme.white
+                    }
+
+                    // Crisp white peak cap (lower mirror)
+                    Rectangle {
+                        visible: barsBox.mirrorY && root.showPeaks && col.pk > 0.05
+                        readonly property real capH: Math.max(2, Math.round(barsBox.segH * 0.55))
+                        x: 0
+                        y: Math.round(barsBox.height / 2 + col.peakSeg * (barsBox.segH + root.segGap) + barsBox.segH - capH)
+                        width: col.width
+                        height: capH
+                        color: Theme.white
+                    }
+                }
+            }
+        }
+    }
+
+    // Optional center album art disc inside Sonic Ring EQ (with capped sourceSize!)
+    Rectangle {
         visible: root.wType === "cava_radial" && root.radialArt
         anchors.centerIn: parent
         readonly property real d: Math.max(24, Math.min(root.width, root.height) * 0.44)
