@@ -98,11 +98,13 @@ Singleton {
     }
 
     function isUrl(s) {
-        return /^https?:\/\/[^\s]+$/i.test(String(s || "").trim())
+        return /^(?:https?:\/\/|www\.)[^\s]+$/i.test(String(s || "").trim())
     }
 
     function extractDomain(u) {
-        const m = String(u || "").trim().match(/^https?:\/\/([^\/\s?#]+)/i)
+        const s = String(u || "").trim()
+        const norm = s.toLowerCase().startsWith("www.") ? ("https://" + s) : s
+        const m = norm.match(/^https?:\/\/([^\/\s?#]+)/i)
         return m ? m[1].replace(/^www\./i, "") : ""
     }
 
@@ -143,7 +145,7 @@ Singleton {
                     lockSalt: String(it.lockSalt || ""),
                     lockHash: String(it.lockHash || "")
                 })
-                if (urlFlag && !locked && (prev.length === 0 || !prev.endsWith("-v2.png")) && root.previewQueue.length < 10) {
+                if (urlFlag && !locked && (prev.length === 0 || !prev.endsWith("-v3.png")) && root.previewQueue.length < 40) {
                     root.previewQueue.push({ id: id, url: txt.trim() })
                 }
             }
@@ -264,6 +266,19 @@ Singleton {
         root.pendingPreviewId = job.id
         previewProc.command = ["python3", root.previewScript, job.url]
         previewProc.running = true
+    }
+
+    function refreshMissingPreviews() {
+        const queued = ({})
+        for (let q = 0; q < root.previewQueue.length; q++) queued[root.previewQueue[q].id] = true
+        for (let i = 0; i < clipModel.count && root.previewQueue.length < 40; i++) {
+            const r = clipModel.get(i)
+            const prev = String(r.previewPath || "")
+            if (r.isUrl && !r.locked && !queued[r.id] && (prev.length === 0 || !prev.endsWith("-v3.png"))) {
+                root.previewQueue.push({ id: r.id, url: String(r.text || "").trim() })
+            }
+        }
+        root.pumpPreviewQueue()
     }
 
     function record(rawText) {

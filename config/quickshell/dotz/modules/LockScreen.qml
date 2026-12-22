@@ -189,13 +189,13 @@ Item {
 
     Timer {
         id: enterTimer
-        interval: 30
+        interval: 40
         onTriggered: win.entered = true
     }
 
     Timer {
         id: clearDelay
-        interval: 260
+        interval: 340
         onTriggered: glyphModel.clear()
     }
 
@@ -212,7 +212,7 @@ Item {
 
     Timer {
         id: unlockTimer
-        interval: 430
+        interval: 540
         onTriggered: {
             ShellState.unlockScreen()
         }
@@ -274,24 +274,24 @@ Item {
 
             SequentialAnimation {
                 id: shakeAnim
-                NumberAnimation { target: surf; property: "shakeX"; to: -18; duration: 48; easing.type: Easing.OutCubic }
-                NumberAnimation { target: surf; property: "shakeX"; to: 18; duration: 52; easing.type: Easing.InOutCubic }
-                NumberAnimation { target: surf; property: "shakeX"; to: -13; duration: 52; easing.type: Easing.InOutCubic }
-                NumberAnimation { target: surf; property: "shakeX"; to: 10; duration: 52; easing.type: Easing.InOutCubic }
-                NumberAnimation { target: surf; property: "shakeX"; to: -5; duration: 48; easing.type: Easing.InOutCubic }
-                NumberAnimation { target: surf; property: "shakeX"; to: 0; duration: 56; easing.type: Easing.OutCubic }
+                NumberAnimation { target: surf; property: "shakeX"; to: -20; duration: 55; easing.type: Easing.OutCubic }
+                NumberAnimation { target: surf; property: "shakeX"; to: 18; duration: 68; easing.type: Easing.InOutSine }
+                NumberAnimation { target: surf; property: "shakeX"; to: -13; duration: 66; easing.type: Easing.InOutSine }
+                NumberAnimation { target: surf; property: "shakeX"; to: 8; duration: 62; easing.type: Easing.InOutSine }
+                NumberAnimation { target: surf; property: "shakeX"; to: -4; duration: 56; easing.type: Easing.InOutSine }
+                NumberAnimation { target: surf; property: "shakeX"; to: 0; duration: 75; easing.type: Easing.OutCubic }
             }
 
             SequentialAnimation {
                 id: redFlashAnim
-                NumberAnimation { target: surf; property: "flashOpacity"; to: 0.34; duration: 75; easing.type: Easing.OutQuad }
-                NumberAnimation { target: surf; property: "flashOpacity"; to: 0.0; duration: 290; easing.type: Easing.OutCubic }
+                NumberAnimation { target: surf; property: "flashOpacity"; to: 0.34; duration: 90; easing.type: Easing.OutCubic }
+                NumberAnimation { target: surf; property: "flashOpacity"; to: 0.0; duration: 360; easing.type: Easing.OutExpo }
             }
 
             ParallelAnimation {
                 id: unlockBurstAnim
-                NumberAnimation { target: surf; property: "burstScale"; from: 0.12; to: 2.6; duration: 420; easing.type: Easing.OutCubic }
-                NumberAnimation { target: surf; property: "burstOpacity"; from: 0.95; to: 0.0; duration: 420; easing.type: Easing.OutQuad }
+                NumberAnimation { target: surf; property: "burstScale"; from: 0.12; to: 2.8; duration: 520; easing.type: Easing.OutExpo }
+                NumberAnimation { target: surf; property: "burstOpacity"; from: 0.96; to: 0.0; duration: 520; easing.type: Easing.OutCubic }
             }
 
             Connections {
@@ -309,11 +309,11 @@ Item {
                 id: keySink
                 anchors.fill: parent
                 focus: true
-                opacity: win.unlocking ? 0.0 : 1.0
-                scale: win.unlocking ? 1.08 : 1.0
+                opacity: win.unlocking ? 0.0 : (win.entered ? 1.0 : 0.0)
+                scale: win.unlocking ? 1.06 : 1.0
 
-                Behavior on opacity { NumberAnimation { duration: 360; easing.type: Easing.InCubic } }
-                Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: win.unlocking ? 460 : 320; easing.type: win.unlocking ? Easing.InOutCubic : Easing.OutCubic } }
+                Behavior on scale { NumberAnimation { duration: 480; easing.type: Easing.OutExpo } }
 
                 Keys.onPressed: (ev) => {
                     if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter) {
@@ -406,11 +406,11 @@ Item {
                     readonly property real d: Math.min(surf.width * 0.74, surf.height * 0.80, 740)
                     width: d
                     height: d
-                    scale: win.unlocking ? 1.55 : (win.entered ? 1.0 : 0.68)
+                    scale: win.unlocking ? 1.65 : (win.entered ? 1.0 : 0.62)
                     opacity: win.entered ? (win.unlocking ? 0.0 : 0.42) : 0.0
 
-                    Behavior on scale { SpringAnimation { spring: 3.1; damping: 0.40; mass: 1.05 } }
-                    Behavior on opacity { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                    Behavior on scale { NumberAnimation { duration: win.unlocking ? 500 : 680; easing.type: Easing.OutExpo } }
+                    Behavior on opacity { NumberAnimation { duration: win.unlocking ? 440 : 520; easing.type: Easing.OutCubic } }
 
                     // Outer slate-blue dashed ring
                     Item {
@@ -545,17 +545,21 @@ Item {
                     }
                 }
 
-                // 4) CENTER STAGE: BIG CLOCK + DATE + USER TAG + PASSWORD ○ × □ △ BAR
+                // 4) CENTER STAGE: GPU-accelerated curved entrance (zero relayout jitter!)
                 Column {
                     id: centerStage
                     anchors.centerIn: parent
-                    anchors.verticalCenterOffset: win.entered ? -Math.round(8 * surf.uiScale) : Math.round(36 * surf.uiScale)
+                    anchors.verticalCenterOffset: -Math.round(8 * surf.uiScale)
                     width: Math.min(surf.width - 36, Math.round(820 * surf.uiScale))
                     spacing: Math.round(16 * surf.uiScale)
                     opacity: win.entered ? 1 : 0
-
-                    Behavior on anchors.verticalCenterOffset { SpringAnimation { spring: 4.8; damping: 0.36; mass: 0.72 } }
-                    Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                    scale: win.entered ? 1.0 : 0.92
+                    transform: Translate {
+                        y: win.entered ? 0 : Math.round(52 * surf.uiScale)
+                        Behavior on y { NumberAnimation { duration: 540; easing.type: Easing.OutExpo } }
+                    }
+                    Behavior on opacity { NumberAnimation { duration: 380; easing.type: Easing.OutCubic } }
+                    Behavior on scale { NumberAnimation { duration: 520; easing.type: Easing.OutBack; easing.overshoot: 1.15 } }
 
                     // BIG CENTERED CLOCK (Sonic Mania EggTV + bold black 3D shadow!)
                     Item {
@@ -669,15 +673,17 @@ Item {
                         height: surf.boxH + Math.round(28 * surf.uiScale)
                         transform: Translate { x: surf.shakeX }
 
-                        // Trailing offset shadow behind password bar (moves slightly slower)
+                        // Trailing offset shadow behind password bar (smooth delayed parallax lag!)
                         Slant {
-                            x: 7
-                            y: Math.round(26 * surf.uiScale) + 7
+                            x: win.entered ? 7 : 22
+                            y: Math.round(26 * surf.uiScale) + (win.entered ? 7 : 18)
                             width: surf.boxW
                             height: surf.boxH
                             slant: Math.round(18 * surf.uiScale)
                             fill: win.unlocking ? Theme.green : (win.statusError ? Theme.red : (win.authenticating ? Theme.cyan : Theme.crimson))
                             shadowVisible: false
+                            Behavior on x { NumberAnimation { duration: 640; easing.type: Easing.OutExpo } }
+                            Behavior on y { NumberAnimation { duration: 640; easing.type: Easing.OutExpo } }
                         }
 
                         // Main pure-black slanted password bar
@@ -781,7 +787,7 @@ Item {
                                         height: sz
 
                                         Behavior on x {
-                                            SpringAnimation { spring: 6.0; damping: 0.38; mass: 0.55 }
+                                            NumberAnimation { duration: 240; easing.type: Easing.OutExpo }
                                         }
 
                                         Component.onCompleted: {
@@ -797,8 +803,8 @@ Item {
 
                                         ParallelAnimation {
                                             id: burstRingAnim
-                                            NumberAnimation { target: gItem; property: "ringScale"; from: 0.35; to: 1.95; duration: 290; easing.type: Easing.OutCubic }
-                                            NumberAnimation { target: gItem; property: "ringOp"; from: 0.85; to: 0.0; duration: 290; easing.type: Easing.OutQuad }
+                                            NumberAnimation { target: gItem; property: "ringScale"; from: 0.35; to: 2.1; duration: 380; easing.type: Easing.OutExpo }
+                                            NumberAnimation { target: gItem; property: "ringOp"; from: 0.9; to: 0.0; duration: 380; easing.type: Easing.OutCubic }
                                         }
 
                                         Connections {
@@ -821,13 +827,13 @@ Item {
                                         }
 
                                         opacity: gItem.scattering ? gItem.scatterOp : (gItem.landed ? 1 : 0)
-                                        Behavior on opacity { NumberAnimation { duration: gItem.scattering ? 250 : 95; easing.type: Easing.OutCubic } }
+                                        Behavior on opacity { NumberAnimation { duration: gItem.scattering ? 320 : 160; easing.type: gItem.scattering ? Easing.InCubic : Easing.OutCubic } }
 
                                         transform: Translate {
                                             x: gItem.scattering ? gItem.scatterX : 0
                                             y: gItem.scattering ? gItem.scatterY : (gItem.landed ? 0 : (gItem.fromTop ? -36 : 36))
-                                            Behavior on x { SpringAnimation { spring: 4.5; damping: 0.42 } }
-                                            Behavior on y { SpringAnimation { spring: 6.4; damping: 0.30; mass: 0.52 } }
+                                            Behavior on x { NumberAnimation { duration: gItem.scattering ? 340 : 280; easing.type: gItem.scattering ? Easing.OutCubic : Easing.OutExpo } }
+                                            Behavior on y { NumberAnimation { duration: gItem.scattering ? 360 : 300; easing.type: gItem.scattering ? Easing.InCubic : Easing.OutBack; easing.overshoot: 1.45 } }
                                         }
 
                                         // Shockwave ring spawned behind every new glyph!
@@ -867,8 +873,8 @@ Item {
                                                 opacity: 0.92
                                                 scale: gItem.landed ? 1.0 : 0.25
                                                 rotation: gItem.scattering ? gItem.scatterRot * 0.75 : (gItem.landed ? 0 : gItem.spinDir * -110)
-                                                Behavior on scale { SpringAnimation { spring: 3.4; damping: 0.36; mass: 0.95 } }
-                                                Behavior on rotation { SpringAnimation { spring: 3.6; damping: 0.38; mass: 0.95 } }
+                                                Behavior on scale { NumberAnimation { duration: 360; easing.type: Easing.OutExpo } }
+                                                Behavior on rotation { NumberAnimation { duration: 380; easing.type: Easing.OutExpo } }
 
                                                 Rectangle {
                                                     visible: gItem.kind === 0
@@ -929,8 +935,8 @@ Item {
                                                 anchors.fill: parent
                                                 scale: gItem.landed ? 1.0 : 0.15
                                                 rotation: gItem.scattering ? gItem.scatterRot : (gItem.landed ? 0 : gItem.spinDir * -120)
-                                                Behavior on scale { SpringAnimation { spring: 6.4; damping: 0.28; mass: 0.50 } }
-                                                Behavior on rotation { SpringAnimation { spring: 6.0; damping: 0.32; mass: 0.52 } }
+                                                Behavior on scale { NumberAnimation { duration: 280; easing.type: Easing.OutBack; easing.overshoot: 1.65 } }
+                                                Behavior on rotation { NumberAnimation { duration: 300; easing.type: Easing.OutBack; easing.overshoot: 1.3 } }
 
                                                 // ○ CIRCLE (crisp bold ring)
                                                 Rectangle {

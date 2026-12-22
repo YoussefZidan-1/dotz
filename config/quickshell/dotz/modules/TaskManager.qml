@@ -762,6 +762,7 @@ FloatingWindow {
                             }
                         }
 
+                        ManiaScrollBar { flick: procList }
                         ListView {
                             id: procList
                             anchors.left: parent.left; anchors.right: parent.right; anchors.top: pHdr.bottom; anchors.bottom: parent.bottom
@@ -1082,7 +1083,9 @@ FloatingWindow {
                             Text { width: parent.width * 0.20; anchors.verticalCenter: parent.verticalCenter; text: "Peak Memory"; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true }
                         }
                     }
+                    ManiaScrollBar { flick: histList }
                     ListView {
+                        id: histList
                         anchors.left: parent.left; anchors.right: parent.right; anchors.top: hHdr.bottom; anchors.bottom: parent.bottom; clip: true
                         model: TaskMgr.appHistoryList
                         delegate: Rectangle {
@@ -1148,7 +1151,9 @@ FloatingWindow {
                                 Text { width: parent.width * 0.42; anchors.verticalCenter: parent.verticalCenter; text: "Command"; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true }
                             }
                         }
+                        ManiaScrollBar { flick: startList }
                         ListView {
+                            id: startList
                             anchors.left: parent.left; anchors.right: parent.right; anchors.top: stHdr.bottom; anchors.bottom: parent.bottom; clip: true
                             model: win.filteredStartup
                             boundsBehavior: Flickable.StopAtBounds
@@ -1207,7 +1212,9 @@ FloatingWindow {
                             Text { width: parent.width * 0.24; anchors.verticalCenter: parent.verticalCenter; text: "Memory"; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true }
                         }
                     }
+                    ManiaScrollBar { flick: usersList }
                     ListView {
+                        id: usersList
                         anchors.left: parent.left; anchors.right: parent.right; anchors.top: uHdr.bottom; anchors.bottom: parent.bottom; clip: true
                         model: TaskMgr.users
                         delegate: Rectangle {
@@ -1244,7 +1251,9 @@ FloatingWindow {
                             Text { width: parent.width * 0.27; anchors.verticalCenter: parent.verticalCenter; text: "Command line"; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: true }
                         }
                     }
+                    ManiaScrollBar { flick: detList }
                     ListView {
+                        id: detList
                         anchors.left: parent.left; anchors.right: parent.right; anchors.top: dHdr.bottom; anchors.bottom: parent.bottom; clip: true
                         model: procModel
                         boundsBehavior: Flickable.StopAtBounds
@@ -1317,7 +1326,9 @@ FloatingWindow {
                                 Text { width: parent.width * 0.48; anchors.verticalCenter: parent.verticalCenter; text: "Description"; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true }
                             }
                         }
+                        ManiaScrollBar { flick: svcList }
                         ListView {
+                            id: svcList
                             anchors.left: parent.left; anchors.right: parent.right; anchors.top: sHdr.bottom; anchors.bottom: parent.bottom; clip: true
                             model: win.filteredServices
                             boundsBehavior: Flickable.StopAtBounds
@@ -1345,7 +1356,9 @@ FloatingWindow {
                 anchors.fill: parent; visible: TaskMgr.currentPage === "settings"
                 token: win.pageToken; dir: 1; active: TaskMgr.currentPage === "settings"; delay: 0; duration: 220; distance: 48
 
+                ManiaScrollBar { flick: tmSetFlick }
                 Flickable {
+                    id: tmSetFlick
                     anchors.fill: parent; contentHeight: setCol.implicitHeight + 28; clip: true
                     Column {
                         id: setCol; width: parent.width - 6; spacing: 14

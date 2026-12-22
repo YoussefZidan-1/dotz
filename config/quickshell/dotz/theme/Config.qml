@@ -17,25 +17,64 @@ Singleton {
     readonly property string configDir: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/dotz"
     readonly property string configPath: configDir + "/config.json"
 
+    property var overrides: ({})
+    property bool _loaded: false
+
+    Component.onCompleted: reloadFromFile()
+
     FileView {
         id: cfgFile
         path: root.configPath
         blockLoading: true
         watchChanges: true
         printErrors: false
+        onLoaded: root.reloadFromFile()
         onFileChanged: reload()
     }
 
-    readonly property var overrides: {
+    function reloadFromFile() {
         const raw = cfgFile.text()
-        if (!raw || raw.trim().length === 0) return ({})
+        if (!raw || raw.trim().length === 0) {
+            root.overrides = ({})
+            root._loaded = true
+            return
+        }
         try {
             const parsed = JSON.parse(raw)
-            return (parsed && typeof parsed === "object") ? parsed : ({})
+            root.overrides = (parsed && typeof parsed === "object") ? parsed : ({})
         } catch (e) {
             console.warn("dotz: ignoring invalid config.json:", e)
-            return ({})
+            root.overrides = ({})
         }
+        root._loaded = true
+    }
+
+    function setValue(path, val) {
+        const next = JSON.parse(JSON.stringify(root.overrides || ({})))
+        const keys = path.split(".")
+        let cur = next
+        for (let i = 0; i < keys.length - 1; i++) {
+            const k = keys[i]
+            if (!cur[k] || typeof cur[k] !== "object") cur[k] = ({})
+            cur = cur[k]
+        }
+        cur[keys[keys.length - 1]] = val
+        root.overrides = next
+        root.save()
+    }
+
+    function save() {
+        try {
+            Quickshell.execDetached(["mkdir", "-p", root.configDir])
+            cfgFile.setText(JSON.stringify(root.overrides || ({}), null, 2))
+        } catch (e) {
+            console.warn("dotz: failed saving config.json:", e)
+        }
+    }
+
+    function resetAll() {
+        root.overrides = ({})
+        root.save()
     }
 
     function get(path, fallback) {
@@ -76,4 +115,7 @@ Singleton {
     readonly property int notifWidth: get("notifications.width", 420)
     readonly property int alarmTopMargin: get("alarm.topMargin", 84)
     readonly property int osdBottomMargin: get("osd.bottomMargin", 54)
+
+    // ---- 3-layer Depth Wallpaper ----
+    readonly property string depthModel: get("depth.model", "auto")
 }

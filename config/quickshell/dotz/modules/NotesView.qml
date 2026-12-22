@@ -141,16 +141,19 @@ Item {
                     }
                 }
 
-                ListView {
-                    id: notesList
+                Item {
                     width: parent.width
                     height: Math.max(80, parent.height - 56)
-                    clip: true
-                    spacing: 12
-                    model: Notes.model
-                    boundsBehavior: Flickable.StopAtBounds
-                    header: Item { height: 6 }
-                    footer: Item { height: 8 }
+
+                    ListView {
+                        id: notesList
+                        anchors.fill: parent
+                        clip: true
+                        spacing: 12
+                        model: Notes.model
+                        boundsBehavior: Flickable.StopAtBounds
+                        header: Item { height: 6 }
+                        footer: Item { height: 8 }
 
                     // Expressive Mania animations when adding, shifting, or deleting notes!
                     add: Transition {
@@ -289,6 +292,9 @@ Item {
                             }
                         }
                     }
+
+                    ManiaScrollBar { flick: notesList }
+                }
                 }
             }
         }
@@ -541,14 +547,17 @@ Item {
                     color: Theme.tagFill
                 }
 
-                Flickable {
-                    id: editorFlick
+                Item {
                     width: parent.width
                     height: Math.max(96, parent.height - (root.hasSelectedTimer ? 124 : 114))
-                    contentWidth: width
-                    contentHeight: Math.max(height, bodyInput.paintedHeight + 24)
-                    clip: true
-                    boundsBehavior: Flickable.StopAtBounds
+
+                    Flickable {
+                        id: editorFlick
+                        anchors.fill: parent
+                        contentWidth: width
+                        contentHeight: Math.max(height, bodyInput.paintedHeight + 24)
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
 
                     TextEdit {
                         id: bodyInput
@@ -563,6 +572,9 @@ Item {
                         selectByMouse: true
                         onTextChanged: if (!root.syncing) saveTimer.restart()
                     }
+                }
+
+                ManiaScrollBar { flick: editorFlick }
                 }
             }
 

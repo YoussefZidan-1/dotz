@@ -112,6 +112,7 @@ Item {
         }
 
         CutoutText {
+            visible: root.text !== ""
             text: root.text
             uppercase: true
             color: root.elevated && !root.danger ? Theme.gold : root.fgColor

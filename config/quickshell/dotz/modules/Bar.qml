@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Services.SystemTray
@@ -41,6 +42,7 @@ PanelWindow {
     property real faceBounceY: 0
     property real backdropOpacity: 0
 
+    WlrLayershell.layer: WlrLayer.Top
     // Exclusive zone is reserved by a separate top-edge-only `barReserve`
     // PanelWindow in shell.qml (wlr-layer-shell ignores exclusiveZone on
     // surfaces anchored to all 4 edges!). Keeping this surface fixed
@@ -343,21 +345,75 @@ PanelWindow {
                             trackColor: Theme.ink
                             borderColor: Theme.ink
                             value: SysStats.mem
-                            color: Theme.green
+                            color: Theme.gold
                         }
-                        BlockMeter {
+                        Item {
+                            id: batteryWrap
                             visible: win.hasBattery
                             width: visible ? 60 : 0
                             height: 28
-                            slant: 6
-                            segments: 8
-                            fontSize: 11
-                            trackColor: Theme.ink
-                            borderColor: Theme.ink
-                            value: win.hasBattery ? win.battery.percentage : 0
-                            color: win.batteryCharging ? Theme.cyan
-                                : (win.battery.percentage > 0.3 ? Theme.gold
-                                : (win.battery.percentage > 0.15 ? Theme.goldDeep : Theme.red))
+
+                            BlockMeter {
+                                anchors.fill: parent
+                                slant: 6
+                                segments: 8
+                                fontSize: 11
+                                trackColor: Theme.ink
+                                borderColor: Theme.ink
+                                value: win.hasBattery ? win.battery.percentage : 0
+                                charging: win.batteryCharging
+                                color: win.batteryCharging ? Theme.green
+                                    : (win.battery.percentage > 0.3 ? Theme.green
+                                    : (win.battery.percentage > 0.15 ? Theme.goldDeep : Theme.red))
+                            }
+
+                            // Crisp animated vector lightning bolt badge while charging
+                            Item {
+                                id: boltBadge
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.rightMargin: -5
+                                anchors.topMargin: -6
+                                width: 14
+                                height: 18
+                                scale: win.batteryCharging ? 1.0 : 0.0
+                                opacity: win.batteryCharging ? 1.0 : 0.0
+                                transformOrigin: Item.Center
+
+                                QtObject {
+                                    id: boltPulse
+                                    property real p: 0
+                                    SequentialAnimation on p {
+                                        running: win.batteryCharging
+                                        loops: Animation.Infinite
+                                        NumberAnimation { to: 1.0; duration: 480; easing.type: Easing.InOutSine }
+                                        NumberAnimation { to: 0.0; duration: 480; easing.type: Easing.InOutSine }
+                                        onRunningChanged: if (!running) boltPulse.p = 0
+                                    }
+                                }
+
+                                Behavior on scale { SpringAnimation { spring: 6.5; damping: 0.34 } }
+                                Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+                                Shape {
+                                    anchors.fill: parent
+                                    scale: 1.0 + boltPulse.p * 0.18
+                                    transformOrigin: Item.Center
+                                    ShapePath {
+                                        fillColor: boltPulse.p > 0.5 ? Theme.white : Theme.gold
+                                        strokeColor: Theme.ink
+                                        strokeWidth: 1.8
+                                        joinStyle: ShapePath.MiterJoin
+                                        startX: 9; startY: 0
+                                        PathLine { x: 2; y: 9.5 }
+                                        PathLine { x: 6.8; y: 9.5 }
+                                        PathLine { x: 5; y: 18 }
+                                        PathLine { x: 12; y: 7.5 }
+                                        PathLine { x: 7.2; y: 7.5 }
+                                        PathLine { x: 9; y: 0 }
+                                    }
+                                }
+                            }
                         }
                     }
 

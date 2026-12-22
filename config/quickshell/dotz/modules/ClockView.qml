@@ -498,6 +498,8 @@ Item {
                             font.pixelSize: 11
                         }
 
+                        ManiaScrollBar { flick: alarmList }
+
                         ListView {
                             id: alarmList
                             anchors.fill: parent

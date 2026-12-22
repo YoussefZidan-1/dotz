@@ -43,7 +43,7 @@ PanelWindow {
     }
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.layer: Depth.editMode ? WlrLayer.Top : WlrLayer.Overlay
     WlrLayershell.namespace: "dotz-drawers"
     WlrLayershell.keyboardFocus: drawersWin.modalOpen
         ? WlrKeyboardFocus.Exclusive

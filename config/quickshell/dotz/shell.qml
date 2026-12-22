@@ -43,6 +43,20 @@ ShellRoot {
         }
     }
 
+    // 3-layer Depth Wallpaper (Layer 1: BG -> Layer 2: Clock/Widgets -> Layer 3: FG cutout)
+    // Lazy-loaded per screen: 0 bytes of RAM/VRAM when Depth.enabled is false!
+    Variants {
+        model: Quickshell.screens
+        delegate: Component {
+            LazyLoader {
+                id: depthLoader
+                required property ShellScreen modelData
+                active: Depth.enabled
+                DepthWallpaper { modelData: depthLoader.modelData }
+            }
+        }
+    }
+
     // One bar per screen (expands seamlessly downward into the Mania Hub!).
     Variants {
         model: Quickshell.screens
@@ -165,6 +179,7 @@ ShellRoot {
     Connections {
         target: ShellState
         function onLockedChanged() { if (!ShellState.locked) idleGcTimer.restart() }
+        function onSettingsOpenChanged() { if (!ShellState.settingsOpen) idleGcTimer.restart() }
     }
 
     Component.onCompleted: {
@@ -206,6 +221,10 @@ ShellRoot {
     LazyLoader {
         active: TaskMgr.open
         TaskManager {}
+    }
+    LazyLoader {
+        active: ShellState.settingsOpen
+        SettingsWindow {}
     }
 
     // Native Hyprland GlobalShortcuts (zero subprocess spawn! Bind in Hyprland as:
@@ -263,6 +282,64 @@ ShellRoot {
         description: "Close active Mania overlay"
         onPressed: ShellState.closePanel()
     }
+    GlobalShortcut {
+        appid: "dotz"
+        name: "toggleDepth"
+        description: "Toggle 3-layer Depth Wallpaper"
+        onPressed: Depth.toggle()
+    }
+    GlobalShortcut {
+        appid: "dotz"
+        name: "toggleSettings"
+        description: "Toggle dotz Settings window"
+        onPressed: ShellState.toggleSettings()
+    }
+    GlobalShortcut {
+        appid: "dotz"
+        name: "toggleEditMode"
+        description: "Toggle Depth Widget Edit Mode"
+        onPressed: {
+            if (!Depth.enabled) Depth.enabled = true
+            if (Depth.editMode) Depth.cancelEdit()
+            else Depth.enterEditMode()
+        }
+    }
+    GlobalShortcut {
+        appid: "dotz"
+        name: "toggleClipboard"
+        description: "Open Spotlight Clipboard History"
+        onPressed: ShellState.toggleLauncherMode("clip ")
+    }
+    GlobalShortcut {
+        appid: "dotz"
+        name: "toggleFavorites"
+        description: "Open Spotlight Favorites Vault"
+        onPressed: ShellState.toggleLauncherMode("fav ")
+    }
+    GlobalShortcut {
+        appid: "dotz"
+        name: "toggleEmoji"
+        description: "Open Spotlight Emoji Picker"
+        onPressed: ShellState.toggleLauncherMode(":")
+    }
+    GlobalShortcut {
+        appid: "dotz"
+        name: "toggleKaomoji"
+        description: "Open Spotlight Kaomoji Picker"
+        onPressed: ShellState.toggleLauncherMode("kao ")
+    }
+    GlobalShortcut {
+        appid: "dotz"
+        name: "toggleCalc"
+        description: "Open Spotlight Calculator"
+        onPressed: ShellState.toggleLauncherMode("=")
+    }
+    GlobalShortcut {
+        appid: "dotz"
+        name: "toggleCommands"
+        description: "Open Spotlight Commands"
+        onPressed: ShellState.toggleLauncherMode(">")
+    }
 
     IpcHandler {
         target: "dotz"
@@ -316,6 +393,62 @@ ShellRoot {
         }
         function clearNotifs(): void {
             Notifs.clear()
+        }
+        function toggleDepth(): void {
+            Depth.toggle()
+        }
+        function toggleSettings(): void {
+            ShellState.toggleSettings()
+        }
+        function toggleEditMode(): void {
+            if (!Depth.enabled) Depth.enabled = true
+            if (Depth.editMode) Depth.cancelEdit()
+            else Depth.enterEditMode()
+        }
+        function toggleClipboard(): void {
+            ShellState.toggleLauncherMode("clip ")
+        }
+        function toggleFavorites(): void {
+            ShellState.toggleLauncherMode("fav ")
+        }
+        function toggleEmoji(): void {
+            ShellState.toggleLauncherMode(":")
+        }
+        function toggleKaomoji(): void {
+            ShellState.toggleLauncherMode("kao ")
+        }
+        function toggleCalc(): void {
+            ShellState.toggleLauncherMode("=")
+        }
+        function toggleCommands(): void {
+            ShellState.toggleLauncherMode(">")
+        }
+        function openSettings(section: string): void {
+            ShellState.openSettings(section)
+        }
+        function setDepthClockStyle(style: string): void {
+            Depth.setClockStyle(style)
+        }
+        function setDepthWallpaper(path: string): void {
+            Depth.setWallpaper(path, true)
+        }
+        function setDepthLayers(bgPath: string, fgPath: string): void {
+            Depth.setLayers(bgPath, fgPath)
+        }
+        function regenerateDepth(): void {
+            Depth.generateForeground(true)
+        }
+        function setDepthClockPos(yFrac: real): void {
+            Depth.setClockPos(yFrac)
+        }
+        function setDepthClockScale(scale: real): void {
+            Depth.setClockScale(scale)
+        }
+        function setDepthClockOpacity(opacity: real): void {
+            Depth.setClockOpacity(opacity)
+        }
+        function setDepthModel(model: string): void {
+            Depth.setModel(model)
         }
         function theme(): string {
             return Theme.name

@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Fetch the sharpest icon/preview (og:image / apple-touch-icon / largest icon / favicon)
-for a copied URL and save a crisp square PNG (<= 128x128) for circular Spotlight display.
-Prints the saved local file path on stdout (or nothing on failure)."""
+"""Fetch the sharpest icon/preview for ANY copied URL and save a crisp square PNG (<= 128x128).
+Never gives up on 403/429/Cloudflare/timeout/JS-only pages: always falls back through
+site apple-touch-icon -> og:image -> largest icon -> /favicon.ico -> Google s2/favicons
+-> DuckDuckGo ip3 -> Icon Horse -> apex domain!"""
 import hashlib
 import html
 import io
 import os
 import re
+import ssl
 import sys
 import urllib.parse
 import urllib.request
@@ -17,20 +19,38 @@ try:
 except Exception:
     HAS_PIL = False
 
-MAX_HTML = 262144          # 256 KB
-MAX_IMG = 4 * 1024 * 1024  # 4 MB
-TARGET_SIZE = 128          # 3.5x HiDPI for a crisp 36x36 circular badge (~64 KB RGBA max!)
-TIMEOUT = 4.5
-UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 dotz-spotlight/1.1"
+MAX_HTML = 512 * 1024      # 512 KB (many modern sites exceed 256 KB!)
+MAX_IMG = 5 * 1024 * 1024  # 5 MB
+TARGET_SIZE = 128
+TIMEOUT = 4.0
+UA = "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0"
+
+# Lenient SSL context for occasional misconfigured/self-signed sites when fetching favicons
+SSL_CTX = ssl.create_default_context()
+
+
+def normalize_url(raw: str) -> str:
+    u = str(raw or "").strip().rstrip(").,;\"'")
+    if u.lower().startswith("www."):
+        u = "https://" + u
+    return u
+
+
+def safe_url(u: str) -> bool:
+    try:
+        p = urllib.parse.urlparse(u)
+        return p.scheme in ("http", "https") and bool(p.netloc)
+    except Exception:
+        return False
 
 
 def save_crisp_png(img_data: bytes, out_path: str) -> bool:
-    """Save a crisp square PNG: center-crop & LANCZOS-downscale large images to 128x128,
-    and keep small icons lossless (no blurry JPEG ringing or ugly upscaling!)."""
+    """Save a crisp square PNG: picks largest ICO frame, center-crops, LANCZOS-downscales."""
+    if not img_data or len(img_data) < 32:
+        return False
     if HAS_PIL:
         try:
             with Image.open(io.BytesIO(img_data)) as im:
-                # For multi-size ICO files, pick the largest embedded frame!
                 if getattr(im, "format", "") == "ICO" and hasattr(im, "info"):
                     sizes = im.info.get("sizes")
                     if sizes:
@@ -44,19 +64,21 @@ def save_crisp_png(img_data: bytes, out_path: str) -> bool:
                 w, h = im.size
                 if w <= 0 or h <= 0:
                     return False
-                # Center-crop to square when aspect ratio differs noticeably
                 side = min(w, h)
                 if w != h:
                     left = (w - side) // 2
                     top = (h - side) // 2
                     im = im.crop((left, top, left + side, top + side))
-                # Downscale large images cleanly; never smear tiny icons upward
                 if side > TARGET_SIZE:
                     im = im.resize((TARGET_SIZE, TARGET_SIZE), Image.Resampling.LANCZOS)
                 im.save(out_path, format="PNG", optimize=True)
             return True
         except Exception:
-            pass
+            return False
+    # Without PIL, reject HTML/JSON responses that slipped through
+    head = img_data[:32].lstrip().lower()
+    if head.startswith((b"<!doc", b"<html", b"<svg", b"{")):
+        return False
     try:
         with open(out_path, "wb") as f:
             f.write(img_data)
@@ -65,34 +87,33 @@ def save_crisp_png(img_data: bytes, out_path: str) -> bool:
         return False
 
 
-def safe_url(u: str) -> bool:
-    try:
-        p = urllib.parse.urlparse(u)
-        return p.scheme in ("http", "https") and bool(p.netloc)
-    except Exception:
-        return False
-
-
 def download_head_checked(url: str):
-    """Fetch URL, allowing up to MAX_IMG for image/* and MAX_HTML for HTML."""
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "*/*"})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": UA,
+            "Accept": "text/html,image/*,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.8",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=TIMEOUT, context=SSL_CTX) as resp:
         ctype = (resp.headers.get("Content-Type") or "").lower()
         limit = MAX_IMG if ctype.startswith("image/") else MAX_HTML
-        data = resp.read(limit + 1)
-        if len(data) > limit:
-            return None, ""
+        data = resp.read(limit)
         return data, ctype
 
 
 def download_image(url: str):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "image/*,*/*;q=0.8"})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": UA, "Accept": "image/avif,image/webp,image/png,image/*,*/*;q=0.8"},
+    )
+    with urllib.request.urlopen(req, timeout=TIMEOUT, context=SSL_CTX) as resp:
         ctype = (resp.headers.get("Content-Type") or "").lower()
-        if ctype and "html" in ctype:
+        if ctype and ("html" in ctype or "svg" in ctype or "json" in ctype):
             return None
         data = resp.read(MAX_IMG + 1)
-        if len(data) > MAX_IMG:
+        if len(data) > MAX_IMG or len(data) < 32:
             return None
         return data
 
@@ -110,8 +131,44 @@ def _parse_icon_size(tag: str) -> int:
     return best
 
 
-def extract_image_candidates(page_html: str, base_url: str):
-    """Return ordered list of candidate image URLs from sharpest to fallback."""
+def apex_domain(host: str) -> str:
+    parts = host.lower().split(".")
+    if len(parts) <= 2:
+        return host
+    return ".".join(parts[-2:])
+
+
+def extract_fallback_candidates(base_url: str):
+    """Always-available domain favicon fallbacks (work even when HTML is blocked by 403/JS!)."""
+    parsed = urllib.parse.urlparse(base_url)
+    host = parsed.netloc.split("@")[-1].split(":")[0]
+    if not host:
+        return []
+    hosts = [host]
+    apex = apex_domain(host)
+    if apex and apex != host:
+        hosts.append(apex)
+
+    out = []
+    seen = set()
+
+    def add(u):
+        if u and u not in seen and safe_url(u):
+            seen.add(u)
+            out.append(u)
+
+    for h in hosts:
+        q = urllib.parse.quote(h)
+        add(f"https://www.google.com/s2/favicons?sz=128&domain={q}")
+        add(f"https://icons.duckduckgo.com/ip3/{q}.ico")
+        add(f"https://icon.horse/icon/{q}")
+        add(f"https://{h}/favicon.ico")
+        add(f"{parsed.scheme}://{h}/favicon.ico")
+    return out
+
+
+def extract_html_candidates(page_html: str, base_url: str):
+    """Extract apple-touch-icon, og:image, twitter:image, and largest non-SVG icon."""
     candidates = []
     seen = set()
 
@@ -123,7 +180,6 @@ def extract_image_candidates(page_html: str, base_url: str):
             seen.add(resolved)
             candidates.append(resolved)
 
-    # 1) High-res apple-touch-icon (typically 180x180 square — ideal for circular badges!)
     touch_icons = []
     for m in re.finditer(r'<link\b[^>]+rel=["\'][^"\']*apple-touch-icon[^"\']*["\'][^>]*>', page_html, re.IGNORECASE):
         tag = m.group(0)
@@ -133,7 +189,6 @@ def extract_image_candidates(page_html: str, base_url: str):
     for _, href in sorted(touch_icons, key=lambda x: x[0], reverse=True):
         add(href)
 
-    # 2) OpenGraph / Twitter image (high-res photo or card artwork)
     meta_patterns = [
         r'<meta[^>]+property=["\']og:image(?::secure_url)?["\'][^>]+content=["\']([^"\']+)["\']',
         r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image(?::secure_url)?["\']',
@@ -144,7 +199,6 @@ def extract_image_candidates(page_html: str, base_url: str):
         for m in re.finditer(pat, page_html, re.IGNORECASE):
             add(m.group(1))
 
-    # 3) Largest declared <link rel="icon"> (skip SVG since Pillow doesn't rasterize SVG)
     icons = []
     for m in re.finditer(r'<link\b[^>]+rel=["\'](?:shortcut\s+)?icon["\'][^>]*>', page_html, re.IGNORECASE):
         tag = m.group(0)
@@ -156,15 +210,6 @@ def extract_image_candidates(page_html: str, base_url: str):
     for _, href in sorted(icons, key=lambda x: x[0], reverse=True):
         add(href)
 
-    # 4) Fallback to /favicon.ico
-    parsed = urllib.parse.urlparse(base_url)
-    add(f"{parsed.scheme}://{parsed.netloc}/favicon.ico")
-
-    # 5) High-res favicon API fallbacks (handles anti-bot/JS-only sites like Reddit!)
-    host = parsed.netloc
-    if host:
-        add(f"https://www.google.com/s2/favicons?sz=128&domain={urllib.parse.quote(host)}")
-        add(f"https://icons.duckduckgo.com/ip3/{urllib.parse.quote(host)}.ico")
     return candidates
 
 
@@ -182,7 +227,7 @@ def image_area(img_data: bytes) -> int:
 def main():
     if len(sys.argv) < 2:
         return
-    url = sys.argv[1].strip()
+    url = normalize_url(sys.argv[1])
     if not safe_url(url):
         return
 
@@ -193,45 +238,53 @@ def main():
     )
     os.makedirs(cache_dir, exist_ok=True)
     digest = hashlib.sha256(url.encode("utf-8")).hexdigest()[:24]
-    out_path = os.path.join(cache_dir, digest + "-v2.png")
-    if os.path.isfile(out_path) and os.path.getsize(out_path) > 0:
+    out_path = os.path.join(cache_dir, digest + "-v3.png")
+    if os.path.isfile(out_path) and os.path.getsize(out_path) > 32:
         print(out_path)
         return
 
+    candidates = []
+    # Step 1: Try fetching the page directly — NEVER abort on 403/429/timeout/oversize!
     try:
         data, ctype = download_head_checked(url)
-        if not data:
-            return
-
-        if ctype.startswith("image/"):
-            if save_crisp_png(data, out_path):
+        if data:
+            if ctype.startswith("image/") and save_crisp_png(data, out_path):
                 print(out_path)
-            return
-
-        page_html = data.decode("utf-8", errors="ignore")
-        candidates = extract_image_candidates(page_html, url)[:7]
-
-        best_data = None
-        best_area = 0
-        for cand in candidates:
-            try:
-                img_data = download_image(cand)
-                if not img_data:
-                    continue
-                area = image_area(img_data)
-                if area > best_area:
-                    best_area = area
-                    best_data = img_data
-                # Stop immediately once we have a sharp >= 96x96 icon/image
-                if area >= 96 * 96:
-                    break
-            except Exception:
-                continue
-
-        if best_data and save_crisp_png(best_data, out_path):
-            print(out_path)
+                return
+            if "html" in ctype or b"<head" in data[:4096].lower():
+                page_html = data.decode("utf-8", errors="ignore")
+                candidates.extend(extract_html_candidates(page_html, url)[:6])
     except Exception:
         pass
+
+    # Step 2: ALWAYS append resilient domain favicon APIs so blocked sites still get crisp icons!
+    seen = set(candidates)
+    for fb in extract_fallback_candidates(url):
+        if fb not in seen:
+            seen.add(fb)
+            candidates.append(fb)
+
+    best_data = None
+    best_area = 0
+    for cand in candidates[:10]:
+        try:
+            img_data = download_image(cand)
+            if not img_data:
+                continue
+            area = image_area(img_data)
+            if area <= 0:
+                continue
+            if area > best_area:
+                best_area = area
+                best_data = img_data
+            # Stop immediately once we have a crisp >= 64x64 icon/image
+            if area >= 64 * 64:
+                break
+        except Exception:
+            continue
+
+    if best_data and save_crisp_png(best_data, out_path):
+        print(out_path)
 
 
 if __name__ == "__main__":

@@ -236,6 +236,8 @@ Item {
                     }
                 }
 
+                ManiaScrollBar { flick: menuList }
+
                 // Menu items with cohesive midnight-indigo fill + cobalt/crimson hover!
                 ListView {
                     id: menuList

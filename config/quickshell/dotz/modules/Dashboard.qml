@@ -572,7 +572,7 @@ Item {
                                 }
                             }
 
-                            // 3) Single bold POWER button — opens the expressive center-screen Power Menu!
+                            // 3) Crisp SETTINGS & POWER buttons side-by-side!
                             ManiaSlideItem {
                                 width: parent.width
                                 height: frame.compact ? 50 : 56
@@ -583,19 +583,37 @@ Item {
                                 duration: 330
                                 distance: 136
 
-                                ManiaButton {
+                                Row {
                                     anchors.centerIn: parent
-                                    text: "POWER"
-                                    iconKind: "power"
-                                    danger: true
-                                    fontSize: frame.compact ? 18 : 21
-                                    barHeight: frame.compact ? 34 : 38
-                                    popRoom: 16
-                                    hPadding: 28
-                                    minWidth: 196
-                                    slant: 14
-                                    shadowSize: 6
-                                    onClicked: ShellState.openPanel("power")
+                                    spacing: 16
+
+                                    ManiaButton {
+                                        text: "SETTINGS"
+                                        iconKind: "star"
+                                        accent: true
+                                        fontSize: frame.compact ? 17 : 20
+                                        barHeight: frame.compact ? 34 : 38
+                                        popRoom: 16
+                                        hPadding: 24
+                                        minWidth: 184
+                                        slant: 14
+                                        shadowSize: 6
+                                        onClicked: ShellState.openSettings("appearance")
+                                    }
+
+                                    ManiaButton {
+                                        text: "POWER"
+                                        iconKind: "power"
+                                        danger: true
+                                        fontSize: frame.compact ? 17 : 20
+                                        barHeight: frame.compact ? 34 : 38
+                                        popRoom: 16
+                                        hPadding: 24
+                                        minWidth: 172
+                                        slant: 14
+                                        shadowSize: 6
+                                        onClicked: ShellState.openPanel("power")
+                                    }
                                 }
                             }
 

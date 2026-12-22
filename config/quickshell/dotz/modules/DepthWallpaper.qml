@@ -1,0 +1,975 @@
+import QtQuick
+import Quickshell
+import Quickshell.Wayland
+import qs.theme
+import qs.components
+import qs.services
+import "depth"
+
+// 3-layer Multi-Widget Depth Effect desktop wallpaper with KDE Plasma 6–inspired
+// Edit Mode UX styled authentically in Sonic Mania:
+//   - Desktop gently zooms out to 84% inside a gold-framed viewport on a deep navy canvas
+//   - Top-center horizontal KDE-style toolbar (+ Add Widget, Style, Auto, Undo, Redo, Done, X)
+//   - Left-side slide-in Widget Explorer drawer (desktop stays visible while adding!)
+//   - Smart opposite-side Inspector drawer (context-aware Clock / CAVA / Music)
+//   - Clean bottom-center status chip (active widget, W×H, clickable Lock/Unlock, hints)
+//   - 8-handle unlimited window resizing, original-ratio lock, Delete X & magnetic snap guides
+PanelWindow {
+    id: win
+
+    required property ShellScreen modelData
+    screen: modelData
+
+    anchors {
+        top: true
+        left: true
+        right: true
+        bottom: true
+    }
+    color: "transparent"
+    exclusionMode: ExclusionMode.Ignore
+    mask: Region {
+        item: Depth.editMode ? fullMask : emptyMask
+        Region { item: (!Depth.editMode && win.hasVisibleWidget) ? primaryHit : emptyMask }
+        Region { item: (!Depth.editMode && !!win.firstMusicWidget) ? musicHit : emptyMask }
+    }
+    WlrLayershell.layer: Depth.editMode ? WlrLayer.Overlay : WlrLayer.Background
+    WlrLayershell.namespace: "dotz-depth-wallpaper"
+    WlrLayershell.keyboardFocus: Depth.editMode ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+
+    readonly property string bgUrl: Depth.wallpaperPath.length > 0 ? ("file://" + Depth.wallpaperPath) : ""
+    readonly property string fgUrl: Depth.fgPath.length > 0 ? ("file://" + Depth.fgPath) : ""
+    readonly property real uiScale: Math.max(0.65, Math.min(1.45, Math.min(win.width / 1920, win.height / 1080) * 1.15))
+    readonly property var activeWidgets: {
+        const _v = Depth.widgetsVersion
+        return Depth.widgets.filter(w => !!w.enabled)
+    }
+    readonly property bool hasVisibleWidget: activeWidgets.length > 0
+    readonly property var selWidget: {
+        const _v = Depth.widgetsVersion
+        return Depth.selectedWidget()
+    }
+    readonly property var firstMusicWidget: {
+        const _v = Depth.widgetsVersion
+        const arr = win.activeWidgets
+        for (let i = 0; i < arr.length; i++) {
+            const t = String(arr[i].type || "")
+            if (t.indexOf("music_") === 0 && !arr[i].hideWhenStopped) return arr[i]
+            if (t.indexOf("music_") === 0 && Media.hasPlayer) return arr[i]
+        }
+        return null
+    }
+    readonly property bool cavaNeeded: Depth.needsCava
+    onCavaNeededChanged: Cava.depthActive = cavaNeeded
+    Component.onCompleted: Cava.depthActive = cavaNeeded
+    Component.onDestruction: Cava.depthActive = false
+
+    property int tapCount: 0
+    property string draggingId: ""
+    property real dragStartMouseX: 0
+    property real dragStartMouseY: 0
+    property real dragStartFracX: 0.5
+    property real dragStartFracY: 0.23
+    property bool snappedX: false
+    property bool snappedY: false
+
+    // Window-style 8-handle resize state (NO upper size limit!)
+    property string resizingId: ""
+    property string resizeEdge: ""   // "l","r","t","b","tl","tr","bl","br"
+    property real rsStartMX: 0
+    property real rsStartMY: 0
+    property real rsStartW: 260
+    property real rsStartH: 120
+    property real rsStartCX: 0
+    property real rsStartCY: 0
+    property real rsAspect: 2.0
+
+    property var widgetSizes: ({})  // widgetId -> { w, h } natural unscaled sizes
+    property int sizesVersion: 0
+
+    // Smooth KDE Plasma 6 zoom-out preview transition!
+    property real editFade: Depth.editMode ? 1.0 : 0.0
+    property real stageScale: Depth.editMode ? 0.84 : 1.0
+    property real stageShiftY: Depth.editMode ? 12 : 0
+    property real topBarY: Depth.editMode ? 14 : -72
+    property real botBarY: Depth.editMode ? 0 : 64
+    Behavior on editFade { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+    Behavior on stageScale { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+    Behavior on stageShiftY { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+    Behavior on topBarY { SpringAnimation { spring: 6.2; damping: 0.38; mass: 0.72 } }
+    Behavior on botBarY { SpringAnimation { spring: 6.0; damping: 0.38; mass: 0.74 } }
+
+    Timer {
+        id: tapResetTimer
+        interval: 550
+        onTriggered: win.tapCount = 0
+    }
+
+    function registerTap(id) {
+        if (Depth.editMode) return
+        win.tapCount++
+        tapResetTimer.restart()
+        if (win.tapCount >= 3) {
+            win.tapCount = 0
+            tapResetTimer.stop()
+            if (id) Depth.selectedWidgetId = id
+            Depth.enterEditMode()
+            editRoot.forceActiveFocus()
+        }
+    }
+
+    function recordWidgetSize(id, w, h) {
+        if (!id || w <= 0 || h <= 0) return
+        const prev = win.widgetSizes[id]
+        if (prev && Math.abs(prev.w - w) < 2 && Math.abs(prev.h - h) < 2) return
+        win.widgetSizes[id] = { w: w, h: h }
+        win.sizesVersion++
+        const obj = Depth.widgetById(id)
+        if (obj && String(obj.type || "").indexOf("cava_") !== 0) {
+            Depth.recordOriginalAspect(id, w / Math.max(1, h))
+        }
+    }
+
+    function visualSizeFor(w) {
+        const _sv = win.sizesVersion
+        const sz = win.widgetSizes[w.id]
+        const isCava = String(w.type || "").indexOf("cava_") === 0
+        const natW = sz ? sz.w : 260
+        const natH = sz ? sz.h : 120
+        const cw = Number(w.customWidth) > 0 ? Number(w.customWidth) : 0
+        const ch = Number(w.customHeight) > 0 ? Number(w.customHeight) : 0
+        const sc = Number(w.scale) || 1.0
+        const bw = cw > 0 ? cw : (isCava ? natW : natW * sc)
+        const bh = ch > 0 ? ch : (isCava ? natH : natH * sc)
+        return { w: Math.max(24, bw), h: Math.max(24, bh) }
+    }
+
+    function boxForWidget(w) {
+        const vs = win.visualSizeFor(w)
+        const bw = vs.w + 16
+        const bh = vs.h + 16
+        return {
+            x: Math.round(win.width * (Number(w.x) || 0.5) - bw / 2),
+            y: Math.round(win.height * (Number(w.y) || 0.23) - bh / 2),
+            w: Math.round(bw),
+            h: Math.round(bh)
+        }
+    }
+
+    function beginResize(w, edge, mx, my) {
+        if (!w || win.width <= 0 || win.height <= 0) return
+        const vs = win.visualSizeFor(w)
+        Depth.selectedWidgetId = w.id
+        win.resizingId = w.id
+        win.resizeEdge = edge
+        win.rsStartMX = mx
+        win.rsStartMY = my
+        win.rsStartW = vs.w
+        win.rsStartH = vs.h
+        win.rsStartCX = win.width * (Number(w.x) || 0.5)
+        win.rsStartCY = win.height * (Number(w.y) || 0.23)
+        // Always lock to the widget's TRUE original aspect ratio!
+        win.rsAspect = Depth.originalAspectFor(w)
+    }
+
+    function applyResize(w, mx, my) {
+        if (!w || win.resizingId !== w.id || win.width <= 0 || win.height <= 0) return
+        const dx = mx - win.rsStartMX
+        const dy = my - win.rsStartMY
+        const e = win.resizeEdge
+        const hasL = e.indexOf("l") !== -1
+        const hasR = e.indexOf("r") !== -1
+        const hasT = e.indexOf("t") !== -1
+        const hasB = e.indexOf("b") !== -1
+
+        // Minimum 24px so geometry cannot invert; NO maximum resize limit!
+        let newW = win.rsStartW
+        let newH = win.rsStartH
+        if (hasR) newW = Math.max(24, win.rsStartW + dx)
+        if (hasL) newW = Math.max(24, win.rsStartW - dx)
+        if (hasB) newH = Math.max(24, win.rsStartH + dy)
+        if (hasT) newH = Math.max(24, win.rsStartH - dy)
+
+        if (w.lockAspect !== false) {
+            if ((hasL || hasR) && (hasT || hasB)) {
+                const sw = newW / Math.max(1, win.rsStartW)
+                const sh = newH / Math.max(1, win.rsStartH)
+                const pick = Math.abs(sw - 1) >= Math.abs(sh - 1) ? sw : sh
+                newW = Math.max(24, win.rsStartW * pick)
+                newH = Math.max(24, newW / win.rsAspect)
+            } else if (hasL || hasR) {
+                newH = Math.max(24, newW / win.rsAspect)
+            } else if (hasT || hasB) {
+                newW = Math.max(24, newH * win.rsAspect)
+            }
+        }
+
+        const startLeft = win.rsStartCX - win.rsStartW / 2
+        const startRight = win.rsStartCX + win.rsStartW / 2
+        const startTop = win.rsStartCY - win.rsStartH / 2
+        const startBottom = win.rsStartCY + win.rsStartH / 2
+
+        let newCX = win.rsStartCX
+        let newCY = win.rsStartCY
+        if (hasL) newCX = startRight - newW / 2
+        else if (hasR) newCX = startLeft + newW / 2
+        if (hasT) newCY = startBottom - newH / 2
+        else if (hasB) newCY = startTop + newH / 2
+
+        Depth.updateWidget(w.id, {
+            x: newCX / win.width,
+            y: newCY / win.height,
+            customWidth: Math.round(newW),
+            customHeight: Math.round(newH)
+        })
+    }
+
+    Item { id: fullMask; anchors.fill: parent }
+    Item { id: emptyMask; x: 0; y: 0; width: 0; height: 0 }
+
+    // Clickable hit target matching primary active widget outside Edit Mode
+    Item {
+        id: primaryHit
+        readonly property var pw: win.hasVisibleWidget ? win.activeWidgets[0] : null
+        readonly property var bx: pw ? win.boxForWidget(pw) : ({ x: 0, y: 0, w: 0, h: 0 })
+        x: bx.x; y: bx.y; width: bx.w; height: bx.h
+        z: 100
+        MouseArea {
+            visible: !Depth.editMode && !!primaryHit.pw
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: win.registerTap(primaryHit.pw ? primaryHit.pw.id : "")
+        }
+    }
+
+    // Hit target for desktop Music Player controls outside Edit Mode
+    Item {
+        id: musicHit
+        readonly property var mw: win.firstMusicWidget
+        readonly property var bx: mw ? win.boxForWidget(mw) : ({ x: 0, y: 0, w: 0, h: 0 })
+        x: bx.x; y: bx.y; width: bx.w; height: bx.h
+        z: 5
+    }
+
+    // Outer dark Plasma-style workspace canvas visible strictly during Edit Mode!
+    Rectangle {
+        z: -10
+        anchors.fill: parent
+        visible: win.editFade > 0.01
+        opacity: win.editFade
+        color: Theme.surfaceDeep
+
+        // Faint subtle Sonic Mania blueprint grid lines behind the zoomed-out desktop
+        Canvas {
+            anchors.fill: parent
+            opacity: 0.16
+            onWidthChanged: requestPaint()
+            onHeightChanged: requestPaint()
+            onPaint: {
+                const ctx = getContext("2d")
+                ctx.reset()
+                ctx.strokeStyle = Theme.blue
+                ctx.lineWidth = 1
+                const step = 40
+                for (let x = 0; x < width; x += step) {
+                    ctx.beginPath(); ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, height); ctx.stroke()
+                }
+                for (let y = 0; y < height; y += step) {
+                    ctx.beginPath(); ctx.moveTo(0, y + 0.5); ctx.lineTo(width, y + 0.5); ctx.stroke()
+                }
+            }
+        }
+    }
+
+    // ================= ZOOMABLE DESKTOP STAGE (KDE PLASMA 6 PREVIEW) =================
+    Item {
+        id: desktopStage
+        z: 0
+        width: win.width
+        height: win.height
+        x: 0
+        y: win.stageShiftY
+        transform: Scale {
+            origin.x: desktopStage.width / 2
+            origin.y: desktopStage.height / 2
+            xScale: win.stageScale
+            yScale: win.stageScale
+        }
+
+        // Bold crimson hard shadow offset behind the zoomed desktop preview card
+        Rectangle {
+            visible: win.editFade > 0.01
+            opacity: win.editFade
+            x: 12; y: 12
+            width: parent.width; height: parent.height
+            color: Theme.crimson
+        }
+
+        // Clipped 3-layer wallpaper viewport
+        Item {
+            anchors.fill: parent
+            clip: Depth.editMode || win.editFade > 0.01
+
+            // Layer 1: Background wallpaper
+            Image {
+                z: 0
+                anchors.fill: parent
+                source: win.bgUrl
+                fillMode: Image.PreserveAspectCrop
+                sourceSize.width: Math.max(1, win.width)
+                sourceSize.height: Math.max(1, win.height)
+                asynchronous: true
+                cache: false
+                smooth: true
+            }
+
+            // Layer 2: Multi-Widget slot
+            Item {
+                id: widgetLayer
+                z: 10
+                anchors.fill: parent
+
+                Repeater {
+                    model: win.activeWidgets.length
+                    DepthWidgetItem {
+                        id: wItem
+                        required property int index
+                        readonly property var modelData: index < win.activeWidgets.length ? win.activeWidgets[index] : null
+                        visible: !!modelData
+                        widget: modelData
+                        uiScale: win.uiScale
+                        x: modelData ? Math.round(widgetLayer.width * (Number(modelData.x) || 0.5) - width / 2) : 0
+                        y: modelData ? Math.round(widgetLayer.height * (Number(modelData.y) || 0.23) - height / 2) : 0
+
+                        onNaturalWidthChanged: if (modelData) win.recordWidgetSize(modelData.id, naturalWidth, naturalHeight)
+                        onNaturalHeightChanged: if (modelData) win.recordWidgetSize(modelData.id, naturalWidth, naturalHeight)
+                        Component.onCompleted: if (modelData) win.recordWidgetSize(modelData.id, naturalWidth, naturalHeight)
+                    }
+                }
+            }
+
+            // Layer 3: Foreground cutout
+            Image {
+                z: 20
+                anchors.fill: parent
+                source: win.fgUrl
+                fillMode: Image.PreserveAspectCrop
+                sourceSize.width: Math.max(1, win.width)
+                sourceSize.height: Math.max(1, win.height)
+                asynchronous: true
+                cache: false
+                smooth: true
+                visible: status === Image.Ready
+            }
+        }
+
+        // Crisp gold viewport frame when zoomed out in Edit Mode
+        Rectangle {
+            z: 25
+            anchors.fill: parent
+            color: "transparent"
+            border.color: Theme.gold
+            border.width: 4
+            visible: win.editFade > 0.01
+            opacity: win.editFade
+        }
+
+        // Edit Mode interactive overlay in exact unscaled 0..width / 0..height desktop coordinates!
+        Item {
+            id: editStage
+            z: 30
+            anchors.fill: parent
+            visible: Depth.editMode || win.editFade > 0.01
+
+            // Magnetic center & thirds alignment guides (ONLY while dragging!)
+            Item {
+                anchors.fill: parent
+                visible: win.draggingId !== ""
+                Rectangle { x: Math.round(parent.width / 3); y: 0; width: 1.5; height: parent.height; color: Qt.alpha(Theme.cyan, 0.35) }
+                Rectangle { x: Math.round(parent.width * 2 / 3); y: 0; width: 1.5; height: parent.height; color: Qt.alpha(Theme.cyan, 0.35) }
+                Rectangle { x: 0; y: Math.round(parent.height / 3); width: parent.width; height: 1.5; color: Qt.alpha(Theme.cyan, 0.35) }
+                Rectangle { x: 0; y: Math.round(parent.height * 2 / 3); width: parent.width; height: 1.5; color: Qt.alpha(Theme.cyan, 0.35) }
+                Rectangle {
+                    x: Math.round(parent.width / 2) - (win.snappedX ? 1.5 : 0)
+                    y: 0; width: win.snappedX ? 3 : 1.5; height: parent.height
+                    color: win.snappedX ? Theme.gold : Qt.alpha(Theme.white, 0.55)
+                }
+                Rectangle {
+                    x: 0; y: Math.round(parent.height / 2) - (win.snappedY ? 1.5 : 0)
+                    width: parent.width; height: win.snappedY ? 3 : 1.5
+                    color: win.snappedY ? Theme.gold : Qt.alpha(Theme.white, 0.55)
+                }
+            }
+
+            // Click empty desktop to close open popups
+            MouseArea {
+                anchors.fill: parent
+                enabled: Depth.editMode && !Depth.widgetMenuOpen && !Depth.inspectorOpen
+                onClicked: Depth.widgetMenuOpen = false
+            }
+
+            // Calm empty-state card when no widgets are active
+            Slant {
+                visible: Depth.editMode && win.activeWidgets.length === 0 && !Depth.widgetMenuOpen
+                anchors.centerIn: parent
+                width: 400; height: 124
+                slant: 12
+                fill: Qt.alpha(Theme.surfaceDark, 0.94)
+                borderColor: Theme.gold; borderWidth: 3
+                shadowVisible: true; shadowColor: Theme.crimson; shadowX: 6; shadowY: 6
+                Column {
+                    anchors.centerIn: parent
+                    spacing: 12
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: "NO WIDGETS ON DESKTOP"
+                        color: Theme.gold
+                        font.family: Theme.displayFamily
+                        font.pixelSize: 18
+                    }
+                    ManiaButton {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: "ADD WIDGET"
+                        iconKind: "star"
+                        accent: true
+                        fontSize: 12; barHeight: 30; popRoom: 6; minWidth: 168; slant: 6; shadowSize: 2
+                        onClicked: Depth.widgetMenuOpen = true
+                    }
+                }
+            }
+
+            // Interactive draggable + 8-HANDLE RESIZABLE frames with KDE-style compact floating action handle!
+            Repeater {
+                model: Depth.editMode ? win.activeWidgets.length : 0
+                Item {
+                    id: frameWrap
+                    required property int index
+                    readonly property var modelData: index < win.activeWidgets.length ? win.activeWidgets[index] : null
+                    readonly property bool isSel: !!modelData && Depth.selectedWidgetId === modelData.id
+                    readonly property bool locked: !modelData || modelData.lockAspect !== false
+                    readonly property bool isResizing: !!modelData && win.resizingId === modelData.id
+                    readonly property bool isDragging: !!modelData && win.draggingId === modelData.id
+                    readonly property color frameCol: isSel ? (locked ? Theme.gold : Theme.green) : Theme.cyan
+                    readonly property var bx: modelData ? win.boxForWidget(modelData) : ({ x: 0, y: 0, w: 0, h: 0 })
+                    readonly property bool flipBarBelow: bx.y < 76
+                    readonly property bool isHovered: bodyDrag.containsMouse || frameHover.hovered || barHover.hovered
+                    visible: !!modelData
+                    z: isSel ? 18 : (isHovered ? 12 : 4)
+                    x: bx.x; y: bx.y; width: bx.w; height: bx.h
+
+                    HoverHandler { id: frameHover }
+
+                    // Clean Plasma-style border frame
+                    Rectangle {
+                        anchors.fill: parent
+                        color: frameWrap.isSel
+                            ? Qt.alpha(frameWrap.frameCol, 0.08)
+                            : (frameWrap.isHovered ? Qt.alpha(Theme.cyan, 0.06) : "transparent")
+                        border.color: frameWrap.frameCol
+                        border.width: frameWrap.isSel ? 3 : (frameWrap.isHovered ? 2.2 : 1.5)
+                    }
+
+                    // Interior drag-to-move with magnetic center snapping
+                    MouseArea {
+                        id: bodyDrag
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        hoverEnabled: true
+                        preventStealing: true
+                        cursorShape: frameWrap.isDragging ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                        onPressed: (m) => {
+                            if (!frameWrap.modelData) return
+                            const pt = mapToItem(editStage, m.x, m.y)
+                            Depth.selectedWidgetId = frameWrap.modelData.id
+                            win.draggingId = frameWrap.modelData.id
+                            win.dragStartMouseX = pt.x
+                            win.dragStartMouseY = pt.y
+                            win.dragStartFracX = Number(frameWrap.modelData.x) || 0.5
+                            win.dragStartFracY = Number(frameWrap.modelData.y) || 0.23
+                            win.snappedX = false
+                            win.snappedY = false
+                        }
+                        onPositionChanged: (m) => {
+                            if (!frameWrap.modelData || win.draggingId !== frameWrap.modelData.id || win.width <= 0 || win.height <= 0) return
+                            const pt = mapToItem(editStage, m.x, m.y)
+                            let nx = win.dragStartFracX + (pt.x - win.dragStartMouseX) / win.width
+                            let ny = win.dragStartFracY + (pt.y - win.dragStartMouseY) / win.height
+                            const snapX = 12 / win.width
+                            const snapY = 12 / win.height
+                            win.snappedX = Math.abs(nx - 0.5) < snapX
+                            win.snappedY = Math.abs(ny - 0.5) < snapY
+                            if (win.snappedX) nx = 0.5
+                            if (win.snappedY) ny = 0.5
+                            Depth.updateWidget(frameWrap.modelData.id, { x: nx, y: ny })
+                        }
+                        onReleased: { win.draggingId = ""; win.snappedX = false; win.snappedY = false }
+                        onCanceled: { win.draggingId = ""; win.snappedX = false; win.snappedY = false }
+                    }
+
+                    // 4 EDGE RESIZE HANDLES
+                    Repeater {
+                        model: [
+                            { edge: "l", cur: Qt.SizeHorCursor },
+                            { edge: "r", cur: Qt.SizeHorCursor },
+                            { edge: "t", cur: Qt.SizeVerCursor },
+                            { edge: "b", cur: Qt.SizeVerCursor }
+                        ]
+                        MouseArea {
+                            required property var modelData
+                            readonly property string ed: modelData.edge
+                            x: ed === "r" ? parent.width - 7 : (ed === "l" ? -7 : 8)
+                            y: ed === "b" ? parent.height - 7 : (ed === "t" ? -7 : 8)
+                            width: (ed === "l" || ed === "r") ? 14 : Math.max(8, parent.width - 16)
+                            height: (ed === "t" || ed === "b") ? 14 : Math.max(8, parent.height - 16)
+                            hoverEnabled: true
+                            preventStealing: true
+                            cursorShape: modelData.cur
+                            onPressed: (m) => {
+                                if (!frameWrap.modelData) return
+                                const pt = mapToItem(editStage, m.x, m.y)
+                                win.beginResize(frameWrap.modelData, ed, pt.x, pt.y)
+                            }
+                            onPositionChanged: (m) => {
+                                if (!frameWrap.modelData || win.resizingId !== frameWrap.modelData.id) return
+                                const pt = mapToItem(editStage, m.x, m.y)
+                                win.applyResize(frameWrap.modelData, pt.x, pt.y)
+                            }
+                            onReleased: win.resizingId = ""
+                            onCanceled: win.resizingId = ""
+
+                            Rectangle {
+                                visible: parent.containsMouse || frameWrap.isSel
+                                anchors.centerIn: parent
+                                width: (parent.ed === "l" || parent.ed === "r") ? 6 : 30
+                                height: (parent.ed === "t" || parent.ed === "b") ? 6 : 30
+                                radius: 2
+                                color: parent.containsMouse ? Theme.white : frameWrap.frameCol
+                                border.color: Theme.ink; border.width: 1
+                            }
+                        }
+                    }
+
+                    // 4 CORNER RESIZE HANDLES
+                    Repeater {
+                        model: [
+                            { edge: "tl", cur: Qt.SizeFDiagCursor },
+                            { edge: "tr", cur: Qt.SizeBDiagCursor },
+                            { edge: "bl", cur: Qt.SizeBDiagCursor },
+                            { edge: "br", cur: Qt.SizeFDiagCursor }
+                        ]
+                        Rectangle {
+                            required property var modelData
+                            readonly property string ed: modelData.edge
+                            z: 6
+                            x: (ed === "tl" || ed === "bl") ? -8 : parent.width - 8
+                            y: (ed === "tl" || ed === "tr") ? -8 : parent.height - 8
+                            width: 16; height: 16
+                            color: chM.containsMouse ? Theme.white : frameWrap.frameCol
+                            border.color: Theme.ink; border.width: 2
+                            scale: chM.containsMouse ? 1.22 : 1.0
+                            Behavior on scale { SpringAnimation { spring: 6.5; damping: 0.34 } }
+
+                            MouseArea {
+                                id: chM
+                                anchors.fill: parent
+                                anchors.margins: -6
+                                hoverEnabled: true
+                                preventStealing: true
+                                cursorShape: parent.modelData.cur
+                                onPressed: (m) => {
+                                    if (!frameWrap.modelData) return
+                                    const pt = mapToItem(editStage, m.x, m.y)
+                                    win.beginResize(frameWrap.modelData, parent.ed, pt.x, pt.y)
+                                }
+                                onPositionChanged: (m) => {
+                                    if (!frameWrap.modelData || win.resizingId !== frameWrap.modelData.id) return
+                                    const pt = mapToItem(editStage, m.x, m.y)
+                                    win.applyResize(frameWrap.modelData, pt.x, pt.y)
+                                }
+                                onReleased: win.resizingId = ""
+                                onCanceled: win.resizingId = ""
+                            }
+                        }
+                    }
+
+                    // KDE-style sleek floating contextual action handle (Lock • Gear • Remove X!)
+                    // Auto-flips below near the top edge so nothing ever clips!
+                    Slant {
+                        z: 20
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: frameWrap.flipBarBelow ? (parent.height + 12) : -(height + 12)
+                        width: barRow.implicitWidth + 28
+                        height: 36
+                        slant: 8
+                        fill: frameWrap.isSel ? Theme.ink : Qt.alpha(Theme.surfaceDark, 0.94)
+                        borderColor: frameWrap.isSel ? frameWrap.frameCol : Qt.alpha(Theme.cyan, 0.85)
+                        borderWidth: 2
+                        shadowVisible: frameWrap.isSel
+                        shadowColor: Theme.crimson
+                        shadowX: 3; shadowY: 3
+                        opacity: (frameWrap.isSel || frameWrap.isHovered) ? 1.0 : 0.82
+                        Behavior on opacity { NumberAnimation { duration: 120 } }
+
+                        HoverHandler { id: barHover }
+
+                        Row {
+                            id: barRow
+                            anchors.centerIn: parent
+                            spacing: 7
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: frameWrap.modelData ? frameWrap.modelData.name.toUpperCase() : ""
+                                color: frameWrap.isSel ? Theme.gold : Theme.white
+                                font.family: Theme.displayFamily
+                                font.pixelSize: 12
+                                font.letterSpacing: 0.6
+                                textFormat: Text.PlainText
+                            }
+
+                            Rectangle {
+                                visible: frameWrap.isSel || frameWrap.isResizing
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: dimTxt.implicitWidth + 10
+                                height: 20; radius: 2
+                                color: Theme.surfaceDeep
+                                border.color: frameWrap.locked ? Theme.gold : Theme.green
+                                border.width: 1
+                                Text {
+                                    id: dimTxt
+                                    anchors.centerIn: parent
+                                    text: {
+                                        if (!frameWrap.modelData) return ""
+                                        const vs = win.visualSizeFor(frameWrap.modelData)
+                                        return Math.round(vs.w) + "×" + Math.round(vs.h)
+                                    }
+                                    color: frameWrap.locked ? Theme.gold : Theme.green
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 10
+                                    font.bold: true
+                                    textFormat: Text.PlainText
+                                }
+                            }
+
+                            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 1; height: 18; color: Theme.gridLine }
+
+                            // Lock / Unlock original proportions
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 26; height: 24; radius: 3
+                                color: lockM.containsMouse ? Theme.gold : (frameWrap.locked ? Qt.alpha(Theme.gold, 0.22) : Theme.green)
+                                border.color: frameWrap.locked ? Theme.gold : Theme.ink; border.width: 1.5
+                                PixelIcon {
+                                    anchors.centerIn: parent
+                                    kind: frameWrap.locked ? "lock" : "unlock"
+                                    size: 15
+                                    color: lockM.containsMouse ? Theme.ink : (frameWrap.locked ? Theme.gold : Theme.white)
+                                    accentColor: lockM.containsMouse ? Theme.crimson : (frameWrap.locked ? Theme.goldDeep : Theme.greenDeep)
+                                }
+                                MouseArea {
+                                    id: lockM; anchors.fill: parent; hoverEnabled: true; preventStealing: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (!frameWrap.modelData) return
+                                        const vs = win.visualSizeFor(frameWrap.modelData)
+                                        Depth.setWidgetLockAspect(frameWrap.modelData.id, !frameWrap.locked, vs.w)
+                                    }
+                                }
+                            }
+
+                            // Configure / Gear
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 26; height: 24; radius: 3
+                                color: knobM.containsMouse ? Theme.gold : Theme.blue
+                                border.color: Theme.ink; border.width: 1.5
+                                PixelIcon {
+                                    anchors.centerIn: parent
+                                    kind: "gear"
+                                    size: 15
+                                    color: knobM.containsMouse ? Theme.ink : Theme.white
+                                    accentColor: knobM.containsMouse ? Theme.crimson : Theme.cyan
+                                }
+                                MouseArea {
+                                    id: knobM; anchors.fill: parent; hoverEnabled: true; preventStealing: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: if (frameWrap.modelData) Depth.openInspector(frameWrap.modelData.id)
+                                }
+                            }
+
+                            // Remove X (always one click away on every widget!)
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 26; height: 24; radius: 3
+                                color: delM.containsMouse ? Theme.gold : Theme.red
+                                border.color: Theme.ink; border.width: 1.5
+                                Canvas {
+                                    anchors.centerIn: parent
+                                    width: 11; height: 11
+                                    readonly property color xCol: delM.containsMouse ? Theme.ink : Theme.white
+                                    onXColChanged: requestPaint()
+                                    onPaint: {
+                                        const ctx = getContext("2d"); ctx.reset()
+                                        ctx.strokeStyle = xCol; ctx.lineWidth = 2.6; ctx.lineCap = "square"
+                                        ctx.beginPath()
+                                        ctx.moveTo(1.5, 1.5); ctx.lineTo(9.5, 9.5)
+                                        ctx.moveTo(9.5, 1.5); ctx.lineTo(1.5, 9.5)
+                                        ctx.stroke()
+                                    }
+                                }
+                                MouseArea {
+                                    id: delM; anchors.fill: parent; hoverEnabled: true; preventStealing: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: if (frameWrap.modelData) Depth.removeWidget(frameWrap.modelData.id)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ================= 1:1 UNSCALED KDE PLASMA EDIT MODE CHROME =================
+    Item {
+        id: editRoot
+        z: 50
+        anchors.fill: parent
+        visible: Depth.editMode || win.editFade > 0.01
+        focus: Depth.editMode
+
+        Keys.onEscapePressed: {
+            if (Depth.inspectorOpen) Depth.closeInspector()
+            else if (Depth.widgetMenuOpen) Depth.widgetMenuOpen = false
+            else Depth.cancelEdit()
+        }
+        Keys.onReturnPressed: {
+            if (!Depth.inspectorOpen) Depth.applyEdit()
+        }
+        Keys.onPressed: (ev) => {
+            const ctrl = (ev.modifiers & Qt.ControlModifier) !== 0
+            const shift = (ev.modifiers & Qt.ShiftModifier) !== 0
+            if (ctrl && ev.key === Qt.Key_Z) {
+                if (shift) Depth.redo()
+                else Depth.undo()
+                ev.accepted = true
+            } else if (ctrl && ev.key === Qt.Key_Y) {
+                Depth.redo()
+                ev.accepted = true
+            }
+        }
+
+        // ---- KDE PLASMA 6 STYLE TOP-CENTER FLOATING TOOLBAR ----
+        Slant {
+            id: kdeTopBar
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: win.topBarY
+            width: Math.min(parent.width - 28, topRow.implicitWidth + 46)
+            height: 50
+            slant: 12
+            fill: Qt.alpha(Theme.ink, 0.96)
+            borderColor: Theme.gold
+            borderWidth: 2.5
+            shadowVisible: true
+            shadowColor: Theme.crimson
+            shadowX: 5; shadowY: 5
+            opacity: win.editFade
+
+            Row {
+                id: topRow
+                anchors.centerIn: parent
+                spacing: 8
+
+                ManiaHeader {
+                    visible: win.width > 1120
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "EDIT MODE"
+                    fontSize: 15
+                    ribbonHeight: 26
+                    pointSize: 11
+                    sidePadding: 14
+                    minRibbonWidth: 118
+                    maxRibbonWidth: 160
+                }
+
+                ManiaButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "ADD WIDGET"
+                    iconKind: "star"
+                    accent: Depth.widgetMenuOpen
+                    fontSize: 11; barHeight: 28; popRoom: 6; minWidth: 128; slant: 6; shadowSize: 2
+                    onClicked: {
+                        Depth.inspectorOpen = false
+                        Depth.widgetMenuOpen = !Depth.widgetMenuOpen
+                    }
+                }
+
+                ManiaButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "STYLE"
+                    iconKind: "gear"
+                    accent: Depth.inspectorOpen
+                    fontSize: 11; barHeight: 28; popRoom: 6; minWidth: 92; slant: 6; shadowSize: 2
+                    onClicked: {
+                        if (Depth.inspectorOpen) Depth.closeInspector()
+                        else Depth.openInspector(Depth.selectedWidgetId)
+                    }
+                }
+
+                ManiaButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "AUTO"
+                    iconKind: "ring"
+                    fontSize: 11; barHeight: 28; popRoom: 6; minWidth: 84; slant: 6; shadowSize: 2
+                    onClicked: Depth.autoPlaceSelected()
+                }
+
+                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 2; height: 24; color: Theme.gridLine }
+
+                ManiaButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "UNDO"
+                    enabled: Depth.canUndo
+                    quiet: true
+                    fontSize: 10; barHeight: 26; popRoom: 6; minWidth: 66; slant: 6; shadowSize: 1
+                    onClicked: Depth.undo()
+                }
+
+                ManiaButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "REDO"
+                    enabled: Depth.canRedo
+                    quiet: true
+                    fontSize: 10; barHeight: 26; popRoom: 6; minWidth: 66; slant: 6; shadowSize: 1
+                    onClicked: Depth.redo()
+                }
+
+                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 2; height: 24; color: Theme.gridLine }
+
+                ManiaButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "RESET"
+                    quiet: true
+                    fontSize: 10; barHeight: 26; popRoom: 6; minWidth: 64; slant: 6; shadowSize: 1
+                    onClicked: Depth.resetClock()
+                }
+
+                ManiaButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "DONE"
+                    accent: true
+                    fontSize: 12; barHeight: 28; popRoom: 6; minWidth: 82; slant: 6; shadowSize: 2
+                    onClicked: Depth.applyEdit()
+                }
+
+                ManiaButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "X"
+                    danger: true
+                    fontSize: 11; barHeight: 28; popRoom: 6; minWidth: 36; slant: 6; shadowSize: 2
+                    onClicked: Depth.cancelEdit()
+                }
+            }
+        }
+
+        // ---- LEFT-SIDE KDE WIDGET EXPLORER DRAWER (keeps desktop visible!) ----
+        DepthWidgetMenu {
+            id: widgetMenuPanel
+            property bool userDragged: false
+            property real dragX: 0
+            property real dragY: 0
+            open: Depth.editMode && Depth.widgetMenuOpen
+            onOpenChanged: if (open) userDragged = false
+            x: userDragged ? dragX : 16
+            y: userDragged ? dragY : 78
+            height: Math.min(parent.height - 134, 680)
+            onDraggedTo: (nx, ny) => {
+                userDragged = true
+                dragX = Math.max(10, Math.min(parent.width - width - 10, nx))
+                dragY = Math.max(70, Math.min(parent.height - height - 10, ny))
+            }
+        }
+
+        // ---- RIGHT-SIDE / SMART-FLIPPING INSPECTOR DRAWER ----
+        DepthWidgetInspector {
+            id: inspectorPanel
+            property bool userDragged: false
+            property real dragX: 0
+            property real dragY: 0
+            readonly property bool widgetOnRight: !!win.selWidget && (Number(win.selWidget.x) || 0.5) > 0.52
+            open: Depth.editMode && Depth.inspectorOpen
+            onOpenChanged: if (open) userDragged = false
+            x: userDragged ? dragX : (widgetOnRight ? 16 : Math.max(16, parent.width - width - 16))
+            y: userDragged ? dragY : 78
+            height: Math.min(parent.height - 134, 720)
+            onDraggedTo: (nx, ny) => {
+                userDragged = true
+                dragX = Math.max(10, Math.min(parent.width - width - 10, nx))
+                dragY = Math.max(70, Math.min(parent.height - height - 10, ny))
+            }
+            Behavior on x { enabled: !inspectorPanel.userDragged; SpringAnimation { spring: 5.5; damping: 0.42 } }
+        }
+
+        // ---- CALM KDE-STYLE BOTTOM-CENTER STATUS CHIP ----
+        Slant {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 12
+            width: Math.min(parent.width - 32, statusRow.implicitWidth + 36)
+            height: 30
+            slant: 8
+            fill: Qt.alpha(Theme.ink, 0.90)
+            borderColor: Theme.blue
+            borderWidth: 1.5
+            shadowVisible: false
+            opacity: win.editFade
+            transform: Translate { y: win.botBarY }
+
+            Row {
+                id: statusRow
+                anchors.centerIn: parent
+                spacing: 10
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: win.selWidget ? win.selWidget.name.toUpperCase() : "NO SELECTION"
+                    color: Theme.gold
+                    font.family: Theme.displayFamily
+                    font.pixelSize: 10
+                    textFormat: Text.PlainText
+                }
+
+                Text {
+                    visible: !!win.selWidget
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: {
+                        if (!win.selWidget) return ""
+                        const vs = win.visualSizeFor(win.selWidget)
+                        return Math.round(vs.w) + "×" + Math.round(vs.h) + " px"
+                    }
+                    color: Theme.white
+                    font.family: "JetBrainsMono Nerd Font"
+                    font.pixelSize: 10
+                    font.bold: true
+                    textFormat: Text.PlainText
+                }
+
+                PixelIcon {
+                    visible: !!win.selWidget
+                    anchors.verticalCenter: parent.verticalCenter
+                    kind: (!win.selWidget || win.selWidget.lockAspect !== false) ? "lock" : "unlock"
+                    size: 13
+                    color: (!win.selWidget || win.selWidget.lockAspect !== false) ? Theme.gold : Theme.green
+                    accentColor: (!win.selWidget || win.selWidget.lockAspect !== false) ? Theme.goldDeep : Theme.greenDeep
+                }
+
+                Text {
+                    visible: win.width > 900
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "•   Drag to move   •   Borders resize   •   Ctrl+Z Undo   •   Enter Done   •   Esc Cancel"
+                    color: Theme.textSub
+                    font.family: "JetBrainsMono Nerd Font"
+                    font.pixelSize: 9
+                    textFormat: Text.PlainText
+                }
+            }
+        }
+    }
+}

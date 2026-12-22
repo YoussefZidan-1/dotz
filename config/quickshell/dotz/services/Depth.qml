@@ -1,0 +1,687 @@
+pragma Singleton
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import qs.services
+import qs.theme
+import "../utils/depthPresets.js" as Presets
+
+// 3-layer Multi-Widget Depth Wallpaper state & persistence service.
+//   Layer 1 (z: 0)  -> Background wallpaper image
+//   Layer 2 (z: 10) -> Multiple independent draggable/customizable widgets
+//   Layer 3 (z: 20) -> Transparent foreground subject cutout PNG
+//
+// Persists `widgets[]`, `customPresets[]`, and wallpaper settings in
+// ~/.local/share/dotz/depth.json and auto-extracts wallpaper accent colors.
+Singleton {
+    id: root
+
+    property bool loaded: false
+    property bool enabled: false
+    property string wallpaperPath: ""
+    property string fgPath: ""
+    property bool generating: false
+    property string lastError: ""
+    property string model: Config.depthModel
+
+    // Multi-widget array & user-saved custom widget presets
+    property var widgets: []
+    property int widgetsVersion: 0
+    property var customPresets: []
+    property int presetsVersion: 0
+    // Extracted dominant/accent hex colors, multiple optimal dynamic spots & smart style suggestions
+    property var palette: ["#FFFFFF", "#F8E000", "#28D8FF", "#D81800", "#00A838", "#0028D8"]
+    property var bestSpot: ({ x: 0.50, y: 0.22, scale: 1.0, overlap: 0, label: "TOP" })
+    property var spots: []
+    property int spotCycleIdx: 0
+    property string analysisText: ""
+    property var suggestions: []
+    property int suggestionsVersion: 0
+
+    // Edit Mode / UI panel state
+    property bool editMode: false
+    property bool widgetMenuOpen: false
+    property string selectedWidgetId: ""
+    property bool inspectorOpen: false
+    property var _editBackup: null
+    property var originalAspects: ({})   // widgetId -> true original W/H ratio!
+
+    // Undo / Redo history stack for Edit Mode (Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y)
+    property var _undoStack: []
+    property var _redoStack: []
+    property int historyVersion: 0
+    property bool _applyingHistory: false
+    property string _pendingUndoSnap: ""
+    readonly property bool canUndo: { const _hv = root.historyVersion; return root._undoStack.length > 0 }
+    readonly property bool canRedo: { const _hv = root.historyVersion; return root._redoStack.length > 0 }
+
+    Timer {
+        id: undoCoalesceTimer
+        interval: 260
+        onTriggered: {
+            if (root._pendingUndoSnap.length > 0) {
+                root._commitUndoSnapshot(root._pendingUndoSnap)
+                root._pendingUndoSnap = ""
+            }
+        }
+    }
+
+    function _snapshotWidgets() {
+        return JSON.stringify(root.widgets || [])
+    }
+
+    function _commitUndoSnapshot(snap) {
+        if (!snap || root._applyingHistory) return
+        const cur = root._snapshotWidgets()
+        if (snap === cur) return
+        const st = root._undoStack.slice()
+        if (st.length > 0 && st[st.length - 1] === snap) return
+        st.push(snap)
+        if (st.length > 50) st.shift()
+        root._undoStack = st
+        root._redoStack = []
+        root.historyVersion++
+    }
+
+    function recordUndo(coalesce) {
+        if (root._applyingHistory || !root.editMode) return
+        const snap = root._snapshotWidgets()
+        if (coalesce) {
+            if (!undoCoalesceTimer.running) root._pendingUndoSnap = snap
+            undoCoalesceTimer.restart()
+        } else {
+            if (undoCoalesceTimer.running) {
+                undoCoalesceTimer.stop()
+                if (root._pendingUndoSnap.length > 0) {
+                    root._commitUndoSnapshot(root._pendingUndoSnap)
+                    root._pendingUndoSnap = ""
+                }
+            }
+            root._commitUndoSnapshot(snap)
+        }
+    }
+
+    function flushPendingUndo() {
+        if (undoCoalesceTimer.running) {
+            undoCoalesceTimer.stop()
+            if (root._pendingUndoSnap.length > 0) {
+                root._commitUndoSnapshot(root._pendingUndoSnap)
+                root._pendingUndoSnap = ""
+            }
+        }
+    }
+
+    function undo() {
+        if (!root.editMode) return
+        root.flushPendingUndo()
+        if (root._undoStack.length === 0) return
+        const cur = root._snapshotWidgets()
+        const u = root._undoStack.slice()
+        const prev = u.pop()
+        const r = root._redoStack.slice()
+        r.push(cur)
+        root._undoStack = u
+        root._redoStack = r
+        root._applyingHistory = true
+        try {
+            const arr = JSON.parse(prev)
+            if (Array.isArray(arr)) {
+                root.widgets = arr
+                root.widgetsVersion++
+                if (arr.length > 0 && !root.widgetById(root.selectedWidgetId)) {
+                    root.selectedWidgetId = arr[0].id
+                }
+            }
+        } catch (e) {}
+        root._applyingHistory = false
+        root.historyVersion++
+    }
+
+    function redo() {
+        if (!root.editMode) return
+        root.flushPendingUndo()
+        if (root._redoStack.length === 0) return
+        const cur = root._snapshotWidgets()
+        const r = root._redoStack.slice()
+        const next = r.pop()
+        const u = root._undoStack.slice()
+        u.push(cur)
+        root._undoStack = u
+        root._redoStack = r
+        root._applyingHistory = true
+        try {
+            const arr = JSON.parse(next)
+            if (Array.isArray(arr)) {
+                root.widgets = arr
+                root.widgetsVersion++
+                if (arr.length > 0 && !root.widgetById(root.selectedWidgetId)) {
+                    root.selectedWidgetId = arr[0].id
+                }
+            }
+        } catch (e) {}
+        root._applyingHistory = false
+        root.historyVersion++
+    }
+
+    // Legacy mirror properties (kept in sync with primary widget for IPC/Settings)
+    readonly property var primaryWidget: {
+        const _v = root.widgetsVersion
+        const arr = root.widgets
+        if (arr && arr.length > 0) return arr[0]
+        return Presets.defaultWidget({})
+    }
+    readonly property bool showClock: primaryWidget.enabled
+    readonly property bool showDate: primaryWidget.showDate
+    readonly property string clockStyle: primaryWidget.type
+    readonly property real clockX: primaryWidget.x
+    readonly property real clockY: primaryWidget.y
+    readonly property real clockScale: primaryWidget.scale
+    readonly property real clockOpacity: primaryWidget.opacity
+    readonly property bool needsCava: {
+        const _v = root.widgetsVersion
+        if (!root.enabled) return false
+        const arr = root.widgets || []
+        for (let i = 0; i < arr.length; i++) {
+            if (Presets.widgetNeedsCava(arr[i])) return true
+        }
+        return false
+    }
+
+    readonly property string storeDir: (Quickshell.env("XDG_DATA_HOME") || (Quickshell.env("HOME") + "/.local/share")) + "/dotz"
+    readonly property string storePath: storeDir + "/depth.json"
+    readonly property string genScript: Qt.resolvedUrl("../scripts/gen-depth-mask.py").toString().replace(/^file:\/\//, "")
+    readonly property string palScript: Qt.resolvedUrl("../scripts/extract-palette.py").toString().replace(/^file:\/\//, "")
+
+    FileView {
+        id: storeFile
+        path: root.storePath
+        blockLoading: true
+        printErrors: false
+        onLoaded: root.loadFromDisk()
+        onLoadFailed: {
+            root.loaded = true
+            root.widgets = [Presets.defaultWidget(Presets.BUILTIN_PRESETS[0])]
+            root.widgetsVersion++
+            Quickshell.execDetached(["mkdir", "-p", root.storeDir])
+        }
+    }
+
+    Component.onCompleted: {
+        Quickshell.execDetached(["mkdir", "-p", root.storeDir])
+        if (!root.loaded) root.loadFromDisk()
+        if (root.wallpaperPath.length > 0) root.extractPalette()
+    }
+
+    function loadFromDisk() {
+        if (root.loaded) return
+        root.loaded = true
+        const raw = storeFile.text()
+        if (!raw || raw.trim().length === 0) {
+            root.widgets = [Presets.defaultWidget(Presets.BUILTIN_PRESETS[0])]
+            root.widgetsVersion++
+            return
+        }
+        try {
+            const d = JSON.parse(raw)
+            if (d.enabled !== undefined) root.enabled = !!d.enabled
+            if (d.wallpaperPath) root.wallpaperPath = String(d.wallpaperPath)
+            if (d.fgPath) root.fgPath = String(d.fgPath)
+            if (d.model) root.model = String(d.model)
+
+            if (Array.isArray(d.widgets) && d.widgets.length > 0) {
+                root.widgets = d.widgets.map(w => Presets.cloneWidget(w, {}))
+            } else {
+                // Smooth migration from legacy single-clock depth.json
+                root.widgets = [Presets.defaultWidget({
+                    id: "w_primary",
+                    name: "Mania Full",
+                    type: (d.clockStyle === "time" || d.clockStyle === "hour") ? d.clockStyle : "full",
+                    enabled: d.showClock !== undefined ? !!d.showClock : true,
+                    showDate: d.showDate !== undefined ? !!d.showDate : true,
+                    x: typeof d.clockX === "number" ? d.clockX : 0.50,
+                    y: typeof d.clockY === "number" ? d.clockY : 0.23,
+                    scale: typeof d.clockScale === "number" ? d.clockScale : 1.0,
+                    opacity: typeof d.clockOpacity === "number" ? d.clockOpacity : 0.96
+                })]
+            }
+            root.widgetsVersion++
+
+            if (Array.isArray(d.customPresets)) {
+                root.customPresets = d.customPresets.map(p => Presets.cloneWidget(p, {}))
+                root.presetsVersion++
+            }
+            if (Array.isArray(d.palette) && d.palette.length > 0) {
+                root.palette = d.palette
+            }
+        } catch (e) {
+            console.warn("dotz: could not parse depth.json:", e)
+            root.widgets = [Presets.defaultWidget(Presets.BUILTIN_PRESETS[0])]
+            root.widgetsVersion++
+        }
+    }
+
+    function persist() {
+        const payload = JSON.stringify({
+            enabled: root.enabled,
+            wallpaperPath: root.wallpaperPath,
+            fgPath: root.fgPath,
+            model: root.model,
+            palette: root.palette,
+            widgets: root.widgets,
+            customPresets: root.customPresets
+        }, null, 2)
+        try {
+            Quickshell.execDetached(["mkdir", "-p", root.storeDir])
+            storeFile.setText(payload)
+        } catch (e) {
+            console.warn("dotz: failed saving depth.json:", e)
+        }
+    }
+
+    // ---- Wallpaper accent palette, optimal placement & smart suggestions (< 0.1s) ----
+    Process {
+        id: palProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const raw = (this.text || "").trim()
+                if (!raw) return
+                try {
+                    const parsed = JSON.parse(raw)
+                    if (Array.isArray(parsed)) {
+                        if (parsed.length > 0) root.palette = parsed
+                    } else if (parsed && typeof parsed === "object") {
+                        if (Array.isArray(parsed.palette) && parsed.palette.length > 0) root.palette = parsed.palette
+                        if (parsed.bestSpot) root.bestSpot = parsed.bestSpot
+                        if (Array.isArray(parsed.spots) && parsed.spots.length > 0) {
+                            root.spots = parsed.spots
+                            root.spotCycleIdx = 0
+                        }
+                        if (parsed.analysis) root.analysisText = String(parsed.analysis)
+                        if (Array.isArray(parsed.suggestions)) {
+                            root.suggestions = parsed.suggestions
+                            root.suggestionsVersion++
+                        }
+                    }
+                    root.persist()
+                } catch (e) {}
+            }
+        }
+    }
+
+    function extractPalette() {
+        if (!root.wallpaperPath || palProc.running) return
+        const cmd = ["python3", root.palScript, root.wallpaperPath]
+        if (root.fgPath && root.fgPath.length > 0) cmd.push(root.fgPath)
+        palProc.command = cmd
+        palProc.running = true
+    }
+
+    function applySuggestion(sug) {
+        const w = root.selectedWidget()
+        if (!w || !sug) return
+        const patch = ({})
+        const keys = Object.keys(sug)
+        for (let i = 0; i < keys.length; i++) {
+            const k = keys[i]
+            if (k !== "id" && k !== "name" && k !== "desc") patch[k] = sug[k]
+        }
+        root.updateWidget(w.id, patch)
+        Notifs.pushTest("DEPTH", "APPLIED " + (sug.name || "PRESET"), "Placed & styled for this wallpaper.", 1)
+    }
+
+    function autoPlaceSelected() {
+        const w = root.selectedWidget()
+        if (!w) return
+        const pool = (Array.isArray(root.spots) && root.spots.length > 0) ? root.spots : [root.bestSpot]
+        const sp = pool[root.spotCycleIdx % pool.length] || { x: 0.50, y: 0.22, scale: 1.0, label: "TOP" }
+        root.spotCycleIdx = (root.spotCycleIdx + 1) % Math.max(1, pool.length)
+        root.updateWidget(w.id, {
+            x: Presets.clamp(sp.x, 0.10, 0.90),
+            y: Presets.clamp(sp.y, 0.08, 0.88),
+            scale: Presets.clamp(sp.scale || 1.0, 0.45, 2.2)
+        })
+        Notifs.pushTest("DEPTH", "AUTO PLACED: " + (sp.label || "BEST"), "Click AUTO again to try the next smart spot.", 1)
+    }
+
+    // ---- Wallpaper auto-detect & foreground cutout generation ----
+    Process {
+        id: detectProc
+        command: [
+            "sh", "-c",
+            "p=''; " +
+            "if command -v swww >/dev/null 2>&1; then p=$(swww query 2>/dev/null | sed -n 's/.*image: //p' | head -n1); fi; " +
+            "if [ -z \"$p\" ] && command -v awww >/dev/null 2>&1; then p=$(awww query 2>/dev/null | sed -n 's/.*image: //p' | head -n1); fi; " +
+            "if [ -z \"$p\" ] && command -v hyprctl >/dev/null 2>&1; then p=$(hyprctl hyprpaper listloaded 2>/dev/null | head -n1); fi; " +
+            "if [ -z \"$p\" ] && [ -f \"$HOME/Wallpapers/wallpaper.jpg\" ]; then p=\"$HOME/Wallpapers/wallpaper.jpg\"; fi; " +
+            "printf '%s' \"$p\""
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const found = (this.text || "").trim()
+                if (found.length > 0) root.setWallpaper(found, true)
+                else Notifs.pushTest("DEPTH", "NO WALLPAPER FOUND", "Run: ipc call dotz setDepthWallpaper /path/to/img", 1)
+            }
+        }
+    }
+
+    Process {
+        id: genProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.generating = false
+                const raw = (this.text || "").trim()
+                if (!raw) return
+                try {
+                    const res = JSON.parse(raw.split("\n").pop())
+                    if (res.ok && res.fgPath) {
+                        root.fgPath = String(res.fgPath)
+                        root.lastError = ""
+                        root.persist()
+                        root.extractPalette()
+                        if (res.source === "rembg" || res.source === "auto-edge") {
+                            Notifs.pushTest("DEPTH", "CUTOUT READY", "Generated via " + (res.model || res.source) + ".", 1)
+                        } else if (res.source === "sidecar") {
+                            Notifs.pushTest("DEPTH", "SIDECAR LOADED", "Using custom foreground cutout PNG.", 1)
+                        }
+                    } else {
+                        root.lastError = String(res.hint || res.error || "Cutout failed")
+                        Notifs.pushTest("DEPTH", res.error === "rembg_missing" ? "REMBG NOT INSTALLED" : "CUTOUT FAILED", root.lastError, 2)
+                    }
+                } catch (e) {
+                    root.lastError = String(e)
+                }
+            }
+        }
+        onExited: (code) => { if (code !== 0) root.generating = false }
+    }
+
+    function generateForeground(force) {
+        if (!root.wallpaperPath || genProc.running) return
+        const sc = Quickshell.screens[0]
+        const mw = sc ? Math.max(1280, sc.width) : 1920
+        const mh = sc ? Math.max(720, sc.height) : 1080
+        root.generating = true
+        root.lastError = ""
+        Notifs.pushTest("DEPTH", "GENERATING CUTOUT", "Processing foreground layer (" + root.model + ")...", 1)
+        const cmd = ["python3", root.genScript, root.wallpaperPath, "--model", root.model, "--max-w", String(mw), "--max-h", String(mh)]
+        if (force) cmd.push("--force")
+        genProc.command = cmd
+        genProc.running = true
+    }
+
+    // ---- Widget CRUD (supports multiple active widgets simultaneously!) ----
+    function widgetById(id) {
+        for (let i = 0; i < root.widgets.length; i++) {
+            if (root.widgets[i].id === id) return root.widgets[i]
+        }
+        return null
+    }
+
+    function selectedWidget() {
+        return root.widgetById(root.selectedWidgetId) || (root.widgets.length > 0 ? root.widgets[0] : null)
+    }
+
+    function updateWidget(id, patch) {
+        const next = root.widgets.slice()
+        for (let i = 0; i < next.length; i++) {
+            if (next[i].id === id) {
+                root.recordUndo(true)
+                next[i] = Presets.cloneWidget(next[i], patch)
+                root.widgets = next
+                root.widgetsVersion++
+                if (!root.editMode) root.persist()
+                return next[i]
+            }
+        }
+        return null
+    }
+
+    function addWidgetFromPreset(preset) {
+        root.recordUndo(false)
+        const pool = (Array.isArray(root.spots) && root.spots.length > 0) ? root.spots : [root.bestSpot]
+        const activeCount = root.widgets.filter(it => it.enabled).length
+        const smartSpot = pool[activeCount % pool.length] || { x: 0.50, y: 0.22, scale: 1.0 }
+        const w = Presets.cloneWidget(preset, {
+            id: "w_" + Date.now() + "_" + Math.floor(Math.random() * 10000),
+            enabled: true,
+            x: Presets.clamp(smartSpot.x, 0.10, 0.90),
+            y: Presets.clamp(smartSpot.y, 0.08, 0.88)
+        })
+        const next = root.widgets.slice()
+        next.push(w)
+        root.widgets = next
+        root.widgetsVersion++
+        root.selectedWidgetId = w.id
+        if (!root.editMode) root.persist()
+        return w
+    }
+
+    function toggleWidgetEnabled(id) {
+        const w = root.widgetById(id)
+        if (!w) return
+        root.recordUndo(false)
+        root.updateWidget(id, { enabled: !w.enabled })
+    }
+
+    function recordOriginalAspect(id, aspect) {
+        if (!id || !(aspect > 0.05)) return
+        root.originalAspects[id] = aspect
+    }
+
+    function originalAspectFor(w) {
+        if (!w) return 2.0
+        const t = String(w.type || "")
+        if (t.indexOf("cava_") === 0) {
+            const bw = Number(w.vizWidth) > 0 ? Number(w.vizWidth) : (t === "cava_radial" ? 260 : 560)
+            const bh = Number(w.vizHeight) > 0 ? Number(w.vizHeight) : (t === "cava_radial" ? 260 : 132)
+            return Math.max(0.05, bw / Math.max(1, bh))
+        }
+        const saved = Number(root.originalAspects[w.id])
+        if (saved > 0.05) return saved
+        return 2.0
+    }
+
+    // Lock or unlock proportions: turning lock ON immediately snaps the widget
+    // back to its TRUE ORIGINAL natural aspect ratio (keeping current width)!
+    function setWidgetLockAspect(id, lock, fallbackW) {
+        const w = root.widgetById(id)
+        if (!w) return
+        if (lock) {
+            const orig = root.originalAspectFor(w)
+            const curW = Number(w.customWidth) > 0 ? Number(w.customWidth) : (Number(fallbackW) > 0 ? Number(fallbackW) : 0)
+            if (curW > 0) {
+                root.updateWidget(id, {
+                    lockAspect: true,
+                    customWidth: Math.round(curW),
+                    customHeight: Math.max(24, Math.round(curW / orig))
+                })
+                return
+            }
+        }
+        root.updateWidget(id, { lockAspect: !!lock })
+    }
+
+    function removeWidget(id) {
+        root.recordUndo(false)
+        const next = root.widgets.filter(w => w.id !== id)
+        root.widgets = next
+        root.widgetsVersion++
+        if (root.selectedWidgetId === id) {
+            root.selectedWidgetId = next.length > 0 ? next[0].id : ""
+            if (!root.selectedWidgetId) root.inspectorOpen = false
+        }
+        if (!root.editMode) root.persist()
+    }
+
+    function saveWidgetAsPreset(id, newName) {
+        const w = root.widgetById(id)
+        if (!w) return null
+        const label = String(newName || w.name || "Custom Clock").trim() || "Custom Clock"
+        const preset = Presets.cloneWidget(w, {
+            id: "cp_" + Date.now() + "_" + Math.floor(Math.random() * 10000),
+            name: label
+        })
+        const nextP = root.customPresets.slice()
+        nextP.push(preset)
+        root.customPresets = nextP
+        root.presetsVersion++
+        root.persist()
+        Notifs.pushTest("DEPTH", "WIDGET SAVED", "Saved preset '" + label + "'.", 1)
+        return preset
+    }
+
+    function deleteCustomPreset(id) {
+        root.customPresets = root.customPresets.filter(p => p.id !== id)
+        root.presetsVersion++
+        root.persist()
+    }
+
+    function openInspector(id) {
+        if (id) root.selectedWidgetId = id
+        else if (!root.selectedWidgetId && root.widgets.length > 0) root.selectedWidgetId = root.widgets[0].id
+        if (!root.selectedWidgetId) return
+        root.widgetMenuOpen = false
+        root.inspectorOpen = true
+    }
+
+    function closeInspector() {
+        root.inspectorOpen = false
+    }
+
+    // ---- Edit Mode lifecycle ----
+    function enterEditMode() {
+        if (root.editMode) return
+        root._editBackup = JSON.stringify({
+            widgets: root.widgets,
+            customPresets: root.customPresets
+        })
+        if (!root.selectedWidgetId && root.widgets.length > 0) {
+            root.selectedWidgetId = root.widgets[0].id
+        }
+        root._undoStack = []
+        root._redoStack = []
+        root._pendingUndoSnap = ""
+        undoCoalesceTimer.stop()
+        root.historyVersion++
+        root.extractPalette()
+        root.editMode = true
+    }
+
+    function applyEdit() {
+        undoCoalesceTimer.stop()
+        root._undoStack = []
+        root._redoStack = []
+        root._pendingUndoSnap = ""
+        root._editBackup = null
+        root.widgetMenuOpen = false
+        root.inspectorOpen = false
+        root.editMode = false
+        root.persist()
+        Notifs.pushTest("DEPTH", "LAYOUT SAVED", "All widget styles & positions applied.", 1)
+    }
+
+    function cancelEdit() {
+        undoCoalesceTimer.stop()
+        root._undoStack = []
+        root._redoStack = []
+        root._pendingUndoSnap = ""
+        if (root._editBackup) {
+            try {
+                const snap = JSON.parse(root._editBackup)
+                if (Array.isArray(snap.widgets)) {
+                    root.widgets = snap.widgets
+                    root.widgetsVersion++
+                }
+            } catch (e) {}
+        }
+        root._editBackup = null
+        root.widgetMenuOpen = false
+        root.inspectorOpen = false
+        root.editMode = false
+    }
+
+    function resetClock() {
+        const w = root.selectedWidget()
+        if (w) {
+            root.updateWidget(w.id, { x: 0.50, y: 0.23, scale: 1.0, customWidth: 0, customHeight: 0, opacity: 0.96 })
+        } else {
+            root.addWidgetFromPreset(Presets.BUILTIN_PRESETS[0])
+        }
+    }
+
+    // ---- Legacy single-widget setters (keep SettingsWindow & IPC 100% compatible!) ----
+    function setClockStyle(style) {
+        const p = Presets.BUILTIN_PRESETS.find(it => it.type === style) || Presets.BUILTIN_PRESETS[0]
+        const w = root.selectedWidget()
+        if (w) root.updateWidget(w.id, { type: p.type, fontSlot: p.fontSlot, showDate: p.showDate, enabled: true })
+        else root.addWidgetFromPreset(p)
+    }
+    function toggleClock() {
+        const w = root.selectedWidget()
+        if (w) root.updateWidget(w.id, { enabled: !w.enabled })
+    }
+    function toggleDate() {
+        const w = root.selectedWidget()
+        if (w) root.updateWidget(w.id, { showDate: !w.showDate })
+    }
+    function setClockPosXY(xFrac, yFrac) {
+        const w = root.selectedWidget()
+        if (!w) return
+        root.updateWidget(w.id, {
+            x: Presets.clamp(xFrac, -0.5, 1.5),
+            y: Presets.clamp(yFrac, -0.5, 1.5)
+        })
+    }
+    function setClockPos(yFrac) {
+        const w = root.selectedWidget()
+        if (w) root.updateWidget(w.id, { y: Presets.clamp(yFrac, -0.5, 1.5) })
+    }
+    function setClockScale(s) {
+        const w = root.selectedWidget()
+        if (!w) return
+        // Unlimited resize (just prevent zero/negative inversion)
+        const nextScale = Math.max(0.05, Number(s) || 1.0)
+        root.updateWidget(w.id, { scale: nextScale, customWidth: 0, customHeight: 0 })
+    }
+    function setClockOpacity(op) {
+        const w = root.selectedWidget()
+        if (w) root.updateWidget(w.id, { opacity: Presets.clamp(op, 0.1, 1.0) })
+    }
+
+    function toggle() {
+        root.enabled = !root.enabled
+        root.persist()
+        if (root.enabled && !root.wallpaperPath) {
+            if (!detectProc.running) detectProc.running = true
+        } else if (root.enabled && root.wallpaperPath && !root.fgPath) {
+            root.generateForeground(false)
+        }
+    }
+
+    function setWallpaper(path, autoCutout) {
+        const clean = String(path || "").trim().replace(/^file:\/\//, "")
+        if (!clean) return
+        root.wallpaperPath = clean
+        root.fgPath = ""
+        root.enabled = true
+        root.persist()
+        root.extractPalette()
+        if (autoCutout !== false) root.generateForeground(false)
+    }
+
+    function setLayers(bgPath, fgPngPath) {
+        root.wallpaperPath = String(bgPath || "").trim().replace(/^file:\/\//, "")
+        root.fgPath = String(fgPngPath || "").trim().replace(/^file:\/\//, "")
+        root.enabled = root.wallpaperPath.length > 0
+        root.lastError = ""
+        root.persist()
+        root.extractPalette()
+    }
+
+    function setModel(m) {
+        const clean = String(m || "").trim()
+        if (!clean) return
+        root.model = clean
+        root.persist()
+    }
+}

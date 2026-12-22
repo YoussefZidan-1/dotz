@@ -18,3 +18,5 @@ EqBars 1.0 EqBars.qml
 CavaBars 1.0 CavaBars.qml
 ManiaButton 1.0 ManiaButton.qml
 ManiaSlider 1.0 ManiaSlider.qml
+ManiaScrollBar 1.0 ManiaScrollBar.qml
+MorphingClockText 1.0 MorphingClockText.qml

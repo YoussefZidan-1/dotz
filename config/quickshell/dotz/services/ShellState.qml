@@ -8,8 +8,11 @@ Singleton {
     id: root
 
     property string panel: ""            // "", "dashboard", "launcher", "notifications", "mediaPopup", "trayMenu", "power"
+    property string launcherPrefix: ""   // optional prefilled Spotlight mode prefix ("clip ", ":", "fav ", "=", ">")
     property string dashboardTab: "home" // "home", "calendar", "notes", "pomodoro", "clock", "media"
     property bool locked: false
+    property bool settingsOpen: false
+    property string settingsSection: "appearance"
     property double lastPowerToggleMs: 0
     property var trayMenuHandle: null
     property string trayMenuTitle: ""
@@ -64,12 +67,35 @@ Singleton {
         locked = false
     }
 
+    function openSettings(section) {
+        if (section) settingsSection = String(section)
+        panel = ""
+        settingsOpen = true
+    }
+
+    function toggleSettings() {
+        if (settingsOpen) settingsOpen = false
+        else openSettings(settingsSection)
+    }
+
     function togglePanel(name) {
         if (panel === name) {
             panel = ""
             return
         }
+        if (name === "launcher") launcherPrefix = ""
         openPanel(name)
+    }
+
+    function toggleLauncherMode(prefix) {
+        const p = String(prefix || "")
+        if (panel === "launcher" && launcherPrefix === p) {
+            launcherPrefix = ""
+            panel = ""
+            return
+        }
+        launcherPrefix = p
+        openPanel("launcher")
     }
 
     // Debounce duplicate hardware KEY_POWER events (e.g. HP laptops emit from

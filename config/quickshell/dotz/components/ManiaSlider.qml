@@ -16,6 +16,7 @@ Item {
     property real iconLevel: 1.0
     property string valueText: Math.round(Math.max(0, Math.min(1, value)) * 100) + "%"
     property bool active: true
+    property bool wheelEnabled: true
     signal moved(real v)
 
     property real display: Math.max(0, Math.min(1, value))
@@ -198,6 +199,10 @@ Item {
                 if (pressed) apply(m.x)
             }
             onWheel: (w) => {
+                if (!root.wheelEnabled) {
+                    w.accepted = false
+                    return
+                }
                 const step = w.angleDelta.y > 0 ? 0.05 : -0.05
                 root.moved(Math.max(0, Math.min(1, root.value + step)))
                 w.accepted = true

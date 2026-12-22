@@ -254,6 +254,8 @@ Item {
                     }
                 }
 
+                ManiaScrollBar { flick: list }
+
                 // Scrollable saved notifications list (swipe right or click X to remove)
                 ListView {
                     id: list

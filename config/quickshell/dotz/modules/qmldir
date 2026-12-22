@@ -1,4 +1,5 @@
 Bar 1.0 Bar.qml
+DepthWallpaper 1.0 DepthWallpaper.qml
 Drawers 1.0 Drawers.qml
 Dashboard 1.0 Dashboard.qml
 Launcher 1.0 Launcher.qml
@@ -12,6 +13,7 @@ PowerMenu 1.0 PowerMenu.qml
 LockScreen 1.0 LockScreen.qml
 AlarmRing 1.0 AlarmRing.qml
 TaskManager 1.0 TaskManager.qml
+SettingsWindow 1.0 SettingsWindow.qml
 CalendarView 1.0 CalendarView.qml
 NotesView 1.0 NotesView.qml
 PomodoroView 1.0 PomodoroView.qml
