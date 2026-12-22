@@ -56,6 +56,7 @@ FloatingWindow {
     // Curated catalog of 21 verified pure color-only palettes (matching theme/themes/*.json)
     readonly property var themeCatalog: [
         { id: "mania",                name: "Mania Classic",        kind: "light", desc: "Authentic golden Mania",  c: "#F8D000", s: "#0B1240", b: "#0028D8", g: "#F8E000", a: "#D81800", y: "#28D8FF", t: "#000000" },
+        { id: "mania-enhanced",       name: "Mania Enhanced",       kind: "dark",  desc: "Full Mania, zero strain", c: "#161D3A", s: "#111730", b: "#2149C9", g: "#EBC846", a: "#D93E32", y: "#48CBF2", t: "#E8EEF8" },
         { id: "mania-night",          name: "Mania Night",          kind: "dark",  desc: "Softer low-glare Mania",  c: "#D4AE22", s: "#0E1430", b: "#1A44B8", g: "#E6C83A", a: "#CC3022", y: "#48C4E8", t: "#0A0C16" },
         { id: "tokyo-night",          name: "Tokyo Night",          kind: "dark",  desc: "Neon dusk indigo",        c: "#1A1B26", s: "#1F2335", b: "#3D59A1", g: "#E0AF68", a: "#DB4B4B", y: "#7DCFFF", t: "#C0CAF5" },
         { id: "tokyo-storm",          name: "Tokyo Storm",          kind: "dark",  desc: "Slate midnight blue",     c: "#24283B", s: "#1F2335", b: "#3D59A1", g: "#E0AF68", a: "#DB4B4B", y: "#7DCFFF", t: "#C0CAF5" },
@@ -80,7 +81,7 @@ FloatingWindow {
 
     // Quick search index covering every setting across all 7 tabs
     readonly property var searchIndex: [
-        { section: "themes",      title: "Color Themes Gallery",     desc: "Browse 21 color-only palettes (Tokyo Night, Catppuccin, Gruvbox, Nord, Dracula...)" },
+        { section: "themes",      title: "Color Themes Gallery",     desc: "Browse " + win.themeCatalog.length + " color-only palettes (Mania Enhanced, Tokyo Night, Catppuccin, Gruvbox...)" },
         { section: "appearance",  title: "Reduced Motion",           desc: "Pause ambient spinning rings, twinkling stars, header bob & pulsing dots." },
         { section: "appearance",  title: "Always Show Media Chip",   desc: "Keep Sound Test bar chip visible even when no player is running." },
         { section: "appearance",  title: "Bar Reserve Height",       desc: "Top-edge exclusive zone reserved for tiled windows (px)." },
@@ -614,7 +615,7 @@ FloatingWindow {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: searchInput.text.length === 0
                             text: ShellState.settingsSection === "themes"
-                                ? "Search 21 color themes (e.g. tokyo, mocha, gruvbox, light)..."
+                                ? "Search " + win.themeCatalog.length + " color themes (e.g. mania, tokyo, mocha, light)..."
                                 : "Search settings or jump to any tab (Ctrl+F)..."
                             color: Theme.textPlaceholder
                             font.family: "JetBrainsMono Nerd Font"
@@ -1038,7 +1039,7 @@ FloatingWindow {
                             SettingCard {
                                 SettingRow {
                                     title: "Active Palette (" + Theme.name + ")"
-                                    desc: "Switch across 21 color-only themes with live mini-UI previews."
+                                    desc: "Switch across " + win.themeCatalog.length + " color-only themes with live mini-UI previews."
                                     ManiaButton {
                                         text: "OPEN THEMES"
                                         iconKind: "star"
