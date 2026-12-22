@@ -41,6 +41,7 @@
     "surfaceHover": "#202A54",
     "surfaceDisabled": "#131624",
     "gridLine": "#243260",
+    "textOnCanvas": "#0A0C16",
     "textBody": "#1E202C",
     "textSub": "#9BAAC8",
     "textPlaceholder": "#8E9DC0",
@@ -51,36 +52,5 @@
     "spaceTop": "#0B0E2A",
     "spaceBottom": "#11163C",
     "cavaIdle": "#181E38"
-  },
-  "fonts": {
-    "title": "Sonic Mania EggTV",
-    "zone": "Mania Zone Card",
-    "logo": "Sonic Mania",
-    "display": "Sonic Mania",
-    "body": "JetBrainsMono Nerd Font",
-    "mono": "JetBrainsMono Nerd Font",
-    "weightBold": 600,
-    "weightHeavy": 700
-  },
-  "shape": {
-    "radius": 0,
-    "radiusSmall": 0,
-    "radiusCard": 0,
-    "slant": 18,
-    "slantSmall": 10,
-    "slantCard": 10,
-    "outline": 2.5,
-    "shadow": 5
-  },
-  "motion": {
-    "stagger": 16,
-    "wipeHold": 120,
-    "openDuration": 220,
-    "spinDuration": 8500
-  },
-  "fx": {
-    "checkerRail": false,
-    "stripes": false,
-    "logoSpin": false
   }
 }
