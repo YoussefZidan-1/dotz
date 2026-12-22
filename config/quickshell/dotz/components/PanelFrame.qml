@@ -26,13 +26,26 @@ Item {
 
     readonly property real minDim: Math.min(width, height)
 
+    property real ringPulse: 1.0
+
     Connections {
         target: Theme
-        function onRawChanged() {
+        function onCanvasChanged() {
+            if (!root.showRings || !root.animActive) return
             outerRingCanvas.requestPaint()
             lowerRingCanvas.requestPaint()
             innerRingCanvas.requestPaint()
         }
+        function onTransitionTokenChanged() {
+            if (!root.showRings || !root.animActive || Config.reducedMotion) return
+            ringPulseAnim.restart()
+        }
+    }
+
+    SequentialAnimation {
+        id: ringPulseAnim
+        NumberAnimation { target: root; property: "ringPulse"; to: 1.09; duration: 190; easing.type: Easing.OutBack; easing.overshoot: 1.8 }
+        NumberAnimation { target: root; property: "ringPulse"; to: 1.0; duration: 320; easing.type: Easing.OutCubic }
     }
 
     // Hard flat offset shadow (hidden when parent draws its own independent trailing layer)
@@ -79,6 +92,7 @@ Item {
         Item {
             id: outerRing
             visible: root.showRings && root.animActive
+            scale: root.ringPulse
             readonly property real d: Math.max(100, root.minDim * 0.88)
             width: d
             height: d
@@ -186,6 +200,7 @@ Item {
         Item {
             id: innerRing
             visible: root.showRings && root.animActive
+            scale: 2.0 - root.ringPulse
             readonly property real d: Math.max(80, root.minDim * 0.62)
             width: d
             height: d

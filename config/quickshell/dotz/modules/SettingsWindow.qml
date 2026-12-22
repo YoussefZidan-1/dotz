@@ -393,6 +393,49 @@ FloatingWindow {
             borderWidth: 0
             showShadow: false
 
+            // Sonic Mania Zone-Warp ribbon sweep when switching themes!
+            Item {
+                id: themeSweep
+                anchors.fill: parent
+                z: 99
+                clip: true
+                visible: sweepAnim.running
+                property real prog: 0
+
+                Connections {
+                    target: Theme
+                    function onTransitionTokenChanged() {
+                        if (!win.visible || Config.reducedMotion) return
+                        sweepAnim.restart()
+                    }
+                }
+
+                NumberAnimation {
+                    id: sweepAnim
+                    target: themeSweep
+                    property: "prog"
+                    from: 0.0
+                    to: 1.0
+                    duration: 500
+                    easing.type: Easing.OutExpo
+                }
+
+                Item {
+                    readonly property real bandW: 260
+                    x: -bandW - 180 + (themeSweep.width + bandW + 380) * themeSweep.prog
+                    y: -60
+                    width: bandW
+                    height: themeSweep.height + 120
+                    rotation: 16
+                    opacity: Math.sin(themeSweep.prog * Math.PI) * 0.42
+
+                    Rectangle { x: 0;   width: 44;  height: parent.height; color: Theme.blue }
+                    Rectangle { x: 52;  width: 68;  height: parent.height; color: Theme.gold }
+                    Rectangle { x: 128; width: 42;  height: parent.height; color: Theme.cyan }
+                    Rectangle { x: 178; width: 28;  height: parent.height; color: Theme.red }
+                }
+            }
+
             // ==================== LEFT ANCHORED SIDEBAR ====================
             Rectangle {
                 id: sidebar
@@ -867,8 +910,8 @@ FloatingWindow {
                                         color: Theme.surfaceDark
                                         border.color: isActive ? Theme.gold : (tM.containsMouse ? Theme.cyan : Theme.ink)
                                         border.width: isActive ? 3 : 2
-                                        scale: tM.containsMouse ? 1.02 : 1.0
-                                        Behavior on scale { SpringAnimation { spring: 6.5; damping: 0.36 } }
+                                            scale: tCard.isActive ? 1.015 : (tM.containsMouse ? 1.025 : 1.0)
+                                            Behavior on scale { SpringAnimation { spring: 6.5; damping: 0.34 } }
 
                                         // Mini live UI mockup in that theme's real palette!
                                         Rectangle {
