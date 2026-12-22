@@ -86,20 +86,15 @@ Item {
             }
         }
 
-        CutoutText {
+        Text {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             text: root.valueText
             color: root.accent
-            outlineColor: Theme.ink
-            shadowColor: Theme.ink
-            outlineWidth: 1.8
-            shadowX: 1
-            shadowY: 2
-            shadowSteps: 1
             font.family: Theme.monoFamily
             font.pixelSize: 13
-            font.weight: Theme.weightBold
+            font.bold: true
+            textFormat: Text.PlainText
         }
     }
 

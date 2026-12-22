@@ -242,7 +242,7 @@ Item {
                                             text: Notes.formatRemaining(row.remMs)
                                             color: Theme.white
                                             font.family: Theme.monoFamily
-                                            font.pixelSize: 9
+                                            font.pixelSize: 10
                                         }
                                     }
                                 }
@@ -314,7 +314,7 @@ Item {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             height: parent.height - 12
-            slant: 20
+            slant: 10
             padding: root.compact ? 16 : 22
             shadowVisible: true
             shadowColor: Theme.crimson
@@ -449,7 +449,7 @@ Item {
                                 text: "MIN"
                                 color: Theme.textSub
                                 font.family: Theme.monoFamily
-                                font.pixelSize: 9
+                                font.pixelSize: 10
                             }
                         }
 

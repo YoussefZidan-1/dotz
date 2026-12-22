@@ -342,9 +342,12 @@ PanelWindow {
                         id: wItem
                         required property int index
                         readonly property var modelData: index < win.activeWidgets.length ? win.activeWidgets[index] : null
+                        readonly property string activeEditId: win.draggingId !== "" ? win.draggingId : win.resizingId
                         visible: !!modelData
                         widget: modelData
                         uiScale: win.uiScale
+                        opacity: (activeEditId !== "" && modelData && modelData.id !== activeEditId) ? 0.65 : 1.0
+                        Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
                         x: modelData ? Math.round(widgetLayer.width * (Number(modelData.x) || 0.5) - width / 2) : 0
                         y: modelData ? Math.round(widgetLayer.height * (Number(modelData.y) || 0.23) - height / 2) : 0
 
@@ -460,9 +463,12 @@ PanelWindow {
                     readonly property var bx: modelData ? win.boxForWidget(modelData) : ({ x: 0, y: 0, w: 0, h: 0 })
                     readonly property bool flipBarBelow: bx.y < 76
                     readonly property bool isHovered: bodyDrag.containsMouse || frameHover.hovered || barHover.hovered
+                    readonly property string activeEditId: win.draggingId !== "" ? win.draggingId : win.resizingId
                     visible: !!modelData
                     z: isSel ? 18 : (isHovered ? 12 : 4)
                     x: bx.x; y: bx.y; width: bx.w; height: bx.h
+                    opacity: (activeEditId !== "" && modelData && modelData.id !== activeEditId) ? 0.65 : 1.0
+                    Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
 
                     HoverHandler { id: frameHover }
 
@@ -982,7 +988,7 @@ PanelWindow {
                     text: "•   Drag to move   •   Borders resize   •   Ctrl+Z Undo   •   Enter Done   •   Esc Cancel"
                     color: Theme.textSub
                     font.family: "JetBrainsMono Nerd Font"
-                    font.pixelSize: 9
+                    font.pixelSize: 11
                     textFormat: Text.PlainText
                 }
             }

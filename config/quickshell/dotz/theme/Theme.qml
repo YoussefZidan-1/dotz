@@ -10,7 +10,7 @@ import Quickshell.Io
 Singleton {
     id: root
 
-    readonly property string requested: Quickshell.env("DOTZ_THEME") || "mania"
+    readonly property string requested: Config.activeTheme || Quickshell.env("DOTZ_THEME") || "mania"
     readonly property string dir: Qt.resolvedUrl("themes/").toString().replace(/^file:\/\//, "")
 
     FileView {

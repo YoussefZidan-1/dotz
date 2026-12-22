@@ -189,7 +189,7 @@ Slant {
                     text: Notifs.unreadCount > 9 ? "9+" : String(Notifs.unreadCount)
                     color: Theme.white
                     font.family: Theme.monoFamily
-                    font.pixelSize: 9
+                    font.pixelSize: 10
                 }
             }
 

@@ -115,7 +115,7 @@ Item {
 
             SequentialAnimation on opacity {
                 loops: Animation.Infinite
-                running: root.visible
+                running: root.visible && !Config.reducedMotion
                 PauseAnimation { duration: modelData.pause }
                 NumberAnimation { to: 1.0; duration: modelData.dur * 0.45; easing.type: Easing.InOutSine }
                 NumberAnimation { to: modelData.minOp; duration: modelData.dur * 0.55; easing.type: Easing.InOutSine }
@@ -168,7 +168,7 @@ Item {
 
             SequentialAnimation {
                 loops: Animation.Infinite
-                running: root.visible
+                running: root.visible && !Config.reducedMotion
                 PauseAnimation { duration: sparkle.modelData.pause }
                 ParallelAnimation {
                     NumberAnimation { target: sparkle; property: "opacity"; to: 1.0; duration: sparkle.modelData.dur * 0.4; easing.type: Easing.InOutSine }

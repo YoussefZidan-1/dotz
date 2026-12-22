@@ -63,7 +63,7 @@ Item {
 
                 SequentialAnimation on opacity {
                     loops: Animation.Infinite
-                    running: Pomodoro.running && root.visible
+                    running: Pomodoro.running && root.visible && !Config.reducedMotion
                     NumberAnimation { to: 0.88; duration: 750; easing.type: Easing.InOutSine }
                     NumberAnimation { to: 1.0; duration: 750; easing.type: Easing.InOutSine }
                 }

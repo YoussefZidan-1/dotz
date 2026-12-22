@@ -49,7 +49,7 @@ Item {
         to: root.period
         duration: 2100
         loops: Animation.Infinite
-        running: root.active && root.playing && root.visible && waveClip.width > 10
+        running: root.active && root.playing && root.visible && waveClip.width > 10 && !Config.reducedMotion
     }
 
     Item {
@@ -115,7 +115,7 @@ Item {
                 color: root.playing ? Theme.gold : Qt.rgba(1, 1, 1, 0.50)
                 SequentialAnimation on opacity {
                     loops: Animation.Infinite
-                    running: root.active && root.hasPlayer && root.playing && root.visible
+                    running: root.active && root.hasPlayer && root.playing && root.visible && !Config.reducedMotion
                     NumberAnimation { to: 0.25; duration: 680; easing.type: Easing.InOutSine }
                     NumberAnimation { to: 1.0; duration: 680; easing.type: Easing.InOutSine }
                 }
@@ -126,7 +126,7 @@ Item {
                 text: root.hasPlayer ? (root.playing ? "LIVE" : "PAUSED") : "IDLE"
                 color: root.hasPlayer && root.playing ? Theme.white : root.lineColor
                 font.family: Theme.monoFamily
-                font.pixelSize: Math.max(8, Math.round(9 * root.uiScale * root.badgeScale))
+                font.pixelSize: Math.max(10, Math.round(10 * root.uiScale * root.badgeScale))
                 font.bold: true
                 textFormat: Text.PlainText
             }

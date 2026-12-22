@@ -87,6 +87,9 @@ Singleton {
         return cur
     }
 
+    // ---- Active theme override ("" = follow DOTZ_THEME env or "mania") ----
+    readonly property string activeTheme: get("theme.active", "")
+
     // ---- Top Bar & reserved space ----
     readonly property int barReserveHeight: get("bar.reserveHeight", 74)
     readonly property int barCompactMediaWidth: get("bar.compactMediaWidth", 1140)
@@ -97,6 +100,7 @@ Singleton {
     readonly property int toastUnloadHoldMs: get("motion.toastUnloadHoldMs", 260)
     readonly property int osdArmDelayMs: get("motion.osdArmDelayMs", 1600)
     readonly property int idleGcDelayMs: get("motion.idleGcDelayMs", 900)
+    readonly property bool reducedMotion: get("motion.reduced", false)
 
     // ---- Smart Spotlight Launcher ----
     readonly property int spotlightMaxWidth: get("spotlight.maxWidth", 760)

@@ -37,7 +37,7 @@ Row {
                 text: modelData.lbl
                 color: cm.containsMouse ? Theme.gold : Theme.white
                 font.family: Theme.monoFamily
-                font.pixelSize: 9
+                font.pixelSize: 10
             }
             MouseArea {
                 id: cm

@@ -222,7 +222,7 @@ Item {
             }
             RotationAnimation on rotation {
                 from: 0; to: 360; duration: 30000; loops: Animation.Infinite
-                running: win.visible
+                running: win.visible && !Config.reducedMotion
             }
         }
 

@@ -390,7 +390,7 @@ Item {
                             opacity: 0.25
                             SequentialAnimation on opacity {
                                 loops: Animation.Infinite
-                                running: surf.visible
+                                running: surf.visible && !Config.reducedMotion
                                 PauseAnimation { duration: (index * 211) % 1800 }
                                 NumberAnimation { to: 0.95; duration: 680 + (index * 97) % 700; easing.type: Easing.InOutSine }
                                 NumberAnimation { to: 0.18; duration: 760 + (index * 131) % 700; easing.type: Easing.InOutSine }
@@ -437,7 +437,7 @@ Item {
                         }
                         RotationAnimation on rotation {
                             from: 0; to: 360; duration: 42000; loops: Animation.Infinite
-                            running: surf.visible
+                            running: surf.visible && !Config.reducedMotion
                         }
                     }
 
@@ -467,7 +467,7 @@ Item {
                         }
                         RotationAnimation on rotation {
                             from: 360; to: 0; duration: 24000; loops: Animation.Infinite
-                            running: surf.visible
+                            running: surf.visible && !Config.reducedMotion
                         }
                     }
 
@@ -490,7 +490,7 @@ Item {
                             }
                             RotationAnimation on rotation {
                                 from: index * 90; to: index * 90 + 360; duration: 28000; loops: Animation.Infinite
-                                running: surf.visible
+                                running: surf.visible && !Config.reducedMotion
                             }
                         }
                     }
@@ -608,7 +608,7 @@ Item {
                                 opacity: 1.0
                                 SequentialAnimation on opacity {
                                     loops: Animation.Infinite
-                                    running: surf.visible && !win.unlocking
+                                    running: surf.visible && !Config.reducedMotion && !win.unlocking
                                     NumberAnimation { to: 0.38; duration: 500; easing.type: Easing.InOutSine }
                                     NumberAnimation { to: 1.0; duration: 500; easing.type: Easing.InOutSine }
                                 }
@@ -716,7 +716,7 @@ Item {
                                 font.letterSpacing: 1.6
                                 SequentialAnimation on opacity {
                                     loops: Animation.Infinite
-                                    running: glyphModel.count === 0 && surf.visible
+                                    running: glyphModel.count === 0 && surf.visible && !Config.reducedMotion
                                     NumberAnimation { to: 0.45; duration: 850; easing.type: Easing.InOutSine }
                                     NumberAnimation { to: 1.0; duration: 850; easing.type: Easing.InOutSine }
                                 }
@@ -739,7 +739,7 @@ Item {
                                         border.width: 2
                                         SequentialAnimation on scale {
                                             loops: Animation.Infinite
-                                            running: win.authenticating
+                                            running: win.authenticating && !Config.reducedMotion
                                             PauseAnimation { duration: index * 110 }
                                             NumberAnimation { to: 1.45; duration: 220; easing.type: Easing.OutCubic }
                                             NumberAnimation { to: 0.7; duration: 220; easing.type: Easing.InCubic }
@@ -857,7 +857,7 @@ Item {
                                                 y: 0
                                                 SequentialAnimation on y {
                                                     loops: Animation.Infinite
-                                                    running: gItem.landed && !gItem.scattering && surf.visible
+                                                    running: gItem.landed && !gItem.scattering && surf.visible && !Config.reducedMotion
                                                     PauseAnimation { duration: (gItem.index * 90) % 720 }
                                                     NumberAnimation { to: -3.5; duration: 480; easing.type: Easing.InOutSine }
                                                     NumberAnimation { to: 3.5; duration: 480; easing.type: Easing.InOutSine }

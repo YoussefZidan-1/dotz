@@ -87,7 +87,7 @@ Item {
 
                             SequentialAnimation on scale {
                                 loops: Animation.Infinite
-                                running: !artImg.visible && Media.playing && root.active
+                                running: !artImg.visible && Media.playing && root.active && !Config.reducedMotion
                                 NumberAnimation { to: 1.09; duration: 460; easing.type: Easing.InOutSine }
                                 NumberAnimation { to: 0.94; duration: 460; easing.type: Easing.InOutSine }
                             }

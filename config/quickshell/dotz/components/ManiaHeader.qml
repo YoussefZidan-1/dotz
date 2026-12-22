@@ -157,7 +157,7 @@ Item {
 
         SequentialAnimation on anchors.verticalCenterOffset {
             loops: Animation.Infinite
-            running: root.visible
+            running: root.visible && !Config.reducedMotion
             NumberAnimation { to: -5.5; duration: 1500; easing.type: Easing.InOutSine }
             NumberAnimation { to: -1.5; duration: 1500; easing.type: Easing.InOutSine }
         }

@@ -81,7 +81,7 @@ FloatingWindow {
         default property alias inner: cardCol.data
         width: contentCol.width
         height: cardCol.implicitHeight + 28
-        slant: 10
+        slant: 6
         fill: Theme.surfaceDark
         borderColor: Theme.ink
         borderWidth: 2.5
@@ -177,7 +177,7 @@ FloatingWindow {
             text: tp.checked ? "ON" : "OFF"
             color: Theme.white
             font.family: Theme.monoFamily
-            font.pixelSize: 9
+            font.pixelSize: 10
         }
 
         MouseArea {
@@ -349,7 +349,7 @@ FloatingWindow {
                     text: "SUPER + SHIFT + E"
                     color: Theme.gold
                     font.family: "JetBrainsMono Nerd Font"
-                    font.pixelSize: 9
+                    font.pixelSize: 10
                     font.bold: true
                 }
 
@@ -366,7 +366,7 @@ FloatingWindow {
                     text: "Live auto-saved to\n~/.config/dotz/"
                     color: Theme.textSub
                     font.family: "JetBrainsMono Nerd Font"
-                    font.pixelSize: 9
+                    font.pixelSize: 10
                 }
             }
         }
@@ -418,6 +418,28 @@ FloatingWindow {
 
                         SettingCard {
                             Text { text: "ACTIVE THEME PALETTE  (" + Theme.name.toUpperCase() + ")"; color: Theme.gold; font.family: Theme.displayFamily; font.pixelSize: 14 }
+                            SettingRow {
+                                title: "Theme Preset"
+                                desc: "Switch instantly with zero restart — Night lowers glare & softens halation."
+                                Row {
+                                    spacing: 8
+                                    ManiaButton {
+                                        text: "MANIA"
+                                        accent: (Config.activeTheme === "" || Config.activeTheme === "mania")
+                                        quiet: !(Config.activeTheme === "" || Config.activeTheme === "mania")
+                                        fontSize: 11; barHeight: 26; popRoom: 6; minWidth: 84; slant: 6; shadowSize: 2
+                                        onClicked: Config.setValue("theme.active", "mania")
+                                    }
+                                    ManiaButton {
+                                        text: "MANIA NIGHT"
+                                        accent: Config.activeTheme === "mania-night"
+                                        quiet: Config.activeTheme !== "mania-night"
+                                        fontSize: 11; barHeight: 26; popRoom: 6; minWidth: 118; slant: 6; shadowSize: 2
+                                        onClicked: Config.setValue("theme.active", "mania-night")
+                                    }
+                                }
+                            }
+                            Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
                             Row {
                                 spacing: 8
                                 Repeater {
@@ -443,7 +465,7 @@ FloatingWindow {
                                             text: modelData.lbl
                                             color: Theme.textSub
                                             font.family: Theme.monoFamily
-                                            font.pixelSize: 8
+                                            font.pixelSize: 10
                                         }
                                     }
                                 }
@@ -451,14 +473,23 @@ FloatingWindow {
                             Text {
                                 width: parent.width
                                 wrapMode: Text.Wrap
-                                text: "Copy theme/themes/mania.json to <name>.json and launch with DOTZ_THEME=<name> to recolor all 49 tokens and pixel icons."
+                                text: "Copy theme/themes/mania.json to <name>.json and launch with DOTZ_THEME=<name> to recolor all tokens and pixel icons."
                                 color: Theme.textSub
                                 font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 10
+                                font.pixelSize: 11
                             }
                         }
 
                         SettingCard {
+                            SettingRow {
+                                title: "Reduced Motion"
+                                desc: "Pause ambient spinning rings, twinkling stars, header bob & pulsing dots."
+                                TogglePill {
+                                    checked: Config.reducedMotion
+                                    onToggled: Config.setValue("motion.reduced", !Config.reducedMotion)
+                                }
+                            }
+                            Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
                             SettingRow {
                                 title: "Always Show Media Chip"
                                 desc: "Keep the Sound Test chip visible even when no player is running."
@@ -682,7 +713,7 @@ FloatingWindow {
                                             text: modelData === "birefnet-general-lite" ? "BIREF" : modelData.toUpperCase()
                                             accent: Depth.model === modelData
                                             quiet: Depth.model !== modelData
-                                            fontSize: 9; barHeight: 22; popRoom: 6; minWidth: 52; slant: 5; shadowSize: 2
+                                            fontSize: 10; barHeight: 22; popRoom: 6; minWidth: 52; slant: 5; shadowSize: 2
                                             onClicked: { Depth.setModel(modelData); Config.setValue("depth.model", modelData) }
                                         }
                                     }

@@ -172,7 +172,7 @@ Slant {
                     text: modelData.label
                     accent: menu.activeTab === modelData.id
                     quiet: menu.activeTab !== modelData.id
-                    fontSize: 9
+                    fontSize: 10
                     barHeight: 22
                     popRoom: 5
                     minWidth: 72
@@ -255,7 +255,7 @@ Slant {
                                 Rectangle {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: catLbl.implicitWidth + 10
-                                    height: 16; radius: 3
+                                    height: 18; radius: 3
                                     color: Qt.alpha(menu.categoryColor(aRow.cat), 0.22)
                                     border.color: menu.categoryColor(aRow.cat)
                                     border.width: 1
@@ -265,7 +265,7 @@ Slant {
                                         text: aRow.cat.toUpperCase()
                                         color: menu.categoryColor(aRow.cat)
                                         font.family: Theme.monoFamily
-                                        font.pixelSize: 8
+                                        font.pixelSize: 10
                                     }
                                 }
                                 Text {
@@ -283,7 +283,7 @@ Slant {
                                     text: aRow.on ? "ON" : "OFF"
                                     accent: aRow.on
                                     quiet: !aRow.on
-                                    fontSize: 9; barHeight: 20; popRoom: 5; minWidth: 42; slant: 5; shadowSize: 1
+                                    fontSize: 10; barHeight: 20; popRoom: 5; minWidth: 42; slant: 5; shadowSize: 1
                                     onClicked: Depth.toggleWidgetEnabled(aRow.modelData.id)
                                 }
                                 ManiaButton {
@@ -297,7 +297,7 @@ Slant {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: "X"
                                     danger: true
-                                    fontSize: 9; barHeight: 20; popRoom: 5; minWidth: 28; slant: 5; shadowSize: 1
+                                    fontSize: 10; barHeight: 20; popRoom: 5; minWidth: 28; slant: 5; shadowSize: 1
                                     onClicked: Depth.removeWidget(aRow.modelData.id)
                                 }
                             }
@@ -352,14 +352,14 @@ Slant {
                                 // Tiny category tag top-right
                                 Rectangle {
                                     anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 4
-                                    width: bTxt.implicitWidth + 8; height: 14; radius: 2
+                                    width: bTxt.implicitWidth + 10; height: 18; radius: 2
                                     color: Qt.alpha(Theme.ink, 0.78)
                                     border.color: card.catCol; border.width: 1
                                     Text {
                                         id: bTxt; anchors.centerIn: parent
                                         text: String(card.modelData.category || "clock").toUpperCase()
                                         color: card.catCol
-                                        font.family: Theme.monoFamily; font.pixelSize: 7
+                                        font.family: Theme.monoFamily; font.pixelSize: 10
                                     }
                                 }
                             }
@@ -382,7 +382,7 @@ Slant {
                                         text: card.modelData.desc
                                         elide: Text.ElideRight; width: parent.width
                                         color: Theme.textSub
-                                        font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 9
+                                        font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11
                                     }
                                 }
                             }

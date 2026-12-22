@@ -1125,7 +1125,7 @@ Item {
                                                 : (rowItem.modelData.kind === "cmd" ? "RUN" : "OPEN")
                                             color: Theme.ink
                                             font.family: Theme.monoFamily
-                                            font.pixelSize: 9
+                                            font.pixelSize: 10
                                         }
                                     }
 

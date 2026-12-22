@@ -14,6 +14,8 @@ Item {
     id: insp
 
     property bool open: false
+    property bool engineExpanded: false
+    property bool bgExpanded: false
     signal draggedTo(real nx, real ny)
     property bool headerDragging: false
     property real hdStartMX: 0
@@ -55,7 +57,7 @@ Item {
         default property alias inner: secCol.data
         width: form.width
         height: secCol.implicitHeight + 32
-        slant: 10
+        slant: 6
         fill: Theme.ink
         borderColor: Theme.ink
         borderWidth: 2
@@ -147,9 +149,9 @@ Item {
                 height: 24
                 verticalAlignment: Text.AlignVCenter
                 text: cc.label
-                color: Theme.cyan
+                color: Theme.textSub
                 font.family: Theme.monoFamily
-                font.pixelSize: 9
+                font.pixelSize: 10
             }
 
             Repeater {
@@ -175,7 +177,7 @@ Item {
                 text: cc.expanded ? "CLOSE" : "CUSTOM"
                 accent: cc.expanded
                 quiet: !cc.expanded
-                fontSize: 9; barHeight: 22; popRoom: 5; minWidth: 66; slant: 5; shadowSize: 1
+                fontSize: 10; barHeight: 22; popRoom: 5; minWidth: 66; slant: 5; shadowSize: 1
                 onClicked: {
                     if (!cc.expanded) cc.syncFromHex(cc.value)
                     cc.expanded = !cc.expanded
@@ -239,7 +241,7 @@ Item {
                                 text: "HEX + ENTER"
                                 color: Theme.textSub
                                 font.family: Theme.monoFamily
-                                font.pixelSize: 9
+                                font.pixelSize: 10
                             }
                         }
 
@@ -434,9 +436,9 @@ Item {
                                             horizontalAlignment: Text.AlignHCenter
                                             elide: Text.ElideRight
                                             text: sugBtn.modelData.desc
-                                            color: Theme.muted
+                                            color: Theme.textSub
                                             font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 9
+                                            font.pixelSize: 10
                                         }
                                     }
                                     MouseArea {
@@ -597,7 +599,7 @@ Item {
                                     text: modelData.l
                                     accent: !!(insp.w && insp.w.artShape === modelData.id)
                                     quiet: !(insp.w && insp.w.artShape === modelData.id)
-                                    fontSize: 9; barHeight: 22; popRoom: 5; minWidth: 74; slant: 5; shadowSize: 1
+                                    fontSize: 10; barHeight: 22; popRoom: 5; minWidth: 74; slant: 5; shadowSize: 1
                                     onClicked: insp.patch({ artShape: modelData.id })
                                 }
                             }
@@ -643,7 +645,7 @@ Item {
                                     text: modelData.l
                                     accent: !!(insp.w && insp.w.cavaColorMode === modelData.id)
                                     quiet: !(insp.w && insp.w.cavaColorMode === modelData.id)
-                                    fontSize: 9; barHeight: 22; popRoom: 5; minWidth: 74; slant: 5; shadowSize: 1
+                                    fontSize: 10; barHeight: 22; popRoom: 5; minWidth: 74; slant: 5; shadowSize: 1
                                     onClicked: insp.patch({ cavaColorMode: modelData.id })
                                 }
                             }
@@ -758,90 +760,118 @@ Item {
                             onMoved: (v) => insp.patch({ cavaFramerate: Math.round(10 + v * 110) })
                         }
 
-                        // Real shared /usr/bin/cava config engine knobs
+                        // Real shared /usr/bin/cava config engine knobs (collapsible to keep focus calm!)
                         Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
-                        Text {
-                            text: "CAVA ENGINE CONFIG (LIVE)"
-                            color: Theme.cyan
-                            font.family: Theme.monoFamily
-                            font.pixelSize: 9
-                        }
-                        Flow {
+                        Item {
                             width: parent.width
-                            spacing: 8
-                            MiniToggle {
-                                text: "AUTOSENS"
-                                checked: Cava.engineAutosens
-                                onClicked: Cava.applyEngineSettings({ autosens: !Cava.engineAutosens })
-                            }
-                            MiniToggle {
-                                text: Cava.engineChannels === "mono" ? "MONO" : "STEREO"
-                                checked: Cava.engineChannels === "stereo"
-                                onClicked: Cava.applyEngineSettings({ channels: Cava.engineChannels === "mono" ? "stereo" : "mono" })
-                            }
-                        }
-                        ManiaSlider {
-                            width: parent.width; wheelEnabled: false
-                            text: "ENGINE FPS"; accent: Theme.gold; accentDeep: Theme.goldDeep
-                            value: (Cava.engineFramerate - 15) / 105
-                            valueText: Cava.engineFramerate + " fps"
-                            onMoved: (v) => Cava.applyEngineSettings({ framerate: Math.round(15 + v * 105) })
-                        }
-                        ManiaSlider {
-                            width: parent.width; wheelEnabled: false
-                            text: "ENGINE SENS"; accent: Theme.red; accentDeep: Theme.crimson
-                            value: (Cava.engineSensitivity - 10) / 390
-                            valueText: Cava.engineSensitivity + "%"
-                            onMoved: (v) => Cava.applyEngineSettings({ sensitivity: Math.round(10 + v * 390) })
-                        }
-                        ManiaSlider {
-                            width: parent.width; wheelEnabled: false
-                            text: "INTEGRAL"; accent: Theme.cyan; accentDeep: Theme.cyanDeep
-                            value: Cava.engineIntegral / 95
-                            valueText: Cava.engineIntegral + "%"
-                            onMoved: (v) => Cava.applyEngineSettings({ integral: Math.round(v * 95) })
-                        }
-                        ManiaSlider {
-                            width: parent.width; wheelEnabled: false
-                            text: "ENGINE GRAV"; accent: Theme.gold; accentDeep: Theme.goldDeep
-                            value: (Cava.engineGravity - 20) / 380
-                            valueText: Cava.engineGravity + "%"
-                            onMoved: (v) => Cava.applyEngineSettings({ gravity: Math.round(20 + v * 380) })
-                        }
-                        ManiaSlider {
-                            width: parent.width; wheelEnabled: false
-                            text: "NOISE RED"; accent: Theme.green; accentDeep: Theme.greenDeep
-                            value: Cava.engineNoiseReduction / 100
-                            valueText: Cava.engineNoiseReduction + "%"
-                            onMoved: (v) => Cava.applyEngineSettings({ noiseReduction: Math.round(v * 100) })
-                        }
-                        Row {
-                            width: parent.width
-                            spacing: 8
-                            Rectangle {
-                                width: Math.max(120, parent.width - 102)
-                                height: 28
-                                color: Theme.surfaceDeep
-                                border.color: srcInput.activeFocus ? Theme.gold : Theme.blue
-                                border.width: 1.5
-                                TextInput {
-                                    id: srcInput
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 8; anchors.rightMargin: 8
-                                    verticalAlignment: Text.AlignVCenter
+                            height: 24
+                            Row {
+                                anchors.fill: parent
+                                spacing: 8
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: insp.engineExpanded ? "[-]" : "[+]"
                                     color: Theme.gold
-                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.family: Theme.monoFamily
                                     font.pixelSize: 11
-                                    clip: true
-                                    text: Cava.engineSource
-                                    onAccepted: Cava.applyEngineSettings({ source: text.trim() || "auto" })
+                                    font.bold: true
+                                }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "CAVA ENGINE CONFIG (LIVE)"
+                                    color: insp.engineExpanded ? Theme.gold : Theme.textSub
+                                    font.family: Theme.monoFamily
+                                    font.pixelSize: 11
+                                    font.bold: true
                                 }
                             }
-                            ManiaButton {
-                                text: "APPLY"
-                                accent: true
-                                fontSize: 9; barHeight: 24; popRoom: 4; minWidth: 86; slant: 5; shadowSize: 1
-                                onClicked: Cava.applyEngineSettings({ source: srcInput.text.trim() || "auto" })
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: insp.engineExpanded = !insp.engineExpanded
+                            }
+                        }
+                        Column {
+                            visible: insp.engineExpanded
+                            width: parent.width
+                            spacing: 12
+                            Flow {
+                                width: parent.width
+                                spacing: 8
+                                MiniToggle {
+                                    text: "AUTOSENS"
+                                    checked: Cava.engineAutosens
+                                    onClicked: Cava.applyEngineSettings({ autosens: !Cava.engineAutosens })
+                                }
+                                MiniToggle {
+                                    text: Cava.engineChannels === "mono" ? "MONO" : "STEREO"
+                                    checked: Cava.engineChannels === "stereo"
+                                    onClicked: Cava.applyEngineSettings({ channels: Cava.engineChannels === "mono" ? "stereo" : "mono" })
+                                }
+                            }
+                            ManiaSlider {
+                                width: parent.width; wheelEnabled: false
+                                text: "ENGINE FPS"; accent: Theme.gold; accentDeep: Theme.goldDeep
+                                value: (Cava.engineFramerate - 15) / 105
+                                valueText: Cava.engineFramerate + " fps"
+                                onMoved: (v) => Cava.applyEngineSettings({ framerate: Math.round(15 + v * 105) })
+                            }
+                            ManiaSlider {
+                                width: parent.width; wheelEnabled: false
+                                text: "ENGINE SENS"; accent: Theme.red; accentDeep: Theme.crimson
+                                value: (Cava.engineSensitivity - 10) / 390
+                                valueText: Cava.engineSensitivity + "%"
+                                onMoved: (v) => Cava.applyEngineSettings({ sensitivity: Math.round(10 + v * 390) })
+                            }
+                            ManiaSlider {
+                                width: parent.width; wheelEnabled: false
+                                text: "INTEGRAL"; accent: Theme.cyan; accentDeep: Theme.cyanDeep
+                                value: Cava.engineIntegral / 95
+                                valueText: Cava.engineIntegral + "%"
+                                onMoved: (v) => Cava.applyEngineSettings({ integral: Math.round(v * 95) })
+                            }
+                            ManiaSlider {
+                                width: parent.width; wheelEnabled: false
+                                text: "ENGINE GRAV"; accent: Theme.gold; accentDeep: Theme.goldDeep
+                                value: (Cava.engineGravity - 20) / 380
+                                valueText: Cava.engineGravity + "%"
+                                onMoved: (v) => Cava.applyEngineSettings({ gravity: Math.round(20 + v * 380) })
+                            }
+                            ManiaSlider {
+                                width: parent.width; wheelEnabled: false
+                                text: "NOISE RED"; accent: Theme.green; accentDeep: Theme.greenDeep
+                                value: Cava.engineNoiseReduction / 100
+                                valueText: Cava.engineNoiseReduction + "%"
+                                onMoved: (v) => Cava.applyEngineSettings({ noiseReduction: Math.round(v * 100) })
+                            }
+                            Row {
+                                width: parent.width
+                                spacing: 8
+                                Rectangle {
+                                    width: Math.max(120, parent.width - 102)
+                                    height: 28
+                                    color: Theme.surfaceDeep
+                                    border.color: srcInput.activeFocus ? Theme.gold : Theme.blue
+                                    border.width: 1.5
+                                    TextInput {
+                                        id: srcInput
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 8; anchors.rightMargin: 8
+                                        verticalAlignment: Text.AlignVCenter
+                                        color: Theme.gold
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: 11
+                                        clip: true
+                                        text: Cava.engineSource
+                                        onAccepted: Cava.applyEngineSettings({ source: text.trim() || "auto" })
+                                    }
+                                }
+                                ManiaButton {
+                                    text: "APPLY"
+                                    accent: true
+                                    fontSize: 10; barHeight: 24; popRoom: 4; minWidth: 86; slant: 5; shadowSize: 1
+                                    onClicked: Cava.applyEngineSettings({ source: srcInput.text.trim() || "auto" })
+                                }
                             }
                         }
                     }
@@ -866,7 +896,7 @@ Item {
                                     text: modelData.l
                                     accent: !!(insp.w && insp.w.fontSlot === modelData.id)
                                     quiet: !(insp.w && insp.w.fontSlot === modelData.id)
-                                    fontSize: 9; barHeight: 22; popRoom: 5; minWidth: 58; slant: 5; shadowSize: 1
+                                    fontSize: 10; barHeight: 22; popRoom: 5; minWidth: 58; slant: 5; shadowSize: 1
                                     onClicked: insp.patch({ fontSlot: modelData.id })
                                 }
                             }
@@ -888,7 +918,7 @@ Item {
                             ManiaButton {
                                 text: "RESET SIZE"
                                 quiet: true
-                                fontSize: 9; barHeight: 24; popRoom: 5; minWidth: 96; slant: 6; shadowSize: 1
+                                fontSize: 10; barHeight: 24; popRoom: 5; minWidth: 96; slant: 6; shadowSize: 1
                                 onClicked: insp.patch({ scale: 1.0, customWidth: 0, customHeight: 0 })
                             }
                         }
@@ -898,7 +928,7 @@ Item {
                             text: "Drag any of the 8 borders/corners on the widget to resize with NO limit. Type exact px below:"
                             color: Theme.textSub
                             font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: 9
+                            font.pixelSize: 11
                         }
                         Row {
                             width: parent.width
@@ -937,7 +967,7 @@ Item {
                                     }
                                 }
                             }
-                            Text { anchors.verticalCenter: parent.verticalCenter; text: "px (Enter)"; color: Theme.textDim; font.family: Theme.monoFamily; font.pixelSize: 9 }
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: "px (Enter)"; color: Theme.textSub; font.family: Theme.monoFamily; font.pixelSize: 10 }
                         }
                         ManiaSlider {
                             width: parent.width; wheelEnabled: false
@@ -1012,60 +1042,96 @@ Item {
                         }
                     }
 
-                    // -------- 8) BACKGROUND CARD --------
+                    // -------- 8) BACKGROUND CARD (collapsible to reduce visual density!) --------
                     ManiaSection {
-                        SecTitle { text: "BACKGROUND CARD" }
-                        MiniToggle {
-                            text: "BG CARD"
-                            checked: !!(insp.w && insp.w.bgEnabled)
-                            onClicked: insp.patch({ bgEnabled: !(insp.w && insp.w.bgEnabled) })
+                        Item {
+                            width: parent.width
+                            height: 24
+                            Row {
+                                anchors.fill: parent
+                                spacing: 8
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: insp.bgExpanded ? "[-]" : "[+]"
+                                    color: Theme.gold
+                                    font.family: Theme.monoFamily
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                }
+                                SecTitle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "BACKGROUND CARD"
+                                }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: (insp.w && insp.w.bgEnabled) ? "(ON)" : "(OFF)"
+                                    color: (insp.w && insp.w.bgEnabled) ? Theme.green : Theme.textSub
+                                    font.family: Theme.monoFamily
+                                    font.pixelSize: 10
+                                }
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: insp.bgExpanded = !insp.bgExpanded
+                            }
                         }
-                        ColorControl {
-                            visible: !!(insp.w && insp.w.bgEnabled)
-                            label: "BG COLOR"
-                            value: insp.w ? String(insp.w.bgColor) : "#000000"
-                            extraSwatches: ["#000000", "#0B1240", "#001A94"]
-                            onPicked: (hx) => insp.patch({ bgColor: hx })
-                        }
-                        ManiaSlider {
-                            visible: !!(insp.w && insp.w.bgEnabled)
-                            width: parent.width; wheelEnabled: false
-                            text: "BG OPACITY"; accent: Theme.green; accentDeep: Theme.greenDeep
-                            value: insp.w ? Number(insp.w.bgOpacity) : 0.55
-                            valueText: Math.round((insp.w ? Number(insp.w.bgOpacity) : 0.55) * 100) + "%"
-                            onMoved: (v) => insp.patch({ bgOpacity: Math.max(0.05, Math.round(v * 100) / 100) })
-                        }
-                        ManiaSlider {
-                            visible: !!(insp.w && insp.w.bgEnabled)
-                            width: parent.width; wheelEnabled: false
-                            text: "BG RADIUS"; accent: Theme.cyan; accentDeep: Theme.cyanDeep
-                            value: insp.w ? (Number(insp.w.bgRadius) / 40.0) : 0.3
-                            valueText: Math.round(insp.w ? Number(insp.w.bgRadius) : 12) + "px"
-                            onMoved: (v) => insp.patch({ bgRadius: Math.round(v * 40) })
-                        }
-                        ManiaSlider {
-                            visible: !!(insp.w && insp.w.bgEnabled)
-                            width: parent.width; wheelEnabled: false
-                            text: "BG GLOW/BLUR"; accent: Theme.red; accentDeep: Theme.crimson
-                            value: insp.w ? (Number(insp.w.bgBlur) / 24.0) : 0.0
-                            valueText: Math.round(insp.w ? Number(insp.w.bgBlur) : 0) + "px"
-                            onMoved: (v) => insp.patch({ bgBlur: Math.round(v * 24) })
-                        }
-                        ManiaSlider {
-                            visible: !!(insp.w && insp.w.bgEnabled)
-                            width: parent.width; wheelEnabled: false
-                            text: "BG PADDING"; accent: Theme.gold; accentDeep: Theme.goldDeep
-                            value: insp.w ? ((Number(insp.w.bgPadding || 18) - 4) / 40.0) : 0.35
-                            valueText: Math.round(insp.w ? (Number(insp.w.bgPadding) || 18) : 18) + "px"
-                            onMoved: (v) => insp.patch({ bgPadding: Math.round(4 + v * 40) })
-                        }
-                        ManiaSlider {
-                            visible: !!(insp.w && insp.w.bgEnabled)
-                            width: parent.width; wheelEnabled: false
-                            text: "BG SLANT"; accent: Theme.cyan; accentDeep: Theme.blue
-                            value: insp.w ? (Number(insp.w.bgSlant || 0) / 24.0) : 0.0
-                            valueText: Math.round(insp.w ? (Number(insp.w.bgSlant) || 0) : 0) + "px"
-                            onMoved: (v) => insp.patch({ bgSlant: Math.round(v * 24) })
+                        Column {
+                            visible: insp.bgExpanded
+                            width: parent.width
+                            spacing: 12
+                            MiniToggle {
+                                text: "BG CARD"
+                                checked: !!(insp.w && insp.w.bgEnabled)
+                                onClicked: insp.patch({ bgEnabled: !(insp.w && insp.w.bgEnabled) })
+                            }
+                            ColorControl {
+                                visible: !!(insp.w && insp.w.bgEnabled)
+                                label: "BG COLOR"
+                                value: insp.w ? String(insp.w.bgColor) : "#000000"
+                                extraSwatches: ["#000000", "#0B1240", "#001A94"]
+                                onPicked: (hx) => insp.patch({ bgColor: hx })
+                            }
+                            ManiaSlider {
+                                visible: !!(insp.w && insp.w.bgEnabled)
+                                width: parent.width; wheelEnabled: false
+                                text: "BG OPACITY"; accent: Theme.green; accentDeep: Theme.greenDeep
+                                value: insp.w ? Number(insp.w.bgOpacity) : 0.55
+                                valueText: Math.round((insp.w ? Number(insp.w.bgOpacity) : 0.55) * 100) + "%"
+                                onMoved: (v) => insp.patch({ bgOpacity: Math.max(0.05, Math.round(v * 100) / 100) })
+                            }
+                            ManiaSlider {
+                                visible: !!(insp.w && insp.w.bgEnabled)
+                                width: parent.width; wheelEnabled: false
+                                text: "BG RADIUS"; accent: Theme.cyan; accentDeep: Theme.cyanDeep
+                                value: insp.w ? (Number(insp.w.bgRadius) / 40.0) : 0.3
+                                valueText: Math.round(insp.w ? Number(insp.w.bgRadius) : 12) + "px"
+                                onMoved: (v) => insp.patch({ bgRadius: Math.round(v * 40) })
+                            }
+                            ManiaSlider {
+                                visible: !!(insp.w && insp.w.bgEnabled)
+                                width: parent.width; wheelEnabled: false
+                                text: "BG GLOW/BLUR"; accent: Theme.red; accentDeep: Theme.crimson
+                                value: insp.w ? (Number(insp.w.bgBlur) / 24.0) : 0.0
+                                valueText: Math.round(insp.w ? Number(insp.w.bgBlur) : 0) + "px"
+                                onMoved: (v) => insp.patch({ bgBlur: Math.round(v * 24) })
+                            }
+                            ManiaSlider {
+                                visible: !!(insp.w && insp.w.bgEnabled)
+                                width: parent.width; wheelEnabled: false
+                                text: "BG PADDING"; accent: Theme.gold; accentDeep: Theme.goldDeep
+                                value: insp.w ? ((Number(insp.w.bgPadding || 18) - 4) / 40.0) : 0.35
+                                valueText: Math.round(insp.w ? (Number(insp.w.bgPadding) || 18) : 18) + "px"
+                                onMoved: (v) => insp.patch({ bgPadding: Math.round(4 + v * 40) })
+                            }
+                            ManiaSlider {
+                                visible: !!(insp.w && insp.w.bgEnabled)
+                                width: parent.width; wheelEnabled: false
+                                text: "BG SLANT"; accent: Theme.cyan; accentDeep: Theme.blue
+                                value: insp.w ? (Number(insp.w.bgSlant || 0) / 24.0) : 0.0
+                                valueText: Math.round(insp.w ? (Number(insp.w.bgSlant) || 0) : 0) + "px"
+                                onMoved: (v) => insp.patch({ bgSlant: Math.round(v * 24) })
+                            }
                         }
                     }
                 }
