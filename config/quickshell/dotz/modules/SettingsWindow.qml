@@ -436,7 +436,7 @@ FloatingWindow {
                 }
             }
 
-            // ==================== LEFT ANCHORED SIDEBAR ====================
+        // Left anchored sidebar
             Rectangle {
                 id: sidebar
                 anchors.left: parent.left
@@ -446,6 +446,7 @@ FloatingWindow {
                 color: Theme.surfaceNav
                 border.color: Theme.ink
                 border.width: 3
+                Behavior on color { enabled: !Config.reducedMotion; ColorAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
                 // Header + navigation list
                 Column {

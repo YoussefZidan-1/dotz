@@ -99,7 +99,7 @@ Singleton {
     readonly property int overlayUnloadHoldMs: get("motion.overlayUnloadHoldMs", 460)
     readonly property int toastUnloadHoldMs: get("motion.toastUnloadHoldMs", 260)
     readonly property int osdArmDelayMs: get("motion.osdArmDelayMs", 1600)
-    readonly property int idleGcDelayMs: get("motion.idleGcDelayMs", 900)
+    readonly property int idleGcDelayMs: get("motion.idleGcDelayMs", 8000)
     readonly property bool reducedMotion: get("motion.reduced", false)
 
     // ---- Smart Spotlight Launcher ----

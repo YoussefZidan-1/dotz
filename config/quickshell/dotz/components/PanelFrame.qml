@@ -1,11 +1,11 @@
 import QtQuick
+import QtQuick.Shapes
 import qs.theme
 
 // Authentic Sonic Mania Main Menu canvas frame:
-// Pure vivid golden-yellow (#F8D000) background with crisp black border,
-// hard black offset shadow, and smoothly rotating GPU-accelerated geometric
-// Mania rings (#88A0B8 slate-blue & #F0A800 amber-orange) + subtle corner
-// diamond accents. Zero white flashing stripes.
+// Pure GPU vector rings & diamonds (ZERO Canvas dual CPU+GPU bitmap buffers!),
+// smooth C++ ColorAnimation on theme switches, hard flat offset shadow, and
+// crisp borders. Dramatically lower RAM, VRAM & GPU usage than Canvas rings.
 Item {
     id: root
 
@@ -25,17 +25,10 @@ Item {
     default property alias content: contentArea.data
 
     readonly property real minDim: Math.min(width, height)
-
     property real ringPulse: 1.0
 
     Connections {
         target: Theme
-        function onCanvasChanged() {
-            if (!root.showRings || !root.animActive) return
-            outerRingCanvas.requestPaint()
-            lowerRingCanvas.requestPaint()
-            innerRingCanvas.requestPaint()
-        }
         function onTransitionTokenChanged() {
             if (!root.showRings || !root.animActive || Config.reducedMotion) return
             ringPulseAnim.restart()
@@ -44,8 +37,8 @@ Item {
 
     SequentialAnimation {
         id: ringPulseAnim
-        NumberAnimation { target: root; property: "ringPulse"; to: 1.09; duration: 190; easing.type: Easing.OutBack; easing.overshoot: 1.8 }
-        NumberAnimation { target: root; property: "ringPulse"; to: 1.0; duration: 320; easing.type: Easing.OutCubic }
+        NumberAnimation { target: root; property: "ringPulse"; to: 1.09; duration: 180; easing.type: Easing.OutBack; easing.overshoot: 1.8 }
+        NumberAnimation { target: root; property: "ringPulse"; to: 1.0; duration: 300; easing.type: Easing.OutCubic }
     }
 
     // Hard flat offset shadow (hidden when parent draws its own independent trailing layer)
@@ -60,7 +53,7 @@ Item {
         transformOrigin: Item.Center
     }
 
-    // Vivid golden-yellow canvas with animated geometric Mania rings
+    // Main canvas with pure GPU vector Mania rings
     Rectangle {
         id: face
         width: root.width
@@ -70,8 +63,12 @@ Item {
         border.width: root.showTopBorder ? root.borderWidth : 0
         clip: true
 
-        // When showTopBorder is false, draw only Left / Right / Bottom borders
-        // so the panel merges seamlessly with the bottom edge of the Top Bar!
+        Behavior on color {
+            enabled: !Config.reducedMotion
+            ColorAnimation { duration: 220; easing.type: Easing.OutCubic }
+        }
+
+        // Left / Right / Bottom borders ONLY when merged seamlessly under the Top Bar
         Rectangle {
             visible: !root.showTopBorder
             anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
@@ -88,58 +85,72 @@ Item {
             height: root.borderWidth; color: Theme.ink; z: 50
         }
 
-        // 1) Rotating outer slate-blue (#88A0B8) ring with orbiting nodes
+        // 1) Rotating outer slate-blue ring with 4 notches & 2 orbiting nodes (pure GPU Rectangles!)
         Item {
             id: outerRing
             visible: root.showRings && root.animActive
             scale: root.ringPulse
             readonly property real d: Math.max(100, root.minDim * 0.88)
+            readonly property real lw: Math.max(10, Math.round(d * 0.026))
+            readonly property real nr: Math.max(12, d * 0.036)
             width: d
             height: d
             x: face.width * 0.50 - width / 2
             y: face.height * 0.52 - height / 2
 
-            Canvas {
-                id: outerRingCanvas
-                anchors.fill: parent
-                onWidthChanged: requestPaint()
-                onPaint: {
-                    const ctx = getContext("2d")
-                    const w = width
-                    const h = height
-                    ctx.reset()
-                    if (w <= 0) return
-                    const cx = w / 2
-                    const cy = h / 2
-                    const r = w * 0.45
-                    const lw = Math.max(10, Math.round(w * 0.026))
+            Rectangle {
+                anchors.centerIn: parent
+                width: parent.d * 0.90 + parent.lw
+                height: width
+                radius: width / 2
+                color: "transparent"
+                border.color: Theme.ringSlate
+                border.width: parent.lw
+                Behavior on border.color { enabled: !Config.reducedMotion; ColorAnimation { duration: 220 } }
+            }
 
-                    ctx.strokeStyle = Theme.ringSlate
-                    ctx.lineWidth = lw
-                    ctx.beginPath()
-                    ctx.arc(cx, cy, r, 0, Math.PI * 2)
-                    ctx.stroke()
+            // 4 signature accent notches carved cleanly with canvas color
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: parent.top
+                width: outerRing.lw * 1.3; height: outerRing.lw * 2.2
+                y: outerRing.d * 0.03
+                color: face.color
+            }
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                width: outerRing.lw * 1.3; height: outerRing.lw * 2.2
+                anchors.bottomMargin: outerRing.d * 0.03
+                color: face.color
+            }
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left
+                width: outerRing.lw * 2.2; height: outerRing.lw * 1.3
+                anchors.leftMargin: outerRing.d * 0.03
+                color: face.color
+            }
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.right: parent.right
+                width: outerRing.lw * 2.2; height: outerRing.lw * 1.3
+                anchors.rightMargin: outerRing.d * 0.03
+                color: face.color
+            }
 
-                    // Small signature Mania accent gaps / notches on the outer ring
-                    ctx.fillStyle = Theme.canvas
-                    ctx.save()
-                    ctx.translate(cx, cy)
-                    for (let i = 0; i < 4; i++) {
-                        ctx.rotate(Math.PI / 2)
-                        ctx.fillRect(-lw * 0.65, -r - lw, lw * 1.3, lw * 2)
-                    }
-                    ctx.restore()
-
-                    // Orbiting slate-blue nodes (inspired by top circle in reference menu)
-                    const nr = Math.max(12, w * 0.036)
-                    ctx.fillStyle = Theme.ringSlate
-                    ctx.beginPath()
-                    ctx.arc(cx, cy - r, nr, 0, Math.PI * 2)
-                    ctx.fill()
-                    ctx.beginPath()
-                    ctx.arc(cx, cy + r, nr * 0.78, 0, Math.PI * 2)
-                    ctx.fill()
-                }
+            // Two orbiting slate-blue nodes
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: outerRing.d * 0.05 - width / 2
+                width: outerRing.nr * 2; height: width; radius: width / 2
+                color: Theme.ringSlate
+            }
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: outerRing.d * 0.95 - width / 2
+                width: outerRing.nr * 1.56; height: width; radius: width / 2
+                color: Theme.ringSlate
             }
 
             RotationAnimation on rotation {
@@ -151,40 +162,31 @@ Item {
             }
         }
 
-        // 2) Counter-rotating secondary lower slate-blue ring
+        // 2) Counter-rotating secondary lower slate-blue ring (pure GPU!)
         Item {
             id: lowerRing
             visible: root.showRings && root.animActive
             readonly property real d: Math.max(80, root.minDim * 0.46)
+            readonly property real lw: Math.max(8, Math.round(d * 0.042))
             width: d
             height: d
             x: face.width * 0.47 - width / 2
             y: face.height * 1.02 - height / 2
 
-            Canvas {
-                id: lowerRingCanvas
-                anchors.fill: parent
-                onWidthChanged: requestPaint()
-                onPaint: {
-                    const ctx = getContext("2d")
-                    const w = width
-                    ctx.reset()
-                    if (w <= 0) return
-                    const cx = w / 2
-                    const r = w * 0.42
-                    const lw = Math.max(8, Math.round(w * 0.042))
-                    ctx.strokeStyle = Theme.ringSlate
-                    ctx.lineWidth = lw
-                    ctx.beginPath()
-                    ctx.arc(cx, cx, r, 0, Math.PI * 2)
-                    ctx.stroke()
-
-                    // Two small opposing accent ticks
-                    ctx.fillStyle = Theme.ringSlate
-                    ctx.beginPath()
-                    ctx.arc(cx + r, cx, lw * 0.9, 0, Math.PI * 2)
-                    ctx.fill()
-                }
+            Rectangle {
+                anchors.centerIn: parent
+                width: parent.d * 0.84 + parent.lw
+                height: width
+                radius: width / 2
+                color: "transparent"
+                border.color: Theme.ringSlate
+                border.width: parent.lw
+            }
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                x: lowerRing.d * 0.92 - width / 2
+                width: lowerRing.lw * 1.8; height: width; radius: width / 2
+                color: Theme.ringSlate
             }
 
             RotationAnimation on rotation {
@@ -196,43 +198,41 @@ Item {
             }
         }
 
-        // 3) Counter-rotating inner warm amber-orange (#F0A800) segmented ring
+        // 3) Counter-rotating inner amber segmented ring (single pure GPU Shape!)
         Item {
             id: innerRing
             visible: root.showRings && root.animActive
             scale: 2.0 - root.ringPulse
             readonly property real d: Math.max(80, root.minDim * 0.62)
+            readonly property real r: d * 0.43
+            readonly property real lw: Math.max(14, Math.round(d * 0.056))
             width: d
             height: d
             x: face.width * 0.50 - width / 2
             y: face.height * 0.52 - height / 2
 
-            Canvas {
-                id: innerRingCanvas
+            Shape {
                 anchors.fill: parent
-                onWidthChanged: requestPaint()
-                onPaint: {
-                    const ctx = getContext("2d")
-                    const w = width
-                    ctx.reset()
-                    if (w <= 0) return
-                    const cx = w / 2
-                    const r = w * 0.43
-                    const lw = Math.max(14, Math.round(w * 0.056))
-
-                    ctx.strokeStyle = Theme.ringAmber
-                    ctx.lineWidth = lw
-                    // Three crisp sweeping geometric arcs
-                    const arcs = [
-                        [0.12, 0.92],
-                        [1.10, 1.90],
-                        [2.08, 2.88]
-                    ]
-                    for (let i = 0; i < arcs.length; i++) {
-                        ctx.beginPath()
-                        ctx.arc(cx, cx, r, arcs[i][0] * Math.PI * 0.67, arcs[i][1] * Math.PI * 0.67)
-                        ctx.stroke()
-                    }
+                ShapePath {
+                    fillColor: "transparent"
+                    strokeColor: Theme.ringAmber
+                    strokeWidth: innerRing.lw
+                    capStyle: ShapePath.FlatCap
+                    PathAngleArc { centerX: innerRing.d / 2; centerY: innerRing.d / 2; radiusX: innerRing.r; radiusY: innerRing.r; startAngle: 14; sweepAngle: 96 }
+                }
+                ShapePath {
+                    fillColor: "transparent"
+                    strokeColor: Theme.ringAmber
+                    strokeWidth: innerRing.lw
+                    capStyle: ShapePath.FlatCap
+                    PathAngleArc { centerX: innerRing.d / 2; centerY: innerRing.d / 2; radiusX: innerRing.r; radiusY: innerRing.r; startAngle: 132; sweepAngle: 96 }
+                }
+                ShapePath {
+                    fillColor: "transparent"
+                    strokeColor: Theme.ringAmber
+                    strokeWidth: innerRing.lw
+                    capStyle: ShapePath.FlatCap
+                    PathAngleArc { centerX: innerRing.d / 2; centerY: innerRing.d / 2; radiusX: innerRing.r; radiusY: innerRing.r; startAngle: 250; sweepAngle: 96 }
                 }
             }
 
@@ -245,7 +245,7 @@ Item {
             }
         }
 
-        // 4) Gently breathing amber-orange (#F0A800) accent disc on the right
+        // 4) Gently breathing amber-orange accent disc on the right
         Rectangle {
             visible: root.showRings && root.animActive
             readonly property real d: Math.max(60, root.minDim * 0.30)
@@ -255,6 +255,8 @@ Item {
             color: Theme.ringAmber
             x: face.width * 0.67 - width / 2
             y: face.height * 0.52 - height / 2
+
+            Behavior on color { enabled: !Config.reducedMotion; ColorAnimation { duration: 220 } }
 
             SequentialAnimation on scale {
                 loops: Animation.Infinite
@@ -303,7 +305,7 @@ Item {
         }
     }
 
-    // Content area sits cleanly over the yellow canvas; unclipped for 3D cutouts
+    // Content area sits cleanly over the canvas; unclipped for 3D cutouts
     Item {
         id: contentArea
         anchors.fill: parent

@@ -31,7 +31,7 @@ Item {
                 opacity: root.playing ? 1 : 0.55
 
                 SequentialAnimation {
-                    running: root.playing
+                    running: root.playing && root.visible && !Config.reducedMotion
                     loops: Animation.Infinite
                     NumberAnimation {
                         target: bar

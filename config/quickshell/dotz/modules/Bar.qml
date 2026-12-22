@@ -57,11 +57,13 @@ PanelWindow {
         item: (win.hubOpen || win.hubKeepOpen) ? fullInputMask : collapsedInputMask
     }
 
+    // Span FULL monitor edge-to-edge (ZERO horizontal margins!) so the dim
+    // backdrop covers 100% of the screen cleanly with zero cut-out shadow!
     margins {
         top: 0
         bottom: 0
-        left: Math.max(12, Math.round((modelData.width - win.barWidth) / 2))
-        right: Math.max(12, Math.round((modelData.width - win.barWidth) / 2))
+        left: 0
+        right: 0
     }
     color: "transparent"
     WlrLayershell.namespace: "dotz-bar"
@@ -168,26 +170,33 @@ PanelWindow {
         }
     }
 
+    // Full-screen Wayland input mask & seamless edge-to-edge dim backdrop
+    // (covers the ENTIRE monitor cleanly — just like NotificationCenter & Launcher!)
+    Item { id: fullInputMask; anchors.fill: parent }
+    Item {
+        id: collapsedInputMask
+        x: bar.x
+        y: 0
+        width: bar.width
+        height: Config.barReserveHeight
+    }
+
+    Rectangle {
+        visible: win.hubOpen || win.hubKeepOpen
+        anchors.fill: parent
+        color: Theme.dim
+        opacity: win.backdropOpacity
+        MouseArea {
+            anchors.fill: parent
+            onClicked: ShellState.closePanel()
+        }
+    }
+
     Item {
         id: bar
-        anchors.fill: parent
-
-        // Wayland native input mask targets (keeps PanelWindow fixed-size forever!)
-        Item { id: fullInputMask; anchors.fill: parent }
-        Item { id: collapsedInputMask; x: 0; y: 0; width: bar.width; height: Config.barReserveHeight }
-
-        // Dim click-away backdrop ONLY while the Bar is expanded
-        Rectangle {
-            visible: win.hubOpen || win.hubKeepOpen
-            anchors.fill: parent
-            anchors.topMargin: 66
-            color: Theme.dim
-            opacity: win.backdropOpacity
-            MouseArea {
-                anchors.fill: parent
-                onClicked: ShellState.closePanel()
-            }
-        }
+        width: win.barWidth
+        height: parent.height
+        anchors.horizontalCenter: parent.horizontalCenter
 
         // 1) Crisp crimson-red (#C80800) offset backing strictly BELOW face (z: 2)
         Rectangle {
@@ -215,6 +224,11 @@ PanelWindow {
             height: Math.max(0, win.yellowExtraH)
             color: Theme.canvas
             clip: true
+
+            Behavior on color {
+                enabled: !Config.reducedMotion
+                ColorAnimation { duration: 220; easing.type: Easing.OutCubic }
+            }
 
             // Left / Right / Bottom black borders ONLY (no top border seam!)
             Rectangle {
@@ -384,7 +398,7 @@ PanelWindow {
                                     id: boltPulse
                                     property real p: 0
                                     SequentialAnimation on p {
-                                        running: win.batteryCharging
+                                        running: win.batteryCharging && win.visible && !Config.reducedMotion
                                         loops: Animation.Infinite
                                         NumberAnimation { to: 1.0; duration: 480; easing.type: Easing.InOutSine }
                                         NumberAnimation { to: 0.0; duration: 480; easing.type: Easing.InOutSine }

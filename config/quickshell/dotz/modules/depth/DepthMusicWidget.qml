@@ -57,7 +57,7 @@ Item {
             id: spinWrap
             anchors.fill: parent
             RotationAnimator on rotation {
-                running: root.spinArt && (root.artShape === "vinyl" || root.artShape === "circle") && root.isPlaying && !root.previewMode && root.visible
+                running: root.spinArt && (root.artShape === "vinyl" || root.artShape === "circle") && root.isPlaying && !root.previewMode && root.visible && !Config.reducedMotion
                 from: 0; to: 360
                 duration: 6000
                 loops: Animation.Infinite
@@ -98,8 +98,11 @@ Item {
                 Image {
                     anchors.fill: parent
                     source: root.artSrc
+                    sourceSize.width: Math.max(64, Math.min(320, Math.round(parent.width * 2)))
+                    sourceSize.height: Math.max(64, Math.min(320, Math.round(parent.height * 2)))
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
+                    cache: false
                     smooth: true
                     visible: status === Image.Ready
                 }

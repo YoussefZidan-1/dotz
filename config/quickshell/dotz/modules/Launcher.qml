@@ -218,7 +218,7 @@ Item {
 
     Timer { id: pwFocusTimer; interval: 25; onTriggered: pwBarWrap.focusInput() }
 
-    onAppsChanged: rebuild()
+    onAppsChanged: if (win.shown || win.keepOpen) rebuild()
     onAllEmojisChanged: if (win.mode === "emoji") rebuild()
     onAllKaomojisChanged: if (win.mode === "kaomoji") rebuild()
     onQueryChanged: {
@@ -522,7 +522,7 @@ Item {
         win.browseAll = pref.length > 0
         win.selected = 0
         win.entered = false
-        enterTimer.restart()
+        Qt.callLater(() => { if (win.shown) win.entered = true })
         win.rebuild()
         if (pref.indexOf("clip") === 0 || pref.indexOf("fav") === 0) {
             Clipboard.refreshMissingPreviews()
@@ -554,7 +554,6 @@ Item {
                 win.triggerOpen()
             } else if (win.keepOpen) {
                 ShellState.launcherPrefix = ""
-                enterTimer.stop()
                 win.pwModalOpen = false
                 Clipboard.lockAll()   // auto re-lock all vault items on close!
                 win.entered = false
@@ -563,9 +562,8 @@ Item {
         }
     }
 
-    Timer { id: enterTimer; interval: 20; onTriggered: win.entered = true }
     Timer { id: closeTimer; interval: 340; onTriggered: { if (!win.shown) win.keepOpen = false } }
-    Timer { id: focusTimer; interval: 60; onTriggered: { if (win.visible && !win.pwModalOpen) input.forceActiveFocus() } }
+    Timer { id: focusTimer; interval: 30; onTriggered: { if (win.visible && !win.pwModalOpen) input.forceActiveFocus() } }
 
     Item {
         id: overlay
@@ -843,6 +841,7 @@ Item {
                         spacing: 10
                         model: win.results
                         currentIndex: win.selected
+                        cacheBuffer: 80
                         boundsBehavior: Flickable.StopAtBounds
                         header: Item { height: 14 }
                         footer: Item { height: 6 }

@@ -5,8 +5,12 @@ import Quickshell.Io
 
 // Theme token loader for dotz.
 // A theme is a JSON file in theme/themes/<name>.json.
-// Pick a theme with the DOTZ_THEME environment variable, for example:
-//   DOTZ_THEME=mania qs -c dotz -d
+// Pick a theme with Settings -> Themes or DOTZ_THEME=<name>.
+//
+// Performance design: switches ALL 50 color tokens atomically in ONE shot
+// (zero 60fps JS object churn, zero binding storms, zero Canvas repaint lag!).
+// Top-level surfaces animate smoothly on the C++ GPU scene graph via
+// `Behavior on color`, while Panels/Settings play the pure-GPU Zone-Warp sweep.
 Singleton {
     id: root
 
@@ -33,122 +37,18 @@ Singleton {
         }
     }
 
-    // ---- smooth single-driver global color morph (1 animation, 50 tokens, 0% idle CPU!) ----
-    readonly property var _defaults: ({
-        ink: "#000000", outline: "#000000", night: "#040424", canvas: "#F8D000",
-        ringAmber: "#F0A800", ringSlate: "#88A0B8", blue: "#0028D8", blueDeep: "#001A94",
-        panel: "#F8D000", panelTop: "#F8D000", panelBottom: "#F8D000",
-        cardTop: "#000000", cardBottom: "#000000", cardInk: "#000000",
-        tagFill: "#24262E", checkerA: "#FFFFFF", checkerB: "#000000",
-        gold: "#F8E000", goldDeep: "#D86800", red: "#D81800", redDeep: "#C80800",
-        crimson: "#C80800", cyan: "#28D8FF", cyanDeep: "#0088CC",
-        green: "#00A838", greenDeep: "#007828", white: "#FFFFFF", text: "#FFFFFF",
-        muted: "#D8E4FF", track: "#16182A", dim: "#000000",
-        surfaceDark: "#0B1240", surfaceDeep: "#080C28", surfaceNav: "#11163A",
-        surfaceRow: "#0B0D18", surfaceRowAlt: "#111424", surfaceHover: "#1E2864",
-        surfaceDisabled: "#12131E", gridLine: "#1D2A62",
-        textOnCanvas: "#000000", textBody: "#1B1B24", textSub: "#8EA0CC",
-        textPlaceholder: "#8A98C4", textDim: "#7884A8", textDisabled: "#6F7896",
-        iconMetalShade: "#B8C0D0", badgeInk: "#221010",
-        spaceTop: "#0A0738", spaceBottom: "#120B4D", cavaIdle: "#181C34"
-    })
-
+    // Incremented ONCE per theme switch so static Canvases repaint exactly once
+    // and GPU transitions (Zone-Warp sweep, ring pulse) fire cleanly.
     property bool _ready: false
-    property var _fromPalette: ({})
-    property var _toPalette: ({})
-    property var _current: ({})
-    property real _mix: 1.0
     property int transitionToken: 0
-    readonly property bool transitioning: _mix < 1.0
-
-    function _extractColors(src) {
-        const out = ({})
-        const cols = (src && src.colors) ? src.colors : ({})
-        const keys = Object.keys(root._defaults)
-        for (let i = 0; i < keys.length; i++) {
-            const k = keys[i]
-            let v = cols[k]
-            if (v === undefined && k === "textOnCanvas") v = cols.ink !== undefined ? cols.ink : root._defaults.ink
-            if (v === undefined) v = root._defaults[k]
-            out[k] = Qt.color(String(v))
-        }
-        return out
-    }
-
-    function _blendColor(a, b, t) {
-        return Qt.rgba(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t)
-    }
-
-    function _c(key) {
-        const to = root._toPalette[key] ?? Qt.color(root._defaults[key] ?? "#000000")
-        if (root._mix >= 1.0 || !root._fromPalette[key]) return to
-        return root._blendColor(root._fromPalette[key], to, root._mix)
-    }
-
-    function _snapshotCurrent() {
-        const snap = ({})
-        const keys = Object.keys(root._defaults)
-        for (let i = 0; i < keys.length; i++) {
-            const k = keys[i]
-            snap[k] = root._current[k] ?? root._toPalette[k] ?? Qt.color(root._defaults[k])
-        }
-        return snap
-    }
-
-    on_MixChanged: {
-        if (!root._ready) return
-        const cur = ({})
-        const keys = Object.keys(root._defaults)
-        const t = root._mix
-        for (let i = 0; i < keys.length; i++) {
-            const k = keys[i]
-            const to = root._toPalette[k] ?? Qt.color(root._defaults[k])
-            const fr = root._fromPalette[k]
-            cur[k] = (t >= 1.0 || !fr) ? to : root._blendColor(fr, to, t)
-        }
-        root._current = cur
-    }
 
     onRawChanged: {
-        const next = root._extractColors(root.raw)
-        if (!root._ready) {
-            root._fromPalette = next
-            root._toPalette = next
-            root._current = next
-            root._mix = 1.0
-            return
-        }
-        root._fromPalette = root._snapshotCurrent()
-        root._toPalette = next
+        if (!root._ready) return
         root.transitionToken++
-        if (Config.reducedMotion) {
-            mixAnim.stop()
-            root._mix = 1.0
-            root._current = next
-        } else {
-            mixAnim.stop()
-            root._mix = 0.0
-            mixAnim.start()
-        }
     }
 
     Component.onCompleted: {
-        const init = root._extractColors(root.raw)
-        root._fromPalette = init
-        root._toPalette = init
-        root._current = init
-        root._mix = 1.0
         root._ready = true
-    }
-
-    NumberAnimation {
-        id: mixAnim
-        target: root
-        property: "_mix"
-        from: 0.0
-        to: 1.0
-        duration: 440
-        easing.type: Easing.InOutCubic
     }
 
     function get(path, fallback) {
@@ -165,61 +65,61 @@ Singleton {
     readonly property string name: get("name", "Mania")
     readonly property string version: String(get("version", 3))
 
-    // ---- authentic Sonic Mania Main Menu palette (smoothly interpolated!) ----
-    readonly property color ink: _c("ink")
-    readonly property color outline: _c("outline")
-    readonly property color night: _c("night")
-    readonly property color canvas: _c("canvas")
-    readonly property color ringAmber: _c("ringAmber")
-    readonly property color ringSlate: _c("ringSlate")
-    readonly property color blue: _c("blue")
-    readonly property color blueDeep: _c("blueDeep")
-    readonly property color panelFill: _c("panel")
-    readonly property color panelTop: _c("panelTop")
-    readonly property color panelBottom: _c("panelBottom")
-    readonly property color cardTop: _c("cardTop")
-    readonly property color cardBottom: _c("cardBottom")
-    readonly property color cardInk: _c("cardInk")
-    readonly property color tagFill: _c("tagFill")
-    readonly property color checkerA: _c("checkerA")
-    readonly property color checkerB: _c("checkerB")
-    readonly property color gold: _c("gold")
-    readonly property color goldDeep: _c("goldDeep")
-    readonly property color red: _c("red")
-    readonly property color redDeep: _c("redDeep")
-    readonly property color crimson: _c("crimson")
-    readonly property color cyan: _c("cyan")
-    readonly property color cyanDeep: _c("cyanDeep")
-    readonly property color green: _c("green")
-    readonly property color greenDeep: _c("greenDeep")
-    readonly property color white: _c("white")
-    readonly property color text: _c("text")
-    readonly property color muted: _c("muted")
-    readonly property color track: _c("track")
-    readonly property color dim: _c("dim")
+    // ---- color tokens (instant atomic update — GPU animates major faces!) ----
+    readonly property color ink: get("colors.ink", "#000000")
+    readonly property color outline: get("colors.outline", "#000000")
+    readonly property color night: get("colors.night", "#040424")
+    readonly property color canvas: get("colors.canvas", "#F8D000")
+    readonly property color ringAmber: get("colors.ringAmber", "#F0A800")
+    readonly property color ringSlate: get("colors.ringSlate", "#88A0B8")
+    readonly property color blue: get("colors.blue", "#0028D8")
+    readonly property color blueDeep: get("colors.blueDeep", "#001A94")
+    readonly property color panelFill: get("colors.panel", "#F8D000")
+    readonly property color panelTop: get("colors.panelTop", "#F8D000")
+    readonly property color panelBottom: get("colors.panelBottom", "#F8D000")
+    readonly property color cardTop: get("colors.cardTop", "#000000")
+    readonly property color cardBottom: get("colors.cardBottom", "#000000")
+    readonly property color cardInk: get("colors.cardInk", "#000000")
+    readonly property color tagFill: get("colors.tagFill", "#24262E")
+    readonly property color checkerA: get("colors.checkerA", "#FFFFFF")
+    readonly property color checkerB: get("colors.checkerB", "#000000")
+    readonly property color gold: get("colors.gold", "#F8E000")
+    readonly property color goldDeep: get("colors.goldDeep", "#D86800")
+    readonly property color red: get("colors.red", "#D81800")
+    readonly property color redDeep: get("colors.redDeep", "#C80800")
+    readonly property color crimson: get("colors.crimson", "#C80800")
+    readonly property color cyan: get("colors.cyan", "#28D8FF")
+    readonly property color cyanDeep: get("colors.cyanDeep", "#0088CC")
+    readonly property color green: get("colors.green", "#00A838")
+    readonly property color greenDeep: get("colors.greenDeep", "#007828")
+    readonly property color white: get("colors.white", "#FFFFFF")
+    readonly property color text: get("colors.text", "#FFFFFF")
+    readonly property color muted: get("colors.muted", "#D8E4FF")
+    readonly property color track: get("colors.track", "#16182A")
+    readonly property color dim: get("colors.dim", "#000000")
 
-    // ---- semantic surface, text & viewport tokens (for full JSON theming) ----
-    readonly property color surfaceDark: _c("surfaceDark")
-    readonly property color surfaceDeep: _c("surfaceDeep")
-    readonly property color surfaceNav: _c("surfaceNav")
-    readonly property color surfaceRow: _c("surfaceRow")
-    readonly property color surfaceRowAlt: _c("surfaceRowAlt")
-    readonly property color surfaceHover: _c("surfaceHover")
-    readonly property color surfaceDisabled: _c("surfaceDisabled")
-    readonly property color gridLine: _c("gridLine")
-    readonly property color textOnCanvas: _c("textOnCanvas")
-    readonly property color textBody: _c("textBody")
-    readonly property color textSub: _c("textSub")
-    readonly property color textPlaceholder: _c("textPlaceholder")
-    readonly property color textDim: _c("textDim")
-    readonly property color textDisabled: _c("textDisabled")
-    readonly property color iconMetalShade: _c("iconMetalShade")
-    readonly property color badgeInk: _c("badgeInk")
-    readonly property color spaceTop: _c("spaceTop")
-    readonly property color spaceBottom: _c("spaceBottom")
-    readonly property color cavaIdle: _c("cavaIdle")
+    // ---- semantic surface, text & viewport tokens ----
+    readonly property color surfaceDark: get("colors.surfaceDark", "#0B1240")
+    readonly property color surfaceDeep: get("colors.surfaceDeep", "#080C28")
+    readonly property color surfaceNav: get("colors.surfaceNav", "#11163A")
+    readonly property color surfaceRow: get("colors.surfaceRow", "#0B0D18")
+    readonly property color surfaceRowAlt: get("colors.surfaceRowAlt", "#111424")
+    readonly property color surfaceHover: get("colors.surfaceHover", "#1E2864")
+    readonly property color surfaceDisabled: get("colors.surfaceDisabled", "#12131E")
+    readonly property color gridLine: get("colors.gridLine", "#1D2A62")
+    readonly property color textOnCanvas: get("colors.textOnCanvas", ink)
+    readonly property color textBody: get("colors.textBody", "#1B1B24")
+    readonly property color textSub: get("colors.textSub", "#8EA0CC")
+    readonly property color textPlaceholder: get("colors.textPlaceholder", "#8A98C4")
+    readonly property color textDim: get("colors.textDim", "#7884A8")
+    readonly property color textDisabled: get("colors.textDisabled", "#6F7896")
+    readonly property color iconMetalShade: get("colors.iconMetalShade", "#B8C0D0")
+    readonly property color badgeInk: get("colors.badgeInk", "#221010")
+    readonly property color spaceTop: get("colors.spaceTop", "#0A0738")
+    readonly property color spaceBottom: get("colors.spaceBottom", "#120B4D")
+    readonly property color cavaIdle: get("colors.cavaIdle", "#181C34")
 
-    // ---- bundled FontLoaders (works immediately even on hot reload without fc-cache) ----
+    // ---- bundled FontLoaders ----
     FontLoader { id: maniaMainLoader; source: Qt.resolvedUrl("fonts/sonic-mania.otf") }
     FontLoader { id: maniaEggTvLoader; source: Qt.resolvedUrl("fonts/sonic-mania-eggtvv.otf") }
     FontLoader { id: maniaZoneLoader; source: Qt.resolvedUrl("fonts/mania-zone-cardd.otf") }
@@ -261,7 +161,7 @@ Singleton {
     readonly property int openDuration: get("motion.openDuration", 240)
     readonly property int spinDuration: get("motion.spinDuration", 5200)
 
-    // ---- effects (no flashy white stripes in authentic Mania Menu) ----
+    // ---- effects ----
     readonly property bool fxChecker: get("fx.checkerRail", false)
     readonly property bool fxStripes: get("fx.stripes", false)
     readonly property bool fxLogoSpin: get("fx.logoSpin", false)

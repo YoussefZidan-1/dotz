@@ -23,9 +23,9 @@ Item {
     property real chargePhase: 0
     property real pulseAmt: 0
 
-    // Zero CPU/GPU cost when unplugged — both animations run strictly while charging!
+    // Zero CPU/GPU cost when unplugged or hidden — runs strictly while charging & visible!
     NumberAnimation on chargePhase {
-        running: root.charging
+        running: root.charging && root.visible && !Config.reducedMotion
         from: -1
         to: root.segCount + 2
         duration: 1350
@@ -34,7 +34,7 @@ Item {
         onRunningChanged: if (!running) root.chargePhase = 0
     }
     SequentialAnimation on pulseAmt {
-        running: root.charging
+        running: root.charging && root.visible && !Config.reducedMotion
         loops: Animation.Infinite
         NumberAnimation { to: 1.0; duration: 680; easing.type: Easing.InOutSine }
         NumberAnimation { to: 0.0; duration: 680; easing.type: Easing.InOutSine }

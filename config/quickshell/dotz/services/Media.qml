@@ -65,7 +65,7 @@ Singleton {
     }
 
     Timer {
-        interval: 500
+        interval: 1000
         repeat: true
         running: root.playing
         onTriggered: {

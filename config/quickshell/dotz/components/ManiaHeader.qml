@@ -35,6 +35,11 @@ Item {
     onToothCountChanged: ribbonCanvas.requestPaint()
     onMaxRibbonWidthChanged: ribbonCanvas.requestPaint()
 
+    Connections {
+        target: Theme
+        function onTransitionTokenChanged() { ribbonCanvas.requestPaint() }
+    }
+
     Canvas {
         id: ribbonCanvas
         width: root.width

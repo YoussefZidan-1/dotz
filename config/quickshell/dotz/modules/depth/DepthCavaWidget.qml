@@ -414,8 +414,11 @@ Item {
         Image {
             anchors.fill: parent
             source: (!root.previewMode && Media.artUrl) ? Media.artUrl : ""
+            sourceSize.width: Math.max(64, Math.min(256, Math.round(parent.width * 2)))
+            sourceSize.height: Math.max(64, Math.min(256, Math.round(parent.height * 2)))
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
+            cache: false
             smooth: true
             visible: status === Image.Ready
         }

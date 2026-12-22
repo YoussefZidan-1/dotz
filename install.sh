@@ -20,6 +20,7 @@ MODE="link"          # "link" (symlink, easy git pull) | "copy" (standalone)
 DRY_RUN=0
 ASSUME_YES=0
 DO_HYPR=1
+DO_DEPS=1
 DO_DEPTH_AI=0
 DO_LAUNCH=0
 INIT_THEME=""
@@ -49,6 +50,7 @@ Options:
   --copy            Copy files instead of symlinking (standalone install)
   --theme <id>      Set initial color theme (e.g. mania-enhanced, tokyo-night, mania)
   --no-hypr         Skip modifying Hyprland config (prints snippet instead)
+  --skip-deps       Check dependencies without auto-installing missing packages
   --depth-ai        Install optional rembg AI cutout venv (~/.local/share/dotz/depth-venv)
   --launch          Launch dotz automatically after installing
   --dry-run         Preview every action without modifying any file
@@ -67,6 +69,7 @@ while [[ $# -gt 0 ]]; do
     --link)      MODE="link" ;;
     --copy)      MODE="copy" ;;
     --no-hypr)   DO_HYPR=0 ;;
+    --skip-deps) DO_DEPS=0 ;;
     --depth-ai)  DO_DEPTH_AI=1 ;;
     --launch)    DO_LAUNCH=1 ;;
     --dry-run)   DRY_RUN=1 ;;
@@ -154,66 +157,237 @@ fi
 
 banner
 
-# ---------- ACT 1: Dependency Doctor ----------
-act 1 6 "Checking System Dependencies"
+# ---------- ACT 1: Universal Dependency Doctor & Auto-Installer ----------
+act 1 6 "Checking & Installing System Dependencies"
 
 MISSING_REQ=()
 MISSING_OPT=()
+MISSING_IDS=()
 
 check_cmd() {
-  local cmd="$1" label="$2" req="$3"
+  local id="$1" cmd="$2" label="$3" req="$4"
   if command -v "$cmd" >/dev/null 2>&1; then
     ok "$label"
   elif [[ "$req" == "req" ]]; then
     fail "$label (missing)"
     MISSING_REQ+=("$cmd")
+    MISSING_IDS+=("$id")
   else
     warn "$label (optional, missing)"
     MISSING_OPT+=("$cmd")
+    MISSING_IDS+=("$id")
   fi
 }
 
-check_cmd "hyprland"      "Hyprland compositor" req
-check_cmd "qs"            "Quickshell (qs)" req
-check_cmd "python3"       "Python 3" req
-check_cmd "wl-copy"       "wl-clipboard (wl-copy / wl-paste)" req
-check_cmd "pw-play"       "PipeWire audio (pw-play)" req
-check_cmd "cava"          "CAVA audio visualizer" opt
-check_cmd "brightnessctl" "brightnessctl (backlight OSD)" opt
-check_cmd "nm-applet"     "network-manager-applet (Wi-Fi tray)" opt
+check_cmd "hyprland"      "hyprland"      "Hyprland compositor" req
+check_cmd "quickshell"    "qs"            "Quickshell (qs)" req
+check_cmd "python3"       "python3"       "Python 3" req
+check_cmd "wl-clipboard"  "wl-copy"       "wl-clipboard (wl-copy / wl-paste)" req
+check_cmd "pipewire"      "pw-play"       "PipeWire audio (pw-play)" req
+check_cmd "playerctl"     "playerctl"     "playerctl (MPRIS media control)" opt
+check_cmd "cava"          "cava"          "CAVA audio visualizer" opt
+check_cmd "brightnessctl" "brightnessctl" "brightnessctl (backlight OSD)" opt
+check_cmd "nm-applet"     "nm-applet"     "network-manager-applet (Wi-Fi tray)" opt
 
+NEED_PY_IMGS=0
 if command -v python3 >/dev/null 2>&1; then
   if python3 -c "import PIL, numpy" >/dev/null 2>&1; then
     ok "Python Pillow + NumPy (depth cutouts & link previews)"
   else
-    warn "Python Pillow / NumPy missing (recommended for cutouts, palette & link icons)"
+    warn "Python Pillow / NumPy (missing — needed for cutouts, palette & link icons)"
     MISSING_OPT+=("python-pillow/numpy")
+    MISSING_IDS+=("python-pillow" "python-numpy")
+    NEED_PY_IMGS=1
   fi
+else
+  MISSING_IDS+=("python-pillow" "python-numpy")
+  NEED_PY_IMGS=1
 fi
 
+NEED_FONT=0
 if command -v fc-list >/dev/null 2>&1 && fc-list | grep -qi "JetBrainsMono Nerd Font"; then
   ok "JetBrainsMono Nerd Font"
 else
-  warn "JetBrainsMono Nerd Font (recommended for clean UI text)"
+  warn "JetBrainsMono Nerd Font (missing — recommended for crisp UI text)"
   MISSING_OPT+=("jetbrains-mono-nerd")
+  MISSING_IDS+=("nerd-font")
+  NEED_FONT=1
 fi
 
-if [[ ${#MISSING_REQ[@]} -gt 0 || ${#MISSING_OPT[@]} -gt 0 ]]; then
-  DISTRO="$(detect_distro)"
-  echo ""
-  case "$DISTRO" in
-    arch|endeavouros|cachyos|manjaro)
-      info "Arch hint: ${C_CYAN}sudo pacman -S --needed hyprland quickshell python python-pillow python-numpy wl-clipboard pipewire cava brightnessctl network-manager-applet ttf-jetbrains-mono-nerd${C_RST}" ;;
-    fedora)
-      info "Fedora hint: ${C_CYAN}sudo dnf install hyprland python3-pillow python3-numpy wl-clipboard pipewire-utils cava brightnessctl network-manager-applet${C_RST}" ;;
-    ubuntu|debian|pop)
-      info "Debian/Ubuntu hint: ${C_CYAN}sudo apt install python3-pil python3-numpy wl-clipboard pipewire-bin cava brightnessctl network-manager-gnome${C_RST}" ;;
-    *)
-      info "Install missing tools via your distro's package manager (see README.md)." ;;
-  esac
-  if [[ ${#MISSING_REQ[@]} -gt 0 && $DRY_RUN -eq 0 && $ASSUME_YES -eq 0 ]]; then
-    confirm "Some required packages are missing. Continue installing dotz files anyway?" "y" || exit 1
+detect_pkg_mgr() {
+  if command -v pacman >/dev/null 2>&1; then echo "pacman"
+  elif command -v dnf >/dev/null 2>&1; then echo "dnf"
+  elif command -v apt-get >/dev/null 2>&1; then echo "apt"
+  elif command -v zypper >/dev/null 2>&1; then echo "zypper"
+  elif command -v xbps-install >/dev/null 2>&1; then echo "xbps"
+  elif command -v apk >/dev/null 2>&1; then echo "apk"
+  else echo "unknown"
   fi
+}
+
+map_pkg() {
+  local mgr="$1" id="$2"
+  case "$mgr:$id" in
+    pacman:hyprland)       echo "hyprland" ;;
+    pacman:quickshell)     echo "quickshell" ;;
+    pacman:python3)        echo "python" ;;
+    pacman:python-pillow)  echo "python-pillow" ;;
+    pacman:python-numpy)   echo "python-numpy" ;;
+    pacman:wl-clipboard)   echo "wl-clipboard" ;;
+    pacman:pipewire)       echo "pipewire" ;;
+    pacman:playerctl)      echo "playerctl" ;;
+    pacman:cava)           echo "cava" ;;
+    pacman:brightnessctl)  echo "brightnessctl" ;;
+    pacman:nm-applet)      echo "network-manager-applet" ;;
+    pacman:nerd-font)      echo "ttf-jetbrains-mono-nerd" ;;
+
+    dnf:hyprland)          echo "hyprland" ;;
+    dnf:quickshell)        echo "quickshell" ;;
+    dnf:python3)           echo "python3" ;;
+    dnf:python-pillow)     echo "python3-pillow" ;;
+    dnf:python-numpy)      echo "python3-numpy" ;;
+    dnf:wl-clipboard)      echo "wl-clipboard" ;;
+    dnf:pipewire)          echo "pipewire-utils" ;;
+    dnf:playerctl)         echo "playerctl" ;;
+    dnf:cava)              echo "cava" ;;
+    dnf:brightnessctl)     echo "brightnessctl" ;;
+    dnf:nm-applet)         echo "network-manager-applet" ;;
+    dnf:nerd-font)         echo "" ;;
+
+    apt:hyprland)          echo "hyprland" ;;
+    apt:quickshell)        echo "" ;;
+    apt:python3)           echo "python3" ;;
+    apt:python-pillow)     echo "python3-pil" ;;
+    apt:python-numpy)      echo "python3-numpy" ;;
+    apt:wl-clipboard)      echo "wl-clipboard" ;;
+    apt:pipewire)          echo "pipewire-bin" ;;
+    apt:playerctl)         echo "playerctl" ;;
+    apt:cava)              echo "cava" ;;
+    apt:brightnessctl)     echo "brightnessctl" ;;
+    apt:nm-applet)         echo "network-manager-gnome" ;;
+    apt:nerd-font)         echo "" ;;
+
+    zypper:hyprland)       echo "hyprland" ;;
+    zypper:quickshell)     echo "quickshell" ;;
+    zypper:python3)        echo "python3" ;;
+    zypper:python-pillow)  echo "python3-Pillow" ;;
+    zypper:python-numpy)   echo "python3-numpy" ;;
+    zypper:wl-clipboard)   echo "wl-clipboard" ;;
+    zypper:pipewire)       echo "pipewire-tools" ;;
+    zypper:playerctl)      echo "playerctl" ;;
+    zypper:cava)           echo "cava" ;;
+    zypper:brightnessctl)  echo "brightnessctl" ;;
+    zypper:nm-applet)      echo "NetworkManager-applet" ;;
+    zypper:nerd-font)      echo "" ;;
+
+    xbps:hyprland)         echo "hyprland" ;;
+    xbps:quickshell)       echo "quickshell" ;;
+    xbps:python3)          echo "python3" ;;
+    xbps:python-pillow)    echo "python3-Pillow" ;;
+    xbps:python-numpy)     echo "python3-numpy" ;;
+    xbps:wl-clipboard)     echo "wl-clipboard" ;;
+    xbps:pipewire)         echo "pipewire" ;;
+    xbps:playerctl)        echo "playerctl" ;;
+    xbps:cava)             echo "cava" ;;
+    xbps:brightnessctl)    echo "brightnessctl" ;;
+    xbps:nm-applet)        echo "network-manager-applet" ;;
+    xbps:nerd-font)        echo "nerd-fonts-symbols-ttf" ;;
+
+    apk:hyprland)          echo "hyprland" ;;
+    apk:quickshell)        echo "quickshell" ;;
+    apk:python3)           echo "python3" ;;
+    apk:python-pillow)     echo "py3-pillow" ;;
+    apk:python-numpy)      echo "py3-numpy" ;;
+    apk:wl-clipboard)      echo "wl-clipboard" ;;
+    apk:pipewire)          echo "pipewire-tools" ;;
+    apk:playerctl)         echo "playerctl" ;;
+    apk:cava)              echo "cava" ;;
+    apk:brightnessctl)     echo "brightnessctl" ;;
+    apk:nm-applet)         echo "network-manager-applet" ;;
+    apk:nerd-font)         echo "" ;;
+    *)                     echo "" ;;
+  esac
+}
+
+install_missing_packages() {
+  local mgr="$1"
+  local pkgs=() unmapped=()
+  local id p
+  for id in "${MISSING_IDS[@]}"; do
+    p="$(map_pkg "$mgr" "$id")"
+    if [[ -n "$p" ]]; then pkgs+=("$p")
+    else unmapped+=("$id")
+    fi
+  done
+
+  if [[ ${#pkgs[@]} -gt 0 ]]; then
+    local sudo_cmd=""
+    [[ $EUID -ne 0 ]] && command -v sudo >/dev/null 2>&1 && sudo_cmd="sudo"
+    info "Detected package manager: ${C_CYAN}${mgr}${C_RST}"
+    info "Packages to install: ${C_GOLD}${pkgs[*]}${C_RST}"
+    case "$mgr" in
+      pacman)
+        # Prefer pacman; if quickshell isn't in sync DB, fall back to yay/paru if installed
+        local repo_pkgs=() aur_pkgs=()
+        for p in "${pkgs[@]}"; do
+          if pacman -Si "$p" >/dev/null 2>&1; then repo_pkgs+=("$p")
+          else aur_pkgs+=("$p")
+          fi
+        done
+        [[ ${#repo_pkgs[@]} -gt 0 ]] && run $sudo_cmd pacman -S --needed --noconfirm "${repo_pkgs[@]}"
+        if [[ ${#aur_pkgs[@]} -gt 0 ]]; then
+          if command -v paru >/dev/null 2>&1; then run paru -S --needed --noconfirm "${aur_pkgs[@]}"
+          elif command -v yay >/dev/null 2>&1; then run yay -S --needed --noconfirm "${aur_pkgs[@]}"
+          else warn "Install AUR packages manually: ${aur_pkgs[*]}"
+          fi
+        fi
+        ;;
+      dnf)    run $sudo_cmd dnf install -y "${pkgs[@]}" ;;
+      apt)    run $sudo_cmd apt-get update && run $sudo_cmd apt-get install -y "${pkgs[@]}" ;;
+      zypper) run $sudo_cmd zypper install -y "${pkgs[@]}" ;;
+      xbps)   run $sudo_cmd xbps-install -Sy "${pkgs[@]}" ;;
+      apk)    run $sudo_cmd apk add "${pkgs[@]}" ;;
+      *)      warn "Unknown package manager — please install: ${pkgs[*]}" ;;
+    esac
+  fi
+
+  # Handle distro-specific manual packages gracefully (e.g., Quickshell / Nerd Font)
+  for id in "${unmapped[@]}"; do
+    case "$id" in
+      quickshell)
+        warn "Quickshell is not in default $mgr repos — install from https://quickshell.org/ (or COPR errornointernet/quickshell on Fedora)." ;;
+      nerd-font)
+        warn "Install JetBrainsMono Nerd Font manually from https://www.nerdfonts.com/ (or ~/.local/share/fonts)." ;;
+    esac
+  done
+
+  if [[ $NEED_FONT -eq 1 && $DRY_RUN -eq 0 ]] && command -v fc-cache >/dev/null 2>&1; then
+    fc-cache -f >/dev/null 2>&1 || true
+  fi
+}
+
+if [[ ${#MISSING_IDS[@]} -gt 0 ]]; then
+  PKG_MGR="$(detect_pkg_mgr)"
+  echo ""
+  if [[ $DO_DEPS -eq 0 ]]; then
+    warn "Skipped auto-install (--skip-deps). Missing: ${MISSING_IDS[*]}"
+  elif [[ "$PKG_MGR" == "unknown" ]]; then
+    warn "Could not detect package manager. Install manually: ${MISSING_IDS[*]}"
+  elif [[ $DRY_RUN -eq 1 ]]; then
+    install_missing_packages "$PKG_MGR"
+  elif confirm "Automatically install missing packages via ${PKG_MGR}?" "y"; then
+    install_missing_packages "$PKG_MGR"
+    echo ""
+    info "Re-checking critical tools..."
+    command -v qs >/dev/null 2>&1 && ok "Quickshell (qs) ready" || warn "Quickshell (qs) still missing"
+    command -v hyprland >/dev/null 2>&1 && ok "Hyprland ready" || warn "Hyprland still missing"
+    command -v wl-copy >/dev/null 2>&1 && ok "wl-clipboard ready" || warn "wl-clipboard still missing"
+    [[ $NEED_PY_IMGS -eq 1 ]] && (python3 -c "import PIL, numpy" >/dev/null 2>&1 && ok "Pillow + NumPy ready" || warn "Pillow/NumPy still missing")
+  else
+    warn "Continuing without auto-installing missing packages."
+  fi
+else
+  ok "All required and recommended dependencies are already installed!"
 fi
 
 # ---------- Interactive install choices (when TTY & not -y) ----------
@@ -411,19 +585,19 @@ hl.window_rule({
     center = true,
 })
 
--- Keybinds (customize freely!)
-hl.bind("Super_L",                   hl.dsp.exec_cmd(dotz_ipc .. "toggleLauncher"),    { release = true })
-hl.bind("SUPER + V",                 hl.dsp.exec_cmd(dotz_ipc .. "toggleClipboard"))
-hl.bind("SUPER + SHIFT + V",         hl.dsp.exec_cmd(dotz_ipc .. "toggleFavorites"))
-hl.bind("SUPER + semicolon",         hl.dsp.exec_cmd(dotz_ipc .. "toggleEmoji"))
-hl.bind("SUPER + SHIFT + semicolon", hl.dsp.exec_cmd(dotz_ipc .. "toggleEmoji"))
-hl.bind("SUPER + ALT + K",           hl.dsp.exec_cmd(dotz_ipc .. "toggleKaomoji"))
-hl.bind("SUPER + equal",             hl.dsp.exec_cmd(dotz_ipc .. "toggleCalc"))
-hl.bind("SUPER + SHIFT + P",         hl.dsp.exec_cmd(dotz_ipc .. "toggleCommands"))
-hl.bind("SUPER + SHIFT + E",         hl.dsp.exec_cmd(dotz_ipc .. "toggleEditMode"))
-hl.bind("SUPER + L",                 hl.dsp.exec_cmd(dotz_ipc .. "lock"))
-hl.bind("CTRL + SHIFT + Escape",     hl.dsp.exec_cmd(dotz_ipc .. "toggleTaskManager"))
-hl.bind("XF86PowerOff",              hl.dsp.exec_cmd(dotz_ipc .. "togglePower"),       { locked = true })
+-- Native zero-spawn Hyprland GlobalShortcuts (0ms instant response — never drops presses!)
+hl.bind("SUPER + A",                 hl.dsp.global("dotz:toggleLauncher"))
+hl.bind("SUPER + V",                 hl.dsp.global("dotz:toggleClipboard"))
+hl.bind("SUPER + SHIFT + V",         hl.dsp.global("dotz:toggleFavorites"))
+hl.bind("SUPER + semicolon",         hl.dsp.global("dotz:toggleEmoji"))
+hl.bind("SUPER + SHIFT + semicolon", hl.dsp.global("dotz:toggleEmoji"))
+hl.bind("SUPER + ALT + K",           hl.dsp.global("dotz:toggleKaomoji"))
+hl.bind("SUPER + equal",             hl.dsp.global("dotz:toggleCalc"))
+hl.bind("SUPER + SHIFT + P",         hl.dsp.global("dotz:toggleCommands"))
+hl.bind("SUPER + SHIFT + E",         hl.dsp.global("dotz:toggleEditMode"))
+hl.bind("SUPER + L",                 hl.dsp.global("dotz:lock"))
+hl.bind("CTRL + SHIFT + Escape",     hl.dsp.global("dotz:toggleTaskManager"))
+hl.bind("XF86PowerOff",              hl.dsp.global("dotz:togglePower"), { locked = true })
 LUA
 
   if [[ -f "$main" ]]; then
@@ -475,19 +649,19 @@ windowrulev2 = center, class:^(org\.quickshell|quickshell|qs)$
 windowrulev2 = float, title:^(dotz Settings|Task Manager)$
 windowrulev2 = center, title:^(dotz Settings|Task Manager)$
 
-# Keybinds (customize freely!)
-bindr = SUPER, Super_L, exec, $dotz_ipc toggleLauncher
-bind  = SUPER, V, exec, $dotz_ipc toggleClipboard
-bind  = SUPER SHIFT, V, exec, $dotz_ipc toggleFavorites
-bind  = SUPER, semicolon, exec, $dotz_ipc toggleEmoji
-bind  = SUPER SHIFT, semicolon, exec, $dotz_ipc toggleEmoji
-bind  = SUPER ALT, K, exec, $dotz_ipc toggleKaomoji
-bind  = SUPER, equal, exec, $dotz_ipc toggleCalc
-bind  = SUPER SHIFT, P, exec, $dotz_ipc toggleCommands
-bind  = SUPER SHIFT, E, exec, $dotz_ipc toggleEditMode
-bind  = SUPER, L, exec, $dotz_ipc lock
-bind  = CTRL SHIFT, Escape, exec, $dotz_ipc toggleTaskManager
-bindl = , XF86PowerOff, exec, $dotz_ipc togglePower
+# Native zero-spawn Hyprland GlobalShortcuts (0ms instant response — never drops presses!)
+bind  = SUPER, A, global, dotz:toggleLauncher
+bind  = SUPER, V, global, dotz:toggleClipboard
+bind  = SUPER SHIFT, V, global, dotz:toggleFavorites
+bind  = SUPER, semicolon, global, dotz:toggleEmoji
+bind  = SUPER SHIFT, semicolon, global, dotz:toggleEmoji
+bind  = SUPER ALT, K, global, dotz:toggleKaomoji
+bind  = SUPER, equal, global, dotz:toggleCalc
+bind  = SUPER SHIFT, P, global, dotz:toggleCommands
+bind  = SUPER SHIFT, E, global, dotz:toggleEditMode
+bind  = SUPER, L, global, dotz:lock
+bind  = CTRL SHIFT, Escape, global, dotz:toggleTaskManager
+bindl = , XF86PowerOff, global, dotz:togglePower
 CONF
 
   if [[ -f "$main" ]]; then

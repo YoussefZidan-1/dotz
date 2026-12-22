@@ -501,6 +501,7 @@ FloatingWindow {
         border.color: Theme.ink
         border.width: 4
         focus: true
+        Behavior on color { enabled: !Config.reducedMotion; ColorAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
         Keys.onEscapePressed: {
             if (win.ctxOpen) win.ctxOpen = false

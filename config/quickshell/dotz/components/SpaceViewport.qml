@@ -16,6 +16,11 @@ Item {
 
     readonly property real effectiveCut: Math.min(root.cut, root.width * 0.42)
 
+    Connections {
+        target: Theme
+        function onTransitionTokenChanged() { bgCanvas.requestPaint() }
+    }
+
     // Static deep-space backdrop + faint distant pixel stars drawn once
     Canvas {
         id: bgCanvas

@@ -19,6 +19,15 @@ Singleton {
     property int ringElapsedMs: 0
     property double snoozeDueAt: 0
     property string snoozeLabel: ""
+    property bool hasEnabledAlarm: false
+
+    function syncEnabled() {
+        let found = false
+        for (let i = 0; i < alarmsModel.count; i++) {
+            if (alarmsModel.get(i).enabled) { found = true; break }
+        }
+        root.hasEnabledAlarm = found
+    }
 
     readonly property string storeDir: (Quickshell.env("XDG_DATA_HOME") || (Quickshell.env("HOME") + "/.local/share")) + "/dotz"
     readonly property string storePath: storeDir + "/alarms.json"
@@ -77,6 +86,7 @@ Singleton {
                 })
             }
             root.nextId = Math.max(Number(data.nextId) || 1, maxId + 1)
+            root.syncEnabled()
         } catch (e) {
             console.warn("dotz: could not parse alarms.json:", e)
         }
@@ -123,6 +133,7 @@ Singleton {
             enabled: true,
             lastFiredDate: ""
         })
+        root.syncEnabled()
         root.persist()
         return id
     }
@@ -133,6 +144,7 @@ Singleton {
         const next = !alarmsModel.get(idx).enabled
         alarmsModel.setProperty(idx, "enabled", next)
         if (next) alarmsModel.setProperty(idx, "lastFiredDate", "")
+        root.syncEnabled()
         root.persist()
     }
 
@@ -140,6 +152,7 @@ Singleton {
         const idx = indexOfId(id)
         if (idx < 0) return
         alarmsModel.remove(idx)
+        root.syncEnabled()
         root.persist()
     }
 
@@ -184,11 +197,11 @@ Singleton {
         root.triggerRing(-1, root.pad2(d.getHours()) + ":" + root.pad2(d.getMinutes()), "TEST ALARM")
     }
 
-    // Check every second in the background for scheduled alarms or snooze
+    // Check every 5s strictly when an alarm is enabled or snoozed (0 wakeups/hr when idle!)
     Timer {
-        interval: 1000
+        interval: 5000
         repeat: true
-        running: true
+        running: root.snoozeDueAt > 0 || root.hasEnabledAlarm
         onTriggered: {
             const d = new Date()
             const nowMs = d.getTime()

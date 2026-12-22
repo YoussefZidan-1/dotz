@@ -232,6 +232,7 @@ hyprctl reload
 | `--link` | Symlink `~/.config/quickshell/dotz` → repo *(default, update with `git pull`)* |
 | `--copy` | Standalone copy install *(no symlink, strips `__pycache__`)* |
 | `--theme <id>` | Pick starter palette (e.g. `--theme mania-enhanced`, `--theme tokyo-night`) |
+| `--skip-deps` | Check dependencies without auto-installing missing packages |
 | `--depth-ai` | Install optional `rembg` AI cutout venv into `~/.local/share/dotz/depth-venv` |
 | `--no-hypr` | Skip modifying Hyprland config |
 | `--launch` | Launch `dotz` immediately after installing |

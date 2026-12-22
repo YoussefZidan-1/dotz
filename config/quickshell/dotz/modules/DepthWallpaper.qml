@@ -714,18 +714,20 @@ PanelWindow {
                                 width: 26; height: 24; radius: 3
                                 color: delM.containsMouse ? Theme.gold : Theme.red
                                 border.color: Theme.ink; border.width: 1.5
-                                Canvas {
+                                Item {
                                     anchors.centerIn: parent
                                     width: 11; height: 11
-                                    readonly property color xCol: delM.containsMouse ? Theme.ink : Theme.white
-                                    onXColChanged: requestPaint()
-                                    onPaint: {
-                                        const ctx = getContext("2d"); ctx.reset()
-                                        ctx.strokeStyle = xCol; ctx.lineWidth = 2.6; ctx.lineCap = "square"
-                                        ctx.beginPath()
-                                        ctx.moveTo(1.5, 1.5); ctx.lineTo(9.5, 9.5)
-                                        ctx.moveTo(9.5, 1.5); ctx.lineTo(1.5, 9.5)
-                                        ctx.stroke()
+                                    Rectangle {
+                                        anchors.centerIn: parent
+                                        width: 13; height: 2.6; radius: 1
+                                        rotation: 45
+                                        color: delM.containsMouse ? Theme.ink : Theme.white
+                                    }
+                                    Rectangle {
+                                        anchors.centerIn: parent
+                                        width: 13; height: 2.6; radius: 1
+                                        rotation: -45
+                                        color: delM.containsMouse ? Theme.ink : Theme.white
                                     }
                                 }
                                 MouseArea {
