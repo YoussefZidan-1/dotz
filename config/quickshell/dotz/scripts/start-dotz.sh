@@ -11,5 +11,10 @@ if command -v nm-applet >/dev/null 2>&1 && ! pgrep -x nm-applet >/dev/null 2>&1;
     nohup nm-applet --indicator >/dev/null 2>&1 &
 fi
 
+if ! command -v qs >/dev/null 2>&1; then
+    echo "dotz: 'qs' (Quickshell) not found in PATH. Install quickshell first." >&2
+    exit 1
+fi
+
 export MALLOC_CONF="dirty_decay_ms:0,muzzy_decay_ms:0,background_thread:true"
 exec qs -p "$SHELL_DIR" "$@"

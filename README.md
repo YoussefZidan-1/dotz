@@ -28,7 +28,9 @@
   - [Settings Window](#settings-window)
 - [Shortcuts & IPC Reference](#shortcuts--ipc-reference)
 - [Dependencies](#dependencies)
-- [Quick Start](#quick-start)
+- [Quick Start (Install & Uninstall)](#quick-start)
+  - [One-Command Install](#one-command-install)
+  - [Uninstall & Backup Restore](#uninstall--backup-restore)
 - [Customization & Theming](#customization--theming)
 - [Architecture & Performance](#architecture--performance)
 - [Repository Structure](#repository-structure)
@@ -118,7 +120,7 @@ Single fast overlay combining everything you search for daily — powered by a l
 - **Live toast stack** with hover-pause, mouse swipe-to-dismiss, trailing parallax shadows, and real notification images displayed inside crisp circular frames.
 - **Persistent Notification Center** surviving reboots until manually cleared.
 - **Centered Power Menu** (`Lock`, `Suspend`, `Logout`, `Reboot`, `Power Off`) mapped to `XF86PowerOff` with debounce against duplicate hardware power events.
-- **Custom-themed Tray Menu**, **Media Popup**, **OSD** (volume/brightness without flicker), and **Alarm Ring** banner.
+- **Custom-themed Tray Menu** (works with *every* StatusNotifierItem tray icon — `nm-applet` Wi-Fi, Bluetooth, Discord, Steam, OBS — keeping parent `QsMenuOpener`s alive so nested submenus load reliably!), **Media Popup** with animated `LIVE` ragged waveform fallback when MPRIS timeline is missing, **OSD** (volume/brightness without flicker), and **Alarm Ring** banner.
 - **Auto-expanding Sonic Mania Scrollbars** ([ManiaScrollBar.qml](config/quickshell/dotz/components/ManiaScrollBar.qml)) across all scrollable views: whisper-thin `5px` slanted cyan strip at rest, springing to a bold `14px` two-tone gold parallelogram with crimson offset shadow on hover/scroll/drag.
 
 ### Native Wayland Lock Screen
@@ -135,9 +137,10 @@ Windows 11–style movable/resizable process & system monitor reading `/proc` di
 - **App History**, **Startup Apps** (XDG autostart enable/disable), **Users**, **Details**, **Services** (`systemctl` enable/disable/start/stop/restart), and **Settings**.
 
 ### Settings Window
-Floating lazy-loaded Mania Settings app (`980×650`, 6 tabs) live-saving straight to `~/.config/dotz/config.json`:
-- Configure Appearance/Theme, Top Bar, Clock/Alarms, Depth Wallpaper (model, wallpaper picker, cutout regeneration, clock quick controls), Spotlight, and Motion/GC timings.
-- Persistent **`EDIT MODE`** button (showing **`SUPER + SHIFT + E`**) sits at the bottom of the sidebar on **every** tab.
+Floating, centered Mania Settings app (`1040×690`, **7 tabs**, live global search with **`Ctrl+F`**) saving straight to `~/.config/dotz/config.json`:
+- **Themes Gallery:** visual **2/3-column live mini-UI swatch cards** across all **22 color-only palettes** (`ALL` / `DARK` / `LIGHT` filters, **`RANDOM`** picker, **`MANIA`** reset) with synchronized smooth **color-morph + ring-pulse + Zone-Warp ribbon sweep** animations (zero restart!).
+- **Appearance & Bar:** active palette readout, **Reduced Motion** toggle (pauses ambient spinning rings, twinkling stars, bobbing & pulsing dots), and top-bar options.
+- **Clock & Bar, Depth Wallpaper, Spotlight & Clipboard, Alerts & System, Performance & Reset:** configure everything live, plus an inline `AUTO-SAVE` → `SAVED!` pulse and a persistent **`EDIT MODE`** shortcut (`SUPER + SHIFT + E`) pinned to the sidebar footer.
 
 ---
 
@@ -205,15 +208,51 @@ qs -p ~/dotz/config/quickshell/dotz ipc call dotz theme
 
 ## Quick Start
 
+### One-Command Install
+
+Works for **any user and any clone directory** (supports both Hyprland **Lua** `hyprland.lua` and classic **`hyprland.conf`**, creates automatic **timestamped backups** in `~/.local/share/dotz-backups/`, and floats detached windows like `Settings` and `Task Manager`):
+
 ```bash
 git clone https://github.com/YoussefZidan-1/dotz.git ~/dotz
-chmod +x ~/dotz/config/quickshell/dotz/scripts/start-dotz.sh
-~/dotz/config/quickshell/dotz/scripts/start-dotz.sh
+cd ~/dotz
+./install.sh
 ```
 
-> **Note:** `start-dotz.sh` automatically resolves its own path, sets jemalloc reclamation env vars, and starts `nm-applet --indicator` if available.
+Then reload Hyprland and launch:
 
-Add this to `~/.config/hypr/hyprland.lua` to avoid double Hyprland window animations on shell surfaces and auto-start `dotz`:
+```bash
+hyprctl reload
+~/.config/quickshell/dotz/scripts/start-dotz.sh
+```
+
+**Installer options:**
+
+| Flag | Description |
+| --- | --- |
+| `--link` | Symlink `~/.config/quickshell/dotz` → repo *(default, update with `git pull`)* |
+| `--copy` | Standalone copy install *(no symlink, strips `__pycache__`)* |
+| `--theme <id>` | Pick starter palette (e.g. `--theme mania-enhanced`, `--theme tokyo-night`) |
+| `--depth-ai` | Install optional `rembg` AI cutout venv into `~/.local/share/dotz/depth-venv` |
+| `--no-hypr` | Skip modifying Hyprland config |
+| `--launch` | Launch `dotz` immediately after installing |
+| `--dry-run` | Preview every step without touching any file |
+| `-y`, `--yes` | Non-interactive mode (accept defaults) |
+
+### Uninstall & Backup Restore
+
+Removes the installed shell, deletes the generated `dotz.lua` / `dotz.conf` drop-in, strips the fenced `>>> dotz >>>` loader block cleanly, and **restores your original backed-up Hyprland config** (preserving personal notes/alarms/clipboard unless `--purge-data` is passed):
+
+```bash
+./uninstall.sh                 # Remove dotz & restore your pre-dotz backup
+./uninstall.sh --list-backups  # Inspect saved timestamped backups
+./uninstall.sh --restore <dir> # Restore a specific backup folder
+./uninstall.sh --purge-data    # Also delete notes, alarms, clipboard, config & AI venv
+./uninstall.sh --dry-run       # Preview without changing anything
+```
+
+### Manual Hyprland Snippet (if using `--no-hypr`)
+
+Add to `~/.config/hypr/hyprland.lua` (or see generated `dotz.conf` for classic syntax):
 
 ```lua
 hl.layer_rule({
@@ -221,21 +260,43 @@ hl.layer_rule({
   match = { namespace = "^dotz-.*" },
   no_anim = true,
 })
+
+-- Float & center detached dotz windows (Settings, Task Manager, etc.)
+hl.window_rule({
+  name = "dotz-float-class",
+  match = { class = "^(org\\.quickshell|quickshell|qs)$" },
+  float = true,
+  center = true,
+})
+hl.window_rule({
+  name = "dotz-float-title",
+  match = { title = "^(dotz Settings|Task Manager)$" },
+  float = true,
+  center = true,
+})
 ```
 
 ---
 
 ## Customization & Theming
 
-### 1. JSON Themes (`DOTZ_THEME`)
-All **49 semantic color tokens**, fonts, slant angles, outlines, shadows, and animation timings live in `config/quickshell/dotz/theme/themes/mania.json`:
+### 1. 22 Built-in Color-Only Themes (Live Animated Switching!)
+All themes keep authentic Sonic Mania fonts, shapes, and animations — only colors change, with a single-driver **`440ms` global color morph**, **live ring pulse**, and **Zone-Warp ribbon sweep** (respects **Reduced Motion**):
 
-1. Copy `mania.json` to `mytheme.json`.
-2. Customize any token (themes hot-reload automatically).
+- **Mania:** `mania`, `mania-enhanced` *(full Mania palette, zero eyestrain)*, `mania-night`
+- **Tokyo:** `tokyo-night`, `tokyo-storm`
+- **Catppuccin:** `catppuccin-mocha`, `catppuccin-macchiato`, `catppuccin-latte`
+- **Gruvbox:** `gruvbox-dark`, `gruvbox-light`
+- **Curated Dark & OLED:** `dracula`, `nord`, `kanagawa`, `rose-pine`, `everforest`, `one-dark`, `solarized-dark`, `vesper`, `oxocarbon`, `synthwave`, `ayu-mirage`, `material-ocean`
+
+Switch live from **Settings → Themes** (or click the theme badge in the Main Menu — zero restart!), or create your own:
+
+1. Copy any file in `config/quickshell/dotz/theme/themes/` (e.g. `mania-enhanced.json`) to `mytheme.json`.
+2. Customize any of the **50 color tokens** (`textOnCanvas` & `textBody` keep contrast crisp on dark or light canvases!).
 3. Launch with:
 
 ```bash
-DOTZ_THEME=mytheme ~/dotz/config/quickshell/dotz/scripts/start-dotz.sh
+DOTZ_THEME=mytheme ~/.config/quickshell/dotz/scripts/start-dotz.sh
 ```
 
 ### 2. Runtime Config (`~/.config/dotz/config.json`)
@@ -331,6 +392,8 @@ Key engineering choices keeping memory & CPU tiny:
 ## Repository Structure
 
 ```text
+install.sh                      # Interactive Sonic Mania installer (backup, deps, Hyprland Lua/conf)
+uninstall.sh                    # Reversible uninstaller & backup restorer (--purge-data optional)
 config/quickshell/dotz/
 ├── shell.qml                   # Entry point, pragmas, LazyLoaders, GlobalShortcuts, IPC
 ├── components/                 # Mania UI primitives (Slant, CutoutText, ManiaButton,
@@ -343,7 +406,7 @@ config/quickshell/dotz/
 │   └── launcher/               # Split Spotlight sub-components (password modal, chips)
 ├── services/                   # Singletons: Depth, Cava, Media, Clipboard, Notifs, Notes,
 │                               # Alarms, Pomodoro, Audio, Brightness, SysStats, TaskMgr, Time
-├── theme/                      # Theme.qml, Config.qml, fonts/, themes/mania.json
+├── theme/                      # Theme.qml (animated morph), Config.qml, fonts/, themes/ (22 palettes)
 ├── utils/                      # Pure JS: crypto.js, math.js, fuzzy.js, depthPresets.js
 ├── scripts/                    # start-dotz.sh, gen-depth-mask.py, extract-palette.py,
 │                               # fetch-link-preview.py, taskmgr-probe.py
@@ -357,7 +420,8 @@ config/quickshell/dotz/
 
 All personal/runtime state lives outside the git repository:
 - `~/.config/dotz/config.json` — live runtime overrides
-- `~/.local/share/dotz/` — `notifications.json`, `notes.json`, `alarms.json`, `clock.json`, `clipboard.json`, `taskmgr.json`, `depth.json`
+- `~/.local/share/dotz-backups/` — timestamped pre-dotz config backups (restorable via `./uninstall.sh`)
+- `~/.local/share/dotz/` — `notifications.json`, `notes.json`, `alarms.json`, `clock.json`, `clipboard.json`, `taskmgr.json`, `depth.json`, `install-manifest.txt`
 - `~/.local/share/dotz/depth-venv/` — optional `rembg` Python virtualenv
 - `~/.cache/dotz/link-previews/` — downscaled cached circular link icons (`-v3.png`)
 
