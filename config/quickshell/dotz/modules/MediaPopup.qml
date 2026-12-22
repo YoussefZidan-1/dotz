@@ -204,6 +204,7 @@ Item {
 
                             Item {
                                 id: miniSeek
+                                visible: Media.hasTimeline
                                 width: parent.width
                                 height: 14
 
@@ -227,7 +228,7 @@ Item {
                                 }
                                 // Crisp gold seeker handle
                                 Slant {
-                                    visible: Media.hasPlayer && Media.length > 0
+                                    visible: Media.hasTimeline
                                     x: Math.max(0, Math.min(miniSeek.width - 12, Media.progress * (miniSeek.width - 12)))
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: 12; height: 18; slant: 4
@@ -242,7 +243,7 @@ Item {
                                     anchors.topMargin: -6; anchors.bottomMargin: -6
                                     hoverEnabled: true
                                     preventStealing: true
-                                    enabled: Media.hasPlayer && Media.length > 0
+                                    enabled: Media.hasTimeline
                                     cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                     onPressed: (m) => Media.previewSeek(m.x / Math.max(1, miniSeek.width))
                                     onPositionChanged: (m) => { if (pressed) Media.previewSeek(m.x / Math.max(1, miniSeek.width)) }
@@ -250,7 +251,17 @@ Item {
                                 }
                             }
 
+                            LiveWaveBar {
+                                visible: !Media.hasTimeline
+                                width: parent.width
+                                height: 20
+                                lineColor: Theme.gold
+                                uiScale: 0.95
+                                active: !Media.hasTimeline && win.shown
+                            }
+
                             Item {
+                                visible: Media.hasTimeline
                                 width: parent.width; height: 12
                                 Text { anchors.left: parent.left; text: Media.clockText(Media.position); color: Theme.gold; font.family: Theme.monoFamily; font.pixelSize: 10 }
                                 Text { anchors.right: parent.right; text: Media.clockText(Media.length); color: Theme.muted; font.family: Theme.monoFamily; font.pixelSize: 10 }

@@ -262,6 +262,7 @@ Item {
 
                     Item {
                         id: seekBar
+                        visible: Media.hasTimeline
                         width: parent.width
                         height: 16
 
@@ -292,7 +293,7 @@ Item {
 
                         // Crisp gold slanted seeker handle
                         Slant {
-                            visible: Media.hasPlayer && Media.length > 0
+                            visible: Media.hasTimeline
                             x: Math.max(0, Math.min(seekBar.width - 14, Media.progress * (seekBar.width - 14)))
                             anchors.verticalCenter: parent.verticalCenter
                             width: 14
@@ -313,7 +314,7 @@ Item {
                             anchors.bottomMargin: -8
                             hoverEnabled: true
                             preventStealing: true
-                            enabled: Media.hasPlayer && Media.length > 0
+                            enabled: Media.hasTimeline
                             cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                             onPressed: (m) => {
                                 Media.previewSeek(Math.max(0, Math.min(1, m.x / Math.max(1, seekBar.width))))
@@ -327,7 +328,19 @@ Item {
                         }
                     }
 
+                    // Fallback ragged LIVE wave when MPRIS timeline is missing or stuck!
+                    LiveWaveBar {
+                        visible: !Media.hasTimeline
+                        width: parent.width
+                        height: 22
+                        lineColor: Theme.gold
+                        uiScale: 1.15
+                        badgeScale: 1.05
+                        active: !Media.hasTimeline && root.active
+                    }
+
                     Item {
+                        visible: Media.hasTimeline
                         width: parent.width
                         height: 14
                         Text { anchors.left: parent.left; text: Media.clockText(Media.position); color: Theme.gold; font.family: Theme.monoFamily; font.pixelSize: 12 }

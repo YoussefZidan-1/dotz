@@ -33,7 +33,16 @@ Singleton {
     readonly property real length: player ? player.length : 0
     readonly property bool canNext: player ? player.canGoNext : false
     readonly property bool canPrevious: player ? player.canGoPrevious : false
-    readonly property bool canSeek: hasPlayer && length > 0
+
+    // Detect players with missing OR frozen MPRIS timeline (e.g. SimpMusic reporting
+    // position ~0.000008 forever while playing!).
+    property real _lastPos: -1
+    property int _stuckTicks: 0
+    property string _lastTrackKey: ""
+    readonly property string trackKey: (source + "|" + title + "|" + artist)
+    readonly property bool positionStuck: playing && _stuckTicks >= 2 && position < 0.05
+    readonly property bool hasTimeline: hasPlayer && length > 0 && !isNaN(length) && !positionStuck
+    readonly property bool canSeek: hasTimeline
 
     // Optimistic seek override prevents snap-back while MPRIS catches up
     property bool seekHold: false
@@ -45,13 +54,30 @@ Singleton {
         if (seekHold) return seekTarget
         return player ? player.position : 0
     }
-    readonly property real progress: length > 0 ? Math.max(0, Math.min(1, position / length)) : 0
+    readonly property real progress: hasTimeline ? Math.max(0, Math.min(1, position / length)) : 0
+
+    onTrackKeyChanged: {
+        root._lastPos = -1
+        root._stuckTicks = 0
+    }
+    onPlayingChanged: {
+        if (!playing) root._stuckTicks = 0
+    }
 
     Timer {
         interval: 500
         repeat: true
         running: root.playing
-        onTriggered: root.tick++
+        onTriggered: {
+            root.tick++
+            const p = root.player ? Number(root.player.position || 0) : 0
+            if (p < 0.05 && Math.abs(p - root._lastPos) < 0.01) {
+                root._stuckTicks = Math.min(10, root._stuckTicks + 1)
+            } else if (p > 0.05 && Math.abs(p - root._lastPos) > 0.01) {
+                root._stuckTicks = 0
+            }
+            root._lastPos = p
+        }
     }
 
     Timer {
