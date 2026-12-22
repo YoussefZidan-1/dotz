@@ -401,7 +401,7 @@ Item {
                             readonly property color segCol: root.barColor(frac, col.index, barsBox.n)
                             visible: isLit || (barsBox.isBlocks && !root.previewMode)
                             x: 0
-                            y: barsBox.mirrorY
+                            y: root.mirrorY
                                 ? (barsBox.height / 2 - (index + 1) * barsBox.segH - index * root.segGap)
                                 : (barsBox.height - (index + 1) * barsBox.segH - index * root.segGap)
                             width: col.width
@@ -415,7 +415,7 @@ Item {
 
                     // Mirrored lower LED segments (only instantiated when mirrorY is true!)
                     Repeater {
-                        model: barsBox.mirrorY ? barsBox.segs : 0
+                        model: root.mirrorY ? barsBox.segs : 0
                         Rectangle {
                             required property int index
                             readonly property real frac: (index + 1) / barsBox.segs
@@ -437,7 +437,7 @@ Item {
                     Rectangle {
                         visible: col.lit === 0 && !root.previewMode
                         x: 0
-                        y: barsBox.mirrorY ? (barsBox.height / 2 - 1) : (barsBox.height - 3)
+                        y: root.mirrorY ? (barsBox.height / 2 - 1) : (barsBox.height - 3)
                         width: col.width
                         height: 2
                         color: Qt.rgba(1, 1, 1, 0.22)
@@ -447,7 +447,7 @@ Item {
                     Rectangle {
                         visible: root.showPeaks && col.pk > 0.05
                         x: 0
-                        y: barsBox.mirrorY
+                        y: root.mirrorY
                             ? (barsBox.height / 2 - (col.peakSeg + 1) * barsBox.segH - col.peakSeg * root.segGap)
                             : (barsBox.height - (col.peakSeg + 1) * barsBox.segH - col.peakSeg * root.segGap)
                         width: col.width
@@ -457,7 +457,7 @@ Item {
 
                     // Crisp white peak cap (lower mirror)
                     Rectangle {
-                        visible: barsBox.mirrorY && root.showPeaks && col.pk > 0.05
+                        visible: root.mirrorY && root.showPeaks && col.pk > 0.05
                         readonly property real capH: Math.max(2, barsBox.segH * 0.55)
                         x: 0
                         y: barsBox.height / 2 + col.peakSeg * (barsBox.segH + root.segGap) + barsBox.segH - capH
