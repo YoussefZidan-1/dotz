@@ -131,8 +131,9 @@ Item {
             cc.hVal = hsv.h / 360.0
             cc.sVal = hsv.s
             cc.vVal = hsv.v
-            if (!hexInput.activeFocus) hexInput.text = String(hx || "#FFFFFF").toUpperCase()
+            cc.hexDraft = String(hx || "#FFFFFF").toUpperCase()
         }
+        property string hexDraft: String(value || "#FFFFFF").toUpperCase()
 
         width: parent ? parent.width : 360
         spacing: 8
@@ -182,79 +183,85 @@ Item {
             }
         }
 
-        Rectangle {
-            visible: cc.expanded
+        // Lazy-loaded custom HSV color picker (saves 15 ManiaSlider trees when closed!)
+        Loader {
+            active: cc.expanded
             width: parent.width
-            height: customCol.implicitHeight + 20
-            color: Theme.surfaceDeep
-            border.color: Theme.gold
-            border.width: 1.5
+            sourceComponent: Component {
+                Rectangle {
+                    width: cc.width
+                    height: customCol.implicitHeight + 20
+                    color: Theme.surfaceDeep
+                    border.color: Theme.gold
+                    border.width: 1.5
 
-            Column {
-                id: customCol
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.margins: 10
-                spacing: 10
+                    Column {
+                        id: customCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 10
+                        spacing: 10
 
-                Row {
-                    spacing: 8
-                    Rectangle {
-                        width: 44; height: 28
-                        color: cc.value
-                        border.color: Theme.white; border.width: 2
-                    }
-                    Rectangle {
-                        width: 112; height: 28
-                        color: Theme.ink
-                        border.color: hexInput.activeFocus ? Theme.gold : Theme.blue
-                        border.width: 1.5
-                        TextInput {
-                            id: hexInput
-                            anchors.fill: parent
-                            anchors.leftMargin: 8; anchors.rightMargin: 8
-                            verticalAlignment: Text.AlignVCenter
-                            color: Theme.gold
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: 12
-                            text: String(cc.value).toUpperCase()
-                            onAccepted: {
-                                let t = text.trim().toUpperCase()
-                                if (!t.startsWith("#")) t = "#" + t
-                                if (/^#[0-9A-F]{6}$/.test(t)) {
-                                    cc.picked(t)
-                                    cc.syncFromHex(t)
+                        Row {
+                            spacing: 8
+                            Rectangle {
+                                width: 44; height: 28
+                                color: cc.value
+                                border.color: Theme.white; border.width: 2
+                            }
+                            Rectangle {
+                                width: 112; height: 28
+                                color: Theme.ink
+                                border.color: hexInput.activeFocus ? Theme.gold : Theme.blue
+                                border.width: 1.5
+                                TextInput {
+                                    id: hexInput
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 8; anchors.rightMargin: 8
+                                    verticalAlignment: Text.AlignVCenter
+                                    color: Theme.gold
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 12
+                                    text: cc.hexDraft
+                                    onAccepted: {
+                                        let t = text.trim().toUpperCase()
+                                        if (!t.startsWith("#")) t = "#" + t
+                                        if (/^#[0-9A-F]{6}$/.test(t)) {
+                                            cc.picked(t)
+                                            cc.syncFromHex(t)
+                                        }
+                                    }
                                 }
                             }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "HEX + ENTER"
+                                color: Theme.textSub
+                                font.family: Theme.monoFamily
+                                font.pixelSize: 9
+                            }
+                        }
+
+                        ManiaSlider {
+                            width: parent.width; wheelEnabled: false
+                            text: "HUE"; accent: Theme.cyan; accentDeep: Theme.blue
+                            value: cc.hVal; valueText: Math.round(cc.hVal * 360) + "°"
+                            onMoved: (v) => { cc.hVal = v; const hx = Presets.hsvToHex(v * 360, cc.sVal, cc.vVal); cc.hexDraft = hx; cc.picked(hx) }
+                        }
+                        ManiaSlider {
+                            width: parent.width; wheelEnabled: false
+                            text: "SATURATION"; accent: Theme.gold; accentDeep: Theme.goldDeep
+                            value: cc.sVal; valueText: Math.round(cc.sVal * 100) + "%"
+                            onMoved: (v) => { cc.sVal = v; const hx = Presets.hsvToHex(cc.hVal * 360, v, cc.vVal); cc.hexDraft = hx; cc.picked(hx) }
+                        }
+                        ManiaSlider {
+                            width: parent.width; wheelEnabled: false
+                            text: "BRIGHTNESS"; accent: Theme.green; accentDeep: Theme.greenDeep
+                            value: cc.vVal; valueText: Math.round(cc.vVal * 100) + "%"
+                            onMoved: (v) => { cc.vVal = v; const hx = Presets.hsvToHex(cc.hVal * 360, cc.sVal, v); cc.hexDraft = hx; cc.picked(hx) }
                         }
                     }
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "HEX + ENTER"
-                        color: Theme.textSub
-                        font.family: Theme.monoFamily
-                        font.pixelSize: 9
-                    }
-                }
-
-                ManiaSlider {
-                    width: parent.width; wheelEnabled: false
-                    text: "HUE"; accent: Theme.cyan; accentDeep: Theme.blue
-                    value: cc.hVal; valueText: Math.round(cc.hVal * 360) + "°"
-                    onMoved: (v) => { cc.hVal = v; const hx = Presets.hsvToHex(v * 360, cc.sVal, cc.vVal); hexInput.text = hx; cc.picked(hx) }
-                }
-                ManiaSlider {
-                    width: parent.width; wheelEnabled: false
-                    text: "SATURATION"; accent: Theme.gold; accentDeep: Theme.goldDeep
-                    value: cc.sVal; valueText: Math.round(cc.sVal * 100) + "%"
-                    onMoved: (v) => { cc.sVal = v; const hx = Presets.hsvToHex(cc.hVal * 360, v, cc.vVal); hexInput.text = hx; cc.picked(hx) }
-                }
-                ManiaSlider {
-                    width: parent.width; wheelEnabled: false
-                    text: "BRIGHTNESS"; accent: Theme.green; accentDeep: Theme.greenDeep
-                    value: cc.vVal; valueText: Math.round(cc.vVal * 100) + "%"
-                    onMoved: (v) => { cc.vVal = v; const hx = Presets.hsvToHex(cc.hVal * 360, cc.sVal, v); hexInput.text = hx; cc.picked(hx) }
                 }
             }
         }

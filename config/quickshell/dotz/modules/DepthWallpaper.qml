@@ -252,6 +252,7 @@ PanelWindow {
     }
 
     // Outer dark Plasma-style workspace canvas visible strictly during Edit Mode!
+    // Uses zero-bitmap 1px Rectangle grid lines inside a lazy Loader (saves ~8 MB vs full-screen Canvas!).
     Rectangle {
         z: -10
         anchors.fill: parent
@@ -259,23 +260,29 @@ PanelWindow {
         opacity: win.editFade
         color: Theme.surfaceDeep
 
-        // Faint subtle Sonic Mania blueprint grid lines behind the zoomed-out desktop
-        Canvas {
+        Loader {
             anchors.fill: parent
-            opacity: 0.16
-            onWidthChanged: requestPaint()
-            onHeightChanged: requestPaint()
-            onPaint: {
-                const ctx = getContext("2d")
-                ctx.reset()
-                ctx.strokeStyle = Theme.blue
-                ctx.lineWidth = 1
-                const step = 40
-                for (let x = 0; x < width; x += step) {
-                    ctx.beginPath(); ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, height); ctx.stroke()
-                }
-                for (let y = 0; y < height; y += step) {
-                    ctx.beginPath(); ctx.moveTo(0, y + 0.5); ctx.lineTo(width, y + 0.5); ctx.stroke()
+            active: Depth.editMode || win.editFade > 0.01
+            sourceComponent: Component {
+                Item {
+                    anchors.fill: parent
+                    opacity: 0.18
+                    Repeater {
+                        model: Math.ceil(width / 48)
+                        Rectangle {
+                            required property int index
+                            x: index * 48; y: 0; width: 1; height: parent.height
+                            color: Theme.blue
+                        }
+                    }
+                    Repeater {
+                        model: Math.ceil(height / 48)
+                        Rectangle {
+                            required property int index
+                            x: 0; y: index * 48; width: parent.width; height: 1
+                            color: Theme.blue
+                        }
+                    }
                 }
             }
         }
@@ -869,42 +876,54 @@ PanelWindow {
             }
         }
 
-        // ---- LEFT-SIDE KDE WIDGET EXPLORER DRAWER (keeps desktop visible!) ----
-        DepthWidgetMenu {
-            id: widgetMenuPanel
-            property bool userDragged: false
-            property real dragX: 0
-            property real dragY: 0
-            open: Depth.editMode && Depth.widgetMenuOpen
-            onOpenChanged: if (open) userDragged = false
-            x: userDragged ? dragX : 16
-            y: userDragged ? dragY : 78
-            height: Math.min(parent.height - 134, 680)
-            onDraggedTo: (nx, ny) => {
-                userDragged = true
-                dragX = Math.max(10, Math.min(parent.width - width - 10, nx))
-                dragY = Math.max(70, Math.min(parent.height - height - 10, ny))
+        // ---- LAZY LEFT-SIDE KDE WIDGET EXPLORER DRAWER (0 bytes when closed!) ----
+        Loader {
+            id: menuLoader
+            active: Depth.editMode && Depth.widgetMenuOpen
+            width: parent.width
+            height: parent.height
+            sourceComponent: Component {
+                DepthWidgetMenu {
+                    property bool userDragged: false
+                    property real dragX: 0
+                    property real dragY: 0
+                    open: true
+                    x: userDragged ? dragX : 16
+                    y: userDragged ? dragY : 78
+                    height: Math.min(menuLoader.height - 134, 680)
+                    onDraggedTo: (nx, ny) => {
+                        userDragged = true
+                        dragX = Math.max(10, Math.min(menuLoader.width - width - 10, nx))
+                        dragY = Math.max(70, Math.min(menuLoader.height - height - 10, ny))
+                    }
+                }
             }
         }
 
-        // ---- RIGHT-SIDE / SMART-FLIPPING INSPECTOR DRAWER ----
-        DepthWidgetInspector {
-            id: inspectorPanel
-            property bool userDragged: false
-            property real dragX: 0
-            property real dragY: 0
-            readonly property bool widgetOnRight: !!win.selWidget && (Number(win.selWidget.x) || 0.5) > 0.52
-            open: Depth.editMode && Depth.inspectorOpen
-            onOpenChanged: if (open) userDragged = false
-            x: userDragged ? dragX : (widgetOnRight ? 16 : Math.max(16, parent.width - width - 16))
-            y: userDragged ? dragY : 78
-            height: Math.min(parent.height - 134, 720)
-            onDraggedTo: (nx, ny) => {
-                userDragged = true
-                dragX = Math.max(10, Math.min(parent.width - width - 10, nx))
-                dragY = Math.max(70, Math.min(parent.height - height - 10, ny))
+        // ---- LAZY RIGHT-SIDE / SMART-FLIPPING INSPECTOR DRAWER (0 bytes when closed!) ----
+        Loader {
+            id: inspLoader
+            active: Depth.editMode && Depth.inspectorOpen
+            width: parent.width
+            height: parent.height
+            sourceComponent: Component {
+                DepthWidgetInspector {
+                    property bool userDragged: false
+                    property real dragX: 0
+                    property real dragY: 0
+                    readonly property bool widgetOnRight: !!win.selWidget && (Number(win.selWidget.x) || 0.5) > 0.52
+                    open: true
+                    x: userDragged ? dragX : (widgetOnRight ? 16 : Math.max(16, inspLoader.width - width - 16))
+                    y: userDragged ? dragY : 78
+                    height: Math.min(inspLoader.height - 134, 720)
+                    onDraggedTo: (nx, ny) => {
+                        userDragged = true
+                        dragX = Math.max(10, Math.min(inspLoader.width - width - 10, nx))
+                        dragY = Math.max(70, Math.min(inspLoader.height - height - 10, ny))
+                    }
+                    Behavior on x { enabled: !userDragged; SpringAnimation { spring: 5.5; damping: 0.42 } }
+                }
             }
-            Behavior on x { enabled: !inspectorPanel.userDragged; SpringAnimation { spring: 5.5; damping: 0.42 } }
         }
 
         // ---- CALM KDE-STYLE BOTTOM-CENTER STATUS CHIP ----

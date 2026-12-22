@@ -300,19 +300,23 @@ Item {
                 width: parent.width
                 spacing: Math.round(10 * root.uiScale)
                 ControlsRow { anchors.verticalCenter: parent.verticalCenter }
-                DepthCavaWidget {
-                    visible: root.showMiniEq
+                Loader {
+                    active: root.showMiniEq
                     anchors.verticalCenter: parent.verticalCenter
-                    previewMode: root.previewMode
-                    uiScale: root.uiScale * 0.42
-                    widget: Presets.cloneWidget(root.widget, {
-                        type: "cava_bars",
-                        vizWidth: root.showControls ? 220 : 420,
-                        vizHeight: 64,
-                        barCount: Math.min(18, Number(root.widget.barCount) || 12),
-                        segments: 7,
-                        barGap: 4
-                    })
+                    sourceComponent: Component {
+                        DepthCavaWidget {
+                            previewMode: root.previewMode
+                            uiScale: root.uiScale * 0.42
+                            widget: Presets.cloneWidget(root.widget, {
+                                type: "cava_bars",
+                                vizWidth: root.showControls ? 220 : 420,
+                                vizHeight: 64,
+                                barCount: Math.min(18, Number(root.widget.barCount) || 12),
+                                segments: 7,
+                                barGap: 4
+                            })
+                        }
+                    }
                 }
             }
         }
@@ -357,17 +361,21 @@ Item {
             }
         }
 
-        DepthCavaWidget {
-            visible: root.showMiniEq
+        Loader {
+            active: root.showMiniEq
             anchors.horizontalCenter: parent.horizontalCenter
-            previewMode: root.previewMode
-            uiScale: root.uiScale
-            widget: Presets.cloneWidget(root.widget, {
-                type: "cava_bars",
-                vizWidth: Math.max(240, Number(root.widget.vizWidth) || 396),
-                vizHeight: Math.max(32, Math.min(120, Number(root.widget.vizHeight) || 52)),
-                segments: Number(root.widget.segments) || 8
-            })
+            sourceComponent: Component {
+                DepthCavaWidget {
+                    previewMode: root.previewMode
+                    uiScale: root.uiScale
+                    widget: Presets.cloneWidget(root.widget, {
+                        type: "cava_bars",
+                        vizWidth: Math.max(240, Number(root.widget.vizWidth) || 396),
+                        vizHeight: Math.max(32, Math.min(120, Number(root.widget.vizHeight) || 52)),
+                        segments: Number(root.widget.segments) || 8
+                    })
+                }
+            }
         }
     }
 

@@ -181,6 +181,10 @@ ShellRoot {
         function onLockedChanged() { if (!ShellState.locked) idleGcTimer.restart() }
         function onSettingsOpenChanged() { if (!ShellState.settingsOpen) idleGcTimer.restart() }
     }
+    Connections {
+        target: Depth
+        function onEditModeChanged() { if (!Depth.editMode) idleGcTimer.restart() }
+    }
 
     Component.onCompleted: {
         if (ShellState.panel !== "") root.updatePanelHolds()

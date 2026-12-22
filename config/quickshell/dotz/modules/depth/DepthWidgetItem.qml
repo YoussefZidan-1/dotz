@@ -4,11 +4,10 @@ import qs.components
 import qs.services
 import "../../utils/depthPresets.js" as Presets
 
-// Unified Layer 2 Depth Widget renderer dispatching cleanly across:
-//   - Clock widgets (7 styles)
-//   - CAVA audio visualizers (6 styles — crisp unlimited direct canvas resize!)
-//   - Music players (4 styles — smooth unlimited free WxH or locked-ratio resize!)
-// Supports window-style unlimited resizing via `customWidth` / `customHeight` for ALL plugins!
+// Unified Layer 2 Depth Widget renderer — RAM-OPTIMIZED with strict Loader isolation:
+//   - Only the ACTIVE widget type's body (Clock OR CAVA OR Music) is ever allocated!
+//     (Previously every Clock silently mounted hidden CAVA + Music Canvases.)
+//   - Tiny previewMode cards skip GPU MultiEffect FBO shadow textures!
 Item {
     id: item
 
@@ -46,7 +45,6 @@ Item {
     readonly property string minStr: Qt.formatTime(Time.now, "mm")
     readonly property string dateStr: Qt.formatDate(Time.now, "dddd  •  dd MMM").toUpperCase()
 
-    // Juicy spring pop-in when loaded onto the desktop
     property real popScale: previewMode ? 1.0 : 0.72
     property real popOpacity: previewMode ? 1.0 : 0.0
     Component.onCompleted: {
@@ -60,16 +58,16 @@ Item {
 
     readonly property real bgPad: widget && widget.bgEnabled ? (Number(widget.bgPadding) || 18) : 0
     readonly property real bgSlantVal: widget ? (Number(widget.bgSlant) || 0) : 0
-    readonly property real bodyW: isCava ? cavaBody.implicitWidth : (isMusic ? musicBody.implicitWidth : clockBox.implicitWidth)
-    readonly property real bodyH: isCava ? cavaBody.implicitHeight : (isMusic ? musicBody.implicitHeight : clockBox.implicitHeight)
+    readonly property real bodyW: isCava ? (cavaLoader.item ? cavaLoader.item.implicitWidth : 240)
+        : (isMusic ? (musicLoader.item ? musicLoader.item.implicitWidth : 240)
+            : (clockLoader.item ? clockLoader.item.implicitWidth : 200))
+    readonly property real bodyH: isCava ? (cavaLoader.item ? cavaLoader.item.implicitHeight : 100)
+        : (isMusic ? (musicLoader.item ? musicLoader.item.implicitHeight : 90)
+            : (clockLoader.item ? clockLoader.item.implicitHeight : 100))
 
-    // Natural unscaled dimensions (exposed so DepthWallpaper border resize matches pixel-for-pixel!)
     readonly property real naturalWidth: bodyW + bgPad * 2 + bgSlantVal
     readonly property real naturalHeight: bodyH + (widget && widget.bgEnabled ? Math.max(12, bgPad * 1.2) : 0)
 
-    // Free unlimited X/Y resize factors:
-    //   - CAVA widgets resize their canvas directly (1:1 razor crisp at any size!)
-    //   - Clocks & Music stretch/scale cleanly to ANY customWidth/customHeight (no limit!)
     readonly property real customW: (!previewMode && widget && Number(widget.customWidth) > 0) ? Number(widget.customWidth) : 0
     readonly property real customH: (!previewMode && widget && Number(widget.customHeight) > 0) ? Number(widget.customHeight) : 0
     readonly property real baseScale: previewMode ? 1.0 : (widget ? (Number(widget.scale) || 1.0) : 1.0)
@@ -91,7 +89,6 @@ Item {
         yScale: item.effScaleY * item.popScale
     }
 
-    // Optional soft outer blur/glow behind the widget background card
     Repeater {
         model: (widget && widget.bgEnabled && Number(widget.bgBlur) > 0) ? Math.min(4, Math.ceil(Number(widget.bgBlur) / 5)) : 0
         Rectangle {
@@ -105,7 +102,6 @@ Item {
         }
     }
 
-    // Optional customizable background card (flat/rounded OR Mania slanted!)
     Rectangle {
         visible: !!(widget && widget.bgEnabled) && item.bgSlantVal <= 0
         anchors.fill: parent
@@ -127,114 +123,127 @@ Item {
         shadowY: 5
     }
 
-    // ================= CLOCK BODY =================
-    Column {
-        id: clockBox
-        visible: item.isClock
+    // ================= LAZY CLOCK BODY =================
+    Loader {
+        id: clockLoader
+        active: item.isClock
         anchors.centerIn: parent
-        spacing: Math.round((item.wType === "stacked" ? -10 : 8) * item.uiScale)
+        sourceComponent: Component {
+            Column {
+                spacing: Math.round((item.wType === "stacked" ? -10 : 8) * item.uiScale)
 
-        MorphingClockText {
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: (item.wType === "hour" || item.wType === "stacked") ? item.hourStr : Time.time
-            fontFamily: item.fontFamily
-            fontSize: Math.round(item.baseSize * item.uiScale)
-            letterSpacing: Math.round((widget && widget.letterSpacing !== undefined ? Number(widget.letterSpacing) : (item.wType === "arcade" ? 6 : 3)) * item.uiScale)
-            color: item.mainColor
-            autoShade: !!(widget && widget.autoShade)
-            bottomColor: item.shadeColor
-            outlineColor: item.outColor
-            outlineWidth: widget ? (Number(widget.outlineWidth) || 0) : 3
-            shadeSteps: widget ? (Number(widget.shadeSteps) || 2) : 2
-            shadeX: widget ? (Number(widget.shadeX) || 2) : 2
-            shadeY: widget ? (Number(widget.shadeY) || 3) : 3
-            shadowEnabled: !!(widget && widget.shadowEnabled)
-            shadowColor: item.shColor
-            shadowBlur: widget ? (Number(widget.shadowBlur) || 0) : 0
-            shadowOffsetX: widget ? (Number(widget.shadowOffsetX) || 0) : 0
-            shadowOffsetY: widget ? (Number(widget.shadowOffsetY) || 0) : 0
-            hollow: item.wType === "outline"
-            morphEnabled: !previewMode && !!(widget && widget.morphDigits)
-        }
+                MorphingClockText {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: (item.wType === "hour" || item.wType === "stacked") ? item.hourStr : Time.time
+                    fontFamily: item.fontFamily
+                    fontSize: Math.round(item.baseSize * item.uiScale)
+                    letterSpacing: Math.round((item.widget && item.widget.letterSpacing !== undefined ? Number(item.widget.letterSpacing) : (item.wType === "arcade" ? 6 : 3)) * item.uiScale)
+                    color: item.mainColor
+                    autoShade: !!(item.widget && item.widget.autoShade)
+                    bottomColor: item.shadeColor
+                    outlineColor: item.outColor
+                    outlineWidth: item.widget ? (Number(item.widget.outlineWidth) || 0) : 3
+                    shadeSteps: item.widget ? (Number(item.widget.shadeSteps) || 2) : 2
+                    shadeX: item.widget ? (Number(item.widget.shadeX) || 2) : 2
+                    shadeY: item.widget ? (Number(item.widget.shadeY) || 3) : 3
+                    // Skip expensive GPU MultiEffect FBOs inside tiny Widget Explorer previews!
+                    shadowEnabled: !item.previewMode && !!(item.widget && item.widget.shadowEnabled)
+                    shadowColor: item.shColor
+                    shadowBlur: item.widget ? (Number(item.widget.shadowBlur) || 0) : 0
+                    shadowOffsetX: item.widget ? (Number(item.widget.shadowOffsetX) || 0) : 0
+                    shadowOffsetY: item.widget ? (Number(item.widget.shadowOffsetY) || 0) : 0
+                    hollow: item.wType === "outline"
+                    morphEnabled: !item.previewMode && !!(item.widget && item.widget.morphDigits)
+                }
 
-        MorphingClockText {
-            visible: item.wType === "stacked"
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: item.minStr
-            fontFamily: item.fontFamily
-            fontSize: Math.round(item.baseSize * item.uiScale)
-            letterSpacing: Math.round(3 * item.uiScale)
-            color: item.mainColor
-            autoShade: !!(widget && widget.autoShade)
-            bottomColor: item.shadeColor
-            outlineColor: item.outColor
-            outlineWidth: widget ? (Number(widget.outlineWidth) || 0) : 3
-            shadowEnabled: !!(widget && widget.shadowEnabled)
-            shadowColor: item.shColor
-            shadowBlur: widget ? (Number(widget.shadowBlur) || 0) : 0
-            shadowOffsetX: widget ? (Number(widget.shadowOffsetX) || 0) : 0
-            shadowOffsetY: widget ? (Number(widget.shadowOffsetY) || 0) : 0
-            hollow: false
-            morphEnabled: !previewMode && !!(widget && widget.morphDigits)
-        }
+                MorphingClockText {
+                    visible: item.wType === "stacked"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: item.minStr
+                    fontFamily: item.fontFamily
+                    fontSize: Math.round(item.baseSize * item.uiScale)
+                    letterSpacing: Math.round(3 * item.uiScale)
+                    color: item.mainColor
+                    autoShade: !!(item.widget && item.widget.autoShade)
+                    bottomColor: item.shadeColor
+                    outlineColor: item.outColor
+                    outlineWidth: item.widget ? (Number(item.widget.outlineWidth) || 0) : 3
+                    shadowEnabled: !item.previewMode && !!(item.widget && item.widget.shadowEnabled)
+                    shadowColor: item.shColor
+                    shadowBlur: item.widget ? (Number(item.widget.shadowBlur) || 0) : 0
+                    shadowOffsetX: item.widget ? (Number(item.widget.shadowOffsetX) || 0) : 0
+                    shadowOffsetY: item.widget ? (Number(item.widget.shadowOffsetY) || 0) : 0
+                    hollow: false
+                    morphEnabled: !item.previewMode && !!(item.widget && item.widget.morphDigits)
+                }
 
-        Slant {
-            visible: !!(widget && widget.showDate) && item.wType !== "stacked" && item.wType !== "hour" && item.wType !== "badge"
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: dateTxt.implicitWidth + Math.round(34 * item.uiScale)
-            height: Math.round(28 * item.uiScale)
-            slant: item.wType === "arcade" ? 0 : 9
-            fill: Qt.alpha(Theme.ink, 0.72)
-            borderColor: item.mainColor
-            borderWidth: 2
-            shadowVisible: !previewMode
-            shadowColor: Theme.crimson
-            shadowX: 3
-            shadowY: 3
+                Slant {
+                    visible: !!(item.widget && item.widget.showDate) && item.wType !== "stacked" && item.wType !== "hour" && item.wType !== "badge"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: dateTxt.implicitWidth + Math.round(34 * item.uiScale)
+                    height: Math.round(28 * item.uiScale)
+                    slant: item.wType === "arcade" ? 0 : 9
+                    fill: Qt.alpha(Theme.ink, 0.72)
+                    borderColor: item.mainColor
+                    borderWidth: 2
+                    shadowVisible: !item.previewMode
+                    shadowColor: Theme.crimson
+                    shadowX: 3
+                    shadowY: 3
 
-            Text {
-                id: dateTxt
-                anchors.centerIn: parent
-                text: item.dateStr
-                font.family: Theme.displayFamily
-                font.pixelSize: Math.round(14 * item.uiScale)
-                font.letterSpacing: 1.4
-                color: Theme.gold
-                textFormat: Text.PlainText
+                    Text {
+                        id: dateTxt
+                        anchors.centerIn: parent
+                        text: item.dateStr
+                        font.family: Theme.displayFamily
+                        font.pixelSize: Math.round(14 * item.uiScale)
+                        font.letterSpacing: 1.4
+                        color: Theme.gold
+                        textFormat: Text.PlainText
+                    }
+                }
+
+                Text {
+                    visible: !!(item.widget && item.widget.showDate) && item.wType === "badge"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: item.dateStr
+                    font.family: "JetBrainsMono Nerd Font"
+                    font.pixelSize: Math.round(13 * item.uiScale)
+                    font.bold: true
+                    font.letterSpacing: 1.2
+                    color: item.mainColor
+                    opacity: 0.88
+                    textFormat: Text.PlainText
+                }
             }
         }
+    }
 
-        Text {
-            visible: !!(widget && widget.showDate) && item.wType === "badge"
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: item.dateStr
-            font.family: "JetBrainsMono Nerd Font"
-            font.pixelSize: Math.round(13 * item.uiScale)
-            font.bold: true
-            font.letterSpacing: 1.2
-            color: item.mainColor
-            opacity: 0.88
-            textFormat: Text.PlainText
+    // ================= LAZY CAVA VISUALIZER BODY =================
+    Loader {
+        id: cavaLoader
+        active: item.isCava
+        anchors.centerIn: parent
+        sourceComponent: Component {
+            DepthCavaWidget {
+                widget: item.widget
+                uiScale: item.uiScale
+                previewMode: item.previewMode
+            }
         }
     }
 
-    // ================= CAVA VISUALIZER BODY =================
-    DepthCavaWidget {
-        id: cavaBody
-        visible: item.isCava
+    // ================= LAZY MUSIC PLAYER BODY =================
+    Loader {
+        id: musicLoader
+        active: item.isMusic
         anchors.centerIn: parent
-        widget: item.isCava ? item.widget : Presets.defaultWidget({ type: "cava_bars" })
-        uiScale: item.uiScale
-        previewMode: item.previewMode
-    }
-
-    // ================= MUSIC PLAYER BODY =================
-    DepthMusicWidget {
-        id: musicBody
-        visible: item.isMusic
-        anchors.centerIn: parent
-        widget: item.isMusic ? item.widget : Presets.defaultWidget({ type: "music_card" })
-        uiScale: item.uiScale
-        previewMode: item.previewMode
+        sourceComponent: Component {
+            DepthMusicWidget {
+                widget: item.widget
+                uiScale: item.uiScale
+                previewMode: item.previewMode
+            }
+        }
     }
 }

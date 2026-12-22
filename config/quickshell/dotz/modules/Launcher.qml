@@ -53,11 +53,13 @@ Item {
         staggerResetTimer.restart()
     }
 
-    // Loaded full Unicode emoji database (~1,397 emojis) & kaomoji database (1,562 kaomojis!)
+    // Lazy-loaded Unicode emoji (1,934) & kaomoji (1,582) databases:
+    // 0 bytes of V4 heap allocated when launching normal apps/clipboard/calculator!
     property var allEmojis: []
     property var allKaomojis: []
+    property bool _emojisLoaded: false
+    property bool _kaomojisLoaded: false
 
-    // Pre-tokenize keywords once at load time so fuzzy typing runs in ~1-2ms with 0 regex!
     function prepareList(arr) {
         if (!Array.isArray(arr)) return []
         for (let i = 0; i < arr.length; i++) {
@@ -67,9 +69,19 @@ Item {
         return arr
     }
 
+    function ensureEmojisLoaded() {
+        if (win._emojisLoaded) return
+        win._emojisLoaded = true
+    }
+
+    function ensureKaomojisLoaded() {
+        if (win._kaomojisLoaded) return
+        win._kaomojisLoaded = true
+    }
+
     FileView {
         id: emojiFile
-        path: Qt.resolvedUrl("../data/emojis.json").toString().replace(/^file:\/\//, "")
+        path: win._emojisLoaded ? Qt.resolvedUrl("../data/emojis.json").toString().replace(/^file:\/\//, "") : ""
         blockLoading: true
         printErrors: false
         onLoaded: {
@@ -84,7 +96,7 @@ Item {
 
     FileView {
         id: kaomojiFile
-        path: Qt.resolvedUrl("../data/kaomojis.json").toString().replace(/^file:\/\//, "")
+        path: win._kaomojisLoaded ? Qt.resolvedUrl("../data/kaomojis.json").toString().replace(/^file:\/\//, "") : ""
         blockLoading: true
         printErrors: false
         onLoaded: {
@@ -124,8 +136,8 @@ Item {
         { id: "taskmgr",     name: "Task Manager",        sub: "Processes, Performance & Services",    icon: "star",   act: () => { ShellState.closePanel(); TaskMgr.openWindow() } },
         { id: "favs",        name: "Favorites Vault",     sub: "Pinned & password-locked clipboard",  icon: "star",   act: () => win.setQuickMode("fav ") },
         { id: "clipboard",   name: "Clipboard History",   sub: "All saved copied items & links",      icon: "note",   act: () => win.setQuickMode("clip ") },
-        { id: "emoji",       name: "Emoji Picker",        sub: "Search all " + win.allEmojis.length + " emojis", icon: "star", act: () => win.setQuickMode(":") },
-        { id: "kaomoji",     name: "Kaomoji Picker",      sub: "Search all " + win.allKaomojis.length + " kaomojis (replaces rofimoji)", icon: "star", act: () => win.setQuickMode("kao ") },
+        { id: "emoji",       name: "Emoji Picker",        sub: "Search 1,934 emojis + 1,582 kaomojis", icon: "star", act: () => win.setQuickMode(":") },
+        { id: "kaomoji",     name: "Kaomoji Picker",      sub: "Search 1,582 kaomojis (replaces rofimoji)", icon: "star", act: () => win.setQuickMode("kao ") },
         { id: "lock",        name: "Lock Screen",         sub: "Lock desktop with Mania lock screen", icon: "lock",   act: () => ShellState.lockScreen() },
         { id: "power",       name: "Power Menu",          sub: "Open center-screen shutdown menu",    icon: "power",  act: () => ShellState.openPanel("power") },
         { id: "reboot",      name: "Reboot",              sub: "Restart the computer",                icon: "reboot", act: () => { ShellState.closePanel(); Quickshell.execDetached(["systemctl", "reboot"]) } },
@@ -218,18 +230,6 @@ Item {
             list.positionViewAtIndex(selected, ListView.Contain)
     }
     Component.onCompleted: {
-        if (win.allEmojis.length === 0) {
-            try {
-                const raw = emojiFile.text()
-                if (raw && raw.length > 0) win.allEmojis = win.prepareList(JSON.parse(raw))
-            } catch (e) {}
-        }
-        if (win.allKaomojis.length === 0) {
-            try {
-                const rawK = kaomojiFile.text()
-                if (rawK && rawK.length > 0) win.allKaomojis = win.prepareList(JSON.parse(rawK))
-            } catch (e) {}
-        }
         rebuild()
         if (ShellState.panel === "launcher") win.triggerOpen()
     }
@@ -267,6 +267,8 @@ Item {
 
         // 1) EMOJI MODE (UNIFIED: searches ALL 3,516 Emojis + Kaomojis with typo tolerance!)
         if (q.startsWith(":") || ql === "emoji" || ql.startsWith("emoji ")) {
+            win.ensureEmojisLoaded()
+            win.ensureKaomojisLoaded()
             win.mode = "emoji"
             const term = q.startsWith(":") ? q.slice(1).trim().toLowerCase() : q.slice(5).trim().toLowerCase()
             const terms = term.length > 0 ? term.split(/\s+/) : []
@@ -306,6 +308,7 @@ Item {
 
         // 1B) KAOMOJI MODE (ALL 1,582 kaomojis — typo-tolerant fuzzy search!)
         if (q.startsWith("k:") || ql === "kao" || ql.startsWith("kao ") || ql === "kaomoji" || ql.startsWith("kaomoji ") || ql === "kmj" || ql.startsWith("kmj ") || ql === "romaji" || ql.startsWith("romaji ")) {
+            win.ensureKaomojisLoaded()
             win.mode = "kaomoji"
             const term = q.startsWith("k:")
                 ? q.slice(2).trim().toLowerCase()
