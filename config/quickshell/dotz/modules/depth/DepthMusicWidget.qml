@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 import Quickshell.Widgets
 import qs.theme
 import qs.components
@@ -39,8 +40,9 @@ Item {
         return Theme.displayFamily
     }
 
-    readonly property string trackTitle: previewMode ? "STUDIOPOLIS ZONE ACT 1" : (Media.title || "NO TRACK PLAYING")
-    readonly property string trackArtist: previewMode ? "Tee Lopes • Sonic Mania OST" : (Media.artist || (Media.hasPlayer ? (Media.source || "Paused") : "Open a music player"))
+    readonly property bool hasTimeline: previewMode || (Media.hasPlayer && Media.length > 0)
+    readonly property string trackTitle: previewMode ? "STUDIOPOLIS ZONE ACT 1" : (Media.title || (Media.hasPlayer ? (Media.source || "LIVE STREAM") : "NO TRACK PLAYING"))
+    readonly property string trackArtist: previewMode ? "Tee Lopes • Sonic Mania OST" : (Media.artist || (Media.hasPlayer ? (Media.playing ? "Live • No timeline info" : (Media.source || "Paused")) : "Open a music player"))
     readonly property real prog: previewMode ? 0.42 : Media.progress
     readonly property string artSrc: previewMode ? "" : (Media.artUrl || "")
     readonly property bool isPlaying: previewMode ? true : Media.playing
@@ -190,26 +192,176 @@ Item {
         }
     }
 
-    // Reusable crisp slanted progress bar
+    // Progress bar with smart MPRIS fallback:
+    //   - Real timeline available -> crisp seekable progress bar
+    //   - Missing duration/timeline (e.g. SimpMusic / streams) -> slowly animated
+    //     ragged GPU zigzag wave line + bold LIVE badge (zero Canvas overhead!)
     component ProgBar: Item {
-        height: Math.max(5, Math.round(7 * root.uiScale))
+        id: pb
+        height: root.hasTimeline ? Math.max(5, Math.round(7 * root.uiScale)) : Math.max(14, Math.round(16 * root.uiScale))
         visible: root.showProgress
-        Rectangle {
+
+        // Normal seekable bar when MPRIS provides real track length
+        Item {
+            visible: root.hasTimeline
             anchors.fill: parent
-            radius: height / 2
-            color: Qt.rgba(1, 1, 1, 0.22)
+            Rectangle {
+                anchors.fill: parent
+                radius: height / 2
+                color: Qt.rgba(1, 1, 1, 0.22)
+            }
+            Rectangle {
+                height: parent.height
+                width: Math.max(0, parent.width * root.prog)
+                radius: height / 2
+                color: root.col1
+            }
+            MouseArea {
+                anchors.fill: parent
+                enabled: !root.previewMode && Media.canSeek
+                cursorShape: Qt.PointingHandCursor
+                onClicked: (m) => Media.seekFraction(m.x / Math.max(1, width))
+            }
         }
-        Rectangle {
-            height: parent.height
-            width: Math.max(0, parent.width * root.prog)
-            radius: height / 2
-            color: root.col1
-        }
-        MouseArea {
+
+        // Smart fallback: slowly animated ragged wave line + LIVE / IDLE pill
+        Item {
+            visible: !root.hasTimeline
             anchors.fill: parent
-            enabled: !root.previewMode && Media.canSeek
-            cursorShape: Qt.PointingHandCursor
-            onClicked: (m) => Media.seekFraction(m.x / Math.max(1, width))
+
+            Item {
+                id: waveClip
+                anchors.left: parent.left
+                anchors.right: liveBadge.left
+                anchors.rightMargin: Math.round(6 * root.uiScale)
+                anchors.verticalCenter: parent.verticalCenter
+                height: parent.height
+                clip: true
+
+                readonly property real period: Math.max(10, Math.round(14 * root.uiScale))
+                property real phase: 0
+
+                NumberAnimation on phase {
+                    from: 0
+                    to: waveClip.period
+                    duration: 1800
+                    loops: Animation.Infinite
+                    running: !root.hasTimeline && root.isPlaying && !root.previewMode && root.visible && pb.visible
+                }
+
+                // Crisp slowly-scrolling ragged zigzag line (pure GPU Shape!)
+                Shape {
+                    x: -waveClip.phase
+                    y: 0
+                    width: waveClip.width + waveClip.period * 2
+                    height: waveClip.height
+
+                    // Subtle faint backing rail
+                    ShapePath {
+                        fillColor: "transparent"
+                        strokeColor: Qt.rgba(1, 1, 1, 0.20)
+                        strokeWidth: 1.5
+                        startX: 0; startY: waveClip.height / 2
+                        PathLine { x: waveClip.width + waveClip.period * 2; y: waveClip.height / 2 }
+                    }
+
+                    // Animated ragged sawtooth / signal waveform
+                    ShapePath {
+                        fillColor: "transparent"
+                        strokeColor: root.isPlaying ? root.col1 : Qt.rgba(1, 1, 1, 0.45)
+                        strokeWidth: Math.max(1.6, 2.0 * root.uiScale)
+                        joinStyle: ShapePath.MiterJoin
+                        capStyle: ShapePath.RoundCap
+                        readonly property real cy: waveClip.height / 2
+                        readonly property real amp: Math.max(3, waveClip.height * 0.34)
+                        readonly property real p: waveClip.period
+                        startX: 0; startY: cy
+                        PathLine { x: p * 0.25; y: cy - amp * 0.85 }
+                        PathLine { x: p * 0.50; y: cy + amp * 0.55 }
+                        PathLine { x: p * 0.75; y: cy - amp * 0.40 }
+                        PathLine { x: p * 1.00; y: cy }
+                        PathLine { x: p * 1.25; y: cy - amp * 0.85 }
+                        PathLine { x: p * 1.50; y: cy + amp * 0.55 }
+                        PathLine { x: p * 1.75; y: cy - amp * 0.40 }
+                        PathLine { x: p * 2.00; y: cy }
+                    }
+
+                    // Repeat tile across the entire bar width seamlessly!
+                    Repeater {
+                        model: Math.ceil((waveClip.width + waveClip.period * 2) / Math.max(8, waveClip.period * 2))
+                        Shape {
+                            required property int index
+                            x: index * waveClip.period * 2
+                            width: waveClip.period * 2
+                            height: waveClip.height
+                            visible: index > 0
+                            ShapePath {
+                                fillColor: "transparent"
+                                strokeColor: root.isPlaying ? root.col1 : Qt.rgba(1, 1, 1, 0.45)
+                                strokeWidth: Math.max(1.6, 2.0 * root.uiScale)
+                                joinStyle: ShapePath.MiterJoin
+                                capStyle: ShapePath.RoundCap
+                                readonly property real cy: waveClip.height / 2
+                                readonly property real amp: Math.max(3, waveClip.height * 0.34)
+                                readonly property real p: waveClip.period
+                                startX: 0; startY: cy
+                                PathLine { x: p * 0.25; y: cy - amp * 0.85 }
+                                PathLine { x: p * 0.50; y: cy + amp * 0.55 }
+                                PathLine { x: p * 0.75; y: cy - amp * 0.40 }
+                                PathLine { x: p * 1.00; y: cy }
+                                PathLine { x: p * 1.25; y: cy - amp * 0.85 }
+                                PathLine { x: p * 1.50; y: cy + amp * 0.55 }
+                                PathLine { x: p * 1.75; y: cy - amp * 0.40 }
+                                PathLine { x: p * 2.00; y: cy }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Bold LIVE (or IDLE) status pill with blinking dot
+            Rectangle {
+                id: liveBadge
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                width: liveRow.implicitWidth + Math.round(10 * root.uiScale)
+                height: Math.max(13, Math.round(15 * root.uiScale))
+                radius: 3
+                color: Media.hasPlayer ? (root.isPlaying ? Theme.red : Theme.ink) : Theme.ink
+                border.color: Media.hasPlayer ? (root.isPlaying ? Theme.ink : root.col1) : Qt.rgba(1, 1, 1, 0.35)
+                border.width: 1
+
+                Row {
+                    id: liveRow
+                    anchors.centerIn: parent
+                    spacing: Math.round(4 * root.uiScale)
+
+                    Rectangle {
+                        visible: Media.hasPlayer
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.max(4, Math.round(5 * root.uiScale))
+                        height: width
+                        radius: width / 2
+                        color: root.isPlaying ? Theme.gold : Qt.rgba(1, 1, 1, 0.5)
+                        SequentialAnimation on opacity {
+                            loops: Animation.Infinite
+                            running: Media.hasPlayer && root.isPlaying && !root.hasTimeline && root.visible && pb.visible
+                            NumberAnimation { to: 0.25; duration: 680; easing.type: Easing.InOutSine }
+                            NumberAnimation { to: 1.0; duration: 680; easing.type: Easing.InOutSine }
+                        }
+                    }
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: Media.hasPlayer ? (root.isPlaying ? "LIVE" : "PAUSED") : "IDLE"
+                        color: Media.hasPlayer && root.isPlaying ? Theme.white : root.col1
+                        font.family: Theme.monoFamily
+                        font.pixelSize: Math.max(7, Math.round(8 * root.uiScale))
+                        font.bold: true
+                        textFormat: Text.PlainText
+                    }
+                }
+            }
         }
     }
 
