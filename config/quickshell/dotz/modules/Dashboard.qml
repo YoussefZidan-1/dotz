@@ -162,23 +162,25 @@ Item {
                         onPicked: (id, dir) => win.switchMode(id, dir)
                     }
 
-                    // Right badge: live Pomodoro countdown when running, else Theme name
+                    // Right badge: live Pomodoro countdown when running, else Theme name (opens Themes gallery!)
                     Slant {
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
                         width: rightBadgeTxt.implicitWidth + 36
                         height: 30
                         slant: 10
-                        fill: Pomodoro.running ? Theme.blue : Theme.ink
+                        fill: Pomodoro.running ? Theme.blue : (rightBadgeMouse.containsMouse ? Theme.blue : Theme.ink)
                         shadowVisible: true
-                        shadowColor: Pomodoro.running ? Theme.gold : Theme.crimson
+                        shadowColor: Pomodoro.running ? Theme.gold : (rightBadgeMouse.containsMouse ? Theme.gold : Theme.crimson)
                         shadowX: 4
                         shadowY: 4
+                        lift: rightBadgeMouse.containsMouse ? 2 : 0
 
                         CutoutText {
                             id: rightBadgeTxt
                             anchors.horizontalCenter: parent.horizontalCenter
-                            y: -10
+                            y: rightBadgeMouse.containsMouse ? -12 : -10
+                            Behavior on y { SpringAnimation { spring: 6.2; damping: 0.34; mass: 0.6 } }
                             text: Pomodoro.running ? Pomodoro.timeText : Theme.name.toUpperCase()
                             color: Theme.gold
                             outlineColor: Theme.ink
@@ -193,9 +195,14 @@ Item {
                         }
 
                         MouseArea {
+                            id: rightBadgeMouse
                             anchors.fill: parent
+                            hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: if (Pomodoro.running) win.switchMode("pomodoro", 1)
+                            onClicked: {
+                                if (Pomodoro.running) win.switchMode("pomodoro", 1)
+                                else ShellState.openSettings("themes")
+                            }
                         }
                     }
                 }
