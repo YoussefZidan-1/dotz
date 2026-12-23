@@ -33,7 +33,6 @@ Item {
     onOutlineColorChanged: canvas.requestPaint()
     onBiteColorChanged: canvas.requestPaint()
     onLevelChanged: canvas.requestPaint()
-    onDisplayEclipseChanged: canvas.requestPaint()
     onSizeChanged: canvas.requestPaint()
 
     Canvas {
@@ -175,22 +174,7 @@ Item {
                     "...................."
                 ], pal)
 
-                // Smooth eclipse bite disc as brightness drops
-                const eat = root.displayEclipse
-                if (eat > 0.02) {
-                    const rad = width * 0.30
-                    const cy = height * 0.46
-                    const cx = width * (0.97 - eat * 0.49)
-                    ctx.save()
-                    ctx.beginPath()
-                    ctx.arc(cx, cy, rad, 0, Math.PI * 2)
-                    ctx.fillStyle = root.biteColor
-                    ctx.fill()
-                    ctx.lineWidth = Math.max(1.5, p * 0.75)
-                    ctx.strokeStyle = pal["O"]
-                    ctx.stroke()
-                    ctx.restore()
-                }
+
             } else if (root.kind === "lock") {
                 drawMap([
                     "......OOOOOOOO......",
@@ -447,6 +431,26 @@ Item {
                     "...................."
                 ], pal)
             }
+        }
+    }
+
+    // Smooth GPU eclipse disc for "sun" (0 Canvas repaints during brightness drags)
+    Item {
+        anchors.fill: parent
+        clip: true
+        visible: root.kind === "sun" && root.displayEclipse > 0.02
+
+        Rectangle {
+            readonly property real p: Math.min(parent.width, parent.height) / 20
+            readonly property real rad: parent.width * 0.30
+            x: parent.width * (0.97 - root.displayEclipse * 0.49) - rad
+            y: parent.height * 0.46 - rad
+            width: rad * 2
+            height: rad * 2
+            radius: rad
+            color: root.biteColor
+            border.color: "#080A16"
+            border.width: Math.max(1.5, p * 0.75)
         }
     }
 }

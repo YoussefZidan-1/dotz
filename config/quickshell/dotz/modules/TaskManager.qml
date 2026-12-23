@@ -113,22 +113,33 @@ FloatingWindow {
         return map
     }
 
+    property var _procMetaCache: ({})
+    onAppMetaMapChanged: _procMetaCache = ({})
+
     function matchAppMeta(procName, cmdLine) {
-        const m = win.appMetaMap
         const n = String(procName || "").toLowerCase()
         if (win.groupDenylist[n]) return null
-        if (n && m[n]) return m[n]
-        const base = n.replace(/-(bin|esr|wrapper|gui|app|electron)$/i, "")
-        if (base && !win.groupDenylist[base] && m[base]) return m[base]
-        if (cmdLine) {
+        const cKey = n + "|" + String(cmdLine || "")
+        if (win._procMetaCache[cKey] !== undefined) return win._procMetaCache[cKey]
+        const m = win.appMetaMap
+        let res = null
+        if (n && m[n]) res = m[n]
+        if (!res) {
+            const base = n.replace(/-(bin|esr|wrapper|gui|app|electron)$/i, "")
+            if (base && !win.groupDenylist[base] && m[base]) res = m[base]
+        }
+        if (!res && cmdLine) {
             const first = String(cmdLine).split(/\s+/)[0].split("/").pop().toLowerCase()
             if (first && !win.groupDenylist[first]) {
-                if (m[first]) return m[first]
-                const fb = first.replace(/-(bin|esr|wrapper|gui|app|electron)$/i, "")
-                if (fb && !win.groupDenylist[fb] && m[fb]) return m[fb]
+                if (m[first]) res = m[first]
+                else {
+                    const fb = first.replace(/-(bin|esr|wrapper|gui|app|electron)$/i, "")
+                    if (fb && !win.groupDenylist[fb] && m[fb]) res = m[fb]
+                }
             }
         }
-        return null
+        win._procMetaCache[cKey] = res
+        return res
     }
 
     function resolveProcIcon(procName, cmdLine) {
@@ -1292,7 +1303,7 @@ FloatingWindow {
                                     win.selectedPid = dRow.pid; win.selectedProcName = dRow.name
                                     if (m.button === Qt.RightButton) {
                                         const pt = mapToItem(rootFrame, m.x, m.y)
-                                        win.openContextMenu(dRow.pid, dRow.name, pt.x, pt.y)
+                                        win.openContextMenu(dRow.pid, [dRow.pid], dRow.name, pt.x, pt.y, "", false)
                                     }
                                 }
                             }

@@ -170,14 +170,38 @@ Singleton {
     }
 
     Process {
+        id: watchProc
+        running: root.open && root.updateSpeed !== "paused"
+        command: ["python3", root.probeScript, "--watch", (root.pollMs / 1000.0).toFixed(2)]
+        stdout: SplitParser {
+            splitMarker: "\n"
+            onRead: (line) => {
+                const raw = (line || "").trim()
+                if (raw.length === 0) return
+                try {
+                    root.applySnapshot(JSON.parse(raw))
+                } catch (e) {
+                    console.warn("dotz: taskmgr stream parse error:", e)
+                }
+            }
+        }
+    }
+
+    onPollMsChanged: {
+        if (watchProc.running) {
+            watchProc.running = false
+            watchProc.running = true
+        }
+    }
+
+    Process {
         id: probeProc
         stdout: StdioCollector {
             onStreamFinished: {
                 const raw = (this.text || "").trim()
                 if (raw.length === 0) return
                 try {
-                    const d = JSON.parse(raw)
-                    root.applySnapshot(d)
+                    root.applySnapshot(JSON.parse(raw))
                 } catch (e) {
                     console.warn("dotz: taskmgr probe parse error:", e)
                 }
@@ -185,17 +209,10 @@ Singleton {
         }
     }
 
-    // Grab one quick delta sample 250ms after initial baseline so CPU/Disk/Net
-    // show real live numbers immediately upon opening Task Manager!
-    Timer {
-        id: baselineKick
-        interval: 250
-        onTriggered: if (root.open) root.pollNow(false)
-    }
-
     function pollNow(forceExtras) {
         if (probeProc.running) return
-        const needEx = !!forceExtras || root.wantExtras || (root.extrasCounter % 5 === 0 && (root.currentPage === "startup" || root.currentPage === "services"))
+        const needEx = !!forceExtras || root.wantExtras || (root.currentPage === "startup" || root.currentPage === "services")
+        if (!needEx && watchProc.running) return
         root.wantExtras = false
         root.extrasCounter++
         probeProc.command = needEx
@@ -333,9 +350,15 @@ Singleton {
             cur.samples++
             hist[k] = cur
         }
-        root.appHistory = hist
         const hlist = Object.keys(hist).map(k => hist[k])
         hlist.sort((a, b) => b.cpuSum - a.cpuSum)
+        if (hlist.length > 150) {
+            const pruned = ({})
+            for (let i = 0; i < 150; i++) pruned[hlist[i].name] = hlist[i]
+            root.appHistory = pruned
+        } else {
+            root.appHistory = hist
+        }
         root.appHistoryList = hlist.slice(0, 60)
 
         // Push REAL graph samples:
@@ -360,17 +383,9 @@ Singleton {
             root.netScaleKbps = nice
             root.netHist = rawNext.map(v => Math.max(0, Math.min(100, (v / nice) * 100)))
             root.histTick++
-        } else if (root.needsBaselineKick && root.open) {
+        } else {
             root.needsBaselineKick = false
-            baselineKick.restart()
         }
-    }
-
-    Timer {
-        interval: root.pollMs
-        repeat: true
-        running: root.open && root.updateSpeed !== "paused"
-        onTriggered: root.pollNow(false)
     }
 
     function openWindow(page) {

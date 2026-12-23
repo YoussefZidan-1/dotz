@@ -1,7 +1,7 @@
 import QtQuick
 import qs.theme
 
-// Scrolling checkerboard band, a classic Mania motif.
+// Scrolling checkerboard band, pure GPU batched Rectangles (0 CPU repaints).
 Item {
     id: root
 
@@ -9,36 +9,40 @@ Item {
     property int rows: 2
     property color colorA: Theme.checkerA
     property color colorB: Theme.checkerB
-    property real speed: 14        // pixels per second, 0 = still
+    property real speed: 14
     property real shift: 0
+
+    readonly property int cols: Math.max(1, Math.ceil(width / Math.max(1, square)) + 3)
+    readonly property int rowCount: Math.max(1, rows)
 
     clip: true
     implicitHeight: square * rows
 
-    onShiftChanged: canvas.requestPaint()
-    onColorAChanged: canvas.requestPaint()
-    onColorBChanged: canvas.requestPaint()
-    onSquareChanged: canvas.requestPaint()
-    onRowsChanged: canvas.requestPaint()
-
-    Canvas {
-        id: canvas
+    Rectangle {
         anchors.fill: parent
-        onPaint: {
-            const ctx = getContext("2d")
-            const sq = root.square
-            ctx.reset()
-            if (width <= 0 || height <= 0) return
-            const cols = Math.ceil(width / sq) + 2
-            for (let r = 0; r < root.rows; r++) {
-                for (let c = -1; c < cols; c++) {
-                    ctx.fillStyle = (((c + r) % 2 + 2) % 2 === 0) ? root.colorA : root.colorB
-                    ctx.fillRect(c * sq - root.shift, r * sq, sq + 0.5, sq + 0.5)
-                }
+        color: root.colorB
+    }
+
+    Item {
+        id: strip
+        width: root.cols * root.square
+        height: root.height
+        transform: Translate { x: -root.shift }
+
+        Repeater {
+            model: root.cols * root.rowCount
+            Rectangle {
+                required property int index
+                readonly property int c: Math.floor(index / root.rowCount) - 1
+                readonly property int r: index % root.rowCount
+                visible: ((c + r) % 2 + 2) % 2 === 0
+                x: c * root.square
+                y: r * root.square
+                width: root.square + 0.5
+                height: root.square + 0.5
+                color: root.colorA
             }
         }
-        onWidthChanged: requestPaint()
-        onHeightChanged: requestPaint()
     }
 
     NumberAnimation on shift {

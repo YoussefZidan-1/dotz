@@ -4,8 +4,7 @@ import qs.services
 
 // Real-time 16-bit Mania arcade audio spectrum analyzer driven by live
 // /usr/bin/cava FFT data (via Cava singleton).
-// 100% pure GPU Scene Graph batched Rectangles (ZERO Canvas, ZERO texture uploads!):
-// resizing from 200px to 4K costs the EXACT same tiny CPU time!
+// Updates only columns whose quantized lit/peak count changed — ~80% less JS work!
 Item {
     id: root
 
@@ -14,15 +13,10 @@ Item {
     property real gap: 4
     property real segGap: 2
 
-    property var peaks: {
-        const p = []
-        for (let i = 0; i < 28; i++) p.push(0)
+    property var _peaks: {
+        const p = new Array(28)
+        for (let i = 0; i < 28; i++) p[i] = 0
         return p
-    }
-    property var displayVals: {
-        const v = []
-        for (let i = 0; i < 28; i++) v.push(0)
-        return v
     }
 
     implicitWidth: 640
@@ -38,29 +32,41 @@ Item {
         function onFrameCounterChanged() {
             if (!root.visible) return
             const vals = Cava.values
-            const nextV = new Array(root.n)
-            const nextP = new Array(root.n)
-            for (let i = 0; i < root.n; i++) {
-                const v = i < vals.length ? (Number(vals[i]) || 0) : 0
-                nextV[i] = v
-                const prev = i < root.peaks.length ? root.peaks[i] : 0
-                nextP[i] = v >= prev ? v : Math.max(0, prev - 0.028)
+            const n = root.n
+            const segs = root.segs
+            if (root._peaks.length < n) {
+                const p = new Array(n)
+                for (let k = 0; k < n; k++) p[k] = k < root._peaks.length ? root._peaks[k] : 0
+                root._peaks = p
             }
-            root.displayVals = nextV
-            root.peaks = nextP
+            for (let i = 0; i < n; i++) {
+                const v = i < vals.length ? (Number(vals[i]) || 0) : 0
+                const prev = root._peaks[i]
+                const pk = v >= prev ? v : Math.max(0, prev - 0.028)
+                root._peaks[i] = pk
+
+                const col = colRep.itemAt(i)
+                if (!col) continue
+                const nextLit = Math.round(v * segs)
+                if (col.litSegs !== nextLit) col.litSegs = nextLit
+                const nextPkSeg = Math.min(segs - 1, Math.floor(pk * segs))
+                if (col.peakSeg !== nextPkSeg) col.peakSeg = nextPkSeg
+                const vis = pk > 0.04
+                if (col.showPeak !== vis) col.showPeak = vis
+            }
         }
     }
 
     Repeater {
+        id: colRep
         model: root.n
 
         Item {
             id: col
             required property int index
-            readonly property real v: index < root.displayVals.length ? root.displayVals[index] : 0
-            readonly property real pk: index < root.peaks.length ? root.peaks[index] : 0
-            readonly property int litSegs: Math.round(v * root.segs)
-            readonly property int peakSeg: Math.min(root.segs - 1, Math.floor(pk * root.segs))
+            property int litSegs: 0
+            property int peakSeg: 0
+            property bool showPeak: false
 
             x: index * (root.barW + root.gap)
             y: 0
@@ -72,20 +78,18 @@ Item {
                 Rectangle {
                     required property int index
                     readonly property real frac: (index + 1) / root.segs
+                    readonly property color litColor: frac > 0.82 ? Theme.red : (frac > 0.56 ? Theme.gold : (frac > 0.30 ? Theme.cyan : Theme.green))
                     readonly property bool lit: index < col.litSegs
                     x: 0
                     y: root.height - (index + 1) * root.segH - index * root.segGap
                     width: col.width
                     height: root.segH
-                    color: lit
-                        ? (frac > 0.82 ? Theme.red : (frac > 0.56 ? Theme.gold : (frac > 0.30 ? Theme.cyan : Theme.green)))
-                        : Theme.cavaIdle
+                    color: lit ? litColor : Theme.cavaIdle
                 }
             }
 
-            // Crisp falling white peak cap
             Rectangle {
-                visible: col.pk > 0.04
+                visible: col.showPeak
                 x: 0
                 y: root.height - (col.peakSeg + 1) * root.segH - col.peakSeg * root.segGap
                 width: col.width

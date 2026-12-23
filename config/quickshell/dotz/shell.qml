@@ -129,7 +129,10 @@ ShellRoot {
 
     Connections {
         target: ShellState
-        function onPanelChanged() { root.updatePanelHolds() }
+        function onPanelChanged() {
+            root.updatePanelHolds()
+            if (ShellState.panel === "" && !root.anyDrawerActive) idleGcTimer.restart()
+        }
         function onDashboardTabChanged() { root.syncCava() }
         function onOsdVisibleChanged() {
             if (ShellState.osdVisible) { osdUnload.stop(); root.holdOsd = true }

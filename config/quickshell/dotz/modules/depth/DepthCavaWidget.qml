@@ -6,10 +6,8 @@ import qs.components
 import qs.services
 
 // Renders all 6 customizable Layer 2 CAVA Audio Visualizer widgets using
-// 100% PURE GPU SCENE GRAPH primitives (batched Rectangles + smooth CurveRenderer Shape).
-// ZERO software Canvas! ZERO RGBA texture uploads!
-// Full 60 FPS when audio is playing, 0% repaints in silence, and cost scales
-// ONLY with barCount — resizing from 200px to 4K takes the exact same tiny CPU time!
+// 100% PURE GPU SCENE GRAPH primitives + imperative per-column updates.
+// Zero per-frame array/string churn and zero CurveRenderer CPU tessellation!
 Item {
     id: root
 
@@ -36,7 +34,6 @@ Item {
     readonly property bool radialArt: !!(widget && widget.radialArt)
     readonly property real innerR: Math.max(8, (widget && widget.innerRadius !== undefined ? Number(widget.innerRadius) : 64) * uiScale)
 
-    // Independent per-widget CAVA DSP parameters
     readonly property real lowCut: Math.max(0, Math.min(0.48, widget && widget.cavaLowCut !== undefined ? Number(widget.cavaLowCut) : 0.0))
     readonly property real highCut: Math.max(0.52, Math.min(1.0, widget && widget.cavaHighCut !== undefined ? Number(widget.cavaHighCut) : 1.0))
     readonly property real smoothFactor: Math.max(0, Math.min(0.94, widget && widget.cavaSmooth !== undefined ? Number(widget.cavaSmooth) : 0.35))
@@ -47,7 +44,6 @@ Item {
     readonly property bool monstercat: !!(widget && widget.cavaMonstercat)
     readonly property int targetFps: Math.max(10, Math.min(120, widget && widget.cavaFramerate !== undefined ? Math.round(Number(widget.cavaFramerate)) : 60))
 
-    // Unlimited direct crisp vector size (customWidth/customHeight overrides vizWidth/vizHeight!)
     readonly property real padSubtract: (!previewMode && widget && widget.bgEnabled) ? ((Number(widget.bgPadding) || 18) * 2 + (Number(widget.bgSlant) || 0)) : 0
     readonly property real padVSubtract: (!previewMode && widget && widget.bgEnabled) ? Math.max(12, (Number(widget.bgPadding) || 18) * 1.2) : 0
     readonly property real baseW: widget && widget.vizWidth !== undefined ? Number(widget.vizWidth) : (wType === "cava_radial" ? 260 : 560)
@@ -60,18 +56,28 @@ Item {
     width: implicitWidth
     height: implicitHeight
 
-    property var smoothVals: []
-    property var peaks: []
+    property var _rawWork: []
+    property var _monoWork: []
+    property var _smoothBuf: []
+    property var _peaksBuf: []
     property double lastPaintMs: 0
     property bool _settledZero: true
 
-    readonly property var displayVals: previewMode ? computePreviewValues() : (smoothVals.length === barCount ? smoothVals : zeroArray(barCount))
-    readonly property var displayPeaks: previewMode ? displayVals : (peaks.length === barCount ? peaks : zeroArray(barCount))
+    readonly property var previewVals: previewMode ? computePreviewValues() : []
 
-    function zeroArray(n) {
-        const a = new Array(n)
-        for (let i = 0; i < n; i++) a[i] = 0
-        return a
+    function ensureBuffers(n) {
+        if (_rawWork.length !== n) {
+            _rawWork = new Array(n).fill(0)
+            _monoWork = new Array(n).fill(0)
+            const ns = new Array(n)
+            const np = new Array(n)
+            for (let i = 0; i < n; i++) {
+                ns[i] = i < _smoothBuf.length ? _smoothBuf[i] : 0
+                np[i] = i < _peaksBuf.length ? _peaksBuf[i] : 0
+            }
+            _smoothBuf = ns
+            _peaksBuf = np
+        }
     }
 
     function computePreviewValues() {
@@ -98,11 +104,68 @@ Item {
         return Theme.green
     }
 
+    function activeVals() {
+        if (root.previewMode) return root.previewVals
+        root.ensureBuffers(root.barCount)
+        return root._smoothBuf
+    }
+
+    function activePeaks() {
+        if (root.previewMode) return root.previewVals
+        root.ensureBuffers(root.barCount)
+        return root._peaksBuf
+    }
+
+    function syncRenderers() {
+        const vals = root.activeVals()
+        const pks = root.activePeaks()
+        const n = root.barCount
+
+        if (radLoader.item) {
+            const rep = radLoader.item.radRep
+            for (let i = 0; i < n; i++) {
+                const sp = rep.itemAt(i)
+                if (!sp) continue
+                const v = i < vals.length ? vals[i] : 0
+                const pk = i < pks.length ? pks[i] : 0
+                if (Math.abs(sp.v - v) > 0.002) sp.v = v
+                if (Math.abs(sp.pk - pk) > 0.002) sp.pk = pk
+            }
+        } else if (waveLoader.item) {
+            waveLoader.item.updateWave(vals)
+        } else if (horLoader.item) {
+            const rep = horLoader.item.horRep
+            for (let i = 0; i < n; i++) {
+                const r = rep.itemAt(i)
+                if (!r) continue
+                const v = i < vals.length ? vals[i] : 0
+                if (Math.abs(r.v - v) > 0.002) r.v = v
+            }
+        } else if (barsLoader.item) {
+            const bx = barsLoader.item
+            const rep = bx.colRep
+            const segs = bx.segs
+            for (let i = 0; i < n; i++) {
+                const col = rep.itemAt(i)
+                if (!col) continue
+                const v = i < vals.length ? vals[i] : 0
+                const pk = i < pks.length ? pks[i] : 0
+                const nextLit = Math.round(v * segs)
+                if (col.litSegs !== nextLit) col.litSegs = nextLit
+                const nextPkSeg = Math.min(segs - 1, Math.floor(pk * segs))
+                if (col.peakSeg !== nextPkSeg) col.peakSeg = nextPkSeg
+                const spk = pk > 0.05
+                if (col.showPk !== spk) col.showPk = spk
+            }
+        }
+    }
+
     function processFrame() {
         const src = Cava.rawValues || []
         const sLen = src.length
         const n = root.barCount
-        const raw = new Array(n)
+        root.ensureBuffers(n)
+        const raw = root._rawWork
 
         const startBin = Math.floor(root.lowCut * Math.max(0, sLen - 1))
         const endBin = Math.max(startBin + 1, Math.ceil(root.highCut * Math.max(0, sLen - 1)))
@@ -122,9 +185,9 @@ Item {
             raw[i] = Math.max(0, Math.min(1.0, v))
         }
 
-        // Optional Monstercat neighbor envelope smoothing
         if (root.monstercat && n > 2) {
-            const m = raw.slice()
+            const m = root._monoWork
+            for (let i = 0; i < n; i++) m[i] = raw[i]
             for (let a = 0; a < n; a++) {
                 let best = m[a]
                 for (let b = Math.max(0, a - 4); b <= Math.min(n - 1, a + 4); b++) {
@@ -137,32 +200,37 @@ Item {
             }
         }
 
-        const nextSmooth = new Array(n)
-        const nextPeaks = new Array(n)
+        const smoothArr = root._smoothBuf
+        const peaksArr = root._peaksBuf
         const s = root.smoothFactor
         const g = root.gravityStep
         let peakMax = 0
         for (let k = 0; k < n; k++) {
-            const prevS = k < root.smoothVals.length ? root.smoothVals[k] : 0
+            const prevS = smoothArr[k]
             const tgt = raw[k]
             let cur = tgt >= prevS
                 ? (prevS * (s * 0.45) + tgt * (1 - s * 0.45))
                 : Math.max(tgt, prevS - Math.max(g * 0.55, (prevS - tgt) * (1 - s)))
             cur = Math.max(0, Math.min(1.0, cur))
-            nextSmooth[k] = cur
+            smoothArr[k] = cur
 
-            const prevP = k < root.peaks.length ? root.peaks[k] : 0
+            const prevP = peaksArr[k]
             const pk = cur >= prevP ? cur : Math.max(0, prevP - g)
-            nextPeaks[k] = pk
+            peaksArr[k] = pk
             if (cur > peakMax) peakMax = cur
             if (pk > peakMax) peakMax = pk
         }
-        root.smoothVals = nextSmooth
-        root.peaks = nextPeaks
         root._settledZero = (peakMax < 0.004)
+        root.syncRenderers()
     }
 
-    // Smooth 60 FPS gravity settle after audio stops -> self-pauses at 0% CPU!
+    onPreviewModeChanged: Qt.callLater(root.syncRenderers)
+    onBarCountChanged: Qt.callLater(root.syncRenderers)
+    onSegmentsChanged: Qt.callLater(root.syncRenderers)
+    onMirrorYChanged: Qt.callLater(root.syncRenderers)
+    onReverseBarsChanged: if (previewMode) Qt.callLater(root.syncRenderers)
+    onMirrorXChanged: if (previewMode) Qt.callLater(root.syncRenderers)
+
     Timer {
         id: settleTimer
         interval: 16
@@ -176,7 +244,6 @@ Item {
         function onFrameCounterChanged() {
             if (!root.visible || root.previewMode) return
             if (!Cava.hasSignal && root._settledZero) return
-            // Only throttle when user explicitly picked a lower widget FPS than CAVA engine FPS
             if (root.targetFps < Cava.engineFramerate) {
                 const now = Date.now()
                 const minInterval = 1000 / Math.max(10, root.targetFps)
@@ -187,19 +254,21 @@ Item {
         }
     }
 
-    // ---- 1) SONIC RING EQ (360° RADIAL — pure GPU rotated Rectangles!) ----
+    // ---- 1) SONIC RING EQ (360° RADIAL) ----
     Loader {
+        id: radLoader
         anchors.fill: parent
         active: root.wType === "cava_radial"
+        onLoaded: Qt.callLater(root.syncRenderers)
         sourceComponent: Item {
             id: radBox
             anchors.fill: parent
+            property alias radRep: radRep
             readonly property real minSide: Math.min(width, height)
             readonly property real baseR: Math.min(minSide * 0.36, root.innerR * (minSide / Math.max(1, 260 * root.uiScale)))
             readonly property real maxLen: Math.max(6, minSide * 0.48 - baseR)
             readonly property real barW: Math.max(2, (2 * Math.PI * baseR / root.barCount) - root.barGap * 0.65)
 
-            // Ring outline (centered on baseR to match original Canvas stroke)
             Rectangle {
                 anchors.centerIn: parent
                 readonly property real lw: Math.max(1.5, 2.2 * root.uiScale)
@@ -212,12 +281,13 @@ Item {
             }
 
             Repeater {
+                id: radRep
                 model: root.barCount
                 Item {
                     id: spoke
                     required property int index
-                    readonly property real v: index < root.displayVals.length ? root.displayVals[index] : 0
-                    readonly property real pk: index < root.displayPeaks.length ? root.displayPeaks[index] : 0
+                    property real v: root.previewMode && index < root.previewVals.length ? root.previewVals[index] : 0
+                    property real pk: v
                     readonly property real angDeg: (index / root.barCount) * 360 - 90
                     x: radBox.width / 2
                     y: radBox.height / 2
@@ -246,56 +316,65 @@ Item {
         }
     }
 
-    // ---- 2) CYBER WAVE (smooth curved GPU CurveRenderer + LinearGradient!) ----
+    // ---- 2) CYBER WAVE (smooth midpoint-interpolated GPU PathPolyline — zero CurveRenderer!) ----
     Loader {
+        id: waveLoader
         anchors.fill: parent
         active: root.wType === "cava_wave"
+        onLoaded: Qt.callLater(root.syncRenderers)
         sourceComponent: Item {
             id: waveBox
             anchors.fill: parent
             readonly property real baseLine: root.mirrorY ? height / 2 : height - 4
             readonly property real ampScale: root.mirrorY ? (height * 0.46) : (height * 0.88)
 
-            function buildWaveSvg(sign) {
-                const vals = root.displayVals
+            function buildWavePoints(vals, sign) {
                 const n = vals.length
-                if (n < 2) return ""
+                if (n < 2) return []
                 const w = Math.max(1, waveBox.width)
                 const step = w / (n - 1)
                 const bl = waveBox.baseLine
                 const amp = waveBox.ampScale
-                let d = "M 0 " + bl.toFixed(1)
-                for (let i = 0; i < n; i++) {
+                const pts = [Qt.point(0, bl)]
+                let prevX = 0
+                let prevY = bl - sign * amp * vals[0]
+                pts.push(Qt.point(0, prevY))
+                for (let i = 1; i < n; i++) {
                     const px = i * step
                     const py = bl - sign * amp * vals[i]
-                    if (i === 0) {
-                        d += " L " + px.toFixed(1) + " " + py.toFixed(1)
-                    } else {
-                        const ppx = (i - 1) * step
-                        const ppy = bl - sign * amp * vals[i - 1]
-                        const mx = (ppx + px) * 0.5
-                        const my = (ppy + py) * 0.5
-                        d += " Q " + ppx.toFixed(1) + " " + ppy.toFixed(1) + " " + mx.toFixed(1) + " " + my.toFixed(1)
-                    }
+                    const mx = (prevX + px) * 0.5
+                    const my = (prevY + py) * 0.5
+                    const last = pts[pts.length - 1]
+                    pts.push(Qt.point(0.25 * last.x + 0.5 * prevX + 0.25 * mx, 0.25 * last.y + 0.5 * prevY + 0.25 * my))
+                    pts.push(Qt.point(mx, my))
+                    prevX = px
+                    prevY = py
                 }
                 const lastY = bl - sign * amp * vals[n - 1]
-                d += " L " + w.toFixed(1) + " " + lastY.toFixed(1) + " L " + w.toFixed(1) + " " + bl.toFixed(1) + " Z"
-                return d
+                pts.push(Qt.point(w, lastY))
+                pts.push(Qt.point(w, bl))
+                pts.push(Qt.point(0, bl))
+                return pts
             }
 
-            readonly property string topSvg: buildWaveSvg(1)
-            readonly property string botSvg: root.mirrorY ? buildWaveSvg(-1) : ""
+            function updateWave(vals) {
+                topPoly.path = buildWavePoints(vals, 1)
+                if (root.mirrorY) botPoly.path = buildWavePoints(vals, -1)
+            }
+
+            onWidthChanged: updateWave(root.activeVals())
+            onHeightChanged: updateWave(root.activeVals())
+            Component.onCompleted: updateWave(root.activeVals())
 
             Shape {
                 anchors.fill: parent
-                preferredRendererType: Shape.CurveRenderer
                 ShapePath {
                     fillColor: "transparent"
                     strokeColor: root.colorMode === "solid" ? Theme.white : (root.colorMode === "rainbow" ? Theme.cyan : root.col2)
                     strokeWidth: Math.max(2, root.outW > 0 ? root.outW : 3 * root.uiScale)
                     joinStyle: ShapePath.RoundJoin
                     fillGradient: root.waveFill ? topGrad : null
-                    PathSvg { path: waveBox.topSvg }
+                    PathPolyline { id: topPoly; path: [] }
                 }
                 ShapePath {
                     fillColor: "transparent"
@@ -303,7 +382,7 @@ Item {
                     strokeWidth: root.mirrorY ? Math.max(2, root.outW > 0 ? root.outW : 3 * root.uiScale) : 0
                     joinStyle: ShapePath.RoundJoin
                     fillGradient: (root.mirrorY && root.waveFill) ? botGrad : null
-                    PathSvg { path: waveBox.botSvg }
+                    PathPolyline { id: botPoly; path: [] }
                 }
             }
 
@@ -326,13 +405,16 @@ Item {
         }
     }
 
-    // ---- 3) HORIZON PULSE LINE (1 GPU Rectangle per bar!) ----
+    // ---- 3) HORIZON PULSE LINE ----
     Loader {
+        id: horLoader
         anchors.fill: parent
         active: root.wType === "cava_horizon"
+        onLoaded: Qt.callLater(root.syncRenderers)
         sourceComponent: Item {
             id: horBox
             anchors.fill: parent
+            property alias horRep: horRep
             readonly property real barW: Math.max(2, (width - root.barGap * (root.barCount - 1)) / root.barCount)
 
             Rectangle {
@@ -343,10 +425,11 @@ Item {
             }
 
             Repeater {
+                id: horRep
                 model: root.barCount
                 Rectangle {
                     required property int index
-                    readonly property real v: index < root.displayVals.length ? root.displayVals[index] : 0
+                    property real v: root.previewMode && index < root.previewVals.length ? root.previewVals[index] : 0
                     readonly property real halfH: Math.max(2, v * (horBox.height * 0.46))
                     readonly property color barCol: root.barColor(v, index, root.barCount)
                     x: index * (horBox.barW + root.barGap)
@@ -362,13 +445,16 @@ Item {
         }
     }
 
-    // ---- 4) BARS / MIRROR / MATRIX BLOCKS (batched pure GPU Rectangles — 1 draw call!) ----
+    // ---- 4) BARS / MIRROR / MATRIX BLOCKS ----
     Loader {
+        id: barsLoader
         anchors.fill: parent
         active: root.wType !== "cava_radial" && root.wType !== "cava_wave" && root.wType !== "cava_horizon"
+        onLoaded: Qt.callLater(root.syncRenderers)
         sourceComponent: Item {
             id: barsBox
             anchors.fill: parent
+            property alias colRep: barColRep
             readonly property int n: root.barCount
             readonly property real barW: Math.max(2, (width - root.barGap * (n - 1)) / n)
             readonly property int segs: root.mirrorY ? Math.max(3, Math.floor(root.segments / 2)) : root.segments
@@ -377,27 +463,26 @@ Item {
             readonly property bool isBlocks: root.wType === "cava_blocks"
 
             Repeater {
+                id: barColRep
                 model: barsBox.n
                 Item {
                     id: col
                     required property int index
-                    readonly property real v: index < root.displayVals.length ? root.displayVals[index] : 0
-                    readonly property real pk: index < root.displayPeaks.length ? root.displayPeaks[index] : 0
-                    readonly property int lit: Math.round(v * barsBox.segs)
-                    readonly property int peakSeg: Math.min(barsBox.segs - 1, Math.floor(pk * barsBox.segs))
+                    property int litSegs: root.previewMode && index < root.previewVals.length ? Math.round(root.previewVals[index] * barsBox.segs) : 0
+                    property int peakSeg: Math.min(barsBox.segs - 1, Math.max(0, litSegs - 1))
+                    property bool showPk: root.previewMode && litSegs > 0
 
                     x: index * (barsBox.barW + root.barGap)
                     y: 0
                     width: barsBox.barW
                     height: barsBox.height
 
-                    // Upper / standard LED segments (exact uniform spacing, zero rounding overlap!)
                     Repeater {
                         model: barsBox.segs
                         Rectangle {
                             required property int index
                             readonly property real frac: (index + 1) / barsBox.segs
-                            readonly property bool isLit: index < col.lit
+                            readonly property bool isLit: index < col.litSegs
                             readonly property color segCol: root.barColor(frac, col.index, barsBox.n)
                             visible: isLit || (barsBox.isBlocks && !root.previewMode)
                             x: 0
@@ -413,13 +498,12 @@ Item {
                         }
                     }
 
-                    // Mirrored lower LED segments (only instantiated when mirrorY is true!)
                     Repeater {
                         model: root.mirrorY ? barsBox.segs : 0
                         Rectangle {
                             required property int index
                             readonly property real frac: (index + 1) / barsBox.segs
-                            readonly property bool isLit: index < col.lit
+                            readonly property bool isLit: index < col.litSegs
                             readonly property color segCol: root.barColor(frac, col.index, barsBox.n)
                             visible: isLit || (barsBox.isBlocks && !root.previewMode)
                             x: 0
@@ -433,9 +517,8 @@ Item {
                         }
                     }
 
-                    // Quiet baseline dot when column is at 0
                     Rectangle {
-                        visible: col.lit === 0 && !root.previewMode
+                        visible: col.litSegs === 0 && !root.previewMode
                         x: 0
                         y: root.mirrorY ? (barsBox.height / 2 - 1) : (barsBox.height - 3)
                         width: col.width
@@ -443,9 +526,8 @@ Item {
                         color: Qt.rgba(1, 1, 1, 0.22)
                     }
 
-                    // Crisp white peak cap (upper)
                     Rectangle {
-                        visible: root.showPeaks && col.pk > 0.05
+                        visible: root.showPeaks && col.showPk
                         x: 0
                         y: root.mirrorY
                             ? (barsBox.height / 2 - (col.peakSeg + 1) * barsBox.segH - col.peakSeg * root.segGap)
@@ -455,9 +537,8 @@ Item {
                         color: Theme.white
                     }
 
-                    // Crisp white peak cap (lower mirror)
                     Rectangle {
-                        visible: root.mirrorY && root.showPeaks && col.pk > 0.05
+                        visible: root.mirrorY && root.showPeaks && col.showPk
                         readonly property real capH: Math.max(2, barsBox.segH * 0.55)
                         x: 0
                         y: barsBox.height / 2 + col.peakSeg * (barsBox.segH + root.segGap) + barsBox.segH - capH
@@ -470,7 +551,6 @@ Item {
         }
     }
 
-    // Optional center album art disc inside Sonic Ring EQ (true circular clip + capped sourceSize!)
     ClippingRectangle {
         visible: root.wType === "cava_radial" && root.radialArt
         anchors.centerIn: parent

@@ -147,7 +147,7 @@ Item {
                 padding: Math.round(Math.max(12, Math.min(22, 20 * win.uiScale)))
                 borderWidth: win.uiScale < 0.8 ? 3 : 4
                 shadowSize: Math.max(5, Math.round(8 * win.uiScale))
-                animActive: win.shown || win.keepOpen
+                animActive: win.shown
                 shadowSlideX: win.entered ? 0 : 28
                 shadowSlideY: win.entered ? 0 : 18
                 shadowScale: win.entered ? 1.0 : 0.96

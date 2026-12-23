@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 import Quickshell.Widgets
 import qs.theme
 import qs.components
@@ -138,16 +139,21 @@ Item {
             width: Math.round(28 * root.uiScale); height: width; radius: width / 2
             color: pM.containsMouse ? root.col1 : Qt.alpha(Theme.ink, 0.72)
             border.color: root.col1; border.width: 1.5
-            Canvas {
+            Item {
+                id: prevIc
                 anchors.centerIn: parent
                 width: Math.round(12 * root.uiScale); height: width
                 readonly property color ic: pM.containsMouse ? Theme.ink : Theme.white
-                onIcChanged: requestPaint()
-                onPaint: {
-                    const ctx = getContext("2d"); ctx.reset(); ctx.fillStyle = ic
-                    const w = width, h = height
-                    ctx.fillRect(w * 0.10, h * 0.18, w * 0.16, h * 0.64)
-                    ctx.beginPath(); ctx.moveTo(w * 0.88, h * 0.16); ctx.lineTo(w * 0.30, h * 0.50); ctx.lineTo(w * 0.88, h * 0.84); ctx.closePath(); ctx.fill()
+                Rectangle { x: prevIc.width * 0.10; y: prevIc.height * 0.18; width: prevIc.width * 0.16; height: prevIc.height * 0.64; color: prevIc.ic }
+                Shape {
+                    anchors.fill: parent
+                    ShapePath {
+                        fillColor: prevIc.ic; strokeWidth: 0
+                        startX: prevIc.width * 0.88; startY: prevIc.height * 0.16
+                        PathLine { x: prevIc.width * 0.30; y: prevIc.height * 0.50 }
+                        PathLine { x: prevIc.width * 0.88; y: prevIc.height * 0.84 }
+                        PathLine { x: prevIc.width * 0.88; y: prevIc.height * 0.16 }
+                    }
                 }
             }
             MouseArea { id: pM; anchors.fill: parent; enabled: !root.previewMode; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Media.previous() }
@@ -156,19 +162,21 @@ Item {
             width: Math.round(32 * root.uiScale); height: width; radius: width / 2
             color: tM.containsMouse ? Theme.gold : root.col1
             border.color: Theme.ink; border.width: 2
-            Canvas {
+            Item {
+                id: togIc
                 anchors.centerIn: parent
                 width: Math.round(13 * root.uiScale); height: width
-                readonly property bool isP: root.isPlaying
-                onIsPChanged: requestPaint()
-                onPaint: {
-                    const ctx = getContext("2d"); ctx.reset(); ctx.fillStyle = Theme.ink
-                    const w = width, h = height
-                    if (isP) {
-                        ctx.fillRect(w * 0.18, h * 0.14, w * 0.24, h * 0.72)
-                        ctx.fillRect(w * 0.58, h * 0.14, w * 0.24, h * 0.72)
-                    } else {
-                        ctx.beginPath(); ctx.moveTo(w * 0.24, h * 0.12); ctx.lineTo(w * 0.88, h * 0.50); ctx.lineTo(w * 0.24, h * 0.88); ctx.closePath(); ctx.fill()
+                Rectangle { visible: root.isPlaying; x: togIc.width * 0.18; y: togIc.height * 0.14; width: togIc.width * 0.24; height: togIc.height * 0.72; color: Theme.ink }
+                Rectangle { visible: root.isPlaying; x: togIc.width * 0.58; y: togIc.height * 0.14; width: togIc.width * 0.24; height: togIc.height * 0.72; color: Theme.ink }
+                Shape {
+                    visible: !root.isPlaying
+                    anchors.fill: parent
+                    ShapePath {
+                        fillColor: Theme.ink; strokeWidth: 0
+                        startX: togIc.width * 0.24; startY: togIc.height * 0.12
+                        PathLine { x: togIc.width * 0.88; y: togIc.height * 0.50 }
+                        PathLine { x: togIc.width * 0.24; y: togIc.height * 0.88 }
+                        PathLine { x: togIc.width * 0.24; y: togIc.height * 0.12 }
                     }
                 }
             }
@@ -178,16 +186,21 @@ Item {
             width: Math.round(28 * root.uiScale); height: width; radius: width / 2
             color: nM.containsMouse ? root.col1 : Qt.alpha(Theme.ink, 0.72)
             border.color: root.col1; border.width: 1.5
-            Canvas {
+            Item {
+                id: nextIc
                 anchors.centerIn: parent
                 width: Math.round(12 * root.uiScale); height: width
                 readonly property color ic: nM.containsMouse ? Theme.ink : Theme.white
-                onIcChanged: requestPaint()
-                onPaint: {
-                    const ctx = getContext("2d"); ctx.reset(); ctx.fillStyle = ic
-                    const w = width, h = height
-                    ctx.fillRect(w * 0.74, h * 0.18, w * 0.16, h * 0.64)
-                    ctx.beginPath(); ctx.moveTo(w * 0.12, h * 0.16); ctx.lineTo(w * 0.70, h * 0.50); ctx.lineTo(w * 0.12, h * 0.84); ctx.closePath(); ctx.fill()
+                Rectangle { x: nextIc.width * 0.74; y: nextIc.height * 0.18; width: nextIc.width * 0.16; height: nextIc.height * 0.64; color: nextIc.ic }
+                Shape {
+                    anchors.fill: parent
+                    ShapePath {
+                        fillColor: nextIc.ic; strokeWidth: 0
+                        startX: nextIc.width * 0.12; startY: nextIc.height * 0.16
+                        PathLine { x: nextIc.width * 0.70; y: nextIc.height * 0.50 }
+                        PathLine { x: nextIc.width * 0.12; y: nextIc.height * 0.84 }
+                        PathLine { x: nextIc.width * 0.12; y: nextIc.height * 0.16 }
+                    }
                 }
             }
             MouseArea { id: nM; anchors.fill: parent; enabled: !root.previewMode; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Media.next() }

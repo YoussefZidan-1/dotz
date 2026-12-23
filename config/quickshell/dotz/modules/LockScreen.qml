@@ -412,28 +412,19 @@ Item {
                     Behavior on scale { NumberAnimation { duration: win.unlocking ? 500 : 680; easing.type: Easing.OutExpo } }
                     Behavior on opacity { NumberAnimation { duration: win.unlocking ? 440 : 520; easing.type: Easing.OutCubic } }
 
-                    // Outer slate-blue dashed ring
+                    // Outer slate-blue dashed ring (pure GPU Shape, zero 740x740 Canvas FBO)
                     Item {
+                        id: outerLockRing
                         anchors.fill: parent
-                        Canvas {
+                        readonly property real cx: width / 2
+                        readonly property real r: width * 0.46
+                        readonly property real lw: Math.max(8, width * 0.018)
+                        Shape {
                             anchors.fill: parent
-                            onWidthChanged: requestPaint()
-                            onPaint: {
-                                const ctx = getContext("2d")
-                                ctx.reset()
-                                const cx = width / 2
-                                const r = width * 0.46
-                                const lw = Math.max(8, width * 0.018)
-                                ctx.strokeStyle = Theme.ringSlate
-                                ctx.lineWidth = lw
-                                for (let i = 0; i < 4; i++) {
-                                    const a0 = i * (Math.PI / 2) + 0.16
-                                    const a1 = (i + 1) * (Math.PI / 2) - 0.16
-                                    ctx.beginPath()
-                                    ctx.arc(cx, cx, r, a0, a1)
-                                    ctx.stroke()
-                                }
-                            }
+                            ShapePath { fillColor: "transparent"; strokeColor: Theme.ringSlate; strokeWidth: outerLockRing.lw; capStyle: ShapePath.FlatCap; PathAngleArc { centerX: outerLockRing.cx; centerY: outerLockRing.cx; radiusX: outerLockRing.r; radiusY: outerLockRing.r; startAngle: 9.167; sweepAngle: 71.665 } }
+                            ShapePath { fillColor: "transparent"; strokeColor: Theme.ringSlate; strokeWidth: outerLockRing.lw; capStyle: ShapePath.FlatCap; PathAngleArc { centerX: outerLockRing.cx; centerY: outerLockRing.cx; radiusX: outerLockRing.r; radiusY: outerLockRing.r; startAngle: 99.167; sweepAngle: 71.665 } }
+                            ShapePath { fillColor: "transparent"; strokeColor: Theme.ringSlate; strokeWidth: outerLockRing.lw; capStyle: ShapePath.FlatCap; PathAngleArc { centerX: outerLockRing.cx; centerY: outerLockRing.cx; radiusX: outerLockRing.r; radiusY: outerLockRing.r; startAngle: 189.167; sweepAngle: 71.665 } }
+                            ShapePath { fillColor: "transparent"; strokeColor: Theme.ringSlate; strokeWidth: outerLockRing.lw; capStyle: ShapePath.FlatCap; PathAngleArc { centerX: outerLockRing.cx; centerY: outerLockRing.cx; radiusX: outerLockRing.r; radiusY: outerLockRing.r; startAngle: 279.167; sweepAngle: 71.665 } }
                         }
                         RotationAnimation on rotation {
                             from: 0; to: 360; duration: 42000; loops: Animation.Infinite
@@ -441,29 +432,20 @@ Item {
                         }
                     }
 
-                    // Inner golden-amber segmented ring
+                    // Inner golden-amber segmented ring (pure GPU Shape)
                     Item {
+                        id: innerLockRing
                         anchors.centerIn: parent
                         width: parent.width * 0.74
                         height: width
-                        Canvas {
+                        readonly property real cx: width / 2
+                        readonly property real r: width * 0.45
+                        readonly property real lw: Math.max(10, width * 0.028)
+                        Shape {
                             anchors.fill: parent
-                            onWidthChanged: requestPaint()
-                            onPaint: {
-                                const ctx = getContext("2d")
-                                ctx.reset()
-                                const cx = width / 2
-                                const r = width * 0.45
-                                const lw = Math.max(10, width * 0.028)
-                                ctx.strokeStyle = Theme.ringAmber
-                                ctx.lineWidth = lw
-                                const segs = [[0.08, 0.72], [1.05, 1.70], [2.05, 2.75]]
-                                for (let i = 0; i < segs.length; i++) {
-                                    ctx.beginPath()
-                                    ctx.arc(cx, cx, r, segs[i][0] * Math.PI * 0.67, segs[i][1] * Math.PI * 0.67)
-                                    ctx.stroke()
-                                }
-                            }
+                            ShapePath { fillColor: "transparent"; strokeColor: Theme.ringAmber; strokeWidth: innerLockRing.lw; capStyle: ShapePath.FlatCap; PathAngleArc { centerX: innerLockRing.cx; centerY: innerLockRing.cx; radiusX: innerLockRing.r; radiusY: innerLockRing.r; startAngle: 9.648; sweepAngle: 77.184 } }
+                            ShapePath { fillColor: "transparent"; strokeColor: Theme.ringAmber; strokeWidth: innerLockRing.lw; capStyle: ShapePath.FlatCap; PathAngleArc { centerX: innerLockRing.cx; centerY: innerLockRing.cx; radiusX: innerLockRing.r; radiusY: innerLockRing.r; startAngle: 126.63; sweepAngle: 78.39 } }
+                            ShapePath { fillColor: "transparent"; strokeColor: Theme.ringAmber; strokeWidth: innerLockRing.lw; capStyle: ShapePath.FlatCap; PathAngleArc { centerX: innerLockRing.cx; centerY: innerLockRing.cx; radiusX: innerLockRing.r; radiusY: innerLockRing.r; startAngle: 247.23; sweepAngle: 84.42 } }
                         }
                         RotationAnimation on rotation {
                             from: 360; to: 0; duration: 24000; loops: Animation.Infinite

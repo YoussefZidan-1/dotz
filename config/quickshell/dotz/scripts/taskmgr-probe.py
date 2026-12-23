@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 
 def read_text(path):
@@ -314,10 +315,11 @@ def get_services():
     return svcs[:120]
 
 
-def main():
-    include_extras = "--extras" in sys.argv
+def collect_snapshot(include_extras=False, static_cpu=None):
     cpu_total, cpu_idle = get_cpu_stat()
-    cpu_model, cpu_ghz, cpu_cores = get_cpu_info()
+    if static_cpu is None:
+        static_cpu = get_cpu_info()
+    cpu_model, cpu_ghz, cpu_cores = static_cpu
     disk_r, disk_w, disk_io_ms = get_disk_io()
     net_rx, net_tx, net_iface = get_net_io()
     procs, threads = get_processes()
@@ -344,7 +346,30 @@ def main():
     if include_extras:
         payload["startup"] = get_startup_apps()
         payload["services"] = get_services()
-    print(json.dumps(payload, separators=(",", ":")))
+    return payload
+
+
+def main():
+    include_extras = "--extras" in sys.argv
+    if "--watch" in sys.argv:
+        idx = sys.argv.index("--watch")
+        try:
+            interval = max(0.25, float(sys.argv[idx + 1])) if idx + 1 < len(sys.argv) else 1.0
+        except ValueError:
+            interval = 1.0
+        static_cpu = get_cpu_info()
+        try:
+            print(json.dumps(collect_snapshot(include_extras, static_cpu), separators=(",", ":")), flush=True)
+            if interval > 0.30:
+                time.sleep(0.25)
+                print(json.dumps(collect_snapshot(False, static_cpu), separators=(",", ":")), flush=True)
+            while True:
+                time.sleep(interval)
+                print(json.dumps(collect_snapshot(False, static_cpu), separators=(",", ":")), flush=True)
+        except BrokenPipeError:
+            return
+    else:
+        print(json.dumps(collect_snapshot(include_extras), separators=(",", ":")))
 
 
 if __name__ == "__main__":

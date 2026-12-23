@@ -1,9 +1,9 @@
 import QtQuick
+import QtQuick.Shapes
 import qs.theme
 
-// Procedural deep-space diagonal-right-cut viewport inspired by the left window
-// of the Sonic Mania Main Menu. Drawn completely in QML (no image files) with
-// gentle retro twinkling pixel stars and 4-point sparkle glints.
+// Procedural deep-space diagonal-right-cut viewport rendered 100% with GPU
+// Shape primitives (zero full-viewport Canvas RAM/VRAM buffer!).
 Item {
     id: root
 
@@ -16,78 +16,90 @@ Item {
 
     readonly property real effectiveCut: Math.min(root.cut, root.width * 0.42)
 
-    Connections {
-        target: Theme
-        function onTransitionTokenChanged() { bgCanvas.requestPaint() }
-    }
-
-    // Static deep-space backdrop + faint distant pixel stars drawn once
-    Canvas {
-        id: bgCanvas
+    Shape {
+        id: bgShape
         anchors.fill: parent
-        onWidthChanged: requestPaint()
-        onHeightChanged: requestPaint()
+        visible: width > 10 && height > 10
 
-        onPaint: {
-            const ctx = getContext("2d")
-            const w = width
-            const h = height
-            ctx.reset()
-            if (w <= 10 || h <= 10) return
+        readonly property real w: width
+        readonly property real h: height
+        readonly property real c: root.effectiveCut
+        readonly property real bw: root.borderWidth
+        readonly property real b: bw * 0.5
 
-            const c = root.effectiveCut
-
-            ctx.save()
-            ctx.beginPath()
-            ctx.moveTo(0, 0)
-            ctx.lineTo(w, 0)
-            ctx.lineTo(Math.max(0, w - c), h)
-            ctx.lineTo(0, h)
-            ctx.closePath()
-            ctx.fillStyle = root.fill
-            ctx.fill()
-            ctx.clip()
-
-            // Subtle deep-indigo horizon bands (static retro gradient steps)
-            ctx.fillStyle = Theme.spaceTop
-            ctx.fillRect(0, h * 0.60, w, h * 0.40)
-            ctx.fillStyle = Theme.spaceBottom
-            ctx.fillRect(0, h * 0.78, w, h * 0.22)
-
-            // Faint static distant starfield
+        readonly property var starSvgs: {
+            if (w <= 10 || h <= 10) return ["", "", "", "", ""]
+            const buckets = ["", "", "", "", ""]
             let seed = 4219
             function rand() {
                 seed = (seed * 16807) % 2147483647
                 return (seed - 1) / 2147483646
             }
-            const starColors = ["#2438C8", "#4838D8", "#2B88DD", "#7A8CE0", "#C8D4FF"]
             for (let i = 0; i < 88; i++) {
                 const sx = Math.floor(rand() * w / 2) * 2
                 const sy = Math.floor(rand() * h / 2) * 2
-                ctx.fillStyle = starColors[Math.floor(rand() * starColors.length)]
-                const big = rand() > 0.86
-                ctx.fillRect(sx, sy, big ? 3 : 2, big ? 3 : 2)
+                const ci = Math.floor(rand() * 5)
+                const sz = rand() > 0.86 ? 3 : 2
+                const edgeX = w - c * ((sy + sz) / h)
+                if (sx + sz <= edgeX) {
+                    buckets[ci] += "M " + sx + " " + sy + " h " + sz + " v " + sz + " h -" + sz + " Z "
+                }
             }
+            return buckets
+        }
 
-            ctx.restore()
+        // Deep-space diagonal fill
+        ShapePath {
+            fillColor: root.fill; strokeWidth: 0
+            startX: 0; startY: 0
+            PathLine { x: bgShape.w; y: 0 }
+            PathLine { x: Math.max(0, bgShape.w - bgShape.c); y: bgShape.h }
+            PathLine { x: 0; y: bgShape.h }
+            PathLine { x: 0; y: 0 }
+        }
 
-            // Thick crisp black border around the diagonal viewport
-            const bw = root.borderWidth
-            const b = bw / 2
-            ctx.beginPath()
-            ctx.moveTo(b, b)
-            ctx.lineTo(w - b, b)
-            ctx.lineTo(Math.max(b, w - c - b), h - b)
-            ctx.lineTo(b, h - b)
-            ctx.closePath()
-            ctx.lineWidth = bw
-            ctx.strokeStyle = root.borderColor
-            ctx.lineJoin = "miter"
-            ctx.stroke()
+        // Horizon band 1 (clipped cleanly to diagonal)
+        ShapePath {
+            fillColor: Theme.spaceTop; strokeWidth: 0
+            startX: 0; startY: bgShape.h * 0.60
+            PathLine { x: Math.max(0, bgShape.w - bgShape.c * 0.60); y: bgShape.h * 0.60 }
+            PathLine { x: Math.max(0, bgShape.w - bgShape.c); y: bgShape.h }
+            PathLine { x: 0; y: bgShape.h }
+            PathLine { x: 0; y: bgShape.h * 0.60 }
+        }
+
+        // Horizon band 2
+        ShapePath {
+            fillColor: Theme.spaceBottom; strokeWidth: 0
+            startX: 0; startY: bgShape.h * 0.78
+            PathLine { x: Math.max(0, bgShape.w - bgShape.c * 0.78); y: bgShape.h * 0.78 }
+            PathLine { x: Math.max(0, bgShape.w - bgShape.c); y: bgShape.h }
+            PathLine { x: 0; y: bgShape.h }
+            PathLine { x: 0; y: bgShape.h * 0.78 }
+        }
+
+        // 88 static retro pixel stars batched by color
+        ShapePath { fillColor: "#2438C8"; strokeWidth: 0; PathSvg { path: bgShape.starSvgs[0] } }
+        ShapePath { fillColor: "#4838D8"; strokeWidth: 0; PathSvg { path: bgShape.starSvgs[1] } }
+        ShapePath { fillColor: "#2B88DD"; strokeWidth: 0; PathSvg { path: bgShape.starSvgs[2] } }
+        ShapePath { fillColor: "#7A8CE0"; strokeWidth: 0; PathSvg { path: bgShape.starSvgs[3] } }
+        ShapePath { fillColor: "#C8D4FF"; strokeWidth: 0; PathSvg { path: bgShape.starSvgs[4] } }
+
+        // Thick crisp border
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: root.borderColor
+            strokeWidth: bgShape.bw
+            joinStyle: ShapePath.MiterJoin
+            startX: bgShape.b; startY: bgShape.b
+            PathLine { x: bgShape.w - bgShape.b; y: bgShape.b }
+            PathLine { x: Math.max(bgShape.b, bgShape.w - bgShape.c - bgShape.b); y: bgShape.h - bgShape.b }
+            PathLine { x: bgShape.b; y: bgShape.h - bgShape.b }
+            PathLine { x: bgShape.b; y: bgShape.b }
         }
     }
 
-    // Subtle twinkling retro pixel stars (all kept strictly inside the diagonal cut)
+    // Subtle twinkling retro pixel stars
     Repeater {
         model: [
             { fx: 0.08, fy: 0.10, sz: 3, col: "#4BC8FF", dur: 1900, pause: 200, minOp: 0.22 },
@@ -109,7 +121,6 @@ Item {
 
         Rectangle {
             required property var modelData
-            // Stay safely left of the diagonal right edge
             readonly property real maxX: Math.max(12, root.width - root.effectiveCut * modelData.fy - 14)
             x: Math.min(maxX, Math.round(root.width * modelData.fx))
             y: Math.round(root.height * modelData.fy)
@@ -128,7 +139,7 @@ Item {
         }
     }
 
-    // Signature Sonic Mania 4-point retro sparkle glints with gentle pulse glow
+    // Signature Sonic Mania 4-point retro sparkle glints
     Repeater {
         model: [
             { fx: 0.14, fy: 0.20, arm: 9,  col: "#6E55FF", dur: 2200, pause: 100 },
@@ -149,27 +160,9 @@ Item {
             opacity: 0.42
             scale: 0.80
 
-            // Horizontal beam
-            Rectangle {
-                anchors.centerIn: parent
-                width: parent.width
-                height: 3
-                color: sparkle.modelData.col
-            }
-            // Vertical beam
-            Rectangle {
-                anchors.centerIn: parent
-                width: 3
-                height: parent.height
-                color: sparkle.modelData.col
-            }
-            // Crisp white pixel core
-            Rectangle {
-                anchors.centerIn: parent
-                width: 5
-                height: 5
-                color: Theme.white
-            }
+            Rectangle { anchors.centerIn: parent; width: parent.width; height: 3; color: sparkle.modelData.col }
+            Rectangle { anchors.centerIn: parent; width: 3; height: parent.height; color: sparkle.modelData.col }
+            Rectangle { anchors.centerIn: parent; width: 5; height: 5; color: Theme.white }
 
             SequentialAnimation {
                 loops: Animation.Infinite

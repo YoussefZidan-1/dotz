@@ -1,10 +1,9 @@
 import QtQuick
+import QtQuick.Shapes
 import qs.theme
 
 // Expressive Sonic Mania morphing PLAY <-> PAUSE button!
-// Smoothly interpolates two 4-vertex polygons so the solid ▶ triangle splits
-// apart into two ❚❚ pause bars (and merges right back into ▶) with OutBack
-// spring overshoot, crisp black outline, and crimson hover under-bar.
+// Pure GPU vector Shape (zero Canvas FBOs or CPU rasterization).
 Item {
     id: root
 
@@ -21,7 +20,6 @@ Item {
     readonly property bool hovered: mouse.containsMouse && enabled
     readonly property bool held: mouse.pressed && enabled
 
-    // Continuous morph parameter: 0 = PLAY triangle, 1 = PAUSE twin bars
     property real morph: playing ? 1.0 : 0.0
     Behavior on morph {
         NumberAnimation {
@@ -31,15 +29,10 @@ Item {
         }
     }
 
-    onMorphChanged: iconCanvas.requestPaint()
-    onHoveredChanged: iconCanvas.requestPaint()
-    onEnabledChanged: iconCanvas.requestPaint()
-
     implicitWidth: barWidth + shadowSize
     implicitHeight: barHeight + 14
     opacity: enabled ? 1.0 : 0.45
 
-    // Main black slanted bar anchored bottom so morphing shape pops above!
     Slant {
         id: bar
         anchors.left: parent.left
@@ -58,9 +51,8 @@ Item {
         lift: root.held ? -2 : (root.hovered ? 3 : 0)
     }
 
-    // Morphing geometric shape floating slightly above the bar edge!
-    Canvas {
-        id: iconCanvas
+    Item {
+        id: iconBox
         width: root.iconSize + 10
         height: root.iconSize + 10
         anchors.horizontalCenter: bar.horizontalCenter
@@ -72,101 +64,120 @@ Item {
         Behavior on y { SpringAnimation { spring: 6.2; damping: 0.34 } }
         Behavior on scale { SpringAnimation { spring: 6.0; damping: 0.32 } }
 
-        onWidthChanged: requestPaint()
-        onHeightChanged: requestPaint()
+        Item {
+            id: iconInner
+            anchors.fill: parent
+            readonly property real s: Math.min(width, height) - 10
+            readonly property real ox: (width - s) / 2
+            readonly property real oy: (height - s) / 2
+            readonly property real t: Math.max(0, Math.min(1.18, root.morph))
+            readonly property real u: Math.max(0, Math.min(1, t))
+            readonly property real bounce: t > 1 ? (1 + (t - 1) * 0.35) : 1.0
 
-        onPaint: {
-            const ctx = getContext("2d")
-            ctx.reset()
-            const w = width
-            const h = height
-            const s = Math.min(w, h) - 10
-            const ox = (w - s) / 2
-            const oy = (h - s) / 2
-            const t = Math.max(0, Math.min(1.18, root.morph))
-            // Clamp polygon lerp strictly to 0..1 while allowing subtle scale bounce on overshoot
-            const u = Math.max(0, Math.min(1, t))
-            const bounce = t > 1 ? (1 + (t - 1) * 0.35) : 1.0
+            readonly property real triL: ox + s * 0.12
+            readonly property real triM: ox + s * 0.56
+            readonly property real triR: ox + s * 0.94
+            readonly property real triT: oy + s * 0.06
+            readonly property real triB: oy + s * 0.94
+            readonly property real cy: oy + s * 0.50
+            readonly property real triMT: triT + (cy - triT) * ((triM - triL) / (triR - triL))
+            readonly property real triMB: triB + (cy - triB) * ((triM - triL) / (triR - triL))
+
+            readonly property real pBarW: s * 0.27
+            readonly property real pL0: ox + s * 0.14
+            readonly property real pL1: pL0 + pBarW
+            readonly property real pR1: ox + s * 0.86
+            readonly property real pR0: pR1 - pBarW
+            readonly property real pT: oy + s * 0.10
+            readonly property real pB: oy + s * 0.90
 
             function lerp(a, b, f) { return a + (b - a) * f }
 
-            ctx.save()
-            ctx.translate(w / 2, h / 2)
-            ctx.scale(bounce, bounce)
-            ctx.translate(-w / 2, -h / 2)
+            readonly property real l0x: lerp(triL, pL0, u)
+            readonly property real l0y: lerp(triT, pT, u)
+            readonly property real l1x: lerp(triM, pL1, u)
+            readonly property real l1y: lerp(triMT, pT, u)
+            readonly property real l2x: lerp(triM, pL1, u)
+            readonly property real l2y: lerp(triMB, pB, u)
+            readonly property real l3x: lerp(triL, pL0, u)
+            readonly property real l3y: lerp(triB, pB, u)
 
-            // Play triangle (split vertically at center into left half + right half)
-            const triL = ox + s * 0.12
-            const triM = ox + s * 0.56
-            const triR = ox + s * 0.94
-            const triT = oy + s * 0.06
-            const triB = oy + s * 0.94
-            const cy = oy + s * 0.50
-            const triMT = lerp(triT, cy, (triM - triL) / (triR - triL))
-            const triMB = lerp(triB, cy, (triM - triL) / (triR - triL))
+            readonly property real r0x: lerp(triM, pR0, u)
+            readonly property real r0y: lerp(triMT, pT, u)
+            readonly property real r1x: lerp(triR, pR1, u)
+            readonly property real r1y: lerp(cy, pT, u)
+            readonly property real r2x: lerp(triR, pR1, u)
+            readonly property real r2y: lerp(cy, pB, u)
+            readonly property real r3x: lerp(triM, pR0, u)
+            readonly property real r3y: lerp(triMB, pB, u)
 
-            // Pause twin vertical bars
-            const barW = s * 0.27
-            const pL0 = ox + s * 0.14
-            const pL1 = pL0 + barW
-            const pR1 = ox + s * 0.86
-            const pR0 = pR1 - barW
-            const pT = oy + s * 0.10
-            const pB = oy + s * 0.90
+            readonly property color fillTop: root.hovered ? Theme.gold : (root.playing ? Theme.gold : Theme.white)
+            readonly property color fillBot: root.hovered ? Theme.goldDeep : (root.playing ? Theme.goldDeep : Theme.muted)
 
-            // Left polygon: left half of ▶  <-->  left ❚ bar
-            const L = [
-                [lerp(triL, pL0, u), lerp(triT, pT, u)],
-                [lerp(triM, pL1, u), lerp(triMT, pT, u)],
-                [lerp(triM, pL1, u), lerp(triMB, pB, u)],
-                [lerp(triL, pL0, u), lerp(triB, pB, u)]
-            ]
-
-            // Right polygon: right tip of ▶  <-->  right ❚ bar
-            const R = [
-                [lerp(triM, pR0, u), lerp(triMT, pT, u)],
-                [lerp(triR, pR1, u), lerp(cy, pT, u)],
-                [lerp(triR, pR1, u), lerp(cy, pB, u)],
-                [lerp(triM, pR0, u), lerp(triMB, pB, u)]
-            ]
-
-            function drawPoly(pts) {
-                ctx.beginPath()
-                ctx.moveTo(pts[0][0], pts[0][1])
-                ctx.lineTo(pts[1][0], pts[1][1])
-                ctx.lineTo(pts[2][0], pts[2][1])
-                ctx.lineTo(pts[3][0], pts[3][1])
-                ctx.closePath()
-            }
+            scale: bounce
+            transformOrigin: Item.Center
 
             // Hard crisp black offset shadow
-            ctx.save()
-            ctx.translate(2.5, 3)
-            ctx.fillStyle = Theme.ink
-            drawPoly(L); ctx.fill()
-            drawPoly(R); ctx.fill()
-            ctx.restore()
+            Shape {
+                x: 2.5
+                y: 3
+                width: iconInner.width
+                height: iconInner.height
+                ShapePath {
+                    fillColor: Theme.ink
+                    strokeWidth: 0
+                    startX: iconInner.l0x; startY: iconInner.l0y
+                    PathLine { x: iconInner.l1x; y: iconInner.l1y }
+                    PathLine { x: iconInner.l2x; y: iconInner.l2y }
+                    PathLine { x: iconInner.l3x; y: iconInner.l3y }
+                    PathLine { x: iconInner.l0x; y: iconInner.l0y }
+                }
+                ShapePath {
+                    fillColor: Theme.ink
+                    strokeWidth: 0
+                    startX: iconInner.r0x; startY: iconInner.r0y
+                    PathLine { x: iconInner.r1x; y: iconInner.r1y }
+                    PathLine { x: iconInner.r2x; y: iconInner.r2y }
+                    PathLine { x: iconInner.r3x; y: iconInner.r3y }
+                    PathLine { x: iconInner.r0x; y: iconInner.r0y }
+                }
+            }
 
-            // Crisp thick black outline + gold/white flat Mania fill
-            const fillTop = root.hovered ? Theme.gold : (root.playing ? Theme.gold : Theme.white)
-            const fillBot = root.hovered ? Theme.goldDeep : (root.playing ? Theme.goldDeep : Theme.muted)
-            const grad = ctx.createLinearGradient(0, oy, 0, oy + s)
-            grad.addColorStop(0, fillTop)
-            grad.addColorStop(0.55, fillTop)
-            grad.addColorStop(0.56, fillBot)
-            grad.addColorStop(1, fillBot)
+            LinearGradient {
+                id: faceGrad
+                x1: 0; y1: iconInner.oy; x2: 0; y2: iconInner.oy + iconInner.s
+                GradientStop { position: 0.0; color: iconInner.fillTop }
+                GradientStop { position: 0.55; color: iconInner.fillTop }
+                GradientStop { position: 0.56; color: iconInner.fillBot }
+                GradientStop { position: 1.0; color: iconInner.fillBot }
+            }
 
-            ctx.lineJoin = "miter"
-            ctx.lineWidth = 5
-            ctx.strokeStyle = Theme.ink
-            drawPoly(L); ctx.stroke()
-            drawPoly(R); ctx.stroke()
-
-            ctx.fillStyle = grad
-            drawPoly(L); ctx.fill()
-            drawPoly(R); ctx.fill()
-
-            ctx.restore()
+            // Crisp outlined front polygons with two-tone Mania gradient
+            Shape {
+                anchors.fill: parent
+                ShapePath {
+                    strokeColor: Theme.ink
+                    strokeWidth: 5
+                    joinStyle: ShapePath.MiterJoin
+                    fillGradient: faceGrad
+                    startX: iconInner.l0x; startY: iconInner.l0y
+                    PathLine { x: iconInner.l1x; y: iconInner.l1y }
+                    PathLine { x: iconInner.l2x; y: iconInner.l2y }
+                    PathLine { x: iconInner.l3x; y: iconInner.l3y }
+                    PathLine { x: iconInner.l0x; y: iconInner.l0y }
+                }
+                ShapePath {
+                    strokeColor: Theme.ink
+                    strokeWidth: 5
+                    joinStyle: ShapePath.MiterJoin
+                    fillGradient: faceGrad
+                    startX: iconInner.r0x; startY: iconInner.r0y
+                    PathLine { x: iconInner.r1x; y: iconInner.r1y }
+                    PathLine { x: iconInner.r2x; y: iconInner.r2y }
+                    PathLine { x: iconInner.r3x; y: iconInner.r3y }
+                    PathLine { x: iconInner.r0x; y: iconInner.r0y }
+                }
+            }
         }
     }
 

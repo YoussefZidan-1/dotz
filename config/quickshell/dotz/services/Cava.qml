@@ -4,10 +4,8 @@ import Quickshell
 import Quickshell.Io
 
 // Real-time audio spectrum reader powered by /usr/bin/cava in raw ASCII mode.
-// Runs ONE lightweight shared 48-bin FFT engine whenever `active` (MediaView/Popup)
-// OR `depthActive` (any enabled Desktop CAVA/Music-EQ widget) is true, so idle CPU is 0%.
-// Each desktop CAVA widget applies its own independent DSP (smoothing, gravity,
-// noise gate, frequency cutoffs, reverse, mirror, monstercat) on top of `rawValues`!
+// Zero per-frame array/string allocations: mutates pre-allocated buffers in place
+// and bumps frameCounter so 60 FPS playback keeps RAM flat.
 Singleton {
     id: root
 
@@ -15,13 +13,9 @@ Singleton {
     property bool depthActive: false
     readonly property bool shouldRun: active || depthActive
 
-    // Public display count for legacy Bar/MediaView consumers
     property int barCount: 28
-    // High-resolution raw FFT bin count fed to per-widget DSP processors
     readonly property int rawBinCount: 48
 
-    // Configurable live cava engine parameters (restart-debounced!)
-    // Runs at full silky 60 FPS whenever audio is active; drops to 0% repaints in silence!
     property int engineFramerate: 60
     property string engineSource: "auto"
     property bool engineAutosens: true
@@ -29,18 +23,21 @@ Singleton {
     property int engineIntegral: 48
     property int engineGravity: 140
     property int engineNoiseReduction: 60
-    property string engineChannels: "stereo"   // "stereo" or "mono"
+    property string engineChannels: "stereo"
 
-    property var values: {
-        const arr = []
-        for (let i = 0; i < 28; i++) arr.push(0)
+    property var _rawBuf: {
+        const arr = new Array(48)
+        for (let i = 0; i < 48; i++) arr[i] = 0
         return arr
     }
-    property var rawValues: {
-        const arr = []
-        for (let i = 0; i < 48; i++) arr.push(0)
+    property var _legacyBuf: {
+        const arr = new Array(28)
+        for (let i = 0; i < 28; i++) arr[i] = 0
         return arr
     }
+
+    property var values: _legacyBuf
+    property var rawValues: _rawBuf
     property bool running: proc.running
     property bool available: true
     property int frameCounter: 0
@@ -52,6 +49,7 @@ Singleton {
         "[general]\n" +
         "bars = " + root.rawBinCount + "\n" +
         "framerate = " + Math.max(15, Math.min(120, root.engineFramerate)) + "\n" +
+        "sleep_timer = 2\n" +
         "autosens = " + (root.engineAutosens ? 1 : 0) + "\n" +
         "sensitivity = " + Math.max(10, Math.min(500, root.engineSensitivity)) + "\n" +
         "[input]\n" +
@@ -121,10 +119,10 @@ Singleton {
             restartDebounce.stop()
             startDelay.stop()
             proc.running = false
-            const zero = new Array(root.barCount).fill(0)
-            const zRaw = new Array(root.rawBinCount).fill(0)
-            root.values = zero
-            root.rawValues = zRaw
+            for (let i = 0; i < root._rawBuf.length; i++) root._rawBuf[i] = 0
+            for (let j = 0; j < root._legacyBuf.length; j++) root._legacyBuf[j] = 0
+            root.hasSignal = false
+            root._silentTicks = 0
             root.frameCounter++
         }
     }
@@ -147,19 +145,31 @@ Singleton {
             splitMarker: "\n"
             onRead: (line) => {
                 if (!line) return
-                const parts = line.trim().split(";")
+                const len = line.length
                 const rn = root.rawBinCount
+                const raw = root._rawBuf
                 let maxVal = 0
-                const raw = new Array(rn)
+                let pos = 0
+
                 for (let i = 0; i < rn; i++) {
-                    const v = i < parts.length ? parseInt(parts[i], 10) : 0
-                    const nv = isNaN(v) ? 0 : Math.max(0, Math.min(1, v / 100))
+                    let nv = 0
+                    if (pos < len) {
+                        let acc = 0
+                        let hasDigit = false
+                        while (pos < len) {
+                            const c = line.charCodeAt(pos++)
+                            if (c === 59) break
+                            if (c >= 48 && c <= 57) {
+                                acc = acc * 10 + (c - 48)
+                                hasDigit = true
+                            }
+                        }
+                        if (hasDigit) nv = acc >= 100 ? 1.0 : (acc * 0.01)
+                    }
                     raw[i] = nv
                     if (nv > maxVal) maxVal = nv
                 }
 
-                // Silence gate: wait 18 quiet frames (~300ms at 60 FPS) so even soft
-                // notes & full gravity falloff animate smoothly, then idle at 0% CPU!
                 if (maxVal <= 0.001) {
                     if (root._silentTicks >= 18) {
                         root.hasSignal = false
@@ -171,20 +181,16 @@ Singleton {
                     root.hasSignal = true
                 }
 
-                root.rawValues = raw
-
-                // Downsample smoothly to 28 legacy bars only when MediaView/Popup needs them
                 if (root.active) {
                     const bn = root.barCount
-                    const next = new Array(bn)
+                    const next = root._legacyBuf
                     for (let j = 0; j < bn; j++) {
-                        const pos = (j / Math.max(1, bn - 1)) * (rn - 1)
-                        const lo = Math.floor(pos)
+                        const posIdx = (j / Math.max(1, bn - 1)) * (rn - 1)
+                        const lo = Math.floor(posIdx)
                         const hi = Math.min(rn - 1, lo + 1)
-                        const f = pos - lo
+                        const f = posIdx - lo
                         next[j] = raw[lo] * (1 - f) + raw[hi] * f
                     }
-                    root.values = next
                 }
                 root.frameCounter++
             }

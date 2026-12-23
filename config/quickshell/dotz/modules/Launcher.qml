@@ -218,7 +218,28 @@ Item {
 
     Timer { id: pwFocusTimer; interval: 25; onTriggered: pwBarWrap.focusInput() }
 
-    onAppsChanged: if (win.shown || win.keepOpen) rebuild()
+    property var _appIndex: []
+
+    function rebuildAppIndex() {
+        const src = win.apps || []
+        const out = []
+        for (let i = 0; i < src.length; i++) {
+            const a = src[i]
+            if (!a || a.noDisplay) continue
+            const nm = String(a.name || a.id || "")
+            const cm = String(a.comment || "")
+            const kw = a.keywords ? a.keywords.join(" ") : ""
+            const nameLower = nm.toLowerCase()
+            const fullHay = (nameLower + " " + cm + " " + kw).toLowerCase()
+            out.push({ entry: a, name: nm, sub: cm, icon: a.icon, nameLower: nameLower, fullHay: fullHay })
+        }
+        win._appIndex = out
+    }
+
+    onAppsChanged: {
+        rebuildAppIndex()
+        if (win.shown || win.keepOpen) rebuild()
+    }
     onAllEmojisChanged: if (win.mode === "emoji") rebuild()
     onAllKaomojisChanged: if (win.mode === "kaomoji") rebuild()
     onQueryChanged: {
@@ -230,6 +251,7 @@ Item {
             list.positionViewAtIndex(selected, ListView.Contain)
     }
     Component.onCompleted: {
+        rebuildAppIndex()
         rebuild()
         if (ShellState.panel === "launcher") win.triggerOpen()
     }
@@ -419,20 +441,16 @@ Item {
         win.mode = "apps"
         const terms = ql.length > 0 ? ql.split(/\s+/) : []
         const scoredApps = []
-        const src = win.apps
+        const src = win._appIndex
         for (let i = 0; i < src.length; i++) {
             const a = src[i]
-            if (a.noDisplay) continue
             let s = 100
             if (terms.length > 0) {
-                const kw = a.keywords ? a.keywords.join(" ") : ""
-                const nameHay = String(a.name || a.id || "").toLowerCase()
-                const fullHay = (nameHay + " " + (a.comment || "") + " " + kw).toLowerCase()
-                s = Fuzzy.scoreAll(terms, nameHay, null) * 1.4
-                if (s <= 0) s = Fuzzy.scoreAll(terms, fullHay, null)
+                s = Fuzzy.scoreAll(terms, a.nameLower, null) * 1.4
+                if (s <= 0) s = Fuzzy.scoreAll(terms, a.fullHay, null)
                 if (s <= 0) continue
             }
-            scoredApps.push({ s: s, row: { kind: "app", entry: a, name: a.name || a.id, sub: a.comment || "", icon: a.icon } })
+            scoredApps.push({ s: s, row: { kind: "app", entry: a.entry, name: a.name, sub: a.sub, icon: a.icon } })
         }
         if (terms.length > 0) {
             scoredApps.sort((x, y) => (y.s - x.s) || String(x.row.name).localeCompare(String(y.row.name)))

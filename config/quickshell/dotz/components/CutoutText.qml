@@ -117,26 +117,29 @@ Item {
         textFormat: Text.PlainText
     }
 
-    // 5) Optional lower-half orange/warm band for authentic "MAIN MENU" header letters
-    Item {
-        visible: root.hasBottomTint
+    // 5) Optional lower-half orange/warm band (lazy-loaded so untinted labels skip clip + duplicate Text)
+    Loader {
+        active: root.hasBottomTint
         x: root.pad
         y: root.pad + root.boxH * 0.56
         width: root.boxW
         height: root.boxH * 0.44
-        clip: true
+        sourceComponent: Item {
+            anchors.fill: parent
+            clip: true
 
-        Text {
-            y: -root.boxH * 0.56
-            width: root.boxW
-            height: root.boxH
-            text: root.displayText
-            font: face.font
-            color: root.bottomColor
-            elide: root.elide
-            horizontalAlignment: root.horizontalAlignment
-            verticalAlignment: root.verticalAlignment
-            textFormat: Text.PlainText
+            Text {
+                y: -root.boxH * 0.56
+                width: root.boxW
+                height: root.boxH
+                text: root.displayText
+                font: face.font
+                color: root.bottomColor
+                elide: root.elide
+                horizontalAlignment: root.horizontalAlignment
+                verticalAlignment: root.verticalAlignment
+                textFormat: Text.PlainText
+            }
         }
     }
 }

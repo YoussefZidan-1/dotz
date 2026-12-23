@@ -14,7 +14,7 @@ Item {
     property int token: 0
     property int dir: 1
     property bool active: false
-    property var nowDate: new Date()
+    readonly property date nowDate: Time.now
 
     // Custom alarm picker state (defaults to +5 min from now for quick testing)
     property int pickHour: (new Date().getHours())
@@ -65,13 +65,6 @@ Item {
         const sec = Math.floor(total / 1000) % 60
         const min = Math.floor(total / 60000)
         return pad2(min) + ":" + pad2(sec) + "." + pad2(cs)
-    }
-
-    Timer {
-        interval: 250
-        repeat: true
-        running: root.visible
-        onTriggered: root.nowDate = new Date()
     }
 
     Timer {
