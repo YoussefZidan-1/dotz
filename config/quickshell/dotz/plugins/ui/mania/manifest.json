@@ -4,9 +4,9 @@
   "name": "Sonic Mania",
   "version": "1.0.0",
   "author": "dotz",
-  "description": "Default high-energy slanted 16-bit Sonic Mania desktop shell with top bar & expanding hub.",
+  "description": "High-energy slanted 16-bit Sonic Mania desktop shell plugin with top bar & expanding hub.",
   "barPosition": "top",
-  "entry": "",
+  "entry": "ManiaShell.qml",
   "theme": "../../../theme/themes/mania-enhanced.json",
   "layout": {
     "left": ["workspaces"],
@@ -32,5 +32,10 @@
     "accent": "#2149C9",
     "gold": "#EBC846",
     "text": "#E8EEF8"
-  }
+  },
+  "settings": [
+    { "key": "autoHide", "type": "bool", "label": "Auto-Hide Top Bar", "desc": "Release bar reserve space when hidden (also synced with Clock & Bar).", "default": false },
+    { "key": "showMeters", "type": "bool", "label": "Show System Meters", "desc": "Display CPU, RAM, and Battery block meters on the bar.", "default": true },
+    { "key": "showMediaWidget", "type": "bool", "label": "Music Widget in Bar", "desc": "Show the compact Now Playing chip on the bar.", "default": true }
+  ]
 }
