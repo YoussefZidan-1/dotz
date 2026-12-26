@@ -17,8 +17,8 @@ Item {
     id: root
     property bool controlOpen: false
 
-    // Declarative plugin settings read dynamically from PluginManager (persisted in config.json!)
-    readonly property bool autoHide: !!PluginManager.getSetting("minecraft", "autoHide", false)
+    // Declarative plugin settings + native shared Config settings (persisted in config.json!)
+    readonly property bool autoHide: !!Config.get("bar.autoHide", false) || !!PluginManager.getSetting("minecraft", "autoHide", false)
     readonly property bool showActiveTitle: !!PluginManager.getSetting("minecraft", "showActiveTitle", true)
     readonly property bool advancementToasts: !!PluginManager.getSetting("minecraft", "advancementToasts", true)
     readonly property string xpSource: String(PluginManager.getSetting("minecraft", "xpSource", "battery"))
@@ -288,15 +288,15 @@ Item {
                                 }
                             }
 
-                            // Follows global `time.use24h` & `time.showSeconds`!
+                            // Follows global `Time.use24h` & `Time.showSec`!
                             Rectangle {
-                                width: Time.showSeconds ? 94 : 76; height: 42
+                                width: (Time.showSec ? 94 : 74) + (Time.ampm.length > 0 ? 22 : 0); height: 42
                                 color: "#404040"; border.color: "#1E1E1E"; border.width: 2
                                 Column {
                                     anchors.centerIn: parent; spacing: 1
                                     Text {
                                         anchors.horizontalCenter: parent.horizontalCenter
-                                        text: Time.timeMain + (Time.showSeconds ? (":" + Time.ss) : "")
+                                        text: Time.timeDisplay
                                         color: "#FFFFFF"; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true
                                     }
                                     Text {
