@@ -16,6 +16,7 @@ Item {
     height: implicitHeight
 
     Component.onCompleted: ThemeEngine.refreshDiscovery()
+    onVisibleChanged: if (visible) ThemeEngine.refreshDiscovery()
 
     ManiaSlideItem {
         id: innerSlide
@@ -84,6 +85,182 @@ Item {
                             text: "APPLY NOW"
                             accent: true; fontSize: 10; barHeight: 24; popRoom: 6; minWidth: 96; slant: 5; shadowSize: 2
                             onClicked: { ThemeEngine.applyNow(true); tabRoot.host.flashSaved() }
+                        }
+                    }
+                }
+            }
+
+            // 1.5) LIVE DESIGNER TERMINAL & 16-COLOR ANSI PREVIEW CARD
+            SettingCard {
+                Item {
+                    width: parent.width
+                    height: 22
+                    Text {
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "LIVE COLOR PREVIEW"
+                        color: Theme.gold
+                        font.family: Theme.displayFamily
+                        font.pixelSize: 13
+                    }
+                    Row {
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 6
+
+                        Slant {
+                            width: modeTxt.implicitWidth + 16; height: 20; slant: 5
+                            fill: Qt.alpha(Theme.surfaceHover, 0.9)
+                            borderColor: Theme.gridLine; borderWidth: 1; shadowVisible: false
+                            Text {
+                                id: modeTxt; anchors.centerIn: parent
+                                text: (ThemeEngine.lastThemeName || Theme.activeName || "DOTZ").toUpperCase() + " · " + (ThemeEngine.lastKind || "dark").toUpperCase()
+                                color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 9; font.bold: true
+                            }
+                        }
+
+                        Slant {
+                            readonly property real cr: ThemeEngine.lastContrast || 0
+                            readonly property string grade: cr >= 7.0 ? "AAA" : (cr >= 4.5 ? "AA" : "LOW")
+                            readonly property color gcol: cr >= 7.0 ? Theme.green : (cr >= 4.5 ? Theme.gold : Theme.red)
+                            width: wcagTxt.implicitWidth + 16; height: 20; slant: 5
+                            fill: Qt.alpha(gcol, 0.22); borderColor: gcol; borderWidth: 1; shadowVisible: false
+                            Text {
+                                id: wcagTxt; anchors.centerIn: parent
+                                text: cr > 0 ? ("WCAG " + cr.toFixed(1) + ":1 " + grade) : "WCAG —"
+                                color: gcol; font.family: Theme.uiMonoFamily; font.pixelSize: 9; font.bold: true
+                            }
+                        }
+                    }
+                }
+
+                // Miniature terminal preview using exact dotz-theme designer palette
+                Rectangle {
+                    id: termPreview
+                    readonly property var a: (ThemeEngine.lastAnsi && ThemeEngine.lastAnsi.length === 16) ? ThemeEngine.lastAnsi : []
+                    function c(idx, fb) { return (a.length > idx && a[idx]) ? a[idx] : fb }
+                    function labelCol(hex) {
+                        const s = String(hex || "#000000")
+                        if (s.length < 7) return "#FFFFFF"
+                        const r = parseInt(s.substr(1, 2), 16)
+                        const g = parseInt(s.substr(3, 2), 16)
+                        const b = parseInt(s.substr(5, 2), 16)
+                        return ((r * 0.299 + g * 0.587 + b * 0.114) > 150) ? "#101218" : "#F5F7FC"
+                    }
+
+                    width: parent.width
+                    height: 118
+                    color: ThemeEngine.lastTermBg || "#10162B"
+                    border.color: ThemeEngine.lastAccent || Theme.blue
+                    border.width: 2
+
+                    // Title bar strip
+                    Rectangle {
+                        id: termBar
+                        anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
+                        height: 22
+                        color: Qt.darker(ThemeEngine.lastTermBg || "#10162B", 1.2)
+                        Row {
+                            anchors.left: parent.left; anchors.leftMargin: 8; anchors.verticalCenter: parent.verticalCenter
+                            spacing: 6
+                            Rectangle { width: 8; height: 8; radius: 4; color: termPreview.c(1, "#F05664") }
+                            Rectangle { width: 8; height: 8; radius: 4; color: termPreview.c(3, "#F0CF52") }
+                            Rectangle { width: 8; height: 8; radius: 4; color: termPreview.c(2, "#45D47C") }
+                        }
+                        Text {
+                            anchors.centerIn: parent
+                            text: "kitty — zsh"
+                            color: termPreview.c(8, "#7A8CB2")
+                            font.family: Theme.uiMonoFamily
+                            font.pixelSize: 10
+                        }
+                        Text {
+                            anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
+                            text: "BG " + (ThemeEngine.lastTermBg || "").toUpperCase()
+                            color: termPreview.c(8, "#7A8CB2")
+                            font.family: Theme.uiMonoFamily
+                            font.pixelSize: 9
+                        }
+                    }
+
+                    // Sample zsh syntax-highlighted lines
+                    Column {
+                        anchors.top: termBar.bottom; anchors.topMargin: 8
+                        anchors.left: parent.left; anchors.leftMargin: 10
+                        anchors.right: parent.right; anchors.rightMargin: 10
+                        spacing: 4
+
+                        Row {
+                            spacing: 6
+                            Text { text: "❯"; color: termPreview.c(5, "#C792EA"); font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
+                            Text { text: "git"; color: termPreview.c(2, "#45D47C"); font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
+                            Text { text: "status"; color: termPreview.c(4, "#5C8FFF"); font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
+                            Text { text: "--short"; color: termPreview.c(6, "#48CBF2"); font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
+                            Text { text: "# synced everywhere"; color: termPreview.c(8, "#4E6091"); font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
+                        }
+                        Row {
+                            spacing: 8
+                            Text { text: "M"; color: termPreview.c(3, "#F0CF52"); font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
+                            Text { text: "kitty/theme.conf"; color: termPreview.c(12, "#82AAFF"); font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
+                            Text { text: "●"; color: termPreview.c(2, "#45D47C"); font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
+                            Text { text: "zsh/dotz-theme.zsh"; color: ThemeEngine.lastTermFg || "#E8EEF8"; font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
+                            Text { text: "✕"; color: termPreview.c(1, "#F05664"); font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
+                            Text { text: "bad-cmd"; color: termPreview.c(9, "#FF7A85"); font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
+                        }
+
+                        // 16 ANSI color swatches (row 0..7 normal, row 8..15 bright)
+                        Column {
+                            width: parent.width
+                            spacing: 3
+                            topPadding: 4
+                            Row {
+                                width: parent.width
+                                spacing: 3
+                                Repeater {
+                                    model: 8
+                                    Rectangle {
+                                        required property int index
+                                        readonly property string hex: termPreview.c(index, "#232E54")
+                                        width: (parent.width - 21) / 8
+                                        height: 16
+                                        color: hex
+                                        border.color: Qt.alpha("#000000", 0.35)
+                                        border.width: 1
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: index
+                                            color: termPreview.labelCol(parent.hex)
+                                            opacity: 0.78
+                                            font.family: Theme.uiMonoFamily
+                                            font.pixelSize: 8
+                                        }
+                                    }
+                                }
+                            }
+                            Row {
+                                width: parent.width
+                                spacing: 3
+                                Repeater {
+                                    model: 8
+                                    Rectangle {
+                                        required property int index
+                                        readonly property string hex: termPreview.c(index + 8, "#4E6091")
+                                        width: (parent.width - 21) / 8
+                                        height: 16
+                                        color: hex
+                                        border.color: Qt.alpha("#000000", 0.35)
+                                        border.width: 1
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: index + 8
+                                            color: termPreview.labelCol(parent.hex)
+                                            opacity: 0.78
+                                            font.family: Theme.uiMonoFamily
+                                            font.pixelSize: 8
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -167,7 +344,7 @@ Item {
                 }
             }
 
-            // 3) CURSORS, ICONS & GTK THEME (Wayland + XWayland + GTK + Qt + Electron + Flatpak!)
+            // 3) CURSORS, ICONS & GTK THEME (searchable sub-menus with live previews!)
             SettingCard {
                 Text {
                     text: "CURSORS, ICONS & GTK THEME"
@@ -175,28 +352,14 @@ Item {
                     font.family: Theme.displayFamily
                     font.pixelSize: 13
                 }
-                Text {
-                    width: parent.width
-                    text: "Cursor Theme (syncs HyprCursor, XCursor, GTK2/3/4, Qt5/6, default/index.theme, .Xresources, xsettingsd & Flatpak)"
-                    wrapMode: Text.Wrap
-                    color: Theme.textSub
-                    font.family: Theme.uiMonoFamily
-                    font.pixelSize: 11
-                }
-                Flow {
-                    width: parent.width
-                    spacing: 6
-                    Repeater {
-                        model: ThemeEngine.cursors
-                        ManiaButton {
-                            required property string modelData
-                            text: modelData
-                            accent: ThemeEngine.cursorTheme === modelData
-                            quiet: ThemeEngine.cursorTheme !== modelData
-                            fontSize: 10; barHeight: 22; popRoom: 5; minWidth: 72; slant: 5; shadowSize: 1
-                            onClicked: { ThemeEngine.setProp("cursorTheme", modelData); tabRoot.host.flashSaved() }
-                        }
-                    }
+                AssetPicker {
+                    label: "Cursor Theme"
+                    hint: "Syncs HyprCursor, XCursor, GTK 2/3/4, Qt 5/6, default/index.theme, .Xresources, xsettingsd & Flatpak."
+                    selected: ThemeEngine.cursorTheme
+                    items: ThemeEngine.cursors
+                    previewMode: "cursor"
+                    accentColor: ThemeEngine.lastAccent || Theme.blue
+                    onPicked: (v) => { ThemeEngine.setProp("cursorTheme", v); tabRoot.host.flashSaved() }
                 }
                 SettingRow {
                     title: "Cursor Size"
@@ -207,38 +370,25 @@ Item {
                     }
                 }
                 Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
-                Text { text: "Icon Theme"; color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
-                Flow {
-                    width: parent.width
-                    spacing: 6
-                    Repeater {
-                        model: ThemeEngine.icons
-                        ManiaButton {
-                            required property string modelData
-                            text: modelData
-                            accent: ThemeEngine.iconTheme === modelData
-                            quiet: ThemeEngine.iconTheme !== modelData
-                            fontSize: 10; barHeight: 22; popRoom: 5; minWidth: 68; slant: 5; shadowSize: 1
-                            onClicked: { ThemeEngine.setProp("iconTheme", modelData); tabRoot.host.flashSaved() }
-                        }
-                    }
+                AssetPicker {
+                    label: "Icon Theme"
+                    hint: "Live folder SVG previews loaded straight from each installed icon pack."
+                    selected: ThemeEngine.iconTheme
+                    items: ThemeEngine.icons
+                    previewMode: "icon"
+                    previewMap: ThemeEngine.iconPreviews
+                    accentColor: ThemeEngine.lastAccent || Theme.blue
+                    onPicked: (v) => { ThemeEngine.setProp("iconTheme", v); tabRoot.host.flashSaved() }
                 }
                 Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
-                Text { text: "GTK Theme"; color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
-                Flow {
-                    width: parent.width
-                    spacing: 6
-                    Repeater {
-                        model: ThemeEngine.gtkThemes
-                        ManiaButton {
-                            required property string modelData
-                            text: modelData
-                            accent: ThemeEngine.gtkTheme === modelData
-                            quiet: ThemeEngine.gtkTheme !== modelData
-                            fontSize: 10; barHeight: 22; popRoom: 5; minWidth: 68; slant: 5; shadowSize: 1
-                            onClicked: { ThemeEngine.setProp("gtkTheme", modelData); tabRoot.host.flashSaved() }
-                        }
-                    }
+                AssetPicker {
+                    label: "GTK Theme"
+                    hint: "Paired with generated GTK 3/4/libadwaita CSS palette & gsettings."
+                    selected: ThemeEngine.gtkTheme
+                    items: ThemeEngine.gtkThemes
+                    previewMode: "gtk"
+                    accentColor: ThemeEngine.lastAccent || Theme.blue
+                    onPicked: (v) => { ThemeEngine.setProp("gtkTheme", v); tabRoot.host.flashSaved() }
                 }
             }
 
@@ -354,7 +504,8 @@ Item {
                                 { l: "GTK3 css",    ok: !!d.gtk3Synced },
                                 { l: "GTK4 css",    ok: !!d.gtk4Synced },
                                 { l: "Qt6 palette", ok: !!d.qt6Synced },
-                                { l: "Kvantum cfg", ok: !!d.kvantumSynced }
+                                { l: "Kvantum cfg", ok: !!d.kvantumSynced },
+                                { l: "Zsh theme",   ok: !!d.zshSynced }
                             ]
                         }
                         Slant {

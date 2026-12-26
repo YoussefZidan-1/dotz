@@ -70,6 +70,11 @@ typedef struct {
     char white[16], text[16], text_sub[16], muted[16], text_dim[16];
     char accent[16];
     char accent_deep[16];
+
+    /* Designer 16-color ANSI terminal palette + bg/fg/cursor/selection */
+    char term_bg[16], term_fg[16], term_sel_bg[16], term_sel_fg[16], term_cursor[16];
+    char ansi[16][16];
+    double accent_contrast;
 } Palette;
 
 typedef struct {
@@ -295,6 +300,169 @@ static double luminance(const char *hex) {
     return (c.r * 0.299 + c.g * 0.587 + c.b * 0.114) / 255.0;
 }
 
+/* True WCAG 2.1 relative luminance & contrast ratio */
+static double _srgb_lin(double v) {
+    return v <= 0.03928 ? (v / 12.92) : pow((v + 0.055) / 1.055, 2.4);
+}
+static double rel_lum(RGB c) {
+    return 0.2126 * _srgb_lin(c.r / 255.0) + 0.7152 * _srgb_lin(c.g / 255.0) + 0.0722 * _srgb_lin(c.b / 255.0);
+}
+static double contrast_ratio(const char *a, const char *b) {
+    double la = rel_lum(hex_to_rgb(a));
+    double lb = rel_lum(hex_to_rgb(b));
+    double hi = la > lb ? la : lb;
+    double lo = la > lb ? lb : la;
+    return (hi + 0.05) / (lo + 0.05);
+}
+
+/* RGB <-> HSL for smart color-theory synthesis */
+typedef struct { double h, s, l; } HSL;
+
+static HSL rgb_to_hsl(RGB c) {
+    double r = c.r / 255.0, g = c.g / 255.0, b = c.b / 255.0;
+    double mx = fmax(r, fmax(g, b)), mn = fmin(r, fmin(g, b));
+    double d = mx - mn;
+    HSL out = { 0, 0, (mx + mn) * 0.5 };
+    if (d > 1e-6) {
+        out.s = out.l > 0.5 ? d / (2.0 - mx - mn) : d / (mx + mn);
+        if (mx == r) out.h = fmod((g - b) / d + (g < b ? 6.0 : 0.0), 6.0);
+        else if (mx == g) out.h = (b - r) / d + 2.0;
+        else out.h = (r - g) / d + 4.0;
+        out.h *= 60.0;
+    }
+    return out;
+}
+
+static double _hue2rgb(double p, double q, double t) {
+    if (t < 0) t += 1.0;
+    if (t > 1) t -= 1.0;
+    if (t < 1.0 / 6.0) return p + (q - p) * 6.0 * t;
+    if (t < 0.5) return q;
+    if (t < 2.0 / 3.0) return p + (q - p) * (2.0 / 3.0 - t) * 6.0;
+    return p;
+}
+
+static RGB hsl_to_rgb(HSL hsl) {
+    double h = fmod(hsl.h, 360.0);
+    if (h < 0) h += 360.0;
+    h /= 360.0;
+    double s = fmax(0.0, fmin(1.0, hsl.s));
+    double l = fmax(0.0, fmin(1.0, hsl.l));
+    if (s < 1e-6) {
+        int v = (int)round(l * 255.0);
+        return (RGB){ v, v, v };
+    }
+    double q = l < 0.5 ? l * (1.0 + s) : l + s - l * s;
+    double p = 2.0 * l - q;
+    return (RGB){
+        (int)round(_hue2rgb(p, q, h + 1.0 / 3.0) * 255.0),
+        (int)round(_hue2rgb(p, q, h) * 255.0),
+        (int)round(_hue2rgb(p, q, h - 1.0 / 3.0) * 255.0)
+    };
+}
+
+static void shift_lightness(const char *hex, double dl, double ds, char *out) {
+    HSL h = rgb_to_hsl(hex_to_rgb(hex));
+    h.l = fmax(0.0, fmin(1.0, h.l + dl));
+    h.s = fmax(0.0, fmin(1.0, h.s + ds));
+    rgb_to_hex(hsl_to_rgb(h), out);
+}
+
+static void ensure_contrast(char *col, const char *bg, double min_ratio, bool bg_is_dark) {
+    if (contrast_ratio(col, bg) >= min_ratio) return;
+    HSL h = rgb_to_hsl(hex_to_rgb(col));
+    for (int step = 0; step < 30 && contrast_ratio(col, bg) < min_ratio; step++) {
+        h.l += bg_is_dark ? 0.03 : -0.03;
+        if (h.l >= 0.96 || h.l <= 0.06) {
+            h.s *= 0.85;
+            if (h.l > 0.96) h.l = 0.96;
+            if (h.l < 0.06) h.l = 0.06;
+        }
+        rgb_to_hex(hsl_to_rgb(h), col);
+        if (h.l >= 0.96 || h.l <= 0.06) break;
+    }
+}
+
+/* Official hand-crafted designer ANSI palettes (exact upstream theme specs!) */
+typedef struct {
+    const char *match;
+    const char *bg;
+    const char *fg;
+    const char *sel_bg;
+    const char *sel_fg;
+    const char *cursor;
+    const char *c[16];
+} OfficialTerm;
+
+static const OfficialTerm OFFICIAL_TERMS[] = {
+    { "Tokyo Storm", "#24283B", "#C0CAF5", "#2E3C64", "#C0CAF5", "#C0CAF5",
+      { "#1D202F","#F7768E","#9ECE6A","#E0AF68","#7AA2F7","#BB9AF7","#7DCFFF","#A9B1D6",
+        "#414868","#FF899D","#9FE044","#FABA4A","#8DB0FF","#C7A9FF","#A4DAFF","#C0CAF5" } },
+    { "Tokyo Night", "#1A1B26", "#C0CAF5", "#283457", "#C0CAF5", "#C0CAF5",
+      { "#15161E","#F7768E","#9ECE6A","#E0AF68","#7AA2F7","#BB9AF7","#7DCFFF","#A9B1D6",
+        "#414868","#FF899D","#9FE044","#FABA4A","#8DB0FF","#C7A9FF","#A4DAFF","#C0CAF5" } },
+    { "Catppuccin Mocha", "#1E1E2E", "#CDD6F4", "#45475A", "#CDD6F4", "#F5E0DC",
+      { "#45475A","#F38BA8","#A6E3A1","#F9E2AF","#89B4FA","#F5C2E7","#94E2D5","#BAC2DE",
+        "#585B70","#F38BA8","#A6E3A1","#F9E2AF","#89B4FA","#F5C2E7","#94E2D5","#A6ADC8" } },
+    { "Catppuccin Macchiato", "#24273A", "#CAD3F5", "#494D64", "#CAD3F5", "#F4DBD6",
+      { "#494D64","#ED8796","#A6DA95","#EED49F","#8AADF4","#F5BDE6","#8BD5CA","#B8C0E0",
+        "#5B6078","#ED8796","#A6DA95","#EED49F","#8AADF4","#F5BDE6","#8BD5CA","#A5ADCB" } },
+    { "Catppuccin Latte", "#EFF1F5", "#4C4F69", "#CCD0DA", "#4C4F69", "#DC8A78",
+      { "#5C5F77","#D20F39","#40A02B","#DF8E1D","#1E66F5","#EA76CB","#179299","#ACB0BE",
+        "#6C6F85","#D20F39","#40A02B","#DF8E1D","#1E66F5","#EA76CB","#179299","#BCC0CC" } },
+    { "Gruvbox Dark", "#282828", "#EBDBB2", "#504945", "#EBDBB2", "#EBDBB2",
+      { "#282828","#CC241D","#98971A","#D79921","#458588","#B16286","#689D6A","#A89984",
+        "#928374","#FB4934","#B8BB26","#FABD2F","#83A598","#D3869B","#8EC07C","#EBDBB2" } },
+    { "Gruvbox Light", "#FBF1C7", "#3C3836", "#EBDBB2", "#3C3836", "#3C3836",
+      { "#FBF1C7","#CC241D","#98971A","#D79921","#458588","#B16286","#689D6A","#7C6F64",
+        "#928374","#9D0006","#79740E","#B57614","#076678","#8F3F71","#427B58","#3C3836" } },
+    { "Dracula", "#282A36", "#F8F8F2", "#44475A", "#F8F8F2", "#F8F8F2",
+      { "#21222C","#FF5555","#50FA7B","#F1FA8C","#BD93F9","#FF79C6","#8BE9FD","#F8F8F2",
+        "#6272A4","#FF6E6E","#69FF94","#FFFFA5","#D6ACFF","#FF92DF","#A4FFFF","#FFFFFF" } },
+    { "Nord", "#2E3440", "#D8DEE9", "#4C566A", "#ECEFF4", "#D8DEE9",
+      { "#3B4252","#BF616A","#A3BE8C","#EBCB8B","#81A1C1","#B48EAD","#88C0D0","#E5E9F0",
+        "#4C566A","#BF616A","#A3BE8C","#EBCB8B","#81A1C1","#B48EAD","#8FBCBB","#ECEFF4" } },
+    { "Kanagawa", "#1F1F28", "#DCD7BA", "#2D4F67", "#C8C093", "#C8C093",
+      { "#090618","#C34043","#76946A","#C0A36E","#7E9CD8","#957FB8","#6A9589","#C8C093",
+        "#727169","#E82424","#98BB6C","#E6C384","#7FB4CA","#938AA9","#7AA89F","#DCD7BA" } },
+    { "Rose Pine", "#191724", "#E0DEF4", "#403D52", "#E0DEF4", "#524F67",
+      { "#26233A","#EB6F92","#31748F","#F6C177","#9CCFD8","#C4A7E7","#EBBCBA","#E0DEF4",
+        "#6E6A86","#EB6F92","#31748F","#F6C177","#9CCFD8","#C4A7E7","#EBBCBA","#E0DEF4" } },
+    { "Everforest", "#2D353B", "#D3C6AA", "#543A48", "#D3C6AA", "#D3C6AA",
+      { "#475258","#E67E80","#A7C080","#DBBC7F","#7FBBB3","#D699B6","#83C092","#D3C6AA",
+        "#7A8478","#E67E80","#A7C080","#DBBC7F","#7FBBB3","#D699B6","#83C092","#D3C6AA" } },
+    { "One Dark", "#282C34", "#ABB2BF", "#3E4451", "#FFFFFF", "#528BFF",
+      { "#282C34","#E06C75","#98C379","#E5C07B","#61AFEF","#C678DD","#56B6C2","#ABB2BF",
+        "#5C6370","#E06C75","#98C379","#E5C07B","#61AFEF","#C678DD","#56B6C2","#FFFFFF" } },
+    { "Solarized Dark", "#002B36", "#839496", "#073642", "#93A1A1", "#93A1A1",
+      { "#073642","#DC322F","#859900","#B58900","#268BD2","#D33682","#2AA198","#EEE8D5",
+        "#586E75","#CB4B16","#586E75","#657B83","#839496","#6C71C4","#93A1A1","#FDF6E3" } },
+    { "Mania Enhanced", "#10162B", "#E8EEF8", "#2149C9", "#FFFFFF", "#EBC846",
+      { "#232E54","#F05664","#45D47C","#F0CF52","#5C8FFF","#C792EA","#48CBF2","#C8D4EE",
+        "#4E6091","#FF7A85","#6AE69A","#FFE169","#82AAFF","#DCB2FF","#7AE0FF","#F4F7FC" } },
+    { "Mania Night", "#0A0E24", "#E6ECF5", "#1A44B8", "#FFFFFF", "#E6C83A",
+      { "#1E2646","#E65258","#3EC974","#EBD04E","#548AFF","#C48DF0","#48C4E8","#C8D4EE",
+        "#485888","#FF7278","#64E094","#FFE06A","#7EA8FF","#D8AEFF","#74DCFF","#F2F6FC" } },
+    { "Mania", "#0E1330", "#F2F5FC", "#0028D8", "#F8E000", "#F8E000",
+      { "#243066","#FF4A4A","#38D86C","#F8E000","#4C8CFF","#D47CFF","#28D8FF","#D8E4FF",
+        "#5164A8","#FF7575","#63EB8F","#FFEE55","#7AAEFF","#E3A3FF","#73E8FF","#FFFFFF" } },
+    { "Synthwave", "#262335", "#F0EFF1", "#463465", "#FFFFFF", "#FEDE5D",
+      { "#262335","#FE4450","#72F1B8","#FEDE5D","#03EDF9","#FF7EDB","#36F9F6","#F0EFF1",
+        "#614D85","#FF6B75","#8EFAD0","#FFE885","#5BF4FC","#FFA1E6","#72FCFA","#FFFFFF" } },
+    { "Ayu Mirage", "#1F2430", "#CCCAC2", "#33415E", "#CCCAC2", "#FFCC66",
+      { "#191E2A","#F28779","#D5FF80","#FFD173","#73D0FF","#DFBFFF","#95E6CB","#C7C7C7",
+        "#686868","#F28779","#D5FF80","#FFD173","#73D0FF","#DFBFFF","#95E6CB","#FFFFFF" } },
+    { "Oxocarbon", "#161616", "#F2F4F8", "#393939", "#F2F4F8", "#EE5396",
+      { "#262626","#EE5396","#42BE65","#F1C21B","#33B1FF","#BE95FF","#3DDBD9","#DDE1E6",
+        "#525252","#FF7EB6","#6FDC8C","#FDD13A","#78A9FF","#D4BBFF","#82CFFF","#FFFFFF" } },
+    { "Vesper", "#101010", "#FFFFFF", "#2B2B2B", "#FFFFFF", "#FFC799",
+      { "#1C1C1C","#F5A191","#90B99F","#FFC799","#99FFE4","#ACA1CF","#99FFE4","#A0A0A0",
+        "#505050","#FF8080","#99FFE4","#FFC799","#B9AEDA","#C3B9E0","#B4FFE9","#FFFFFF" } },
+    { "Material Ocean", "#0F111A", "#8F93A2", "#1F2233", "#FFFFFF", "#FFCC00",
+      { "#292D3E","#FF5370","#C3E88D","#FFCB6B","#82AAFF","#C792EA","#89DDFF","#D0D0D0",
+        "#676E95","#FF5370","#C3E88D","#FFCB6B","#82AAFF","#C792EA","#89DDFF","#FFFFFF" } },
+};
+
 static const char *strip_hash(const char *hex) {
     return (hex && hex[0] == '#') ? hex + 1 : hex;
 }
@@ -306,6 +474,77 @@ static void load_col(const char *colors_json, const char *key, const char *fallb
     } else {
         snprintf(dst, 16, "%s", fallback);
     }
+}
+
+static void build_designer_terminal_palette(const char *json, const Settings *s, Palette *p) {
+    /* 1) Check official curated palette first (exact upstream colors!) */
+    const OfficialTerm *hit = NULL;
+    for (size_t i = 0; i < sizeof(OFFICIAL_TERMS) / sizeof(OFFICIAL_TERMS[0]); i++) {
+        if (strcasecmp(p->name, OFFICIAL_TERMS[i].match) == 0 ||
+            strstr(p->name, OFFICIAL_TERMS[i].match) != NULL) {
+            hit = &OFFICIAL_TERMS[i];
+            break;
+        }
+    }
+
+    if (hit) {
+        snprintf(p->term_bg, sizeof(p->term_bg), "%s", hit->bg);
+        snprintf(p->term_fg, sizeof(p->term_fg), "%s", hit->fg);
+        snprintf(p->term_sel_bg, sizeof(p->term_sel_bg), "%s", is_valid_hex(s->accent_override) ? s->accent_override : hit->sel_bg);
+        snprintf(p->term_sel_fg, sizeof(p->term_sel_fg), "%s", hit->sel_fg);
+        snprintf(p->term_cursor, sizeof(p->term_cursor), "%s", is_valid_hex(s->accent_override) ? s->accent_override : hit->cursor);
+        for (int i = 0; i < 16; i++) snprintf(p->ansi[i], 16, "%s", hit->c[i]);
+    } else {
+        /* 2) Smart HSL color-theory synthesizer for ANY custom theme JSON */
+        snprintf(p->term_bg, sizeof(p->term_bg), "%s", p->is_dark ? p->surface_deep : p->canvas);
+        snprintf(p->term_fg, sizeof(p->term_fg), "%s", p->text);
+        ensure_contrast(p->term_fg, p->term_bg, 6.0, p->is_dark);
+        snprintf(p->term_sel_bg, sizeof(p->term_sel_bg), "%s", p->accent);
+        snprintf(p->term_sel_fg, sizeof(p->term_sel_fg), "%s", contrast_ratio("#FFFFFF", p->accent) >= 4.0 ? "#FFFFFF" : "#0B0D14");
+        snprintf(p->term_cursor, sizeof(p->term_cursor), "%s", p->accent);
+
+        /* Distinct harmonious ANSI hues (never duplicates crimson for magenta!) */
+        char mag[16];
+        HSL ah = rgb_to_hsl(hex_to_rgb(p->blue));
+        ah.h = 285.0; ah.s = 0.68; ah.l = p->is_dark ? 0.72 : 0.45;
+        rgb_to_hex(hsl_to_rgb(ah), mag);
+
+        char blk[16], brblk[16];
+        shift_lightness(p->term_bg, p->is_dark ? 0.08 : -0.10, 0.0, blk);
+        shift_lightness(p->term_bg, p->is_dark ? 0.24 : -0.32, 0.0, brblk);
+
+        snprintf(p->ansi[0], 16, "%s", blk);
+        snprintf(p->ansi[1], 16, "%s", p->red);
+        snprintf(p->ansi[2], 16, "%s", p->green);
+        snprintf(p->ansi[3], 16, "%s", p->gold);
+        snprintf(p->ansi[4], 16, "%s", p->blue);
+        snprintf(p->ansi[5], 16, "%s", mag);
+        snprintf(p->ansi[6], 16, "%s", p->cyan);
+        snprintf(p->ansi[7], 16, "%s", p->term_fg);
+        snprintf(p->ansi[8], 16, "%s", brblk);
+        for (int i = 1; i <= 6; i++) {
+            shift_lightness(p->ansi[i], p->is_dark ? 0.11 : -0.07, 0.06, p->ansi[8 + i]);
+            ensure_contrast(p->ansi[i], p->term_bg, 3.8, p->is_dark);
+            ensure_contrast(p->ansi[8 + i], p->term_bg, 4.5, p->is_dark);
+        }
+        snprintf(p->ansi[15], 16, "%s", p->is_dark ? "#FFFFFF" : "#11131C");
+    }
+
+    /* 3) Allow optional explicit theme JSON `terminal.color0..color15` overrides */
+    const char *term_json = find_json_key(json, "terminal");
+    if (term_json) {
+        load_col(term_json, "background", p->term_bg, p->term_bg);
+        load_col(term_json, "foreground", p->term_fg, p->term_fg);
+        load_col(term_json, "cursor", p->term_cursor, p->term_cursor);
+        for (int i = 0; i < 16; i++) {
+            char k[16];
+            snprintf(k, sizeof(k), "color%d", i);
+            load_col(term_json, k, p->ansi[i], p->ansi[i]);
+        }
+    }
+
+    /* True terminal foreground/background WCAG 2.1 contrast ratio for UI badge */
+    p->accent_contrast = contrast_ratio(p->term_fg, p->term_bg);
 }
 
 static void load_palette(const char *json, const Settings *s, Palette *p) {
@@ -343,8 +582,12 @@ static void load_palette(const char *json, const Settings *s, Palette *p) {
     if (json_get_str(json, "kind", p->kind, sizeof(p->kind)) &&
         (strcmp(p->kind, "dark") == 0 || strcmp(p->kind, "light") == 0)) {
         p->is_dark = (strcmp(p->kind, "dark") == 0);
+    } else if (strstr(p->name, "Light") || strstr(p->name, "Latte") || strstr(p->name, "Day")) {
+        p->is_dark = false;
+        snprintf(p->kind, sizeof(p->kind), "light");
     } else {
-        p->is_dark = luminance(p->canvas) < 0.48;
+        /* Use surfaceDark (not canvas) so Mania/Mania Night's gold canvas stays dark! */
+        p->is_dark = luminance(p->surface_dark) < 0.48;
         snprintf(p->kind, sizeof(p->kind), "%s", p->is_dark ? "dark" : "light");
     }
 
@@ -355,6 +598,36 @@ static void load_palette(const char *json, const Settings *s, Palette *p) {
         snprintf(p->accent, sizeof(p->accent), "%s", p->blue);
         snprintf(p->accent_deep, sizeof(p->accent_deep), "%s", p->blue_deep);
     }
+
+    build_designer_terminal_palette(json, s, p);
+
+    /* Designer surface harmonization for GTK/Qt/Kvantum/Electron/Zed/Browsers:
+     * Prevents yellow Mania canvas backgrounds & white-on-white light themes! */
+    if (p->is_dark) {
+        if (luminance(p->canvas) > 0.42) {
+            snprintf(p->canvas, sizeof(p->canvas), "%s", p->surface_dark);
+        }
+        if (luminance(p->surface_deep) > 0.35) {
+            snprintf(p->surface_deep, sizeof(p->surface_deep), "%s", p->term_bg);
+        }
+    } else {
+        if (luminance(p->surface_dark) < 0.45 || luminance(p->text) > 0.45 ||
+            contrast_ratio(p->text, p->canvas) < 4.5) {
+            snprintf(p->canvas, sizeof(p->canvas), "%s", p->term_bg);
+            shift_lightness(p->term_bg, 0.03, 0.0, p->surface_deep);
+            shift_lightness(p->term_bg, -0.04, 0.0, p->surface_dark);
+            shift_lightness(p->term_bg, -0.02, 0.0, p->surface_row);
+            shift_lightness(p->term_bg, -0.08, 0.0, p->surface_hover);
+            shift_lightness(p->term_bg, -0.14, 0.0, p->grid);
+            shift_lightness(p->term_bg, -0.10, 0.0, p->track);
+            snprintf(p->text, sizeof(p->text), "%s", p->term_fg);
+            snprintf(p->text_sub, sizeof(p->text_sub), "%s", p->ansi[8]);
+            snprintf(p->text_dim, sizeof(p->text_dim), "%s", p->ansi[8]);
+            snprintf(p->white, sizeof(p->white), "%s", p->term_fg);
+        }
+    }
+    ensure_contrast(p->text, p->canvas, 6.0, p->is_dark);
+    ensure_contrast(p->text_sub, p->canvas, 3.8, p->is_dark);
 }
 
 static void default_settings(Settings *s) {
@@ -800,8 +1073,8 @@ static void apply_kvantum(const Palette *p) {
 }
 
 static void apply_terminals(const Palette *p) {
-    char path[MAX_PATH], buf[2048];
-    /* Kitty */
+    char path[MAX_PATH], buf[4096];
+    /* Kitty (true designer 16-color palette + live USR1 reload!) */
     snprintf(path, sizeof(path), "%s/kitty/theme.conf", g_cfg);
     snprintf(buf, sizeof(buf),
         "# Auto-generated by dotz-theme (%s)\n"
@@ -814,6 +1087,11 @@ static void apply_terminals(const Palette *p) {
         "url_color             %s\n"
         "active_border_color   %s\n"
         "inactive_border_color %s\n"
+        "active_tab_foreground   %s\n"
+        "active_tab_background   %s\n"
+        "inactive_tab_foreground %s\n"
+        "inactive_tab_background %s\n"
+        "tab_bar_background      %s\n"
         "color0  %s\ncolor8  %s\n"
         "color1  %s\ncolor9  %s\n"
         "color2  %s\ncolor10 %s\n"
@@ -823,16 +1101,18 @@ static void apply_terminals(const Palette *p) {
         "color6  %s\ncolor14 %s\n"
         "color7  %s\ncolor15 %s\n",
         p->name,
-        p->text, p->surface_deep, p->ink, p->accent,
-        p->accent, p->ink, p->cyan, p->accent, p->grid,
-        p->ink, p->grid,
-        p->red, p->crimson,
-        p->green, p->green,
-        p->gold, p->gold_deep,
-        p->blue, p->accent,
-        p->crimson, p->gold,
-        p->cyan, p->cyan,
-        p->muted, p->white
+        p->term_fg, p->term_bg, p->term_sel_fg, p->term_sel_bg,
+        p->term_cursor, p->term_bg, p->ansi[6], p->accent, p->grid,
+        (contrast_ratio("#FFFFFF", p->accent) >= 4.0 ? "#FFFFFF" : "#0B0D14"), p->accent,
+        p->text_sub, p->surface_dark, p->surface_deep,
+        p->ansi[0], p->ansi[8],
+        p->ansi[1], p->ansi[9],
+        p->ansi[2], p->ansi[10],
+        p->ansi[3], p->ansi[11],
+        p->ansi[4], p->ansi[12],
+        p->ansi[5], p->ansi[13],
+        p->ansi[6], p->ansi[14],
+        p->ansi[7], p->ansi[15]
     );
     write_atomic(path, buf);
     if (has_bin("pkill")) {
@@ -840,34 +1120,70 @@ static void apply_terminals(const Palette *p) {
         run_bg(argv);
     }
 
-    /* Foot */
+    /* Foot (full 16 colors) */
     snprintf(path, sizeof(path), "%s/foot/dotz.ini", g_cfg);
     snprintf(buf, sizeof(buf),
         "# Auto-generated by dotz-theme (%s)\n"
         "[colors]\n"
-        "foreground=%s\n"
-        "background=%s\n"
+        "foreground=%s\nbackground=%s\n"
         "regular0=%s\nregular1=%s\nregular2=%s\nregular3=%s\n"
-        "regular4=%s\nregular5=%s\nregular6=%s\nregular7=%s\n",
+        "regular4=%s\nregular5=%s\nregular6=%s\nregular7=%s\n"
+        "bright0=%s\nbright1=%s\nbright2=%s\nbright3=%s\n"
+        "bright4=%s\nbright5=%s\nbright6=%s\nbright7=%s\n",
         p->name,
-        strip_hash(p->text), strip_hash(p->surface_deep),
-        strip_hash(p->ink), strip_hash(p->red), strip_hash(p->green), strip_hash(p->gold),
-        strip_hash(p->blue), strip_hash(p->crimson), strip_hash(p->cyan), strip_hash(p->white)
+        strip_hash(p->term_fg), strip_hash(p->term_bg),
+        strip_hash(p->ansi[0]), strip_hash(p->ansi[1]), strip_hash(p->ansi[2]), strip_hash(p->ansi[3]),
+        strip_hash(p->ansi[4]), strip_hash(p->ansi[5]), strip_hash(p->ansi[6]), strip_hash(p->ansi[7]),
+        strip_hash(p->ansi[8]), strip_hash(p->ansi[9]), strip_hash(p->ansi[10]), strip_hash(p->ansi[11]),
+        strip_hash(p->ansi[12]), strip_hash(p->ansi[13]), strip_hash(p->ansi[14]), strip_hash(p->ansi[15])
     );
     write_atomic(path, buf);
 
-    /* Alacritty */
+    /* Alacritty (full 16 colors) */
     snprintf(path, sizeof(path), "%s/alacritty/dotz.toml", g_cfg);
     snprintf(buf, sizeof(buf),
         "# Auto-generated by dotz-theme (%s)\n"
         "[colors.primary]\n"
-        "background = \"%s\"\n"
-        "foreground = \"%s\"\n"
+        "background = \"%s\"\nforeground = \"%s\"\n"
         "[colors.normal]\n"
         "black = \"%s\"\nred = \"%s\"\ngreen = \"%s\"\nyellow = \"%s\"\n"
+        "blue = \"%s\"\nmagenta = \"%s\"\ncyan = \"%s\"\nwhite = \"%s\"\n"
+        "[colors.bright]\n"
+        "black = \"%s\"\nred = \"%s\"\ngreen = \"%s\"\nyellow = \"%s\"\n"
         "blue = \"%s\"\nmagenta = \"%s\"\ncyan = \"%s\"\nwhite = \"%s\"\n",
-        p->name, p->surface_deep, p->text,
-        p->ink, p->red, p->green, p->gold, p->blue, p->crimson, p->cyan, p->white
+        p->name, p->term_bg, p->term_fg,
+        p->ansi[0], p->ansi[1], p->ansi[2], p->ansi[3],
+        p->ansi[4], p->ansi[5], p->ansi[6], p->ansi[7],
+        p->ansi[8], p->ansi[9], p->ansi[10], p->ansi[11],
+        p->ansi[12], p->ansi[13], p->ansi[14], p->ansi[15]
+    );
+    write_atomic(path, buf);
+
+    /* Zsh syntax highlighting, autosuggestions & fzf colors! */
+    snprintf(path, sizeof(path), "%s/zsh/dotz-theme.zsh", g_cfg);
+    snprintf(buf, sizeof(buf),
+        "# Auto-generated by dotz-theme (%s)\n"
+        "export ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=%s'\n"
+        "export FZF_DEFAULT_OPTS=\"--color=bg+:%s,bg:%s,spinner:%s,hl:%s,fg:%s,header:%s,info:%s,pointer:%s,marker:%s,fg+:%s,prompt:%s,hl+:%s\"\n"
+        "if (( ${+ZSH_HIGHLIGHT_STYLES} )); then\n"
+        "  ZSH_HIGHLIGHT_STYLES[command]='fg=%s'\n"
+        "  ZSH_HIGHLIGHT_STYLES[builtin]='fg=%s'\n"
+        "  ZSH_HIGHLIGHT_STYLES[alias]='fg=%s'\n"
+        "  ZSH_HIGHLIGHT_STYLES[function]='fg=%s'\n"
+        "  ZSH_HIGHLIGHT_STYLES[unknown-token]='fg=%s,bold'\n"
+        "  ZSH_HIGHLIGHT_STYLES[single-quoted-argument]='fg=%s'\n"
+        "  ZSH_HIGHLIGHT_STYLES[double-quoted-argument]='fg=%s'\n"
+        "  ZSH_HIGHLIGHT_STYLES[single-hyphen-option]='fg=%s'\n"
+        "  ZSH_HIGHLIGHT_STYLES[double-hyphen-option]='fg=%s'\n"
+        "  ZSH_HIGHLIGHT_STYLES[path]='fg=%s,underline'\n"
+        "  ZSH_HIGHLIGHT_STYLES[comment]='fg=%s'\n"
+        "fi\n",
+        p->name,
+        p->ansi[8],
+        p->surface_hover, p->term_bg, p->ansi[5], p->ansi[1], p->term_fg, p->ansi[1], p->ansi[5], p->ansi[6], p->ansi[2], p->ansi[15], p->ansi[4], p->ansi[3],
+        p->ansi[2], p->ansi[6], p->ansi[2], p->ansi[4],
+        p->ansi[1], p->ansi[3], p->ansi[3],
+        p->ansi[6], p->ansi[6], p->ansi[12], p->ansi[8]
     );
     write_atomic(path, buf);
 }
@@ -1088,6 +1404,77 @@ static void scan_icon_kind(bool want_cursors) {
     puts("]");
 }
 
+static bool find_icon_preview(const char *name, char *out, size_t out_sz) {
+    static const char *subdirs[] = {
+        "places/scalable/folder.svg",
+        "places/48/folder.svg",
+        "places/24/folder.svg",
+        "places/22/folder.svg",
+        "places/16/folder.svg",
+        "48x48/places/folder.svg",
+        "24x24/places/folder.svg",
+        "22x22/places/folder.svg",
+        "16x16/places/folder.svg",
+        "scalable/places/folder.svg",
+        "places/scalable/user-home.svg",
+        "places/24/user-home.svg",
+        "24x24/places/user-home.svg",
+        "48x48/places/folder.png",
+        "24x24/places/folder.png",
+        "places/48/folder.png",
+        NULL
+    };
+    char d1[MAX_PATH], d2[MAX_PATH];
+    snprintf(d1, sizeof(d1), "%s/icons", g_data);
+    snprintf(d2, sizeof(d2), "%s/.icons", g_home);
+    const char *dirs[3] = { d1, d2, "/usr/share/icons" };
+    for (int i = 0; i < 3; i++) {
+        for (int j = 0; subdirs[j]; j++) {
+            snprintf(out, out_sz, "%s/%s/%s", dirs[i], name, subdirs[j]);
+            if (file_exists(out)) return true;
+        }
+    }
+    return false;
+}
+
+static void scan_icon_previews(void) {
+    char d1[MAX_PATH], d2[MAX_PATH];
+    snprintf(d1, sizeof(d1), "%s/icons", g_data);
+    snprintf(d2, sizeof(d2), "%s/.icons", g_home);
+    const char *dirs[3] = { d1, d2, "/usr/share/icons" };
+
+    char *list[MAX_LIST];
+    int count = 0;
+    for (int i = 0; i < 3; i++) {
+        DIR *d = opendir(dirs[i]);
+        if (!d) continue;
+        struct dirent *ent;
+        while ((ent = readdir(d)) != NULL) {
+            if (ent->d_name[0] == '.') continue;
+            char cpath[MAX_PATH], hpath[MAX_PATH], ipath[MAX_PATH];
+            snprintf(cpath, sizeof(cpath), "%s/%s/cursors", dirs[i], ent->d_name);
+            snprintf(hpath, sizeof(hpath), "%s/%s/hyprcursors", dirs[i], ent->d_name);
+            snprintf(ipath, sizeof(ipath), "%s/%s/index.theme", dirs[i], ent->d_name);
+            if (!dir_exists(cpath) && !dir_exists(hpath) && file_exists(ipath)) {
+                add_unique(list, &count, ent->d_name);
+            }
+        }
+        closedir(d);
+    }
+    qsort(list, (size_t)count, sizeof(char *), cmp_str);
+    putchar('{');
+    bool first = true;
+    for (int i = 0; i < count; i++) {
+        char p[MAX_PATH];
+        if (find_icon_preview(list[i], p, sizeof(p))) {
+            printf("%s\"%s\":\"file://%s\"", first ? "" : ",", list[i], p);
+            first = false;
+        }
+        free(list[i]);
+    }
+    puts("}");
+}
+
 static void scan_gtk_themes(void) {
     char d1[MAX_PATH], d2[MAX_PATH];
     snprintf(d1, sizeof(d1), "%s/themes", g_data);
@@ -1119,16 +1506,17 @@ static void scan_gtk_themes(void) {
 }
 
 static void cmd_doctor(const Settings *s) {
-    char p_xcur[MAX_PATH], p_g3[MAX_PATH], p_g4[MAX_PATH], p_q6[MAX_PATH], p_kv[MAX_PATH];
+    char p_xcur[MAX_PATH], p_g3[MAX_PATH], p_g4[MAX_PATH], p_q6[MAX_PATH], p_kv[MAX_PATH], p_zsh[MAX_PATH];
     snprintf(p_xcur, sizeof(p_xcur), "%s/.icons/default/index.theme", g_home);
     snprintf(p_g3, sizeof(p_g3), "%s/gtk-3.0/gtk.css", g_cfg);
     snprintf(p_g4, sizeof(p_g4), "%s/gtk-4.0/gtk.css", g_cfg);
     snprintf(p_q6, sizeof(p_q6), "%s/qt6ct/colors/dotz.conf", g_cfg);
     snprintf(p_kv, sizeof(p_kv), "%s/Kvantum/dotz/dotz.kvconfig", g_cfg);
+    snprintf(p_zsh, sizeof(p_zsh), "%s/zsh/dotz-theme.zsh", g_cfg);
 
     printf("{\"ok\":true,\"cursor\":\"%s\",\"cursorSize\":%d,"
            "\"xcursorSynced\":%s,\"gtk3Synced\":%s,\"gtk4Synced\":%s,"
-           "\"qt6Synced\":%s,\"kvantumSynced\":%s,"
+           "\"qt6Synced\":%s,\"kvantumSynced\":%s,\"zshSynced\":%s,"
            "\"hasGsettings\":%s,\"hasHyprctl\":%s,\"hasXsettingsd\":%s,"
            "\"hasXrdb\":%s,\"hasFlatpak\":%s,\"hasKvantum\":%s}\n",
            s->cursor_theme, s->cursor_size,
@@ -1137,6 +1525,7 @@ static void cmd_doctor(const Settings *s) {
            file_exists(p_g4) ? "true" : "false",
            file_exists(p_q6) ? "true" : "false",
            file_exists(p_kv) ? "true" : "false",
+           file_exists(p_zsh) ? "true" : "false",
            has_bin("gsettings") ? "true" : "false",
            has_bin("hyprctl") ? "true" : "false",
            has_bin("xsettingsd") ? "true" : "false",
@@ -1148,14 +1537,15 @@ static void cmd_doctor(const Settings *s) {
 int main(int argc, char **argv) {
     init_dirs();
     if (argc < 2) {
-        fprintf(stderr, "Usage: dotz-theme <apply|list-cursors|list-icons|list-gtk|doctor> [args]\n");
+        fprintf(stderr, "Usage: dotz-theme <apply|preview|list-cursors|list-icons|list-gtk|doctor> [args]\n");
         return 1;
     }
 
     const char *cmd = argv[1];
     if (strcmp(cmd, "list-cursors") == 0) { scan_icon_kind(true); return 0; }
-    if (strcmp(cmd, "list-icons") == 0)   { scan_icon_kind(false); return 0; }
-    if (strcmp(cmd, "list-gtk") == 0)     { scan_gtk_themes(); return 0; }
+    if (strcmp(cmd, "list-icons") == 0)    { scan_icon_kind(false); return 0; }
+    if (strcmp(cmd, "icon-previews") == 0) { scan_icon_previews(); return 0; }
+    if (strcmp(cmd, "list-gtk") == 0)      { scan_gtk_themes(); return 0; }
 
     char default_settings_path[MAX_PATH];
     snprintf(default_settings_path, sizeof(default_settings_path), "%s/dotz/theme-engine.json", g_cfg);
@@ -1164,6 +1554,30 @@ int main(int argc, char **argv) {
         Settings s;
         load_settings(argc >= 3 ? argv[2] : default_settings_path, &s);
         cmd_doctor(&s);
+        return 0;
+    }
+
+    if (strcmp(cmd, "preview") == 0) {
+        if (argc < 3) {
+            fprintf(stderr, "Usage: dotz-theme preview <theme.json> [settings.json]\n");
+            return 1;
+        }
+        char *tjson = read_file(argv[2]);
+        if (!tjson) {
+            fprintf(stderr, "{\"ok\":false,\"error\":\"theme_not_found\"}\n");
+            return 2;
+        }
+        Settings s;
+        load_settings(argc >= 4 ? argv[3] : default_settings_path, &s);
+        Palette p;
+        load_palette(tjson, &s, &p);
+        free(tjson);
+        printf("{\"ok\":true,\"preview\":true,\"theme\":\"%s\",\"kind\":\"%s\",\"accent\":\"%s\","
+               "\"contrast\":%.2f,\"termBg\":\"%s\",\"termFg\":\"%s\","
+               "\"ansi\":[\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\"]}\n",
+               p.name, p.kind, p.accent, p.accent_contrast, p.term_bg, p.term_fg,
+               p.ansi[0], p.ansi[1], p.ansi[2], p.ansi[3], p.ansi[4], p.ansi[5], p.ansi[6], p.ansi[7],
+               p.ansi[8], p.ansi[9], p.ansi[10], p.ansi[11], p.ansi[12], p.ansi[13], p.ansi[14], p.ansi[15]);
         return 0;
     }
 
@@ -1198,8 +1612,13 @@ int main(int argc, char **argv) {
         if (s.sync_flatpak)     { apply_flatpak(&s); applied++; }
 
         double elapsed = now_ms() - t0;
-        printf("{\"ok\":true,\"theme\":\"%s\",\"kind\":\"%s\",\"accent\":\"%s\",\"targets\":%d,\"ms\":%.2f}\n",
-               p.name, p.kind, p.accent, applied, elapsed);
+        printf("{\"ok\":true,\"theme\":\"%s\",\"kind\":\"%s\",\"accent\":\"%s\",\"targets\":%d,\"ms\":%.2f,\"contrast\":%.2f,"
+               "\"termBg\":\"%s\",\"termFg\":\"%s\","
+               "\"ansi\":[\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\"]}\n",
+               p.name, p.kind, p.accent, applied, elapsed, p.accent_contrast,
+               p.term_bg, p.term_fg,
+               p.ansi[0], p.ansi[1], p.ansi[2], p.ansi[3], p.ansi[4], p.ansi[5], p.ansi[6], p.ansi[7],
+               p.ansi[8], p.ansi[9], p.ansi[10], p.ansi[11], p.ansi[12], p.ansi[13], p.ansi[14], p.ansi[15]);
         return 0;
     }
 

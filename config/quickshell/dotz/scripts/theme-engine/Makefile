@@ -7,7 +7,7 @@ TARGET = dotz-theme
 all: $(TARGET)
 
 $(TARGET): dotz-theme.c
-	$(CC) $(CFLAGS) -o $@ $<
+	$(CC) $(CFLAGS) -o $@ $< -lm
 
 install: $(TARGET)
 	install -Dm755 $(TARGET) "$(HOME)/.local/bin/$(TARGET)"

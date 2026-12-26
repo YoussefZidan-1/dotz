@@ -25,6 +25,15 @@ Singleton {
     property real lastApplyMs: 0
     property int lastTargets: 0
     property string lastAccent: ""
+    property real lastContrast: 0
+    property string lastTermBg: "#10162B"
+    property string lastTermFg: "#E8EEF8"
+    property var lastAnsi: [
+        "#232E54","#F05664","#45D47C","#F0CF52","#5C8FFF","#C792EA","#48CBF2","#C8D4EE",
+        "#4E6091","#FF7A85","#6AE69A","#FFE169","#82AAFF","#DCB2FF","#7AE0FF","#F4F7FC"
+    ]
+    property string lastThemeName: ""
+    property string lastKind: "dark"
 
     // Persisted engine settings (~/.config/dotz/theme-engine.json)
     property bool enabled: false
@@ -62,6 +71,7 @@ Singleton {
     // Live discovered system assets & health diagnostics
     property var cursors: []
     property var icons: []
+    property var iconPreviews: ({})
     property var gtkThemes: []
     property var doctor: ({})
 
@@ -223,6 +233,12 @@ Singleton {
                         root.lastApplyMs = Number(res.ms) || 0
                         root.lastTargets = Number(res.targets) || 0
                         root.lastAccent = String(res.accent || "")
+                        root.lastContrast = Number(res.contrast) || 0
+                        root.lastThemeName = String(res.theme || "")
+                        root.lastKind = String(res.kind || "dark")
+                        if (res.termBg) root.lastTermBg = String(res.termBg)
+                        if (res.termFg) root.lastTermFg = String(res.termFg)
+                        if (Array.isArray(res.ansi) && res.ansi.length === 16) root.lastAnsi = res.ansi
                         root.lastStatus = "SYNCED " + root.lastTargets + " TARGETS IN " + root.lastApplyMs.toFixed(1) + " MS"
                         if (root._pendingNotify) {
                             Notifs.pushTest("THEME ENGINE", "SYSTEM SYNCED", String(res.theme) + " → " + root.lastTargets + " targets (" + root.lastApplyMs.toFixed(1) + " ms)", 1)
@@ -273,6 +289,19 @@ Singleton {
     }
 
     Process {
+        id: iconPrevProc
+        command: [root.binPath, "icon-previews"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const obj = JSON.parse((this.text || "{}").trim())
+                    if (obj && typeof obj === "object") root.iconPreviews = obj
+                } catch (e) {}
+            }
+        }
+    }
+
+    Process {
         id: gtkProc
         command: [root.binPath, "list-gtk"]
         stdout: StdioCollector {
@@ -280,6 +309,28 @@ Singleton {
                 try {
                     const arr = JSON.parse((this.text || "[]").trim())
                     if (Array.isArray(arr)) root.gtkThemes = arr
+                } catch (e) {}
+            }
+        }
+    }
+
+    Process {
+        id: previewProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const raw = (this.text || "").trim()
+                if (!raw) return
+                try {
+                    const res = JSON.parse(raw.split("\n").pop())
+                    if (res.ok) {
+                        root.lastAccent = String(res.accent || "")
+                        root.lastContrast = Number(res.contrast) || 0
+                        root.lastThemeName = String(res.theme || "")
+                        root.lastKind = String(res.kind || "dark")
+                        if (res.termBg) root.lastTermBg = String(res.termBg)
+                        if (res.termFg) root.lastTermFg = String(res.termFg)
+                        if (Array.isArray(res.ansi) && res.ansi.length === 16) root.lastAnsi = res.ansi
+                    }
                 } catch (e) {}
             }
         }
@@ -298,11 +349,19 @@ Singleton {
         }
     }
 
+    function refreshPreview() {
+        if (previewProc.running || !Theme.activePath) return
+        previewProc.command = [root.binPath, "preview", Theme.activePath, root.settingsPath]
+        previewProc.running = true
+    }
+
     function refreshDiscovery() {
         if (!curProc.running) curProc.running = true
         if (!iconProc.running) iconProc.running = true
+        if (!iconPrevProc.running) iconPrevProc.running = true
         if (!gtkProc.running) gtkProc.running = true
         root.runDoctor()
+        root.refreshPreview()
     }
 
     function runDoctor() {
@@ -315,6 +374,8 @@ Singleton {
         function onRequestedChanged() {
             if (root.loaded && root.enabled) {
                 applyDebounce.restart()
+            } else {
+                root.refreshPreview()
             }
         }
     }
