@@ -266,10 +266,12 @@ static void emit_snapshot(const char *cpu_model, double cpu_ghz, int cpu_cores) 
             char st_ch = 'S';
             int ppid = 0;
             unsigned long long ut = 0, st = 0, sk;
+            long long sk_s;
             long nthr = 1, rss = 0;
-            if (sscanf(rest, "%c %d %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %ld %llu %llu %llu %ld",
+            /* Fields 16-19 (cutime, cstime, priority, nice) can be negative on Linux. */
+            if (sscanf(rest, "%c %d %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %lld %lld %lld %lld %ld %llu %llu %llu %ld",
                        &st_ch, &ppid, &sk, &sk, &sk, &sk, &sk, &sk, &sk, &sk, &sk,
-                       &ut, &st, &sk, &sk, &sk, &sk, &nthr, &sk, &sk, &sk, &rss) < 22) continue;
+                       &ut, &st, &sk_s, &sk_s, &sk_s, &sk_s, &nthr, &sk, &sk, &sk, &rss) < 22) continue;
 
             struct stat pst;
             snprintf(ppath, sizeof(ppath), "/proc/%d", pid);
