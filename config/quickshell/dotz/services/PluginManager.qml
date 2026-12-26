@@ -41,7 +41,10 @@ Singleton {
     readonly property string activeUiEntry: {
         const e = String((root.activeUi && root.activeUi.entry) || "")
         if (e.length > 0) return e
-        return root.builtinRoot + "/ui/mania/ManiaShell.qml"
+        // Cold-start cache avoids briefly loading ManiaShell before list-plugins.py finishes!
+        const cached = String(Config.get("plugins.cachedEntry", "") || "")
+        if (cached.length > 0) return cached
+        return root.loaded ? (root.builtinRoot + "/ui/mania/ManiaShell.qml") : ""
     }
     readonly property bool usingCustomShell: activeUiId !== "mania" && String((root.activeUi && root.activeUi.entry) || "").length > 0
     readonly property string activeBarPosition: String((root.activeUi && root.activeUi.barPosition) || "top")
@@ -142,6 +145,9 @@ Singleton {
         for (let i = 0; i < uiPlugins.length; i++) {
             if (uiPlugins[i].id === target) { matched = uiPlugins[i]; break }
         }
+        if (matched && matched.entry) {
+            patch["plugins.cachedEntry"] = String(matched.entry)
+        }
         if (matched && matched.theme) {
             const catId = root._resolveCatalogIdForPath(matched.theme)
             if (catId.length > 0) {
@@ -222,6 +228,13 @@ Singleton {
                         root.registerWidgetManifests()
                     }
                     root.loaded = true
+                    // Keep cachedEntry synchronized so next cold boot opens the right skin immediately
+                    if (root.activeUi && root.activeUi.entry) {
+                        const curCached = String(Config.get("plugins.cachedEntry", "") || "")
+                        if (curCached !== String(root.activeUi.entry)) {
+                            Config.setValue("plugins.cachedEntry", String(root.activeUi.entry))
+                        }
+                    }
                 } catch (e) {
                     console.warn("dotz: failed parsing plugin scan:", e)
                 }
