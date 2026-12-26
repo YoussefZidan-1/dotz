@@ -40,24 +40,24 @@ Item {
         function onTransitionTokenChanged() { ribbonCanvas.requestPaint() }
     }
 
-    // Theme-reactive flat beveled title bar when pixel skin is active!
+    // Theme-reactive flat/inset title bar driven by Chrome Contract headerStyle
     Rectangle {
-        visible: Theme.isPixelSkin
+        visible: Theme.chromeHeaderStyle !== "ribbon"
         width: root.width
         height: root.ribbonHeight
         anchors.verticalCenter: parent.verticalCenter
         color: Theme.surfaceDeep
         border.color: Theme.outline
-        border.width: 2
-        Rectangle { x: 2; y: 2; width: Math.max(0, parent.width - 4); height: 2; color: Theme.isDark ? "#0D0D0D" : "#373737" }
-        Rectangle { x: 2; y: 2; width: 2; height: Math.max(0, parent.height - 4); color: Theme.isDark ? "#0D0D0D" : "#373737" }
-        Rectangle { x: 2; y: Math.max(2, parent.height - 4); width: Math.max(0, parent.width - 4); height: 2; color: Theme.isDark ? "#525252" : "#FFFFFF" }
-        Rectangle { x: Math.max(2, parent.width - 4); y: 2; width: 2; height: Math.max(0, parent.height - 4); color: Theme.isDark ? "#525252" : "#FFFFFF" }
+        border.width: Theme.chromeIsBevel ? Theme.chromeFrameBorder : 0
+        Rectangle { visible: Theme.chromeIsBevel; x: 2; y: 2; width: Math.max(0, parent.width - 4); height: 2; color: Theme.chromeInsetLight }
+        Rectangle { visible: Theme.chromeIsBevel; x: 2; y: 2; width: 2; height: Math.max(0, parent.height - 4); color: Theme.chromeInsetLight }
+        Rectangle { visible: Theme.chromeIsBevel; x: 2; y: Math.max(2, parent.height - 4); width: Math.max(0, parent.width - 4); height: 2; color: Theme.chromeInsetDark }
+        Rectangle { visible: Theme.chromeIsBevel; x: Math.max(2, parent.width - 4); y: 2; width: 2; height: Math.max(0, parent.height - 4); color: Theme.chromeInsetDark }
     }
 
     Canvas {
         id: ribbonCanvas
-        visible: !Theme.isPixelSkin
+        visible: Theme.chromeHeaderStyle === "ribbon"
         width: root.width
         height: root.ribbonHeight + root.trimThickness + 12
         anchors.verticalCenter: parent.verticalCenter

@@ -24,15 +24,15 @@ Item {
     property real padBottom: 0
     default property alias content: contentItem.data
 
-    readonly property real s: Theme.isPixelSkin ? 0 : Math.min(slant, Math.max(0, width * 0.45))
+    readonly property real s: Theme.chromeIsSlanted ? Math.min(slant, Math.max(0, width * 0.45)) : 0
 
     Behavior on lift {
         NumberAnimation { duration: 95; easing.type: Easing.OutCubic }
     }
 
-    // Parallel offset under-bar (Mania only — disabled cleanly on pixel/flat skins!)
+    // Parallel offset under-bar (driven by Chrome Contract shadowMode)
     Shape {
-        visible: root.shadowVisible && !Theme.isPixelSkin
+        visible: root.shadowVisible && Theme.chromeHasHardShadow
         width: root.width + Math.abs(root.shadowX)
         height: root.height + Math.abs(root.shadowY)
         ShapePath {
@@ -47,23 +47,24 @@ Item {
         }
     }
 
-    // Authentic beveled rectangle when pixel skin is active (theme-reactive for light & dark!)
+    // Theme-reactive beveled / flat rectangle when non-slanted chrome is active
     Rectangle {
-        visible: Theme.isPixelSkin
+        visible: !Theme.chromeIsSlanted
         width: root.width
         height: root.height
+        radius: Theme.chrome.radius
         color: root.fill
-        border.color: Theme.outline
-        border.width: 2
-        Rectangle { x: 2; y: 2; width: Math.max(0, parent.width - 4); height: 2; color: Theme.isDark ? "#4E4E4E" : "#FFFFFF"; opacity: 0.78 }
-        Rectangle { x: 2; y: 2; width: 2; height: Math.max(0, parent.height - 4); color: Theme.isDark ? "#4E4E4E" : "#FFFFFF"; opacity: 0.78 }
-        Rectangle { x: 2; y: Math.max(2, parent.height - 4); width: Math.max(0, parent.width - 4); height: 2; color: Theme.isDark ? "#0F0F0F" : "#555555"; opacity: 0.85 }
-        Rectangle { x: Math.max(2, parent.width - 4); y: 2; width: 2; height: Math.max(0, parent.height - 4); color: Theme.isDark ? "#0F0F0F" : "#555555"; opacity: 0.85 }
+        border.color: Theme.chromeIsBevel ? Theme.outline : root.borderColor
+        border.width: Theme.chromeIsBevel ? Theme.chromeFrameBorder : root.borderWidth
+        Rectangle { visible: Theme.chromeIsBevel; x: 2; y: 2; width: Math.max(0, parent.width - 4); height: 2; color: Theme.chromeBevelLight; opacity: 0.78 }
+        Rectangle { visible: Theme.chromeIsBevel; x: 2; y: 2; width: 2; height: Math.max(0, parent.height - 4); color: Theme.chromeBevelLight; opacity: 0.78 }
+        Rectangle { visible: Theme.chromeIsBevel; x: 2; y: Math.max(2, parent.height - 4); width: Math.max(0, parent.width - 4); height: 2; color: Theme.chromeBevelDark; opacity: 0.85 }
+        Rectangle { visible: Theme.chromeIsBevel; x: Math.max(2, parent.width - 4); y: 2; width: 2; height: Math.max(0, parent.height - 4); color: Theme.chromeBevelDark; opacity: 0.85 }
     }
 
-    // Main right-leaning slanted face (/) — Mania skin
+    // Main right-leaning slanted face (/) — slanted chrome
     Shape {
-        visible: !Theme.isPixelSkin
+        visible: Theme.chromeIsSlanted
         x: -root.lift
         y: -root.lift
         width: root.width

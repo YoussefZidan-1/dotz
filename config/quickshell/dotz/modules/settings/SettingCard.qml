@@ -7,11 +7,11 @@ Slant {
     default property alias inner: cardCol.data
     width: parent ? parent.width : 400
     height: cardCol.implicitHeight + 28
-    slant: Theme.isPixelSkin ? 0 : 6
+    slant: Theme.chromeIsSlanted ? 6 : 0
     fill: Theme.surfaceDark
     borderColor: Theme.ink
     borderWidth: 2
-    shadowVisible: !Theme.isPixelSkin
+    shadowVisible: Theme.chromeHasHardShadow
     shadowColor: Theme.ink
     shadowX: 4
     shadowY: 4

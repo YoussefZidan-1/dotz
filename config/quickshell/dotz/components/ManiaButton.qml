@@ -36,53 +36,53 @@ Item {
     readonly property bool elevated: active || hovered
     readonly property bool showUnderbar: elevated || accent || danger
 
-    readonly property bool isPixel: Theme.isPixelSkin
-    readonly property color faceColor: isPixel
-        ? (hovered && !danger ? Theme.blue : (danger ? Theme.red : (active || accent ? (Theme.isDark ? "#3D3D3D" : "#9E9E9E") : Theme.canvas)))
+    readonly property bool isBevel: Theme.chromeButtonStyle === "bevel"
+    readonly property color faceColor: isBevel
+        ? (hovered && !danger ? Theme.blue : (danger ? Theme.red : (active || accent ? Theme.chromeButtonActiveFill : Theme.canvas)))
         : (danger ? Theme.red : Theme.ink)
     readonly property color underColor: danger ? Theme.ink : Theme.crimson
-    readonly property color fgColor: isPixel
-        ? ((hovered || danger || Theme.isDark) ? "#FFFFFF" : Theme.uiText)
+    readonly property color fgColor: isBevel
+        ? ((hovered || danger || Theme.isDark) ? Theme.white : Theme.uiText)
         : ((accent && !danger) ? Theme.gold : Theme.white)
 
     readonly property real effectiveBarH: barHeight
-    implicitWidth: Math.max(minWidth, row.implicitWidth + hPadding * 2 + (isPixel ? 6 : slant * 1.15))
-    implicitHeight: Math.max(minHeight, effectiveBarH + (popOut && !isPixel ? popRoom : 4))
+    implicitWidth: Math.max(minWidth, row.implicitWidth + hPadding * 2 + (isBevel ? 6 : (Theme.chromeIsSlanted ? slant * 1.15 : 8)))
+    implicitHeight: Math.max(minHeight, effectiveBarH + (popOut && Theme.chromeIsSlanted ? popRoom : 4))
     opacity: enabled ? 1 : 0.45
     z: elevated ? 5 : 0
 
     readonly property bool isDarkCanvas: Theme.isDark
 
-    // Solid black slanted bar (or theme-reactive beveled button!)
+    // Solid bar driven by Chrome Contract buttonStyle / surfaceStyle
     Slant {
         id: bar
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         height: root.effectiveBarH
-        slant: root.isPixel ? 0 : root.slant
+        slant: Theme.chromeIsSlanted ? root.slant : 0
         fill: root.faceColor
-        borderColor: root.isPixel ? Theme.outline : (root.elevated ? Theme.gold : (root.isDarkCanvas ? Qt.alpha(Theme.muted, 0.38) : Theme.ink))
-        borderWidth: root.isPixel ? 2 : ((root.isDarkCanvas || root.elevated) ? 1.5 : 0)
-        shadowVisible: root.showUnderbar && !root.isPixel
+        borderColor: root.isBevel ? Theme.outline : (root.elevated ? Theme.gold : (root.isDarkCanvas ? Qt.alpha(Theme.muted, 0.38) : Theme.ink))
+        borderWidth: root.isBevel ? Theme.chromeFrameBorder : ((root.isDarkCanvas || root.elevated) ? 1.5 : 0)
+        shadowVisible: root.showUnderbar && Theme.chromeHasHardShadow
         shadowColor: root.underColor
         shadowX: root.shadowSize
         shadowY: root.shadowSize
-        lift: root.isPixel ? 0 : (root.held ? -2 : (root.elevated ? 3 : 0))
+        lift: Theme.chromeIsSlanted ? (root.held ? -2 : (root.elevated ? 3 : 0)) : 0
     }
 
-    // 3D cutout text (or crisp flat Minecraft label!)
+    // Cutout or crisp flat button label driven by Chrome Contract
     Row {
         id: row
-        readonly property real restY: (root.popOut && !root.isPixel) ? (bar.y - implicitHeight * 0.42) : (bar.y + (bar.height - implicitHeight) / 2)
-        readonly property real liftY: (root.popOut && !root.isPixel) ? (bar.y - implicitHeight * 0.66) : (bar.y + (bar.height - implicitHeight) / 2)
+        readonly property real restY: (root.popOut && Theme.chromeIsSlanted) ? (bar.y - implicitHeight * 0.42) : (bar.y + (bar.height - implicitHeight) / 2)
+        readonly property real liftY: (root.popOut && Theme.chromeIsSlanted) ? (bar.y - implicitHeight * 0.66) : (bar.y + (bar.height - implicitHeight) / 2)
         readonly property real targetY: root.held ? (restY + 1) : (root.elevated ? liftY : restY)
 
         anchors.horizontalCenter: parent.horizontalCenter
-        anchors.horizontalCenterOffset: root.isPixel ? 0 : -bar.lift
+        anchors.horizontalCenterOffset: Theme.chromeIsSlanted ? -bar.lift : 0
         y: targetY
         spacing: 8
-        scale: root.isPixel ? 1.0 : (root.held ? 0.96 : (root.elevated ? 1.07 : 1.0))
+        scale: Theme.chromeIsSlanted ? (root.held ? 0.96 : (root.elevated ? 1.07 : 1.0)) : 1.0
         transformOrigin: Item.Bottom
 
         Behavior on y {

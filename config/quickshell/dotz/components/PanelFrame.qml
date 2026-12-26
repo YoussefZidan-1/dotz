@@ -41,9 +41,9 @@ Item {
         NumberAnimation { target: root; property: "ringPulse"; to: 1.0; duration: 300; easing.type: Easing.OutCubic }
     }
 
-    // Hard flat offset shadow (Mania only — hidden on pixel/flat skins!)
+    // Hard flat offset shadow (driven by Chrome Contract shadowMode!)
     Rectangle {
-        visible: root.showShadow && !Theme.isPixelSkin
+        visible: root.showShadow && Theme.chromeHasHardShadow
         x: root.shadowSize + root.shadowSlideX
         y: root.shadowSize + root.shadowSlideY
         width: root.width
@@ -53,21 +53,21 @@ Item {
         transformOrigin: Item.Center
     }
 
-    // Main canvas with pure GPU vector Mania rings (or beveled stone panel in pixel skin!)
+    // Main canvas driven by Chrome Contract surfaceStyle (rings / bevel / flat)
     Rectangle {
         id: face
         width: root.width
         height: root.height
         color: root.fill
-        border.color: Theme.isPixelSkin ? Theme.outline : Theme.ink
-        border.width: root.showTopBorder ? (Theme.isPixelSkin ? 2 : root.borderWidth) : 0
+        border.color: Theme.chromeIsBevel ? Theme.outline : Theme.ink
+        border.width: root.showTopBorder ? (Theme.chromeIsBevel ? Theme.chromeFrameBorder : root.borderWidth) : 0
         clip: true
 
-        // Theme-reactive beveled outer frame when pixel skin is active!
-        Rectangle { visible: Theme.isPixelSkin; z: 45; x: 2; y: 2; width: Math.max(0, parent.width - 4); height: 2; color: Theme.isDark ? "#4E4E4E" : "#FFFFFF" }
-        Rectangle { visible: Theme.isPixelSkin; z: 45; x: 2; y: 2; width: 2; height: Math.max(0, parent.height - 4); color: Theme.isDark ? "#4E4E4E" : "#FFFFFF" }
-        Rectangle { visible: Theme.isPixelSkin; z: 45; x: 2; y: Math.max(2, parent.height - 4); width: Math.max(0, parent.width - 4); height: 2; color: Theme.isDark ? "#0F0F0F" : "#555555" }
-        Rectangle { visible: Theme.isPixelSkin; z: 45; x: Math.max(2, parent.width - 4); y: 2; width: 2; height: Math.max(0, parent.height - 4); color: Theme.isDark ? "#0F0F0F" : "#555555" }
+        // Theme-reactive beveled outer frame when bevel chrome is active
+        Rectangle { visible: Theme.chromeIsBevel; z: 45; x: 2; y: 2; width: Math.max(0, parent.width - 4); height: 2; color: Theme.chromeBevelLight }
+        Rectangle { visible: Theme.chromeIsBevel; z: 45; x: 2; y: 2; width: 2; height: Math.max(0, parent.height - 4); color: Theme.chromeBevelLight }
+        Rectangle { visible: Theme.chromeIsBevel; z: 45; x: 2; y: Math.max(2, parent.height - 4); width: Math.max(0, parent.width - 4); height: 2; color: Theme.chromeBevelDark }
+        Rectangle { visible: Theme.chromeIsBevel; z: 45; x: Math.max(2, parent.width - 4); y: 2; width: 2; height: Math.max(0, parent.height - 4); color: Theme.chromeBevelDark }
 
         Behavior on color {
             enabled: !Config.reducedMotion
@@ -94,7 +94,7 @@ Item {
         // 1) Rotating outer slate-blue ring with 4 notches & 2 orbiting nodes (pure GPU Rectangles!)
         Item {
             id: outerRing
-            visible: root.showRings && root.animActive && !Theme.isPixelSkin
+            visible: root.showRings && root.animActive && Theme.chromeShowRings
             scale: root.ringPulse
             readonly property real d: Math.max(100, root.minDim * 0.88)
             readonly property real lw: Math.max(10, Math.round(d * 0.026))
@@ -171,7 +171,7 @@ Item {
         // 2) Counter-rotating secondary lower slate-blue ring (pure GPU!)
         Item {
             id: lowerRing
-            visible: root.showRings && root.animActive && !Theme.isPixelSkin
+            visible: root.showRings && root.animActive && Theme.chromeShowRings
             readonly property real d: Math.max(80, root.minDim * 0.46)
             readonly property real lw: Math.max(8, Math.round(d * 0.042))
             width: d
@@ -207,7 +207,7 @@ Item {
         // 3) Counter-rotating inner amber segmented ring (single pure GPU Shape!)
         Item {
             id: innerRing
-            visible: root.showRings && root.animActive && !Theme.isPixelSkin
+            visible: root.showRings && root.animActive && Theme.chromeShowRings
             scale: 2.0 - root.ringPulse
             readonly property real d: Math.max(80, root.minDim * 0.62)
             readonly property real r: d * 0.43
@@ -253,7 +253,7 @@ Item {
 
         // 4) Gently breathing amber-orange accent disc on the right
         Rectangle {
-            visible: root.showRings && root.animActive && !Theme.isPixelSkin
+            visible: root.showRings && root.animActive && Theme.chromeShowRings
             readonly property real d: Math.max(60, root.minDim * 0.30)
             width: d
             height: d
@@ -274,7 +274,7 @@ Item {
 
         // 5) Subtle rotating Mania corner diamonds
         Repeater {
-            model: root.showRings ? [
+            model: (root.showRings && Theme.chromeShowRings) ? [
                 { fx: 0.89, fy: 0.86, sz: 14, col: Theme.ringSlate, dur: 14000, dir: -1 },
                 { fx: 0.56, fy: 0.13, sz: 12, col: Theme.ringAmber, dur: 9500,  dir: 1 },
                 { fx: 0.62, fy: 0.91, sz: 16, col: Theme.ringSlate, dur: 12500, dir: -1 }
