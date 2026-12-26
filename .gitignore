@@ -30,5 +30,8 @@ Thumbs.db
 
 # Dev
 KnownIssues.md
+ref/
+refences/
+references/
 config/quickshell/dotz/scripts/theme-engine/dotz-theme
 config/quickshell/dotz/scripts/taskmgr-probe/taskmgr-probe
