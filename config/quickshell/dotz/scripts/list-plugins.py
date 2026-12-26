@@ -46,6 +46,10 @@ def load_manifest(path, kind, folder_id, source):
         "capabilities": d.get("capabilities") if isinstance(d.get("capabilities"), dict) else {},
         "inspectorSections": d.get("inspectorSections") if isinstance(d.get("inspectorSections"), list) else [],
         "settings": d.get("settings") if isinstance(d.get("settings"), list) else [],
+        "layout": d.get("layout") if isinstance(d.get("layout"), dict) else {},
+        "barStyle": d.get("barStyle") if isinstance(d.get("barStyle"), dict) else {},
+        "surface": d.get("surface") if isinstance(d.get("surface"), dict) else {},
+        "chrome": d.get("chrome") if isinstance(d.get("chrome"), dict) else {},
     }
 
 

@@ -8,6 +8,24 @@
   "barPosition": "top",
   "entry": "",
   "theme": "../../../theme/themes/mania-enhanced.json",
+  "layout": {
+    "left": ["workspaces"],
+    "center": ["clock"],
+    "right": ["media", "volume", "control", "notifications"]
+  },
+  "barStyle": {
+    "shape": "slant",
+    "showXpBar": false,
+    "showActiveTitle": false
+  },
+  "chrome": {
+    "style": "mania",
+    "buttonStyle": "slanted",
+    "headerStyle": "ribbon",
+    "usePixelIcons": true,
+    "useCutoutText": true,
+    "showRings": true
+  },
   "preview": {
     "bg": "#161D3A",
     "surface": "#111730",

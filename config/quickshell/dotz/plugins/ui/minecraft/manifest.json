@@ -4,10 +4,39 @@
   "name": "Minecraft Classic",
   "version": "1.0.0",
   "author": "dotz",
-  "description": "Authentic Java & Bedrock classic stone GUI shell with bottom 9-slot hotbar, XP bar, beveled slots, and periwinkle hover buttons.",
+  "description": "Authentic Java & Bedrock classic stone GUI shell with configurable bottom hotbar, XP bar, media widget, and beveled slots.",
   "barPosition": "bottom",
   "entry": "McShell.qml",
   "theme": "theme.json",
+  "layout": {
+    "left": ["hub", "launcher", "settings", "separator"],
+    "center": ["workspaces"],
+    "right": ["separator", "media", "volume", "control", "notifications", "clock"]
+  },
+  "barStyle": {
+    "shape": "bevel",
+    "showXpBar": true,
+    "showActiveTitle": true,
+    "slotSize": 42,
+    "slotGap": 4
+  },
+  "surface": {
+    "panelFace": "#C6C6C6",
+    "slotFill": "#8B8B8B",
+    "lightBevel": "#FFFFFF",
+    "darkBevel": "#555555",
+    "outline": "#1E1E1E",
+    "tooltipBg": "#E0100010",
+    "tooltipBorder": "#5000FF"
+  },
+  "chrome": {
+    "style": "pixel",
+    "buttonStyle": "bevel",
+    "headerStyle": "titlebar",
+    "usePixelIcons": true,
+    "useCutoutText": false,
+    "showRings": false
+  },
   "preview": {
     "bg": "#C6C6C6",
     "surface": "#8B8B8B",
@@ -18,6 +47,8 @@
   "settings": [
     { "key": "autoHide", "type": "bool", "label": "Auto-Hide Hotbar", "desc": "Slide the hotbar down when idle and pop it up on bottom hover or workspace change.", "default": false },
     { "key": "showActiveTitle", "type": "bool", "label": "Action Bar Title", "desc": "Show focused window name above the XP bar like a held item label.", "default": true },
+    { "key": "showMediaWidget", "type": "bool", "label": "Music Widget in Dock", "desc": "Show the compact Now Playing music widget right inside the hotbar.", "default": true },
+    { "key": "showXpBar", "type": "bool", "label": "Show XP Level Bar", "desc": "Display the green XP level meter above the hotbar.", "default": true },
     { "key": "showTooltips", "type": "bool", "label": "Classic Purple Tooltips", "desc": "Authentic #100010 dark-purple bordered hover tooltips on slots and apps.", "default": true },
     { "key": "advancementToasts", "type": "bool", "label": "Advancement Toasts", "desc": "Display notifications as Minecraft 'Advancement Made!' cards.", "default": true },
     { "key": "xpSource", "type": "choice", "label": "XP Bar Source", "desc": "Choose what drives the green XP level bar.", "options": ["battery", "ram", "cpu"], "default": "battery" },

@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Io
 import qs.theme
 import "../utils/widgetRegistry.js" as WidgetRegistry
+import "../utils/barWidgets.js" as BarWidgets
 
 // Unified Plugin Manager for dotz UI Shells, Color Palettes, and Widgets.
 // Discovers manifests from:
@@ -33,6 +34,39 @@ Singleton {
     }
     readonly property bool usingCustomShell: activeUiId !== "mania" && String(activeUi.entry || "").length > 0
     readonly property string activeBarPosition: String(activeUi.barPosition || "top")
+
+    // Declarative Skin Config resolved from active UI plugin's manifest.json
+    // with user overrides from config.json -> plugins.settings.<uiId>.layout
+    readonly property var activeLayout: {
+        const userLayout = Config.get("plugins.settings." + root.activeUiId + ".layout", null)
+        return BarWidgets.resolveLayout(root.activeUi.layout, userLayout)
+    }
+    readonly property var activeBarStyle: (root.activeUi && root.activeUi.barStyle && typeof root.activeUi.barStyle === "object")
+        ? root.activeUi.barStyle
+        : ({})
+    readonly property var activeSurface: (root.activeUi && root.activeUi.surface && typeof root.activeUi.surface === "object")
+        ? root.activeUi.surface
+        : ({})
+    readonly property var activeChrome: (root.activeUi && root.activeUi.chrome && typeof root.activeUi.chrome === "object")
+        ? root.activeUi.chrome
+        : ({})
+
+    function setLayout(section, items) {
+        if (!Array.isArray(items)) return
+        const next = Object.assign({}, root.activeLayout)
+        next[String(section)] = items
+        Config.setValue("plugins.settings." + root.activeUiId + ".layout", next)
+    }
+
+    function skinColor(key, fallback) {
+        const s = root.activeSurface
+        return (s && s[key] !== undefined && String(s[key]).length > 0) ? s[key] : fallback
+    }
+
+    function barStyleVal(key, fallback) {
+        const b = root.activeBarStyle
+        return (b && b[key] !== undefined && b[key] !== null) ? b[key] : fallback
+    }
 
     function refresh() {
         if (!scanProc.running) scanProc.running = true
