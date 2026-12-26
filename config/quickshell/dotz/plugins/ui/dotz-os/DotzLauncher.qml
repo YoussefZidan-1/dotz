@@ -1,0 +1,168 @@
+import QtQuick
+import Quickshell
+import Quickshell.Wayland
+import qs.theme
+import qs.services
+
+// Clean frosted Spotlight launcher for Dotz OS powered 100% by SpotlightEngine
+// (Apps, Emoji, Kaomoji, Clipboard, Calc + Unit Converter, Commands).
+PanelWindow {
+    id: win
+    screen: ShellState.targetScreen()
+    anchors { top: true; bottom: true; left: true; right: true }
+    color: Qt.alpha(Theme.dim, 0.35)
+    exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.namespace: "dotz-os-spotlight"
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+
+    property string mode: "apps"
+    property int selected: 0
+    property var results: []
+
+    function prefixedQuery(txt) {
+        const raw = String(txt || "")
+        if (win.mode === "emoji" && !raw.startsWith(":")) return ":" + raw
+        if (win.mode === "kaomoji" && !raw.startsWith(":")) return ":" + raw
+        if (win.mode === "clipboard" && !raw.startsWith("clip ")) return "clip " + raw
+        if (win.mode === "cmd" && !raw.startsWith(">")) return "> " + raw
+        return raw
+    }
+
+    function rebuild() {
+        const res = SpotlightEngine.query(win.prefixedQuery(searchInput.text))
+        win.results = (res && Array.isArray(res.results)) ? res.results : []
+        win.selected = 0
+    }
+
+    function activateCurrent() {
+        if (win.results.length === 0) return
+        const row = win.results[Math.max(0, Math.min(win.selected, win.results.length - 1))]
+        if (!row) return
+        const stayOpen = SpotlightEngine.activate(row, function() {})
+        if (!stayOpen && win.mode !== "clipboard" && win.mode !== "fav") ShellState.closePanel()
+        else win.rebuild()
+    }
+
+    Component.onCompleted: {
+        win.rebuild()
+        searchInput.forceActiveFocus()
+    }
+
+    Connections {
+        target: SpotlightEngine
+        function onDataVersionChanged() { win.rebuild() }
+    }
+
+    MouseArea { anchors.fill: parent; onClicked: ShellState.closePanel() }
+
+    Rectangle {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: Math.max(80, parent.height * 0.16)
+        width: Math.min(640, parent.width - 48)
+        height: Math.min(480, 108 + Math.min(7, win.results.length) * 48)
+        radius: 18
+        color: Qt.alpha(Theme.panel, 0.94)
+        border.color: Qt.alpha(Theme.outline, 0.8)
+        border.width: 1
+        clip: true
+
+        MouseArea { anchors.fill: parent }
+
+        Column {
+            anchors.fill: parent; anchors.margins: 14; spacing: 10
+
+            // Search input row
+            Rectangle {
+                width: parent.width; height: 42; radius: 12
+                color: Qt.alpha(Theme.tagFill, 0.72)
+                border.color: searchInput.activeFocus ? Theme.blue : Qt.alpha(Theme.outline, 0.45)
+                border.width: 1
+                TextInput {
+                    id: searchInput
+                    anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14
+                    verticalAlignment: Text.AlignVCenter; clip: true
+                    color: Theme.uiText; font.family: Theme.bodyFamily; font.pixelSize: 16
+                    onTextChanged: win.rebuild()
+                    Keys.onEscapePressed: ShellState.closePanel()
+                    Keys.onReturnPressed: win.activateCurrent()
+                    Keys.onDownPressed: { if (win.results.length > 0) win.selected = (win.selected + 1) % win.results.length }
+                    Keys.onUpPressed: { if (win.results.length > 0) win.selected = (win.selected - 1 + win.results.length) % win.results.length }
+                }
+                Text {
+                    anchors.left: parent.left; anchors.leftMargin: 14; anchors.verticalCenter: parent.verticalCenter
+                    visible: searchInput.text.length === 0
+                    text: "Search apps, math, 100 km to mi, commands..."
+                    color: Theme.textPlaceholder; font.family: Theme.bodyFamily; font.pixelSize: 14
+                }
+            }
+
+            // Mode pills
+            Row {
+                spacing: 6
+                Repeater {
+                    model: [
+                        { id: "apps",      l: "Apps" },
+                        { id: "clipboard", l: "Clipboard" },
+                        { id: "emoji",     l: "Emoji" },
+                        { id: "kaomoji",   l: "Kaomoji" },
+                        { id: "cmd",       l: "Commands" }
+                    ]
+                    Rectangle {
+                        required property var modelData
+                        width: mTxt.implicitWidth + 20; height: 24; radius: 12
+                        color: win.mode === modelData.id ? Theme.blue : Qt.alpha(Theme.tagFill, 0.7)
+                        Text { id: mTxt; anchors.centerIn: parent; text: modelData.l; color: win.mode === modelData.id ? Theme.white : Theme.uiTextSub; font.family: Theme.bodyFamily; font.pixelSize: 11; font.weight: Font.Medium }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                win.mode = modelData.id
+                                if (win.mode === "emoji") SpotlightEngine.ensureEmojisLoaded()
+                                if (win.mode === "kaomoji") SpotlightEngine.ensureKaomojisLoaded()
+                                win.rebuild()
+                                searchInput.forceActiveFocus()
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Results list
+            ListView {
+                width: parent.width
+                height: Math.max(48, parent.height - 86)
+                clip: true
+                model: win.results
+                currentIndex: win.selected
+                delegate: Rectangle {
+                    required property var modelData
+                    required property int index
+                    width: ListView.view.width; height: 46; radius: 10
+                    color: index === win.selected ? Qt.alpha(Theme.blue, 0.24) : "transparent"
+                    border.color: index === win.selected ? Theme.blue : "transparent"; border.width: 1
+                    Column {
+                        anchors.left: parent.left; anchors.leftMargin: 12
+                        anchors.right: parent.right; anchors.rightMargin: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        Text {
+                            text: String(modelData.name || modelData.title || modelData.text || "")
+                            color: Theme.uiText; font.family: Theme.bodyFamily; font.pixelSize: 13; font.weight: Font.Medium
+                            elide: Text.ElideRight; width: parent.width
+                        }
+                        Text {
+                            visible: text.length > 0
+                            text: String(modelData.sub || modelData.desc || "")
+                            color: Theme.uiTextSub; font.family: Theme.bodyFamily; font.pixelSize: 10
+                            elide: Text.ElideRight; width: parent.width
+                        }
+                    }
+                    MouseArea {
+                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onEntered: win.selected = index
+                        onClicked: { win.selected = index; win.activateCurrent() }
+                    }
+                }
+            }
+        }
+    }
+}

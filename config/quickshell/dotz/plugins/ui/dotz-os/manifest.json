@@ -1,0 +1,58 @@
+{
+  "id": "dotz-os",
+  "kind": "ui",
+  "name": "Dotz OS",
+  "version": "1.0.0",
+  "author": "dotz",
+  "description": "Clean macOS/iOS-inspired frosted glass desktop shell with floating pill bar, Control Center audio mixer (mic/boost/per-app), Spotlight unit converter, and screenshot tools.",
+  "barPosition": "top",
+  "entry": "DotzShell.qml",
+  "theme": "theme.json",
+  "layout": {
+    "left": ["hub", "workspaces", "title"],
+    "center": ["clock"],
+    "right": ["media", "shot", "control", "notifications", "launcher"]
+  },
+  "barStyle": {
+    "shape": "pill",
+    "height": 34,
+    "floating": true,
+    "radius": 16
+  },
+  "surface": {
+    "panelFace": "#171A24",
+    "slotFill": "#252B3D",
+    "lightBevel": "#38415C",
+    "darkBevel": "#0B0D14",
+    "outline": "#38415C",
+    "tooltipBg": "#171A24",
+    "tooltipBorder": "#4F8BFF"
+  },
+  "chrome": {
+    "style": "glass",
+    "surfaceStyle": "glass",
+    "radius": 14,
+    "borderWidth": 1,
+    "shadowMode": "soft",
+    "buttonStyle": "pill",
+    "headerStyle": "minimal",
+    "toggleStyle": "pill",
+    "sliderStyle": "capsule",
+    "motionProfile": "smooth",
+    "usePixelIcons": false,
+    "useCutoutText": false,
+    "showRings": false
+  },
+  "preview": {
+    "bg": "#11131B",
+    "surface": "#1C202E",
+    "accent": "#4F8BFF",
+    "gold": "#F5C451",
+    "text": "#F2F5FA"
+  },
+  "settings": [
+    { "key": "floatingBar", "type": "bool", "label": "Floating Pill Bar", "desc": "Render the top menu bar as a sleek floating glass capsule.", "default": true },
+    { "key": "showActiveTitle", "type": "bool", "label": "Show Active Window", "desc": "Display the focused window title beside the workspace pills.", "default": true },
+    { "key": "autoHide", "type": "bool", "label": "Auto-Hide Top Bar", "desc": "Slide the bar up when idle and reveal on top-edge hover.", "default": false }
+  ]
+}

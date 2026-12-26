@@ -1,0 +1,16 @@
+{
+  "id": "dotz-glass-light",
+  "kind": "colors",
+  "name": "Dotz Glass Light",
+  "version": "1.0.0",
+  "author": "dotz",
+  "description": "Airy macOS/iOS-inspired frosted porcelain light palette with crisp ink contrast and sapphire accents.",
+  "entry": "theme.json",
+  "preview": {
+    "bg": "#F2F5FB",
+    "surface": "#FFFFFF",
+    "accent": "#2E6BE6",
+    "gold": "#D98A00",
+    "text": "#171B26"
+  }
+}
