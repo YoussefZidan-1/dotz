@@ -213,6 +213,23 @@ static bool dir_exists(const char *p) {
     return stat(p, &st) == 0 && S_ISDIR(st.st_mode);
 }
 
+/* ---- JSON escaping helper (matches taskmgr-probe.c, handles quotes/backslashes/ctrl) ---- */
+static void json_escape(const char *src, char *dst, size_t dstsz) {
+    if (!dst || dstsz == 0) return;
+    if (!src) { dst[0] = '\0'; return; }
+    size_t j = 0;
+    for (size_t i = 0; src[i] && j + 7 < dstsz; i++) {
+        unsigned char c = (unsigned char)src[i];
+        if (c == '"' || c == '\\') { dst[j++] = '\\'; dst[j++] = (char)c; }
+        else if (c == '\n') { dst[j++] = '\\'; dst[j++] = 'n'; }
+        else if (c == '\r') { dst[j++] = '\\'; dst[j++] = 'r'; }
+        else if (c == '\t') { dst[j++] = '\\'; dst[j++] = 't'; }
+        else if (c < 0x20) { j += (size_t)snprintf(dst + j, dstsz - j, "\\u%04x", c); }
+        else dst[j++] = (char)c;
+    }
+    dst[j] = '\0';
+}
+
 /* ---- Minimal reliable JSON value extractors ---- */
 static const char *find_json_key(const char *json, const char *key) {
     if (!json || !key) return NULL;
@@ -1169,6 +1186,110 @@ static void apply_kvantum(const Palette *p, const Settings *s) {
     write_atomic(path, "[General]\ntheme=dotz\n");
 }
 
+/* Non-destructive INI group/key upsert: preserves all unrelated user groups & keys! */
+typedef struct { const char *group; const char *key; char value[256]; } IniEntry;
+
+static char *ini_merge(const char *existing, const IniEntry *entries, int nentries) {
+    size_t cap = (existing ? strlen(existing) : 0) + (size_t)nentries * 320 + 256;
+    char *out = (char *)malloc(cap);
+    if (!out) return NULL;
+    size_t pos = 0;
+    bool *written = (bool *)calloc((size_t)(nentries > 0 ? nentries : 1), sizeof(bool));
+    if (!written) { free(out); return NULL; }
+
+    char cur_grp[128] = "";
+    const char *p = existing ? existing : "";
+    while (*p) {
+        const char *nl = strchr(p, '\n');
+        size_t len = nl ? (size_t)(nl - p) : strlen(p);
+        char line[1024];
+        if (len >= sizeof(line)) len = sizeof(line) - 1;
+        memcpy(line, p, len);
+        line[len] = '\0';
+        if (len > 0 && line[len - 1] == '\r') line[--len] = '\0';
+
+        if (line[0] == '[') {
+            /* Flush any remaining managed keys for the section we are leaving */
+            if (cur_grp[0]) {
+                for (int i = 0; i < nentries; i++) {
+                    if (!written[i] && strcmp(entries[i].group, cur_grp) == 0) {
+                        pos += (size_t)snprintf(out + pos, cap - pos, "%s=%s\n", entries[i].key, entries[i].value);
+                        written[i] = true;
+                    }
+                }
+            }
+            const char *rb = strchr(line, ']');
+            if (rb && rb > line + 1) {
+                size_t gl = (size_t)(rb - (line + 1));
+                if (gl >= sizeof(cur_grp)) gl = sizeof(cur_grp) - 1;
+                memcpy(cur_grp, line + 1, gl);
+                cur_grp[gl] = '\0';
+            } else {
+                cur_grp[0] = '\0';
+            }
+            pos += (size_t)snprintf(out + pos, cap - pos, "%s\n", line);
+        } else {
+            bool replaced = false;
+            const char *eq = strchr(line, '=');
+            if (eq && cur_grp[0]) {
+                size_t kl = (size_t)(eq - line);
+                while (kl > 0 && (line[kl - 1] == ' ' || line[kl - 1] == '\t')) kl--;
+                for (int i = 0; i < nentries; i++) {
+                    if (strcmp(entries[i].group, cur_grp) == 0 &&
+                        strlen(entries[i].key) == kl &&
+                        strncmp(entries[i].key, line, kl) == 0) {
+                        pos += (size_t)snprintf(out + pos, cap - pos, "%s=%s\n", entries[i].key, entries[i].value);
+                        written[i] = true;
+                        replaced = true;
+                        break;
+                    }
+                }
+            }
+            if (!replaced) {
+                pos += (size_t)snprintf(out + pos, cap - pos, "%s\n", line);
+            }
+        }
+        p = nl ? nl + 1 : p + len;
+    }
+
+    /* Flush remaining keys for the last group in file */
+    if (cur_grp[0]) {
+        for (int i = 0; i < nentries; i++) {
+            if (!written[i] && strcmp(entries[i].group, cur_grp) == 0) {
+                pos += (size_t)snprintf(out + pos, cap - pos, "%s=%s\n", entries[i].key, entries[i].value);
+                written[i] = true;
+            }
+        }
+    }
+
+    /* Append brand-new groups that did not exist yet */
+    for (int i = 0; i < nentries; i++) {
+        if (written[i]) continue;
+        const char *g = entries[i].group;
+        pos += (size_t)snprintf(out + pos, cap - pos, "%s[%s]\n", pos > 0 ? "\n" : "", g);
+        for (int j = i; j < nentries; j++) {
+            if (!written[j] && strcmp(entries[j].group, g) == 0) {
+                pos += (size_t)snprintf(out + pos, cap - pos, "%s=%s\n", entries[j].key, entries[j].value);
+                written[j] = true;
+            }
+        }
+    }
+    free(written);
+    return out;
+}
+
+static void ini_set_rgb(IniEntry *e, const char *grp, const char *key, RGB c) {
+    e->group = grp;
+    e->key = key;
+    snprintf(e->value, sizeof(e->value), "%d,%d,%d", c.r, c.g, c.b);
+}
+
+static void ini_set_str(IniEntry *e, const char *grp, const char *key, const char *val) {
+    e->group = grp;
+    e->key = key;
+    snprintf(e->value, sizeof(e->value), "%s", val ? val : "");
+}
+
 /* Native KDE color scheme (Dolphin, Kate, Okular, Gwenview, Spectacle!) */
 static void apply_kde(const Palette *p, const Settings *s) {
     RGB bg = hex_to_rgb(p->canvas);
@@ -1229,15 +1350,72 @@ static void apply_kde(const Palette *p, const Settings *s) {
     snprintf(path, sizeof(path), "%s/color-schemes/Dotz.colors", g_data);
     write_atomic(path, scheme);
 
-    /* Non-destructively attach dotz block to kdeglobals */
+    /* Truly non-destructive INI merge into ~/.config/kdeglobals */
     char kg[MAX_PATH];
     snprintf(kg, sizeof(kg), "%s/kdeglobals", g_cfg);
-    char full[4608];
-    snprintf(full, sizeof(full),
-        "[Icons]\nTheme=%s\n\n%s\n[KDE]\nwidgetStyle=%s\n",
-        s->icon_theme, scheme, s->sync_kvantum ? "kvantum" : "Breeze"
-    );
-    write_atomic(kg, full);
+    char *existing = read_file(kg);
+    char nm_buf[192];
+    snprintf(nm_buf, sizeof(nm_buf), "Dotz (%s)", p->name);
+
+    IniEntry e[44];
+    int k = 0;
+    ini_set_str(&e[k++], "Icons", "Theme", s->icon_theme);
+    ini_set_str(&e[k++], "KDE", "widgetStyle", s->sync_kvantum ? "kvantum" : "Breeze");
+    ini_set_str(&e[k++], "General", "ColorScheme", "Dotz");
+    ini_set_str(&e[k++], "General", "Name", nm_buf);
+
+    ini_set_rgb(&e[k++], "Colors:Window", "BackgroundAlternate", sr);
+    ini_set_rgb(&e[k++], "Colors:Window", "BackgroundNormal", bg);
+    ini_set_rgb(&e[k++], "Colors:Window", "DecorationFocus", ac);
+    ini_set_rgb(&e[k++], "Colors:Window", "DecorationHover", sh);
+    ini_set_rgb(&e[k++], "Colors:Window", "ForegroundActive", ac);
+    ini_set_rgb(&e[k++], "Colors:Window", "ForegroundInactive", fgs);
+    ini_set_rgb(&e[k++], "Colors:Window", "ForegroundLink", lk);
+    ini_set_rgb(&e[k++], "Colors:Window", "ForegroundNegative", er);
+    ini_set_rgb(&e[k++], "Colors:Window", "ForegroundNeutral", wn);
+    ini_set_rgb(&e[k++], "Colors:Window", "ForegroundNormal", fg);
+    ini_set_rgb(&e[k++], "Colors:Window", "ForegroundPositive", ok);
+    ini_set_rgb(&e[k++], "Colors:Window", "ForegroundVisited", wn);
+
+    ini_set_rgb(&e[k++], "Colors:View", "BackgroundAlternate", sr);
+    ini_set_rgb(&e[k++], "Colors:View", "BackgroundNormal", sdp);
+    ini_set_rgb(&e[k++], "Colors:View", "DecorationFocus", ac);
+    ini_set_rgb(&e[k++], "Colors:View", "DecorationHover", sh);
+    ini_set_rgb(&e[k++], "Colors:View", "ForegroundActive", ac);
+    ini_set_rgb(&e[k++], "Colors:View", "ForegroundInactive", fgs);
+    ini_set_rgb(&e[k++], "Colors:View", "ForegroundLink", lk);
+    ini_set_rgb(&e[k++], "Colors:View", "ForegroundNegative", er);
+    ini_set_rgb(&e[k++], "Colors:View", "ForegroundNeutral", wn);
+    ini_set_rgb(&e[k++], "Colors:View", "ForegroundNormal", fg);
+    ini_set_rgb(&e[k++], "Colors:View", "ForegroundPositive", ok);
+    ini_set_rgb(&e[k++], "Colors:View", "ForegroundVisited", wn);
+
+    ini_set_rgb(&e[k++], "Colors:Button", "BackgroundAlternate", sh);
+    ini_set_rgb(&e[k++], "Colors:Button", "BackgroundNormal", sd);
+    ini_set_rgb(&e[k++], "Colors:Button", "DecorationFocus", ac);
+    ini_set_rgb(&e[k++], "Colors:Button", "DecorationHover", sh);
+    ini_set_rgb(&e[k++], "Colors:Button", "ForegroundNormal", fg);
+    ini_set_rgb(&e[k++], "Colors:Button", "ForegroundInactive", fgs);
+
+    ini_set_rgb(&e[k++], "Colors:Selection", "BackgroundAlternate", ac);
+    ini_set_rgb(&e[k++], "Colors:Selection", "BackgroundNormal", ac);
+    ini_set_rgb(&e[k++], "Colors:Selection", "ForegroundNormal", onac);
+    ini_set_rgb(&e[k++], "Colors:Selection", "ForegroundInactive", onac);
+
+    ini_set_rgb(&e[k++], "Colors:Tooltip", "BackgroundNormal", sd);
+    ini_set_rgb(&e[k++], "Colors:Tooltip", "ForegroundNormal", fg);
+
+    ini_set_rgb(&e[k++], "WM", "activeBackground", sd);
+    ini_set_rgb(&e[k++], "WM", "activeForeground", fg);
+    ini_set_rgb(&e[k++], "WM", "inactiveBackground", bg);
+    ini_set_rgb(&e[k++], "WM", "inactiveForeground", fgs);
+
+    char *merged = ini_merge(existing, e, k);
+    free(existing);
+    if (merged) {
+        write_atomic(kg, merged);
+        free(merged);
+    }
 }
 
 /* Real named hybrid GTK theme wrapper (~/.local/share/themes/dotz-gtk/) */
@@ -1574,7 +1752,7 @@ static void update_managed_block(const char *path, const char *begin_tag, const 
     free(old);
 }
 
-static void apply_shell_tools(const Palette *p) {
+static void apply_shell_tools(const Palette *p, bool light_mode) {
     char path[MAX_PATH], buf[4096];
     /* btop */
     snprintf(path, sizeof(path), "%s/btop/themes/dotz.theme", g_cfg);
@@ -1706,8 +1884,10 @@ static void apply_shell_tools(const Palette *p) {
         if (!file_exists(path)) {
             write_atomic(path, "--theme=\"dotz\"\n");
         }
-        char *bargv[] = { "bat", "cache", "--build", NULL };
-        run_bg(bargv);
+        if (!light_mode) {
+            char *bargv[] = { "bat", "cache", "--build", NULL };
+            run_bg(bargv);
+        }
     }
 }
 
@@ -1916,7 +2096,9 @@ static void scan_icon_kind(bool want_cursors) {
     qsort(list, (size_t)count, sizeof(char *), cmp_str);
     putchar('[');
     for (int i = 0; i < count; i++) {
-        printf("%s\"%s\"", i ? "," : "", list[i]);
+        char esc[512];
+        json_escape(list[i], esc, sizeof(esc));
+        printf("%s\"%s\"", i ? "," : "", esc);
         free(list[i]);
     }
     puts("]");
@@ -1985,7 +2167,10 @@ static void scan_icon_previews(void) {
     for (int i = 0; i < count; i++) {
         char p[MAX_PATH];
         if (find_icon_preview(list[i], p, sizeof(p))) {
-            printf("%s\"%s\":\"file://%s\"", first ? "" : ",", list[i], p);
+            char ek[512], ep[MAX_PATH + 256];
+            json_escape(list[i], ek, sizeof(ek));
+            json_escape(p, ep, sizeof(ep));
+            printf("%s\"%s\":\"file://%s\"", first ? "" : ",", ek, ep);
             first = false;
         }
         free(list[i]);
@@ -2017,7 +2202,9 @@ static void scan_gtk_themes(void) {
     qsort(list, (size_t)count, sizeof(char *), cmp_str);
     putchar('[');
     for (int i = 0; i < count; i++) {
-        printf("%s\"%s\"", i ? "," : "", list[i]);
+        char esc[512];
+        json_escape(list[i], esc, sizeof(esc));
+        printf("%s\"%s\"", i ? "," : "", esc);
         free(list[i]);
     }
     puts("]");
@@ -2215,7 +2402,10 @@ static void scan_cursor_previews(void) {
     for (int i = 0; i < count; i++) {
         char p[MAX_PATH];
         if (build_cursor_preview(list[i], p, sizeof(p))) {
-            printf("%s\"%s\":\"file://%s\"", first ? "" : ",", list[i], p);
+            char ek[512], ep[MAX_PATH + 256];
+            json_escape(list[i], ek, sizeof(ek));
+            json_escape(p, ep, sizeof(ep));
+            printf("%s\"%s\":\"file://%s\"", first ? "" : ",", ek, ep);
             first = false;
         }
         free(list[i]);
@@ -2256,7 +2446,9 @@ static void cmd_cursor_strip(const char *name) {
         { "wait",    { "watch", "wait", "left_ptr_watch", NULL }, { "wait.hlc", "watch.hlc", NULL } },
     };
 
-    printf("{\"ok\":true,\"theme\":\"%s\",\"shapes\":{", name);
+    char esc_nm[512];
+    json_escape(name, esc_nm, sizeof(esc_nm));
+    printf("{\"ok\":true,\"theme\":\"%s\",\"shapes\":{", esc_nm);
     bool first = true;
     for (int s = 0; s < 4; s++) {
         char cpng[MAX_PATH], csvg[MAX_PATH];
@@ -2282,7 +2474,9 @@ static void cmd_cursor_strip(const char *name) {
             }
         }
         if (found) {
-            printf("%s\"%s\":\"file://%s\"", first ? "" : ",", shapes[s].slot, found);
+            char esc_f[MAX_PATH + 256];
+            json_escape(found, esc_f, sizeof(esc_f));
+            printf("%s\"%s\":\"file://%s\"", first ? "" : ",", shapes[s].slot, esc_f);
             first = false;
         }
     }
@@ -2570,6 +2764,8 @@ static void cmd_extract(const char *img_path, const char *kind, const char *them
 
     char out[4096];
     const char *nm = (theme_name && theme_name[0]) ? theme_name : "Wallpaper Adaptive";
+    char esc_nm[512];
+    json_escape(nm, esc_nm, sizeof(esc_nm));
     snprintf(out, sizeof(out),
         "{\n"
         "  \"name\": \"%s\",\n"
@@ -2587,14 +2783,16 @@ static void cmd_extract(const char *img_path, const char *kind, const char *them
         "    \"white\": \"%s\",\n    \"text\": \"%s\",\n    \"textSub\": \"%s\",\n"
         "    \"muted\": \"%s\",\n    \"textDim\": \"%s\"\n"
         "  }\n}\n",
-        nm, is_dark ? "dark" : "light", sc,
+        esc_nm, is_dark ? "dark" : "light", sc,
         ink, ink, sdeep, canvas, sdark, sdark, sdeep, sdark, srow, shover, grid, track, shover,
         accent, accent_deep, gold, accent_deep, red, red, cyan, green, text, text, tsub, tsub, tdim
     );
     if (save_path && save_path[0]) {
         write_atomic(save_path, out);
+        char esc_sp[MAX_PATH + 256];
+        json_escape(save_path, esc_sp, sizeof(esc_sp));
         printf("{\"ok\":true,\"saved\":\"%s\",\"name\":\"%s\",\"kind\":\"%s\",\"scheme\":\"%s\",\"accent\":\"%s\",\"canvas\":\"%s\"}\n",
-               save_path, nm, is_dark ? "dark" : "light", sc, accent, canvas);
+               esc_sp, esc_nm, is_dark ? "dark" : "light", sc, accent, canvas);
     } else {
         fputs(out, stdout);
     }
@@ -2656,29 +2854,30 @@ static void cmd_wall_meta(int ndirs, char **dirs) {
             int n = 0;
             RGB *samples = sample_png(full, &n);
             if (!samples || n < 4) { free(samples); samples = sample_jpeg(full, &n); }
-            double avgL = 0.35, sumX = 0.0, sumY = 0.0, sumC = 0.0;
-            if (samples && n >= 4) {
-                for (int i = 0; i < n; i++) {
-                    Oklch ok = rgb_to_oklch(samples[i]);
-                    avgL += ok.L;
-                    double rad = ok.h * (3.14159265358979323846 / 180.0);
-                    sumX += cos(rad) * ok.C;
-                    sumY += sin(rad) * ok.C;
-                    sumC += ok.C;
-                }
-                avgL /= n;
-                sumC /= n;
+            /* Skip undecodable formats (e.g. .webp) rather than emitting bogus dark/cool tags! */
+            if (!samples || n < 4) { free(samples); continue; }
+            double avgL = 0.0, sumX = 0.0, sumY = 0.0, sumC = 0.0;
+            for (int i = 0; i < n; i++) {
+                Oklch ok = rgb_to_oklch(samples[i]);
+                avgL += ok.L;
+                double rad = ok.h * (3.14159265358979323846 / 180.0);
+                sumX += cos(rad) * ok.C;
+                sumY += sin(rad) * ok.C;
+                sumC += ok.C;
             }
+            avgL /= n;
+            sumC /= n;
             free(samples);
             double hue = atan2(sumY, sumX) * (180.0 / 3.14159265358979323846);
             if (hue < 0.0) hue += 360.0;
             const char *temp = sumC < 0.035 ? "neutral" : ((hue >= 140.0 && hue <= 315.0) ? "cool" : "warm");
             const char *kind = avgL >= 0.56 ? "light" : "dark";
             bool depth = wall_has_depth_fg(full);
-            char dom[16];
+            char dom[16], esc_full[MAX_PATH + 256];
             oklch_hex(fmax(0.45, fmin(0.75, avgL + 0.15)), fmax(0.06, fmin(0.18, sumC * 1.4)), hue, dom);
+            json_escape(full, esc_full, sizeof(esc_full));
             printf("%s\"%s\":{\"kind\":\"%s\",\"temp\":\"%s\",\"depth\":%s,\"dom\":\"%s\"}",
-                   first ? "" : ",", full, kind, temp, depth ? "true" : "false", dom);
+                   first ? "" : ",", esc_full, kind, temp, depth ? "true" : "false", dom);
             first = false;
         }
         closedir(d);
@@ -2747,6 +2946,8 @@ static void cmd_doctor(const Settings *s) {
     snprintf(p_lg, sizeof(p_lg), "%s/lazygit/dotz-theme.yml", g_cfg);
     snprintf(p_snap, sizeof(p_snap), "%s/.local/state/dotz/theme-snapshot/dotz/theme-engine.json", g_home);
 
+    char esc_cur[256];
+    json_escape(s->cursor_theme, esc_cur, sizeof(esc_cur));
     printf("{\"ok\":true,\"cursor\":\"%s\",\"cursorSize\":%d,"
            "\"xcursorSynced\":%s,\"gtk3Synced\":%s,\"gtk4Synced\":%s,\"gtkWrapper\":%s,"
            "\"qt6Synced\":%s,\"kdeSynced\":%s,\"kvantumSynced\":%s,\"kvantumSvg\":%s,"
@@ -2755,7 +2956,7 @@ static void cmd_doctor(const Settings *s) {
            "\"xsettingsdRunning\":%s,"
            "\"hasGsettings\":%s,\"hasHyprctl\":%s,\"hasXsettingsd\":%s,"
            "\"hasXrdb\":%s,\"hasFlatpak\":%s,\"hasKvantum\":%s}\n",
-           s->cursor_theme, s->cursor_size,
+           esc_cur, s->cursor_size,
            file_exists(p_xcur) ? "true" : "false",
            file_exists(p_g3) ? "true" : "false",
            file_exists(p_g4) ? "true" : "false",
@@ -2782,6 +2983,8 @@ static void cmd_doctor(const Settings *s) {
 }
 
 int main(int argc, char **argv) {
+    /* Reap forked background reload helpers automatically (no zombies if ever daemonized). */
+    signal(SIGCHLD, SIG_IGN);
     init_dirs();
     if (argc < 2) {
         fprintf(stderr, "Usage: dotz-theme <apply|preview|extract|snapshot|rollback|cursor-strip|list-cursors|cursor-previews|list-icons|icon-previews|list-gtk|doctor> [args]\n");
@@ -2838,10 +3041,12 @@ int main(int argc, char **argv) {
         Palette p;
         load_palette(tjson, &s, &p);
         free(tjson);
+        char esc_pn[256];
+        json_escape(p.name, esc_pn, sizeof(esc_pn));
         printf("{\"ok\":true,\"preview\":true,\"theme\":\"%s\",\"kind\":\"%s\",\"accent\":\"%s\","
                "\"contrast\":%.2f,\"termBg\":\"%s\",\"termFg\":\"%s\","
                "\"ansi\":[\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\"]}\n",
-               p.name, p.kind, p.accent, p.accent_contrast, p.term_bg, p.term_fg,
+               esc_pn, p.kind, p.accent, p.accent_contrast, p.term_bg, p.term_fg,
                p.ansi[0], p.ansi[1], p.ansi[2], p.ansi[3], p.ansi[4], p.ansi[5], p.ansi[6], p.ansi[7],
                p.ansi[8], p.ansi[9], p.ansi[10], p.ansi[11], p.ansi[12], p.ansi[13], p.ansi[14], p.ansi[15]);
         return 0;
@@ -2859,7 +3064,22 @@ int main(int argc, char **argv) {
             return 2;
         }
         Settings s;
-        load_settings(argc >= 4 ? argv[3] : default_settings_path, &s);
+        const char *settings_arg = default_settings_path;
+        const char *cli_accent = NULL;
+        bool light_mode = false;
+        for (int i = 3; i < argc; i++) {
+            if (strcmp(argv[i], "--accent-override") == 0 && i + 1 < argc) {
+                cli_accent = argv[++i];
+            } else if (strcmp(argv[i], "--light") == 0) {
+                light_mode = true;
+            } else {
+                settings_arg = argv[i];
+            }
+        }
+        load_settings(settings_arg, &s);
+        if (cli_accent && is_valid_hex(cli_accent)) {
+            snprintf(s.accent_override, sizeof(s.accent_override), "%s", cli_accent);
+        }
         Palette p;
         load_palette(tjson, &s, &p);
         free(tjson);
@@ -2875,15 +3095,17 @@ int main(int argc, char **argv) {
         if (s.sync_electron)    { apply_electron(&p); applied++; }
         if (s.sync_browsers)    { apply_browsers(&p); applied++; }
         if (s.sync_zed)         { apply_zed(&p); applied++; }
-        if (s.sync_shell_tools) { apply_shell_tools(&p); applied++; }
+        if (s.sync_shell_tools) { apply_shell_tools(&p, light_mode); applied++; }
         if (s.sync_editors)     { apply_editors(&p); applied++; }
         if (s.sync_flatpak)     { apply_flatpak(&s); applied++; }
 
         double elapsed = now_ms() - t0;
+        char esc_pn[256];
+        json_escape(p.name, esc_pn, sizeof(esc_pn));
         printf("{\"ok\":true,\"theme\":\"%s\",\"kind\":\"%s\",\"accent\":\"%s\",\"targets\":%d,\"ms\":%.2f,\"contrast\":%.2f,"
                "\"termBg\":\"%s\",\"termFg\":\"%s\","
                "\"ansi\":[\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\"]}\n",
-               p.name, p.kind, p.accent, applied, elapsed, p.accent_contrast,
+               esc_pn, p.kind, p.accent, applied, elapsed, p.accent_contrast,
                p.term_bg, p.term_fg,
                p.ansi[0], p.ansi[1], p.ansi[2], p.ansi[3], p.ansi[4], p.ansi[5], p.ansi[6], p.ansi[7],
                p.ansi[8], p.ansi[9], p.ansi[10], p.ansi[11], p.ansi[12], p.ansi[13], p.ansi[14], p.ansi[15]);
