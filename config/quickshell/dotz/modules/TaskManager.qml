@@ -4,6 +4,7 @@ import Quickshell.Widgets
 import qs.theme
 import qs.components
 import qs.services
+import "taskmgr"
 
 // Separated, movable, resizable Windows 11 Task Manager clone in authentic Sonic Mania style!
 // - Accurate Windows-style normalized delta CPU% per PID (sum == total CPU%!)
@@ -1167,333 +1168,58 @@ FloatingWindow {
                 }
             }
 
-            // ---------- 4) STARTUP APPS (enable / disable just like Windows!) ----------
+            // ---------- 4) STARTUP APPS (lazy-loaded!) ----------
             ManiaSlideItem {
                 anchors.fill: parent; visible: TaskMgr.currentPage === "startup"
                 token: win.pageToken; dir: 1; active: TaskMgr.currentPage === "startup"; delay: 0; duration: 220; distance: 48
-                Column {
-                    anchors.fill: parent; spacing: 10
-                    Row {
-                        spacing: 10
-                        ManiaButton {
-                            text: "ENABLE"
-                            accent: true
-                            enabled: !!win.selectedStartup && !win.selectedStartup.enabled
-                            opacity: enabled ? 1 : 0.45
-                            fontSize: 12; barHeight: 24; popRoom: 8; slant: 7; shadowSize: 2
-                            onClicked: TaskMgr.setStartupEnabled(win.selectedStartup, true)
-                        }
-                        ManiaButton {
-                            text: "DISABLE"
-                            danger: true
-                            enabled: !!win.selectedStartup && win.selectedStartup.enabled
-                            opacity: enabled ? 1 : 0.45
-                            fontSize: 12; barHeight: 24; popRoom: 8; slant: 7; shadowSize: 2
-                            onClicked: TaskMgr.setStartupEnabled(win.selectedStartup, false)
-                        }
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: win.selectedStartup ? ("Selected: " + win.selectedStartup.name) : "Select a startup app or click its status pill"
-                            color: Theme.textOnCanvas; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true
-                        }
-                    }
-                    Rectangle {
-                        width: parent.width; height: parent.height - 46; color: Theme.ink; border.color: Theme.ink; border.width: 3
-                        Rectangle {
-                            id: stHdr; anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 32; color: Theme.blue
-                            Row {
-                                anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
-                                Text { width: parent.width * 0.28; anchors.verticalCenter: parent.verticalCenter; text: "Name"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
-                                Text { width: parent.width * 0.12; anchors.verticalCenter: parent.verticalCenter; text: "Source"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
-                                Text { width: parent.width * 0.18; anchors.verticalCenter: parent.verticalCenter; text: "Status"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
-                                Text { width: parent.width * 0.42; anchors.verticalCenter: parent.verticalCenter; text: "Command"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
-                            }
-                        }
-                        ManiaScrollBar { flick: startList }
-                        ListView {
-                            id: startList
-                            anchors.left: parent.left; anchors.right: parent.right; anchors.top: stHdr.bottom; anchors.bottom: parent.bottom; clip: true
-                            model: win.filteredStartup
-                            boundsBehavior: Flickable.StopAtBounds
-                            delegate: Rectangle {
-                                id: stRow
-                                required property var modelData; required property int index
-                                readonly property bool sel: !!win.selectedStartup && win.selectedStartup.file === modelData.file
-                                width: ListView.view.width; height: 32; color: sel ? Theme.blue : (index % 2 === 0 ? Theme.surfaceRow : Theme.surfaceRowAlt)
-
-                                MouseArea {
-                                    anchors.fill: parent; z: 0; cursorShape: Qt.PointingHandCursor
-                                    onClicked: win.selectedStartup = stRow.modelData
-                                }
-                                Row {
-                                    anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12; z: 1
-                                    Text { width: parent.width * 0.28; anchors.verticalCenter: parent.verticalCenter; text: stRow.modelData.name; elide: Text.ElideRight; color: stRow.sel ? Theme.gold : Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 12 }
-                                    Text { width: parent.width * 0.12; anchors.verticalCenter: parent.verticalCenter; text: stRow.modelData.source; color: Theme.muted; font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
-                                    Item {
-                                        width: parent.width * 0.18; height: 32
-                                        Rectangle {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            width: 76; height: 22; radius: 4
-                                            color: stRow.modelData.enabled ? Theme.green : Theme.red
-                                            border.color: Theme.ink; border.width: 1.5
-                                            Text { anchors.centerIn: parent; text: stRow.modelData.enabled ? "Enabled" : "Disabled"; color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
-                                            MouseArea {
-                                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                                onClicked: {
-                                                    win.selectedStartup = stRow.modelData
-                                                    TaskMgr.setStartupEnabled(stRow.modelData, !stRow.modelData.enabled)
-                                                }
-                                            }
-                                        }
-                                    }
-                                    Text { width: parent.width * 0.42; anchors.verticalCenter: parent.verticalCenter; text: stRow.modelData.cmd; elide: Text.ElideRight; color: Theme.muted; font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
-                                }
-                            }
-                        }
-                    }
+                Loader {
+                    anchors.fill: parent
+                    active: TaskMgr.currentPage === "startup"
+                    sourceComponent: TmStartupTab { host: win }
                 }
             }
 
-            // ---------- 5) USERS ----------
+            // ---------- 5) USERS (lazy-loaded!) ----------
             ManiaSlideItem {
                 anchors.fill: parent; visible: TaskMgr.currentPage === "users"
                 token: win.pageToken; dir: 1; active: TaskMgr.currentPage === "users"; delay: 0; duration: 220; distance: 48
-                Rectangle {
-                    anchors.fill: parent; color: Theme.ink; border.color: Theme.ink; border.width: 3
-                    Rectangle {
-                        id: uHdr; anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 32; color: Theme.blue
-                        Row {
-                            anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
-                            Text { width: parent.width * 0.36; anchors.verticalCenter: parent.verticalCenter; text: "User"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
-                            Text { width: parent.width * 0.20; anchors.verticalCenter: parent.verticalCenter; text: "Processes"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
-                            Text { width: parent.width * 0.20; anchors.verticalCenter: parent.verticalCenter; text: "CPU"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
-                            Text { width: parent.width * 0.24; anchors.verticalCenter: parent.verticalCenter; text: "Memory"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
-                        }
-                    }
-                    ManiaScrollBar { flick: usersList }
-                    ListView {
-                        id: usersList
-                        anchors.left: parent.left; anchors.right: parent.right; anchors.top: uHdr.bottom; anchors.bottom: parent.bottom; clip: true
-                        model: TaskMgr.users
-                        delegate: Rectangle {
-                            required property var modelData; required property int index
-                            width: ListView.view.width; height: 32; color: index % 2 === 0 ? Theme.surfaceRow : Theme.surfaceRowAlt
-                            Row {
-                                anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
-                                Text { width: parent.width * 0.36; anchors.verticalCenter: parent.verticalCenter; text: TaskMgr.showFullAccount ? (modelData.user + " (local)") : modelData.user; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 13; font.bold: true }
-                                Text { width: parent.width * 0.20; anchors.verticalCenter: parent.verticalCenter; text: String(modelData.procs); color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 12 }
-                                Text { width: parent.width * 0.20; anchors.verticalCenter: parent.verticalCenter; text: modelData.cpu.toFixed(1) + "%"; color: Theme.cyan; font.family: Theme.uiMonoFamily; font.pixelSize: 12 }
-                                Text { width: parent.width * 0.24; anchors.verticalCenter: parent.verticalCenter; text: TaskMgr.formatMem(modelData.memMb); color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 12 }
-                            }
-                        }
-                    }
+                Loader {
+                    anchors.fill: parent
+                    active: TaskMgr.currentPage === "users"
+                    sourceComponent: TmUsersTab {}
                 }
             }
 
-            // ---------- 6) DETAILS ----------
+            // ---------- 6) DETAILS (lazy-loaded!) ----------
             ManiaSlideItem {
                 anchors.fill: parent; visible: TaskMgr.currentPage === "details"
                 token: win.pageToken; dir: 1; active: TaskMgr.currentPage === "details"; delay: 0; duration: 220; distance: 48
-                Rectangle {
-                    anchors.fill: parent; color: Theme.ink; border.color: Theme.ink; border.width: 3
-                    Rectangle {
-                        id: dHdr; anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 32; color: Theme.blue
-                        Row {
-                            anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
-                            Text { width: parent.width * 0.22; anchors.verticalCenter: parent.verticalCenter; text: "Name" + win.sortArrow("name"); color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true; MouseArea { anchors.fill: parent; onClicked: win.toggleSort("name") } }
-                            Text { width: parent.width * 0.08; anchors.verticalCenter: parent.verticalCenter; text: "PID" + win.sortArrow("pid"); color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true; MouseArea { anchors.fill: parent; onClicked: win.toggleSort("pid") } }
-                            Text { width: parent.width * 0.11; anchors.verticalCenter: parent.verticalCenter; text: "Status"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
-                            Text { width: parent.width * 0.11; anchors.verticalCenter: parent.verticalCenter; text: "User"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
-                            Text { width: parent.width * 0.08; anchors.verticalCenter: parent.verticalCenter; text: "CPU" + win.sortArrow("cpu"); color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true; MouseArea { anchors.fill: parent; onClicked: win.toggleSort("cpu") } }
-                            Text { width: parent.width * 0.13; anchors.verticalCenter: parent.verticalCenter; text: "Memory" + win.sortArrow("memMb"); color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true; MouseArea { anchors.fill: parent; onClicked: win.toggleSort("memMb") } }
-                            Text { width: parent.width * 0.27; anchors.verticalCenter: parent.verticalCenter; text: "Command line"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
-                        }
-                    }
-                    ManiaScrollBar { flick: detList }
-                    ListView {
-                        id: detList
-                        anchors.left: parent.left; anchors.right: parent.right; anchors.top: dHdr.bottom; anchors.bottom: parent.bottom; clip: true
-                        model: win.filteredProcs
-                        boundsBehavior: Flickable.StopAtBounds
-                        delegate: Rectangle {
-                            id: dRow
-                            required property var modelData
-                            required property int index
-                            readonly property int pid: modelData.pid
-                            readonly property string name: modelData.name
-                            readonly property string user: modelData.user
-                            readonly property string status: modelData.status
-                            readonly property real cpu: modelData.cpu
-                            readonly property real memMb: modelData.memMb
-                            readonly property string cmd: modelData.cmd
-                            readonly property bool sel: win.selectedPid === pid
-                            readonly property string iconUrl: win.resolveProcIcon(name, cmd)
-                            width: ListView.view.width; height: 28; color: sel ? Theme.blue : (index % 2 === 0 ? Theme.surfaceRow : Theme.surfaceRowAlt)
-                            Row {
-                                anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
-                                Row {
-                                    width: parent.width * 0.22; anchors.verticalCenter: parent.verticalCenter; spacing: 6
-                                    IconImage { visible: dRow.iconUrl.length > 0; source: dRow.iconUrl; implicitSize: 16; anchors.verticalCenter: parent.verticalCenter }
-                                    PixelIcon { visible: dRow.iconUrl.length === 0; kind: dRow.user === "root" ? "ring" : "star"; size: 14; color: dRow.user === "root" ? Theme.cyan : Theme.gold; anchors.verticalCenter: parent.verticalCenter }
-                                    Text { width: parent.width - 24; anchors.verticalCenter: parent.verticalCenter; text: dRow.name; elide: Text.ElideRight; color: dRow.sel ? Theme.gold : Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
-                                }
-                                Text { width: parent.width * 0.08; anchors.verticalCenter: parent.verticalCenter; text: String(dRow.pid); color: Theme.muted; font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
-                                Text { width: parent.width * 0.11; anchors.verticalCenter: parent.verticalCenter; text: dRow.status; elide: Text.ElideRight; color: dRow.status === "Running" ? Theme.green : Theme.muted; font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
-                                Text { width: parent.width * 0.11; anchors.verticalCenter: parent.verticalCenter; text: dRow.user; elide: Text.ElideRight; color: Theme.muted; font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
-                                Text { width: parent.width * 0.08; anchors.verticalCenter: parent.verticalCenter; text: dRow.cpu.toFixed(1); color: Theme.cyan; font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
-                                Text { width: parent.width * 0.13; anchors.verticalCenter: parent.verticalCenter; text: TaskMgr.formatMem(dRow.memMb); color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
-                                Text { width: parent.width * 0.27; anchors.verticalCenter: parent.verticalCenter; text: dRow.cmd; elide: Text.ElideRight; color: Theme.textSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10 }
-                            }
-                            MouseArea {
-                                anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.RightButton; cursorShape: Qt.PointingHandCursor
-                                onClicked: (m) => {
-                                    win.selectedPid = dRow.pid; win.selectedProcName = dRow.name
-                                    if (m.button === Qt.RightButton) {
-                                        const pt = mapToItem(rootFrame, m.x, m.y)
-                                        win.openContextMenu(dRow.pid, [dRow.pid], dRow.name, pt.x, pt.y, "", false)
-                                    }
-                                }
-                            }
-                        }
-                    }
+                Loader {
+                    anchors.fill: parent
+                    active: TaskMgr.currentPage === "details"
+                    sourceComponent: TmDetailsTab { host: win; menuOrigin: rootFrame }
                 }
             }
 
-            // ---------- 7) SERVICES (Start / Stop / Restart + Enable / Disable boot!) ----------
+            // ---------- 7) SERVICES (lazy-loaded!) ----------
             ManiaSlideItem {
                 anchors.fill: parent; visible: TaskMgr.currentPage === "services"
                 token: win.pageToken; dir: 1; active: TaskMgr.currentPage === "services"; delay: 0; duration: 220; distance: 48
-                Column {
-                    anchors.fill: parent; spacing: 10
-                    Flow {
-                        width: parent.width; spacing: 8
-                        ManiaButton { text: "START"; accent: true; enabled: win.selectedUnit !== ""; opacity: enabled ? 1 : 0.45; fontSize: 11; barHeight: 24; popRoom: 8; slant: 7; shadowSize: 2; onClicked: TaskMgr.serviceAction(win.selectedUnit, "start", win.selectedUnitScope) }
-                        ManiaButton { text: "STOP"; danger: true; enabled: win.selectedUnit !== ""; opacity: enabled ? 1 : 0.45; fontSize: 11; barHeight: 24; popRoom: 8; slant: 7; shadowSize: 2; onClicked: TaskMgr.serviceAction(win.selectedUnit, "stop", win.selectedUnitScope) }
-                        ManiaButton { text: "RESTART"; quiet: true; enabled: win.selectedUnit !== ""; opacity: enabled ? 1 : 0.45; fontSize: 11; barHeight: 24; popRoom: 8; slant: 7; shadowSize: 2; onClicked: TaskMgr.serviceAction(win.selectedUnit, "restart", win.selectedUnitScope) }
-                        ManiaButton { text: "ENABLE"; accent: true; enabled: win.selectedUnit !== ""; opacity: enabled ? 1 : 0.45; fontSize: 11; barHeight: 24; popRoom: 8; slant: 7; shadowSize: 2; onClicked: TaskMgr.serviceAction(win.selectedUnit, "enable", win.selectedUnitScope) }
-                        ManiaButton { text: "DISABLE"; danger: true; enabled: win.selectedUnit !== ""; opacity: enabled ? 1 : 0.45; fontSize: 11; barHeight: 24; popRoom: 8; slant: 7; shadowSize: 2; onClicked: TaskMgr.serviceAction(win.selectedUnit, "disable", win.selectedUnitScope) }
-                    }
-                    Rectangle {
-                        width: parent.width; height: parent.height - 46; color: Theme.ink; border.color: Theme.ink; border.width: 3
-                        Rectangle {
-                            id: sHdr; anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 32; color: Theme.blue
-                            Row {
-                                anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
-                                Text { width: parent.width * 0.26; anchors.verticalCenter: parent.verticalCenter; text: "Name"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
-                                Text { width: parent.width * 0.13; anchors.verticalCenter: parent.verticalCenter; text: "Status"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
-                                Text { width: parent.width * 0.13; anchors.verticalCenter: parent.verticalCenter; text: "Startup"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
-                                Text { width: parent.width * 0.48; anchors.verticalCenter: parent.verticalCenter; text: "Description"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
-                            }
-                        }
-                        ManiaScrollBar { flick: svcList }
-                        ListView {
-                            id: svcList
-                            anchors.left: parent.left; anchors.right: parent.right; anchors.top: sHdr.bottom; anchors.bottom: parent.bottom; clip: true
-                            model: win.filteredServices
-                            boundsBehavior: Flickable.StopAtBounds
-                            delegate: Rectangle {
-                                id: sRow
-                                required property var modelData; required property int index
-                                readonly property bool sel: win.selectedUnit === modelData.unit
-                                width: ListView.view.width; height: 28; color: sel ? Theme.blue : (index % 2 === 0 ? Theme.surfaceRow : Theme.surfaceRowAlt)
-                                Row {
-                                    anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
-                                    Text { width: parent.width * 0.26; anchors.verticalCenter: parent.verticalCenter; text: sRow.modelData.name; elide: Text.ElideRight; color: sRow.sel ? Theme.gold : Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 12 }
-                                    Text { width: parent.width * 0.13; anchors.verticalCenter: parent.verticalCenter; text: sRow.modelData.status; color: sRow.modelData.status === "Running" ? Theme.green : Theme.muted; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: sRow.modelData.status === "Running" }
-                                    Text { width: parent.width * 0.13; anchors.verticalCenter: parent.verticalCenter; text: sRow.modelData.startup || "Static"; color: sRow.modelData.startup === "Enabled" ? Theme.cyan : (sRow.modelData.startup === "Disabled" ? Theme.red : Theme.muted); font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: sRow.modelData.startup === "Enabled" }
-                                    Text { width: parent.width * 0.48; anchors.verticalCenter: parent.verticalCenter; text: sRow.modelData.desc; elide: Text.ElideRight; color: Theme.textSub; font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        win.selectedUnit = sRow.modelData.unit
-                                        win.selectedUnitScope = sRow.modelData.scope || "system"
-                                    }
-                                }
-                            }
-                        }
-                    }
+                Loader {
+                    anchors.fill: parent
+                    active: TaskMgr.currentPage === "services"
+                    sourceComponent: TmServicesTab { host: win }
                 }
             }
 
-            // ---------- 8) SETTINGS (auto-height cards so wrapped buttons NEVER clip!) ----------
+            // ---------- 8) SETTINGS (lazy-loaded!) ----------
             ManiaSlideItem {
                 anchors.fill: parent; visible: TaskMgr.currentPage === "settings"
                 token: win.pageToken; dir: 1; active: TaskMgr.currentPage === "settings"; delay: 0; duration: 220; distance: 48
-
-                ManiaScrollBar { flick: tmSetFlick }
-                Flickable {
-                    id: tmSetFlick
-                    anchors.fill: parent; contentHeight: setCol.implicitHeight + 28; clip: true
-                    Column {
-                        id: setCol; width: parent.width - 6; spacing: 14
-
-                        CutoutText {
-                            text: "SETTINGS"; color: Theme.gold; outlineColor: Theme.ink; shadowColor: Theme.ink
-                            outlineWidth: 2.6; shadowX: 2; shadowY: 2.5; shadowSteps: 2
-                            font.family: Theme.titleFamily; font.pixelSize: 28
-                        }
-
-                        Card {
-                            width: parent.width; height: spdCol.implicitHeight + 36; slant: 14; padding: 16; shadowVisible: true; shadowColor: Theme.crimson; shadowX: 4; shadowY: 4
-                            Column {
-                                id: spdCol; width: parent.width; spacing: 10
-                                Text { text: "Real time update speed"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 14; font.bold: true }
-                                Flow {
-                                    width: parent.width; spacing: 10
-                                    Repeater {
-                                        model: [{ id: "high", lbl: "High (0.5s)" }, { id: "normal", lbl: "Normal (1s)" }, { id: "low", lbl: "Low (2s)" }, { id: "paused", lbl: "Paused" }]
-                                        ManiaButton { required property var modelData; text: modelData.lbl; accent: TaskMgr.updateSpeed === modelData.id; quiet: TaskMgr.updateSpeed !== modelData.id; fontSize: 12; barHeight: 24; popRoom: 8; slant: 7; shadowSize: 2; onClicked: { TaskMgr.updateSpeed = modelData.id; TaskMgr.saveSettings() } }
-                                    }
-                                }
-                            }
-                        }
-
-                        Card {
-                            width: parent.width; height: pgCol.implicitHeight + 36; slant: 14; padding: 16; shadowVisible: true; shadowColor: Theme.blue; shadowX: 4; shadowY: 4
-                            Column {
-                                id: pgCol; width: parent.width; spacing: 10
-                                Text { text: "Default start page"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 14; font.bold: true }
-                                Flow {
-                                    width: parent.width; spacing: 8
-                                    Repeater {
-                                        model: ["processes", "performance", "history", "startup", "users", "details", "services"]
-                                        ManiaButton { required property string modelData; text: modelData.toUpperCase(); accent: TaskMgr.defaultPage === modelData; quiet: TaskMgr.defaultPage !== modelData; fontSize: 11; barHeight: 24; popRoom: 8; slant: 6; shadowSize: 2; onClicked: { TaskMgr.defaultPage = modelData; TaskMgr.saveSettings() } }
-                                    }
-                                }
-                            }
-                        }
-
-                        Card {
-                            width: parent.width; height: memCol.implicitHeight + 36; slant: 14; padding: 16; shadowVisible: true; shadowColor: Theme.green; shadowX: 4; shadowY: 4
-                            Column {
-                                id: memCol; width: parent.width; spacing: 10
-                                Text { text: "Memory values display unit"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 14; font.bold: true }
-                                Flow {
-                                    width: parent.width; spacing: 10
-                                    Repeater {
-                                        model: ["MB", "GB", "percent"]
-                                        ManiaButton { required property string modelData; text: modelData === "percent" ? "PERCENT %" : modelData; accent: TaskMgr.memoryUnit === modelData; quiet: TaskMgr.memoryUnit !== modelData; fontSize: 12; barHeight: 24; popRoom: 8; slant: 7; shadowSize: 2; onClicked: { TaskMgr.memoryUnit = modelData; TaskMgr.saveSettings() } }
-                                    }
-                                }
-                            }
-                        }
-
-                        Card {
-                            width: parent.width; height: wmCol.implicitHeight + 36; slant: 14; padding: 16; shadowVisible: true; shadowColor: Theme.gold; shadowX: 4; shadowY: 4
-                            Column {
-                                id: wmCol; width: parent.width; spacing: 10
-                                Text { text: "Window management & display"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 14; font.bold: true }
-                                Flow {
-                                    width: parent.width; spacing: 12
-                                    ManiaButton { text: TaskMgr.showFullAccount ? "FULL ACCOUNT: ON" : "FULL ACCOUNT: OFF"; accent: TaskMgr.showFullAccount; quiet: !TaskMgr.showFullAccount; fontSize: 12; barHeight: 24; popRoom: 8; slant: 7; shadowSize: 2; onClicked: { TaskMgr.showFullAccount = !TaskMgr.showFullAccount; TaskMgr.saveSettings() } }
-                                    ManiaButton { text: TaskMgr.minimizeOnUse ? "MINIMIZE ON USE: ON" : "MINIMIZE ON USE: OFF"; accent: TaskMgr.minimizeOnUse; quiet: !TaskMgr.minimizeOnUse; fontSize: 12; barHeight: 24; popRoom: 8; slant: 7; shadowSize: 2; onClicked: { TaskMgr.minimizeOnUse = !TaskMgr.minimizeOnUse; TaskMgr.saveSettings() } }
-                                    ManiaButton { text: TaskMgr.alwaysOnTop ? "ALWAYS ON TOP: ON" : "ALWAYS ON TOP: OFF"; accent: TaskMgr.alwaysOnTop; quiet: !TaskMgr.alwaysOnTop; fontSize: 12; barHeight: 24; popRoom: 8; slant: 7; shadowSize: 2; onClicked: { TaskMgr.alwaysOnTop = !TaskMgr.alwaysOnTop; TaskMgr.saveSettings() } }
-                                }
-                            }
-                        }
-                    }
+                Loader {
+                    anchors.fill: parent
+                    active: TaskMgr.currentPage === "settings"
+                    sourceComponent: TmSettingsTab {}
                 }
             }
         }

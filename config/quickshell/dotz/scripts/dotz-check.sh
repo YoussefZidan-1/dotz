@@ -27,6 +27,22 @@ else
     err "dotz-theme.c failed strict compile"
 fi
 
+if gcc -std=c11 -O2 -Wall -Wextra -Werror -Wpedantic -D_POSIX_C_SOURCE=200809L \
+    -o /tmp/dotz-check-vault "$DOTZ_DIR/scripts/dotz-vault/dotz-vault.c" -lsodium; then
+    rm -f /tmp/dotz-check-vault
+    ok "dotz-vault.c (-Wall -Wextra -Werror -Wpedantic)"
+else
+    err "dotz-vault.c failed strict compile"
+fi
+
+if gcc -std=c11 -O2 -Wall -Wextra -Werror -Wpedantic -D_POSIX_C_SOURCE=200809L \
+    -o /tmp/dotz-check-palette "$DOTZ_DIR/scripts/extract-palette/dotz-palette.c" -lpng -ljpeg -lwebp -lm; then
+    rm -f /tmp/dotz-check-palette
+    ok "dotz-palette.c (-Wall -Wextra -Werror -Wpedantic)"
+else
+    err "dotz-palette.c failed strict compile"
+fi
+
 # 2. JSON validation across all manifests & palettes
 step "JSON manifest & theme validation"
 python3 - "$DOTZ_DIR" <<'PY' || FAIL=1
@@ -139,6 +155,8 @@ if command -v qmllint >/dev/null 2>&1; then
         "$DOTZ_DIR"/modules/bar/*.qml \
         "$DOTZ_DIR"/modules/Launcher.qml \
         "$DOTZ_DIR"/modules/DepthWallpaper.qml \
+        "$DOTZ_DIR"/modules/TaskManager.qml \
+        "$DOTZ_DIR"/modules/taskmgr/*.qml \
         "$DOTZ_DIR"/modules/settings/*.qml; then
         ok "qmllint clean (0 warnings/errors)"
     else
