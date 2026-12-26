@@ -7,28 +7,20 @@ import qs.theme
 import qs.components
 import qs.services
 import "launcher"
-import "../utils/math.js" as MathUtil
-import "../utils/fuzzy.js" as Fuzzy
 
-// Sonic Mania SMART SPOTLIGHT Launcher:
-// - Default: Search & launch apps (no prefix needed)
-// - `:` or `emoji` -> FULL Unicode emoji database (1,397+ emojis!)
-// - `clip` / `cb` / `v:` / `paste` -> All-days persistent Clipboard history
-//   with smart link preview photos, Favorite pinning, & password Lock vault!
-// - `fav` / `favs` / `star` / `saved` -> Pinned Favorites & locked vault items
-// - `=` or math expression (25*4, sqrt(144), 15% of 200) -> Safe Calculator
-// - `>` or `/` -> Quick system/hub commands
+// Sonic Mania SMART SPOTLIGHT Skin Renderer powered by unified `SpotlightEngine`.
+// Shares 100% of data, fuzzy matching, lazy Emoji/Kaomoji loading, Vault, Calc,
+// and Command logic with Minecraft Classic and every future UI skin plugin!
 Item {
     id: win
     anchors.fill: parent
     visible: win.shown || win.keepOpen
 
     readonly property bool shown: ShellState.panel === "launcher"
-    readonly property var apps: DesktopEntries.applications ? DesktopEntries.applications.values : []
     property string query: ""
     property bool browseAll: false
     property int selected: 0
-    property string mode: "apps"   // "apps", "emoji", "clipboard", "fav", "calc", "cmd"
+    property string mode: "apps"   // "apps", "emoji", "kaomoji", "clipboard", "fav", "calc", "cmd"
     property var results: []
     property bool entered: false
     property bool keepOpen: false
@@ -53,62 +45,6 @@ Item {
         staggerResetTimer.restart()
     }
 
-    // Lazy-loaded Unicode emoji (1,934) & kaomoji (1,582) databases:
-    // 0 bytes of V4 heap allocated when launching normal apps/clipboard/calculator!
-    property var allEmojis: []
-    property var allKaomojis: []
-    property bool _emojisLoaded: false
-    property bool _kaomojisLoaded: false
-
-    function prepareList(arr) {
-        if (!Array.isArray(arr)) return []
-        for (let i = 0; i < arr.length; i++) {
-            const it = arr[i]
-            it._t = Fuzzy.tokenize(String(it.n || "") + " " + String(it.k || ""))
-        }
-        return arr
-    }
-
-    function ensureEmojisLoaded() {
-        if (win._emojisLoaded) return
-        win._emojisLoaded = true
-    }
-
-    function ensureKaomojisLoaded() {
-        if (win._kaomojisLoaded) return
-        win._kaomojisLoaded = true
-    }
-
-    FileView {
-        id: emojiFile
-        path: win._emojisLoaded ? Qt.resolvedUrl("../data/emojis.json").toString().replace(/^file:\/\//, "") : ""
-        printErrors: false
-        onLoaded: {
-            try {
-                const parsed = JSON.parse(emojiFile.text())
-                if (Array.isArray(parsed)) win.allEmojis = win.prepareList(parsed)
-                if (win.mode === "emoji") win.rebuild()
-            } catch (e) {
-                console.warn("dotz: failed parsing emojis.json:", e)
-            }
-        }
-    }
-
-    FileView {
-        id: kaomojiFile
-        path: win._kaomojisLoaded ? Qt.resolvedUrl("../data/kaomojis.json").toString().replace(/^file:\/\//, "") : ""
-        printErrors: false
-        onLoaded: {
-            try {
-                const parsed = JSON.parse(kaomojiFile.text())
-                if (Array.isArray(parsed)) win.allKaomojis = win.prepareList(parsed)
-                if (win.mode === "emoji") win.rebuild()
-            } catch (e) {
-                console.warn("dotz: failed parsing kaomojis.json:", e)
-            }
-        }
-    }
-
     readonly property bool showResults: win.query.trim().length > 0 || win.browseAll
     readonly property bool isClipMode: mode === "clipboard" || mode === "fav"
     readonly property real rowH: isClipMode ? 68 : 60
@@ -120,44 +56,7 @@ Item {
             : 112)
         : 0
 
-    readonly property string headerLabel: {
-        if (mode === "emoji") return "EMOJI"
-        if (mode === "kaomoji") return "KAOMOJI"
-        if (mode === "fav") return "FAVORITES"
-        if (mode === "clipboard") return "CLIPBOARD"
-        if (mode === "calc") return "CALCULATOR"
-        if (mode === "cmd") return "COMMANDS"
-        return "START MENU"
-    }
-
-    readonly property var cmdList: [
-        { id: "settings",    name: "Settings",            sub: "Theme, Bar, Depth Wallpaper & Alerts", icon: "star",   act: () => ShellState.openSettings("appearance") },
-        { id: "depth",       name: "Depth Wallpaper",     sub: "Configure layers & edit clock widget", icon: "moon",   act: () => ShellState.openSettings("depth") },
-        { id: "taskmgr",     name: "Task Manager",        sub: "Processes, Performance & Services",    icon: "star",   act: () => { ShellState.closePanel(); TaskMgr.openWindow() } },
-        { id: "favs",        name: "Favorites Vault",     sub: "Pinned & password-locked clipboard",  icon: "star",   act: () => win.setQuickMode("fav ") },
-        { id: "clipboard",   name: "Clipboard History",   sub: "All saved copied items & links",      icon: "note",   act: () => win.setQuickMode("clip ") },
-        { id: "emoji",       name: "Emoji Picker",        sub: "Search 1,934 emojis + 1,582 kaomojis", icon: "star", act: () => win.setQuickMode(":") },
-        { id: "kaomoji",     name: "Kaomoji Picker",      sub: "Search 1,582 kaomojis (replaces rofimoji)", icon: "star", act: () => win.setQuickMode("kao ") },
-        { id: "lock",        name: "Lock Screen",         sub: "Lock desktop with Mania lock screen", icon: "lock",   act: () => ShellState.lockScreen() },
-        { id: "power",       name: "Power Menu",          sub: "Open center-screen shutdown menu",    icon: "power",  act: () => ShellState.openPanel("power") },
-        { id: "reboot",      name: "Reboot",              sub: "Restart the computer",                icon: "reboot", act: () => { ShellState.closePanel(); Quickshell.execDetached(["systemctl", "reboot"]) } },
-        { id: "suspend",     name: "Suspend / Sleep",     sub: "Put device to sleep",                 icon: "moon",   act: () => { ShellState.closePanel(); Quickshell.execDetached(["systemctl", "suspend"]) } },
-        { id: "logout",      name: "Logout",              sub: "Exit Hyprland session",               icon: "logout", act: () => { ShellState.closePanel(); ShellState.exitSession() } },
-        { id: "hub",         name: "Main Menu Hub",       sub: "Open expanded Mania control bar",     icon: "star",   act: () => ShellState.openDashboardTab("home") },
-        { id: "media",       name: "Sound Test / Media",  sub: "Open music player & real cava",       icon: "note",   act: () => ShellState.openDashboardTab("media") },
-        { id: "notes",       name: "Notes",               sub: "Persistent notes with timers",        icon: "star",   act: () => ShellState.openDashboardTab("notes") },
-        { id: "calendar",    name: "Calendar",            sub: "Open monthly calendar view",          icon: "star",   act: () => ShellState.openDashboardTab("calendar") },
-        { id: "pomodoro",    name: "Pomodoro Timer",      sub: "Focus & break countdown timer",       icon: "bell",   act: () => ShellState.openDashboardTab("pomodoro") },
-        { id: "clocks",      name: "Clocks & Alarms",     sub: "Custom clock, alarms & stopwatch",    icon: "bell",   act: () => ShellState.openDashboardTab("clock") },
-        { id: "alerts",      name: "Notification Center", sub: "View saved alerts history",           icon: "bell",   act: () => ShellState.openPanel("notifications") },
-        { id: "clearclip",   name: "Clear History",       sub: "Clears non-favorite clipboard items", icon: "ring",   act: () => { Clipboard.clearAll(); Notifs.pushTest("CLIPBOARD", "CLEANED", "Favorites & locked items kept safe.", 1); ShellState.closePanel() } },
-        { id: "clearnotifs", name: "Clear Notifications", sub: "Delete all saved notifications",      icon: "bell",   act: () => { Notifs.clearHistory(); ShellState.closePanel() } }
-    ]
-
-    // Delegated to pure-JS utils/math.js (zero eval/Function!)
-    function evalMath(raw) { return MathUtil.evalMath(raw) }
-    function formatNum(v) { return MathUtil.formatNum(v) }
-    function looksLikeMath(s) { return MathUtil.looksLikeMath(s) }
+    readonly property string headerLabel: SpotlightEngine.headerFor(win.mode)
 
     function openPwModal(kind, id) {
         win.pwModalKind = kind
@@ -218,30 +117,12 @@ Item {
 
     Timer { id: pwFocusTimer; interval: 25; onTriggered: pwBarWrap.focusInput() }
 
-    property var _appIndex: []
-
-    function rebuildAppIndex() {
-        const src = win.apps || []
-        const out = []
-        for (let i = 0; i < src.length; i++) {
-            const a = src[i]
-            if (!a || a.noDisplay) continue
-            const nm = String(a.name || a.id || "")
-            const cm = String(a.comment || "")
-            const kw = a.keywords ? a.keywords.join(" ") : ""
-            const nameLower = nm.toLowerCase()
-            const fullHay = (nameLower + " " + cm + " " + kw).toLowerCase()
-            out.push({ entry: a, name: nm, sub: cm, icon: a.icon, nameLower: nameLower, fullHay: fullHay })
+    Connections {
+        target: SpotlightEngine
+        function onDataVersionChanged() {
+            if (win.shown || win.keepOpen) win.rebuild()
         }
-        win._appIndex = out
     }
-
-    onAppsChanged: {
-        rebuildAppIndex()
-        if (win.shown || win.keepOpen) rebuild()
-    }
-    onAllEmojisChanged: if (win.mode === "emoji") rebuild()
-    onAllKaomojisChanged: if (win.mode === "kaomoji") rebuild()
     property bool _kbNavActive: false
     Timer {
         id: emojiSearchDebounce
@@ -252,7 +133,7 @@ Item {
         }
     }
     onQueryChanged: {
-        if (win.mode === "emoji") {
+        if (win.mode === "emoji" || win.mode === "kaomoji") {
             emojiSearchDebounce.restart()
         } else {
             selected = 0
@@ -264,7 +145,6 @@ Item {
             list.positionViewAtIndex(selected, ListView.Contain)
     }
     Component.onCompleted: {
-        rebuildAppIndex()
         rebuild()
         if (ShellState.panel === "launcher") win.triggerOpen()
     }
@@ -279,218 +159,15 @@ Item {
         function onUnlockVersionChanged() { if (win.isClipMode) win.quietRebuild() }
     }
 
-    function buildClipRow(r) {
-        const unlocked = !r.locked || Clipboard.isUnlocked(r.id)
-        const txt = r.locked
-            ? (unlocked ? (Clipboard.unlockedText(r.id) || String(r.text || "")) : "")
-            : String(r.text || "")
-        return {
-            kind: "clip",
-            id: r.id,
-            text: txt,   // NEVER expose secret text to delegate when locked!
-            stamp: r.stamp,
-            isUrl: r.isUrl,
-            domain: unlocked ? r.domain : "LOCKED",
-            previewPath: unlocked ? r.previewPath : "",
-            favorite: !!r.favorite,
-            locked: !!r.locked,
-            unlocked: unlocked
-        }
-    }
-
     function rebuild() {
-        const raw = win.query
-        const q = raw.trim()
-        const ql = q.toLowerCase()
-
-        // 1) EMOJI MODE (UNIFIED: searches ALL 3,516 Emojis + Kaomojis with typo tolerance!)
-        if (q.startsWith(":") || ql === "emoji" || ql.startsWith("emoji ")) {
-            win.ensureEmojisLoaded()
-            win.ensureKaomojisLoaded()
-            win.mode = "emoji"
-            const term = q.startsWith(":") ? q.slice(1).trim().toLowerCase() : q.slice(5).trim().toLowerCase()
-            const terms = term.length > 0 ? term.split(/\s+/) : []
-            const scored = []
-            const eSrc = win.allEmojis
-            const kSrc = win.allKaomojis
-            const limit = Math.max(120, Config.spotlightEmojiResultLimit)
-
-            if (terms.length === 0) {
-                for (let i = 0; i < eSrc.length && scored.length < 90; i++) {
-                    const it = eSrc[i]
-                    scored.push({ s: 100, row: { kind: "emoji", emoji: it.e, name: it.n, sub: it.k } })
-                }
-                for (let j = 0; j < kSrc.length && scored.length < limit; j++) {
-                    const kt = kSrc[j]
-                    scored.push({ s: 90, row: { kind: "kaomoji", kaomoji: kt.e, name: kt.e, sub: kt.k } })
-                }
-            } else {
-                for (let i = 0; i < eSrc.length; i++) {
-                    const it = eSrc[i]
-                    const s = (terms.length === 1 && it.e === terms[0]) ? 200 : Fuzzy.scoreAll(terms, it.k, it._t)
-                    if (s > 0) scored.push({ s: s + 4, row: { kind: "emoji", emoji: it.e, name: it.n, sub: it.k } })
-                }
-                for (let j = 0; j < kSrc.length; j++) {
-                    const kt = kSrc[j]
-                    const s = (terms.length === 1 && kt.e.indexOf(terms[0]) >= 0) ? 180 : Fuzzy.scoreAll(terms, kt.k, kt._t)
-                    if (s > 0) scored.push({ s: s, row: { kind: "kaomoji", kaomoji: kt.e, name: kt.e, sub: kt.k } })
-                }
-                scored.sort((a, b) => b.s - a.s)
-            }
-            const out = []
-            for (let m = 0; m < scored.length && m < limit; m++) out.push(scored[m].row)
-            win.results = out
-            if (win.selected >= win.results.length) win.selected = 0
-            return
-        }
-
-        // 1B) KAOMOJI MODE (ALL 1,582 kaomojis — typo-tolerant fuzzy search!)
-        if (q.startsWith("k:") || ql === "kao" || ql.startsWith("kao ") || ql === "kaomoji" || ql.startsWith("kaomoji ") || ql === "kmj" || ql.startsWith("kmj ") || ql === "romaji" || ql.startsWith("romaji ")) {
-            win.ensureKaomojisLoaded()
-            win.mode = "kaomoji"
-            const term = q.startsWith("k:")
-                ? q.slice(2).trim().toLowerCase()
-                : q.replace(/^(kaomoji|kao|kmj|romaji)\s*/i, "").trim().toLowerCase()
-            const terms = term.length > 0 ? term.split(/\s+/) : []
-            const src = win.allKaomojis
-            const scored = []
-            if (terms.length === 0) {
-                for (let i = 0; i < src.length && i < 140; i++) {
-                    const it = src[i]
-                    scored.push({ s: 100, row: { kind: "kaomoji", kaomoji: it.e, name: it.e, sub: it.k } })
-                }
-            } else {
-                for (let i = 0; i < src.length; i++) {
-                    const it = src[i]
-                    const s = (terms.length === 1 && it.e.indexOf(terms[0]) >= 0) ? 200 : Fuzzy.scoreAll(terms, it.k, it._t)
-                    if (s > 0) scored.push({ s: s, row: { kind: "kaomoji", kaomoji: it.e, name: it.e, sub: it.k } })
-                }
-                scored.sort((a, b) => b.s - a.s)
-            }
-            const out = []
-            for (let m = 0; m < scored.length && m < 140; m++) out.push(scored[m].row)
-            win.results = out
-            if (win.selected >= win.results.length) win.selected = 0
-            return
-        }
-
-        // 2) FAVORITES VAULT MODE (fuzzy typo-tolerant!)
-        if (ql === "fav" || ql.startsWith("fav ") || ql === "favs" || ql.startsWith("favs ") || ql === "star" || ql.startsWith("star ") || ql === "saved" || ql.startsWith("saved ")) {
-            win.mode = "fav"
-            const term = q.replace(/^(favs?|star|saved)\s*/i, "").trim().toLowerCase()
-            const terms = term.length > 0 ? term.split(/\s+/) : []
-            const out = []
-            for (let i = 0; i < Clipboard.model.count; i++) {
-                const r = Clipboard.model.get(i)
-                if (!r.favorite && !r.locked) continue
-                const row = buildClipRow(r)
-                if (terms.length > 0) {
-                    if (!row.unlocked) continue
-                    const hay = (String(r.domain) + " " + String(r.text)).toLowerCase()
-                    if (Fuzzy.scoreAll(terms, hay, null) <= 0) continue
-                }
-                out.push(row)
-            }
-            win.results = out
-            if (win.selected >= win.results.length) win.selected = 0
-            return
-        }
-
-        // 3) CLIPBOARD HISTORY MODE (favorites float to the top + fuzzy typo-tolerant!)
-        if (ql === "clip" || ql.startsWith("clip ") || ql === "cb" || ql.startsWith("cb ") || ql.startsWith("v:") || ql === "paste" || ql.startsWith("paste ")) {
-            win.mode = "clipboard"
-            let term = ""
-            if (ql.startsWith("v:")) term = q.slice(2).trim().toLowerCase()
-            else if (ql.startsWith("clip")) term = q.slice(4).trim().toLowerCase()
-            else if (ql.startsWith("paste")) term = q.slice(5).trim().toLowerCase()
-            else if (ql.startsWith("cb")) term = q.slice(2).trim().toLowerCase()
-            const terms = term.length > 0 ? term.split(/\s+/) : []
-            const favs = []
-            const rest = []
-            for (let i = 0; i < Clipboard.model.count; i++) {
-                const r = Clipboard.model.get(i)
-                const row = buildClipRow(r)
-                if (terms.length > 0) {
-                    if (!row.unlocked) continue
-                    const hay = (String(r.domain) + " " + String(r.text)).toLowerCase()
-                    if (Fuzzy.scoreAll(terms, hay, null) <= 0) continue
-                }
-                if (r.favorite || r.locked) favs.push(row)
-                else rest.push(row)
-            }
-            win.results = favs.concat(rest)
-            if (win.selected >= win.results.length) win.selected = 0
-            return
-        }
-
-        // 4) COMMANDS MODE (fuzzy typo-tolerant!)
-        if (q.startsWith(">") || q.startsWith("/")) {
-            win.mode = "cmd"
-            const term = q.slice(1).trim().toLowerCase()
-            const terms = term.length > 0 ? term.split(/\s+/) : []
-            const scored = []
-            for (let i = 0; i < win.cmdList.length; i++) {
-                const c = win.cmdList[i]
-                const hay = (c.name + " " + c.id + " " + c.sub).toLowerCase()
-                const s = terms.length === 0 ? 100 : Fuzzy.scoreAll(terms, hay, null)
-                if (s > 0) scored.push({ s: s, row: { kind: "cmd", cmd: c, name: c.name, sub: c.sub, icon: c.icon } })
-            }
-            scored.sort((a, b) => b.s - a.s)
-            win.results = scored.map(x => x.row)
-            if (win.selected >= win.results.length) win.selected = 0
-            return
-        }
-
-        // 5) CALCULATOR MODE
-        if (win.looksLikeMath(q)) {
-            const expr = q.startsWith("=") ? q.slice(1).trim() : q
-            const val = win.evalMath(expr)
-            if (val !== null) {
-                win.mode = "calc"
-                win.results = [{ kind: "calc", value: val, expr: expr, name: "= " + val, sub: expr + "   (ENTER TO COPY)" }]
-                win.selected = 0
-                return
-            }
-        }
-
-        // 6) DEFAULT APPS MODE (+ fuzzy typo-tolerant matching on apps & quick commands!)
-        win.mode = "apps"
-        const terms = ql.length > 0 ? ql.split(/\s+/) : []
-        const scoredApps = []
-        const src = win._appIndex
-        for (let i = 0; i < src.length; i++) {
-            const a = src[i]
-            let s = 100
-            if (terms.length > 0) {
-                s = Fuzzy.scoreAll(terms, a.nameLower, null) * 1.4
-                if (s <= 0) s = Fuzzy.scoreAll(terms, a.fullHay, null)
-                if (s <= 0) continue
-            }
-            scoredApps.push({ s: s, row: { kind: "app", entry: a.entry, name: a.name, sub: a.sub, icon: a.icon } })
-        }
-        if (terms.length > 0) {
-            scoredApps.sort((x, y) => (y.s - x.s) || String(x.row.name).localeCompare(String(y.row.name)))
-            for (let j = 0; j < win.cmdList.length; j++) {
-                const c = win.cmdList[j]
-                const cs = Fuzzy.scoreAll(terms, (c.name + " " + c.id).toLowerCase(), null)
-                if (cs > 0) scoredApps.push({ s: cs + 2, row: { kind: "cmd", cmd: c, name: c.name, sub: c.sub, icon: c.icon } })
-            }
-            scoredApps.sort((x, y) => (y.s - x.s) || String(x.row.name).localeCompare(String(y.row.name)))
-        } else {
-            scoredApps.sort((x, y) => String(x.row.name).localeCompare(String(y.row.name)))
-        }
-        const out = []
-        for (let k = 0; k < scoredApps.length && k < 80; k++) out.push(scoredApps[k].row)
-        win.results = out
+        const res = SpotlightEngine.query(win.query)
+        win.mode = res.mode
+        win.results = res.results
         if (win.selected >= win.results.length) win.selected = 0
     }
 
     function iconSource(name) {
-        if (!name) return ""
-        if (name.indexOf("/") === 0) return "file://" + name
-        if (name.indexOf("file:") === 0 || name.indexOf("image:") === 0)
-            return name
-        return Quickshell.iconPath(name, "application-x-executable")
+        return SpotlightEngine.iconSource(name)
     }
 
     function setQuickMode(prefix) {
@@ -518,48 +195,7 @@ Item {
             return
         }
         if (win.results.length === 0) return
-        const item = win.results[win.selected]
-        if (!item) return
-        if (item.kind === "emoji") {
-            Clipboard.copyText(item.emoji, "EMOJI", false)
-            ShellState.closePanel()
-        } else if (item.kind === "kaomoji") {
-            Clipboard.copyText(item.kaomoji, "KAOMOJI", false)
-            ShellState.closePanel()
-        } else if (item.kind === "clip") {
-            if (item.locked && !item.unlocked) {
-                win.openPwModal("unlock", item.id)
-                return
-            }
-            Clipboard.copyText(item.text, item.isUrl ? item.domain.toUpperCase() : "CLIPBOARD", item.locked)
-            ShellState.closePanel()
-        } else if (item.kind === "calc") {
-            Clipboard.copyText(item.value, "CALCULATOR", false)
-            ShellState.closePanel()
-        } else if (item.kind === "cmd") {
-            item.cmd.act()
-        } else if (item.kind === "app") {
-            try {
-                const e = item.entry
-                if (e.runInTerminal) {
-                    const cmd = (Array.isArray(e.command) && e.command.length > 0) ? e.command : []
-                    if (cmd.length > 0) {
-                        Quickshell.execDetached([
-                            "sh", "-c",
-                            "for t in kitty foot alacritty wezterm xterm; do command -v \"$t\" >/dev/null 2>&1 && exec \"$t\" -e \"$@\"; done; exec \"$@\"",
-                            "sh"
-                        ].concat(cmd))
-                    } else {
-                        e.execute()
-                    }
-                } else {
-                    e.execute()
-                }
-            } catch (err) {
-                console.warn("dotz: launch failed:", err)
-            }
-            ShellState.closePanel()
-        }
+        SpotlightEngine.activate(win.results[win.selected], (id) => win.openPwModal("unlock", id))
     }
 
     function triggerOpen() {
