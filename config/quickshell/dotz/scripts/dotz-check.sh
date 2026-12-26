@@ -43,7 +43,17 @@ for f in files:
 print(f"  ✓ Validated {len(files)} JSON files")
 PY
 
-# 3. Pure-JS utility unit tests via Node.js
+# 3. Shell & Python helper syntax checks
+step "Helper script syntax checks"
+if sh -n "$DOTZ_DIR/scripts/check-pam.sh" \
+    && sh -n "$DOTZ_DIR/scripts/net-ctl.sh" \
+    && python3 -m py_compile "$DOTZ_DIR/scripts/toggle-autostart.py"; then
+    ok "check-pam.sh, net-ctl.sh, toggle-autostart.py syntax OK"
+else
+    err "helper script syntax check failed"
+fi
+
+# 4. Pure-JS utility unit tests via Node.js
 step "JS utility unit tests"
 if command -v node >/dev/null 2>&1; then
     node - "$DOTZ_DIR/utils" <<'JS' || FAIL=1
