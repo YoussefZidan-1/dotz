@@ -1,9 +1,7 @@
 import QtQuick
+import qs.theme
 
-// Authentic Minecraft Bedrock Settings Toggle Switch (from ref/IMG_4007.PNG.webp):
-//   - Dark #4A4A4A inset rectangular track with 2px #1E1E1E outline
-//   - Chunky raised #D0D0D0 beveled sliding thumb
-//   - Tiny "|" (ON) and "O" (OFF) pixel indicators inside the track!
+// Authentic Minecraft Bedrock Settings Toggle Switch — theme-reactive for Light & Dark!
 Item {
     id: root
     property bool checked: false
@@ -14,8 +12,8 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: root.checked ? "#3C8527" : "#4A4A4A"
-        border.color: "#1E1E1E"
+        color: root.checked ? "#3C8527" : (Theme.isDark ? "#1C1C1C" : "#4A4A4A")
+        border.color: Theme.outline
         border.width: 2
 
         Text {
@@ -42,15 +40,15 @@ Item {
             height: parent.height - 2
             y: 1
             x: root.checked ? (parent.width - width - 1) : 1
-            color: "#D0D0D0"
-            border.color: "#1E1E1E"
+            color: Theme.isDark ? "#4A4A4A" : "#D0D0D0"
+            border.color: Theme.outline
             border.width: 2
             Behavior on x { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
 
-            Rectangle { x: 2; y: 2; width: parent.width - 4; height: 2; color: "#FFFFFF" }
-            Rectangle { x: 2; y: 2; width: 2; height: parent.height - 4; color: "#FFFFFF" }
-            Rectangle { x: 2; y: parent.height - 4; width: parent.width - 4; height: 2; color: "#555555" }
-            Rectangle { x: parent.width - 4; y: 2; width: 2; height: parent.height - 4; color: "#555555" }
+            Rectangle { x: 2; y: 2; width: parent.width - 4; height: 2; color: Theme.isDark ? "#6E6E6E" : "#FFFFFF" }
+            Rectangle { x: 2; y: 2; width: 2; height: parent.height - 4; color: Theme.isDark ? "#6E6E6E" : "#FFFFFF" }
+            Rectangle { x: 2; y: parent.height - 4; width: parent.width - 4; height: 2; color: Theme.isDark ? "#1E1E1E" : "#555555" }
+            Rectangle { x: parent.width - 4; y: 2; width: 2; height: parent.height - 4; color: Theme.isDark ? "#1E1E1E" : "#555555" }
         }
     }
 

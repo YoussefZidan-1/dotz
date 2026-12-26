@@ -1,16 +1,13 @@
 import QtQuick
+import qs.theme
 
-// Authentic Minecraft Classic GUI Stone Panel (matched to Inventory.webp & IMG_4007.PNG.webp):
-//   - Outer 2px #000000 ink outline
-//   - Top/left 2px #FFFFFF raised highlight
-//   - Bottom/right 2px #555555 bevel shadow
-//   - Flat #C6C6C6 stone fill
+// Authentic Minecraft GUI Stone Panel — theme-reactive for BOTH Light Classic & Dark Deepslate!
 Rectangle {
     id: root
-    property color faceColor: "#C6C6C6"
-    property color lightBevel: "#FFFFFF"
-    property color darkBevel: "#555555"
-    property color outlineColor: "#1E1E1E"
+    property color faceColor: Theme.canvas
+    property color lightBevel: Theme.isDark ? "#4E4E4E" : "#FFFFFF"
+    property color darkBevel: Theme.isDark ? "#0F0F0F" : "#555555"
+    property color outlineColor: Theme.outline
     property int bevel: 2
     property int pad: 8
     default property alias content: inner.data

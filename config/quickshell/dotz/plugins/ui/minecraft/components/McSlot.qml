@@ -1,15 +1,15 @@
 import QtQuick
+import qs.theme
 
-// Authentic Minecraft Classic indented Inventory / Hotbar Slot (#8B8B8B fill,
-// 2px #373737 top+left inner shadow, 2px #FFFFFF bottom+right inner highlight).
-// Optional `selected: true` wraps the iconic chunky Minecraft white selection frame!
+// Authentic Minecraft indented Inventory / Hotbar Slot — theme-reactive for Light & Dark!
 Item {
     id: root
     property bool selected: false
     property bool hovered: false
-    property color slotColor: "#8B8B8B"
-    property color shadowColor: "#373737"
-    property color highlightColor: "#FFFFFF"
+    property color slotColor: Theme.surfaceDeep
+    property color hoverColor: Theme.isDark ? "#333333" : "#A0A0A0"
+    property color shadowColor: Theme.isDark ? "#0D0D0D" : "#373737"
+    property color highlightColor: Theme.isDark ? "#525252" : "#FFFFFF"
     default property alias content: slotInner.data
     signal clicked()
 
@@ -19,7 +19,7 @@ Item {
     // Indented slot base
     Rectangle {
         anchors.fill: parent
-        color: root.hovered ? "#A0A0A0" : root.slotColor
+        color: root.hovered ? root.hoverColor : root.slotColor
 
         // Top & left carved inner shadow (#373737)
         Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: root.shadowColor }

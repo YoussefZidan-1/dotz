@@ -1,8 +1,7 @@
 import QtQuick
+import qs.theme
 
-// Authentic Minecraft Classic Slider (from ref/IMG_4007.PNG.webp & mqdefault.jpg):
-//   - Dark #404040 inset track with 2px #1E1E1E border
-//   - Chunky raised #C6C6C6 beveled vertical knob sliding smoothly across!
+// Authentic Minecraft Slider — theme-reactive for Light Classic & Dark Deepslate!
 Item {
     id: root
     property real value: 0.5
@@ -17,8 +16,8 @@ Item {
         anchors.fill: parent
         anchors.topMargin: 2
         anchors.bottomMargin: 2
-        color: "#404040"
-        border.color: "#1E1E1E"
+        color: Theme.isDark ? "#181818" : "#404040"
+        border.color: Theme.outline
         border.width: 2
 
         // Raised stone handle
@@ -27,14 +26,14 @@ Item {
             height: root.height
             anchors.verticalCenter: parent.verticalCenter
             x: Math.max(0, Math.min(parent.width - width, root.clamped * (parent.width - width)))
-            color: ma.containsMouse || ma.pressed ? "#6B74B8" : "#C6C6C6"
-            border.color: "#1E1E1E"
+            color: ma.containsMouse || ma.pressed ? Theme.blue : (Theme.isDark ? "#4A4A4A" : "#C6C6C6")
+            border.color: Theme.outline
             border.width: 2
 
-            Rectangle { x: 2; y: 2; width: parent.width - 4; height: 2; color: "#FFFFFF" }
-            Rectangle { x: 2; y: 2; width: 2; height: parent.height - 4; color: "#FFFFFF" }
-            Rectangle { x: 2; y: parent.height - 4; width: parent.width - 4; height: 2; color: "#555555" }
-            Rectangle { x: parent.width - 4; y: 2; width: 2; height: parent.height - 4; color: "#555555" }
+            Rectangle { x: 2; y: 2; width: parent.width - 4; height: 2; color: Theme.isDark ? "#727272" : "#FFFFFF" }
+            Rectangle { x: 2; y: 2; width: 2; height: parent.height - 4; color: Theme.isDark ? "#727272" : "#FFFFFF" }
+            Rectangle { x: 2; y: parent.height - 4; width: parent.width - 4; height: 2; color: Theme.isDark ? "#1E1E1E" : "#555555" }
+            Rectangle { x: parent.width - 4; y: 2; width: 2; height: parent.height - 4; color: Theme.isDark ? "#1E1E1E" : "#555555" }
         }
     }
 
