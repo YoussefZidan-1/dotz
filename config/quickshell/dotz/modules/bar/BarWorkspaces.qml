@@ -114,7 +114,10 @@ Item {
     }
 
     onWorkspacesChanged: syncModel()
-    onAppIconMapChanged: { root._metaTick++; syncModel() }
+    Connections {
+        target: Workspaces
+        function onAppIconMapChanged() { root._metaTick++; root.syncModel() }
+    }
     Component.onCompleted: syncModel()
 
     Connections {
