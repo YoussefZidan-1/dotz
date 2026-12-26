@@ -14,5 +14,14 @@
     "accent": "#6B74B8",
     "gold": "#80FF20",
     "text": "#3F3F3F"
-  }
+  },
+  "settings": [
+    { "key": "autoHide", "type": "bool", "label": "Auto-Hide Hotbar", "desc": "Slide the hotbar down when idle and pop it up on bottom hover or workspace change.", "default": false },
+    { "key": "showActiveTitle", "type": "bool", "label": "Action Bar Title", "desc": "Show focused window name above the XP bar like a held item label.", "default": true },
+    { "key": "showTooltips", "type": "bool", "label": "Classic Purple Tooltips", "desc": "Authentic #100010 dark-purple bordered hover tooltips on slots and apps.", "default": true },
+    { "key": "advancementToasts", "type": "bool", "label": "Advancement Toasts", "desc": "Display notifications as Minecraft 'Advancement Made!' cards.", "default": true },
+    { "key": "xpSource", "type": "choice", "label": "XP Bar Source", "desc": "Choose what drives the green XP level bar.", "options": ["battery", "ram", "cpu"], "default": "battery" },
+    { "key": "slotCount", "type": "int", "label": "Hotbar Slots", "desc": "Number of workspace slots in the hotbar.", "min": 5, "max": 10, "step": 1, "suffix": " slots", "default": 9 },
+    { "key": "barScale", "type": "int", "label": "GUI Scale", "desc": "Scale the Minecraft Classic hotbar & HUD.", "min": 80, "max": 125, "step": 5, "suffix": "%", "default": 100 }
+  ]
 }
