@@ -379,10 +379,25 @@ def main() -> int:
         emit({"ok": True, "fgPath": out_path, "source": "cache"})
         return 0
 
-    # 3) Smart native-res edge flood-fill (when requested OR auto-detected on crisp art!)
+    # 3) Smart native-res edge flood-fill (C11 `dotz-mask` first, Python fallback!)
     if req_model in ("auto", "flood"):
         tmp_edge = out_path + ".edge.tmp"
-        if try_auto_edge_cutout(bg, tmp_edge, max_w, max_h):
+        c_bin = os.path.join(os.path.dirname(os.path.abspath(__file__)), "depth-mask", "dotz-mask")
+        edge_ok = False
+        if os.path.isfile(c_bin) and os.access(c_bin, os.X_OK):
+            try:
+                rc = subprocess.run(
+                    [c_bin, bg, tmp_edge, str(max_w), str(max_h)],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=15,
+                ).returncode
+                edge_ok = (rc == 0 and os.path.isfile(tmp_edge) and os.path.getsize(tmp_edge) > 0)
+            except Exception:
+                edge_ok = False
+        else:
+            edge_ok = try_auto_edge_cutout(bg, tmp_edge, max_w, max_h)
+        if edge_ok:
             os.replace(tmp_edge, out_path)
             prune_depth_cache(cache_dir)
             emit({"ok": True, "fgPath": out_path, "source": "auto-edge"})
