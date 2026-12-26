@@ -748,6 +748,7 @@ Item {
                                 { l: "KDE colors",      ok: !!d.kdeSynced },
                                 { l: "Kvantum cfg",     ok: !!d.kvantumSynced },
                                 { l: "Kvantum SVG",     ok: !!d.kvantumSvg },
+                                { l: "Colloid base",    ok: !!d.kvantumColloid },
                                 { l: "Zsh theme",       ok: !!d.zshSynced },
                                 { l: "Starship",        ok: !!d.starshipSynced },
                                 { l: "eza YAML",        ok: !!d.ezaSynced },
