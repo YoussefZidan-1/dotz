@@ -481,6 +481,39 @@ Item {
                                 }
                             }
 
+                            // Per-app mute toggle button
+                            Rectangle {
+                                id: muteAppBtn
+                                readonly property bool appMuted: Notifs.isAppMuted(itemWrap.appName)
+                                anchors.right: tsText.left
+                                anchors.rightMargin: 6
+                                anchors.top: parent.top
+                                anchors.topMargin: -6
+                                width: muteLbl.implicitWidth + 10
+                                height: 18
+                                radius: 4
+                                color: muteAppBtn.appMuted ? Theme.red : (muteMouse.containsMouse ? Theme.blue : Theme.tagFill)
+                                border.color: Theme.ink
+                                border.width: 1.5
+
+                                Text {
+                                    id: muteLbl
+                                    anchors.centerIn: parent
+                                    text: muteAppBtn.appMuted ? "MUTED" : "MUTE"
+                                    color: Theme.white
+                                    font.family: Theme.uiMonoFamily
+                                    font.pixelSize: 8
+                                    font.bold: true
+                                }
+                                MouseArea {
+                                    id: muteMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: Notifs.toggleMuteApp(itemWrap.appName)
+                                }
+                            }
+
                             // Timestamp
                             Text {
                                 id: tsText

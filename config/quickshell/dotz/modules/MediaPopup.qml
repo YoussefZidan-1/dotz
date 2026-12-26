@@ -281,15 +281,18 @@ Item {
                         width: parent.width; height: 46
 
                         Row {
-                            anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; spacing: 10
-                            ManiaButton { text: "<"; quiet: true; fontSize: 16; barHeight: 26; popRoom: 12; minWidth: 46; slant: 8; shadowSize: 3; enabled: Media.canPrevious; onClicked: Media.previous() }
-                            PlayPauseMorph { playing: Media.playing; enabled: Media.hasPlayer; barWidth: 66; barHeight: 30; slant: 9; iconSize: 21; shadowSize: 4; anchors.verticalCenter: parent.verticalCenter; onClicked: Media.toggle() }
-                            ManiaButton { text: ">"; quiet: true; fontSize: 16; barHeight: 26; popRoom: 12; minWidth: 46; slant: 8; shadowSize: 3; enabled: Media.canNext; onClicked: Media.next() }
+                            anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; spacing: 8
+                            ManiaButton { text: "<"; quiet: true; fontSize: 15; barHeight: 26; popRoom: 12; minWidth: 38; slant: 7; shadowSize: 3; enabled: Media.canPrevious; onClicked: Media.previous() }
+                            PlayPauseMorph { playing: Media.playing; enabled: Media.hasPlayer; barWidth: 56; barHeight: 30; slant: 8; iconSize: 20; shadowSize: 4; anchors.verticalCenter: parent.verticalCenter; onClicked: Media.toggle() }
+                            ManiaButton { text: ">"; quiet: true; fontSize: 15; barHeight: 26; popRoom: 12; minWidth: 38; slant: 7; shadowSize: 3; enabled: Media.canNext; onClicked: Media.next() }
+                            ManiaButton { visible: Media.shuffleSupported; text: "SHF"; accent: Media.shuffle; quiet: !Media.shuffle; fontSize: 9; barHeight: 24; popRoom: 8; minWidth: 38; slant: 5; shadowSize: 2; onClicked: Media.toggleShuffle() }
+                            ManiaButton { visible: Media.loopSupported; text: Media.loopLabel; accent: Media.loopState !== 0; quiet: Media.loopState === 0; fontSize: 9; barHeight: 24; popRoom: 8; minWidth: 38; slant: 5; shadowSize: 2; onClicked: Media.cycleLoop() }
+                            ManiaButton { visible: Media.playerCount > 1; text: "⇄" + Media.playerCount; quiet: true; fontSize: 9; barHeight: 24; popRoom: 8; minWidth: 34; slant: 5; shadowSize: 2; onClicked: Media.nextPlayer() }
                         }
 
                         ManiaButton {
                             anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                            text: "FULL VIEW"; quiet: true; fontSize: 13; barHeight: 26; popRoom: 12; minWidth: 108; slant: 8; shadowSize: 3
+                            text: "FULL"; quiet: true; fontSize: 11; barHeight: 26; popRoom: 12; minWidth: 68; slant: 7; shadowSize: 3
                             onClicked: ShellState.openDashboardTab("media")
                         }
                     }
