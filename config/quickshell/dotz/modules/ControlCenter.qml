@@ -301,44 +301,62 @@ Item {
                     }
                 }
 
-                // Slanted Tab Strip + Scan action
-                Item {
+                // Equal-width segmented tab strip (zero crowding, crisp alignment!)
+                Row {
                     id: tabRow
                     anchors.left: parent.left; anchors.right: parent.right; anchors.top: slidersBlock.bottom
-                    anchors.topMargin: 12
+                    anchors.topMargin: 14
                     height: 30
-                    Row {
-                        anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; spacing: 6
-                        ManiaButton {
-                            text: "WI-FI"
-                            popOut: false; accent: win.tab === "wifi"; quiet: win.tab !== "wifi"
-                            fontSize: 10; barHeight: 26; minWidth: 60; slant: 5; shadowSize: 2
-                            onClicked: { win.tab = "wifi"; Network.scanWifi(false) }
-                        }
-                        ManiaButton {
-                            text: "BT"
-                            popOut: false; accent: win.tab === "bluetooth"; quiet: win.tab !== "bluetooth"
-                            fontSize: 10; barHeight: 26; minWidth: 46; slant: 5; shadowSize: 2
-                            onClicked: { win.tab = "bluetooth"; Network.refreshBt() }
-                        }
-                        ManiaButton {
-                            text: "AUDIO"
-                            popOut: false; accent: win.tab === "audio"; quiet: win.tab !== "audio"
-                            fontSize: 10; barHeight: 26; minWidth: 64; slant: 5; shadowSize: 2
-                            onClicked: win.tab = "audio"
-                        }
-                        ManiaButton {
-                            text: Screenshot.recording ? "● REC" : "SHOT"
-                            popOut: false; accent: win.tab === "capture"; danger: Screenshot.recording; quiet: win.tab !== "capture" && !Screenshot.recording
-                            fontSize: 10; barHeight: 26; minWidth: 60; slant: 5; shadowSize: 2
-                            onClicked: win.tab = "capture"
-                        }
+                    spacing: 8
+                    readonly property real tabW: Math.max(60, (width - spacing * 3) / 4)
+
+                    ManiaButton {
+                        width: tabRow.tabW; height: 28
+                        text: "WI-FI"
+                        popOut: false; accent: win.tab === "wifi"; quiet: win.tab !== "wifi"
+                        fontSize: 10; barHeight: 26; minWidth: 0; slant: 6; shadowSize: win.tab === "wifi" ? 2 : 1
+                        onClicked: { win.tab = "wifi"; Network.scanWifi(false) }
                     }
                     ManiaButton {
-                        visible: win.tab === "wifi" || win.tab === "bluetooth"
+                        width: tabRow.tabW; height: 28
+                        text: "BT"
+                        popOut: false; accent: win.tab === "bluetooth"; quiet: win.tab !== "bluetooth"
+                        fontSize: 10; barHeight: 26; minWidth: 0; slant: 6; shadowSize: win.tab === "bluetooth" ? 2 : 1
+                        onClicked: { win.tab = "bluetooth"; Network.refreshBt() }
+                    }
+                    ManiaButton {
+                        width: tabRow.tabW; height: 28
+                        text: "AUDIO"
+                        popOut: false; accent: win.tab === "audio"; quiet: win.tab !== "audio"
+                        fontSize: 10; barHeight: 26; minWidth: 0; slant: 6; shadowSize: win.tab === "audio" ? 2 : 1
+                        onClicked: win.tab = "audio"
+                    }
+                    ManiaButton {
+                        width: tabRow.tabW; height: 28
+                        text: Screenshot.recording ? "● REC" : "CAPTURE"
+                        popOut: false; accent: win.tab === "capture"; danger: Screenshot.recording; quiet: win.tab !== "capture" && !Screenshot.recording
+                        fontSize: 10; barHeight: 26; minWidth: 0; slant: 6; shadowSize: win.tab === "capture" ? 2 : 1
+                        onClicked: win.tab = "capture"
+                    }
+                }
+
+                // Clean section bar with contextual SCAN button for WI-FI & BT tabs
+                Item {
+                    id: listHdr
+                    visible: win.tab === "wifi" || win.tab === "bluetooth"
+                    anchors.left: parent.left; anchors.right: parent.right
+                    anchors.top: tabRow.bottom; anchors.topMargin: 10
+                    height: 26
+
+                    Text {
+                        anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
+                        text: win.tab === "wifi" ? ("NETWORKS (" + Network.networks.length + ")") : ("DEVICES (" + Network.btDevices.length + ")")
+                        color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
+                    }
+                    ManiaButton {
                         anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                        text: (win.tab === "wifi" ? (Network.wifiScanning ? "..." : "SCAN") : (Network.btScanning ? "..." : "SCAN"))
-                        popOut: false; quiet: true; fontSize: 10; barHeight: 26; minWidth: 56; slant: 5; shadowSize: 1
+                        text: (win.tab === "wifi" ? (Network.wifiScanning ? "SCAN..." : "RESCAN") : (Network.btScanning ? "SCAN..." : "RESCAN"))
+                        popOut: false; quiet: true; fontSize: 9; barHeight: 22; minWidth: 74; slant: 5; shadowSize: 1
                         onClicked: { if (win.tab === "wifi") Network.scanWifi(true); else Network.scanBt() }
                     }
                 }
@@ -347,7 +365,7 @@ Item {
                 Text {
                     id: errTxt
                     visible: win.tab === "wifi" && Network.wifiError.length > 0
-                    anchors.left: parent.left; anchors.right: parent.right; anchors.top: tabRow.bottom; anchors.topMargin: 6
+                    anchors.left: parent.left; anchors.right: parent.right; anchors.top: listHdr.bottom; anchors.topMargin: 6
                     wrapMode: Text.Wrap; text: Network.wifiError
                     color: Theme.red; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
                 }
@@ -357,8 +375,8 @@ Item {
                     id: wifiList
                     visible: win.tab === "wifi"
                     anchors.left: parent.left; anchors.right: parent.right
-                    anchors.top: errTxt.visible ? errTxt.bottom : tabRow.bottom
-                    anchors.topMargin: 10; anchors.bottom: parent.bottom
+                    anchors.top: errTxt.visible ? errTxt.bottom : listHdr.bottom
+                    anchors.topMargin: 8; anchors.bottom: parent.bottom
                     clip: true; spacing: 8
                     model: Network.networks
                     boundsBehavior: Flickable.StopAtBounds
@@ -480,7 +498,7 @@ Item {
                     id: btList
                     visible: win.tab === "bluetooth"
                     anchors.left: parent.left; anchors.right: parent.right
-                    anchors.top: tabRow.bottom; anchors.topMargin: 10; anchors.bottom: parent.bottom
+                    anchors.top: listHdr.bottom; anchors.topMargin: 8; anchors.bottom: parent.bottom
                     clip: true; spacing: 8
                     model: Network.btDevices
                     boundsBehavior: Flickable.StopAtBounds
@@ -532,12 +550,12 @@ Item {
                     }
                 }
 
-                // Full Universal AUDIO MIXER tab (150% Boost + Mic + Sinks/Sources + Per-App Mixer!)
+                // Full Universal AUDIO MIXER tab — grouped into clean cards!
                 Flickable {
                     id: audioFlick
                     visible: win.tab === "audio"
                     anchors.left: parent.left; anchors.right: parent.right
-                    anchors.top: tabRow.bottom; anchors.topMargin: 10; anchors.bottom: parent.bottom
+                    anchors.top: tabRow.bottom; anchors.topMargin: 12; anchors.bottom: parent.bottom
                     contentHeight: audCol.implicitHeight + 16
                     clip: true
 
@@ -546,156 +564,184 @@ Item {
                         width: parent.width - 8
                         spacing: 12
 
-                        Flow {
-                            width: parent.width; spacing: 8
-                            ManiaButton {
-                                text: Audio.boostEnabled ? "150% BOOST: ON" : "150% BOOST: OFF"
-                                popOut: false; danger: Audio.boostEnabled; quiet: !Audio.boostEnabled
-                                fontSize: 10; barHeight: 24; minWidth: 122; slant: 5; shadowSize: 1
-                                onClicked: Audio.setBoostEnabled(!Audio.boostEnabled)
-                            }
-                            ManiaButton {
-                                text: Audio.muted ? "UNMUTE OUT" : "MUTE OUT"
-                                popOut: false; accent: Audio.muted; quiet: !Audio.muted
-                                fontSize: 10; barHeight: 24; minWidth: 96; slant: 5; shadowSize: 1
-                                onClicked: Audio.toggleMute()
-                            }
-                        }
-
-                        ManiaSlider {
-                            visible: Audio.micAvailable
-                            width: parent.width
-                            text: Audio.micMuted ? "MIC (OFF)" : "MICROPHONE"
-                            iconKind: Audio.micMuted ? "muted" : "speaker"
-                            value: Audio.micMuted ? 0 : Audio.micVolume
-                            accent: Audio.micMuted ? Theme.red : Theme.green
-                            accentDeep: Audio.micMuted ? Theme.crimson : Theme.greenDeep
-                            onMoved: (v) => Audio.setMicVolume(v)
-                        }
-
-                        ManiaButton {
-                            visible: Audio.micAvailable
-                            text: Audio.micMuted ? "UNMUTE MIC" : "MUTE MIC"
-                            popOut: false; danger: Audio.micMuted; quiet: !Audio.micMuted
-                            fontSize: 10; barHeight: 22; minWidth: 96; slant: 5; shadowSize: 1
-                            onClicked: Audio.toggleMicMute()
-                        }
-
-                        Text {
-                            visible: Audio.sinks.length > 0
-                            text: "OUTPUT DEVICES"
-                            color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
-                        }
-                        Repeater {
-                            model: Audio.sinks
-                            Slant {
-                                required property var modelData
-                                readonly property bool isCur: Audio.sink === modelData
-                                width: parent.width; height: 32; slant: 6
-                                fill: isCur ? Theme.blue : Theme.surfaceDeep
-                                borderColor: isCur ? Theme.gold : Theme.ink; borderWidth: 1.5; shadowVisible: false
-                                padLeft: 10; padRight: 10
-                                Text {
-                                    anchors.verticalCenter: parent.verticalCenter; width: parent.width; elide: Text.ElideRight
-                                    text: (isCur ? "● " : "○ ") + Audio.nodeLabel(modelData)
-                                    color: isCur ? Theme.gold : Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: isCur
-                                }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Audio.setDefaultSink(modelData) }
-                            }
-                        }
-
-                        Text {
-                            visible: Audio.sources.length > 0
-                            text: "INPUT DEVICES (MIC)"
-                            color: Theme.green; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
-                        }
-                        Repeater {
-                            model: Audio.sources
-                            Slant {
-                                required property var modelData
-                                readonly property bool isCur: Audio.source === modelData
-                                width: parent.width; height: 32; slant: 6
-                                fill: isCur ? Theme.blue : Theme.surfaceDeep
-                                borderColor: isCur ? Theme.green : Theme.ink; borderWidth: 1.5; shadowVisible: false
-                                padLeft: 10; padRight: 10
-                                Text {
-                                    anchors.verticalCenter: parent.verticalCenter; width: parent.width; elide: Text.ElideRight
-                                    text: (isCur ? "● " : "○ ") + Audio.nodeLabel(modelData)
-                                    color: isCur ? Theme.gold : Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: isCur
-                                }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Audio.setDefaultSource(modelData) }
-                            }
-                        }
-
-                        Text {
-                            visible: Audio.appStreams.length > 0
-                            text: "PER-APP MIXER"
-                            color: Theme.cyan; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
-                        }
-                        Repeater {
-                            model: Audio.appStreams
+                        // Output controls card
+                        Slant {
+                            width: parent.width; height: outCardCol.implicitHeight + 24; slant: 8
+                            fill: Theme.surfaceDeep; borderColor: Theme.gold; borderWidth: 1.5; shadowVisible: false
+                            padLeft: 12; padRight: 12; padTop: 12; padBottom: 12
                             Column {
-                                required property var modelData
-                                width: parent.width; spacing: 4
+                                id: outCardCol; width: parent.width; spacing: 10
+                                Text { text: "OUTPUT OPTIONS"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                                Row {
+                                    width: parent.width; spacing: 8
+                                    ManiaButton {
+                                        width: (parent.width - 8) / 2
+                                        text: Audio.boostEnabled ? "150% BOOST: ON" : "150% BOOST"
+                                        popOut: false; danger: Audio.boostEnabled; quiet: !Audio.boostEnabled
+                                        fontSize: 10; barHeight: 26; minWidth: 0; slant: 5; shadowSize: 1
+                                        onClicked: Audio.setBoostEnabled(!Audio.boostEnabled)
+                                    }
+                                    ManiaButton {
+                                        width: (parent.width - 8) / 2
+                                        text: Audio.muted ? "UNMUTE OUT" : "MUTE OUTPUT"
+                                        popOut: false; accent: Audio.muted; quiet: !Audio.muted
+                                        fontSize: 10; barHeight: 26; minWidth: 0; slant: 5; shadowSize: 1
+                                        onClicked: Audio.toggleMute()
+                                    }
+                                }
+                                Repeater {
+                                    model: Audio.sinks
+                                    Slant {
+                                        required property var modelData
+                                        readonly property bool isCur: Audio.sink === modelData
+                                        width: parent.width; height: 30; slant: 6
+                                        fill: isCur ? Theme.blue : Theme.ink
+                                        borderColor: isCur ? Theme.gold : Theme.gridLine; borderWidth: 1.5; shadowVisible: false
+                                        padLeft: 10; padRight: 10
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter; width: parent.width; elide: Text.ElideRight
+                                            text: (isCur ? "● " : "○ ") + Audio.nodeLabel(modelData)
+                                            color: isCur ? Theme.gold : Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: isCur
+                                        }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Audio.setDefaultSink(modelData) }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Microphone card
+                        Slant {
+                            visible: Audio.micAvailable
+                            width: parent.width; height: micCardCol.implicitHeight + 24; slant: 8
+                            fill: Theme.surfaceDeep; borderColor: Theme.green; borderWidth: 1.5; shadowVisible: false
+                            padLeft: 12; padRight: 12; padTop: 12; padBottom: 12
+                            Column {
+                                id: micCardCol; width: parent.width; spacing: 10
+                                Item {
+                                    width: parent.width; height: 22
+                                    Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "MICROPHONE"; color: Theme.green; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                                    ManiaButton {
+                                        anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                                        text: Audio.micMuted ? "UNMUTE" : "MUTE MIC"
+                                        popOut: false; danger: Audio.micMuted; quiet: !Audio.micMuted
+                                        fontSize: 9; barHeight: 22; minWidth: 84; slant: 5; shadowSize: 1
+                                        onClicked: Audio.toggleMicMute()
+                                    }
+                                }
                                 ManiaSlider {
                                     width: parent.width
-                                    text: Audio.nodeLabel(parent.modelData).toUpperCase().slice(0, 12)
-                                    value: (parent.modelData.audio && !parent.modelData.audio.muted) ? (parent.modelData.audio.volume / Audio.maxVolume) : 0
-                                    accent: (parent.modelData.audio && parent.modelData.audio.muted) ? Theme.red : Theme.cyan
-                                    accentDeep: Theme.blue
-                                    onMoved: (v) => Audio.setAppVolume(parent.modelData, v * Audio.maxVolume)
+                                    text: Audio.micMuted ? "OFF" : "INPUT"
+                                    iconKind: Audio.micMuted ? "muted" : "speaker"
+                                    value: Audio.micMuted ? 0 : Audio.micVolume
+                                    accent: Audio.micMuted ? Theme.red : Theme.green
+                                    accentDeep: Audio.micMuted ? Theme.crimson : Theme.greenDeep
+                                    onMoved: (v) => Audio.setMicVolume(v)
                                 }
-                                ManiaButton {
-                                    text: (parent.modelData.audio && parent.modelData.audio.muted) ? "UNMUTE APP" : "MUTE APP"
-                                    popOut: false; danger: !!(parent.modelData.audio && parent.modelData.audio.muted); quiet: !(parent.modelData.audio && parent.modelData.audio.muted)
-                                    fontSize: 9; barHeight: 20; minWidth: 82; slant: 4; shadowSize: 1
-                                    onClicked: Audio.toggleAppMute(parent.modelData)
+                                Repeater {
+                                    model: Audio.sources
+                                    Slant {
+                                        required property var modelData
+                                        readonly property bool isCur: Audio.source === modelData
+                                        width: parent.width; height: 30; slant: 6
+                                        fill: isCur ? Theme.blue : Theme.ink
+                                        borderColor: isCur ? Theme.green : Theme.gridLine; borderWidth: 1.5; shadowVisible: false
+                                        padLeft: 10; padRight: 10
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter; width: parent.width; elide: Text.ElideRight
+                                            text: (isCur ? "● " : "○ ") + Audio.nodeLabel(modelData)
+                                            color: isCur ? Theme.gold : Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: isCur
+                                        }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Audio.setDefaultSource(modelData) }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Per-app mixer card
+                        Slant {
+                            visible: Audio.appStreams.length > 0
+                            width: parent.width; height: appMixCol.implicitHeight + 24; slant: 8
+                            fill: Theme.surfaceDeep; borderColor: Theme.cyan; borderWidth: 1.5; shadowVisible: false
+                            padLeft: 12; padRight: 12; padTop: 12; padBottom: 12
+                            Column {
+                                id: appMixCol; width: parent.width; spacing: 10
+                                Text { text: "PER-APP MIXER"; color: Theme.cyan; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                                Repeater {
+                                    model: Audio.appStreams
+                                    Column {
+                                        required property var modelData
+                                        width: parent.width; spacing: 4
+                                        Item {
+                                            width: parent.width; height: 20
+                                            Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: Audio.nodeLabel(parent.modelData).toUpperCase(); color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                                            ManiaButton {
+                                                anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                                                text: (parent.modelData.audio && parent.modelData.audio.muted) ? "MUTED" : "MUTE"
+                                                popOut: false; danger: !!(parent.modelData.audio && parent.modelData.audio.muted); quiet: !(parent.modelData.audio && parent.modelData.audio.muted)
+                                                fontSize: 8; barHeight: 18; minWidth: 58; slant: 4; shadowSize: 1
+                                                onClicked: Audio.toggleAppMute(parent.modelData)
+                                            }
+                                        }
+                                        ManiaSlider {
+                                            width: parent.width
+                                            text: ""
+                                            value: (parent.modelData.audio && !parent.modelData.audio.muted) ? (parent.modelData.audio.volume / Audio.maxVolume) : 0
+                                            accent: (parent.modelData.audio && parent.modelData.audio.muted) ? Theme.red : Theme.cyan
+                                            accentDeep: Theme.blue
+                                            onMoved: (v) => Audio.setAppVolume(parent.modelData, v * Audio.maxVolume)
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                // Full Universal CAPTURE tab (Screenshot Region/Screen/Window + 60fps Recorder!)
+                // Full Universal CAPTURE tab — clean 2x2 action grid!
                 Column {
                     visible: win.tab === "capture"
                     anchors.left: parent.left; anchors.right: parent.right
-                    anchors.top: tabRow.bottom; anchors.topMargin: 14
+                    anchors.top: tabRow.bottom; anchors.topMargin: 12
                     spacing: 12
 
-                    Text { text: "SCREENSHOT (PNG -> CLIPBOARD & FILE)"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                    Text { text: "SCREENSHOTS & RECORDING"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+
                     Grid {
-                        width: parent.width; columns: 3; spacing: 8
+                        width: parent.width; columns: 2; columnSpacing: 10; rowSpacing: 10
                         ManiaButton {
-                            width: (parent.width - 16) / 3
-                            text: "REGION"; popOut: false; accent: true; fontSize: 11; barHeight: 34; slant: 6; shadowSize: 2
+                            width: (parent.width - 10) / 2
+                            text: "REGION SHOT"; popOut: false; accent: true; fontSize: 11; barHeight: 44; minWidth: 0; slant: 7; shadowSize: 2
                             onClicked: { ShellState.closePanel(); Screenshot.captureRegion() }
                         }
                         ManiaButton {
-                            width: (parent.width - 16) / 3
-                            text: "SCREEN"; popOut: false; quiet: true; fontSize: 11; barHeight: 34; slant: 6; shadowSize: 2
+                            width: (parent.width - 10) / 2
+                            text: "FULL SCREEN"; popOut: false; quiet: true; fontSize: 11; barHeight: 44; minWidth: 0; slant: 7; shadowSize: 2
                             onClicked: { ShellState.closePanel(); Screenshot.captureScreen() }
                         }
                         ManiaButton {
-                            width: (parent.width - 16) / 3
-                            text: "WINDOW"; popOut: false; quiet: true; fontSize: 11; barHeight: 34; slant: 6; shadowSize: 2
+                            width: (parent.width - 10) / 2
+                            text: "ACTIVE WINDOW"; popOut: false; quiet: true; fontSize: 11; barHeight: 44; minWidth: 0; slant: 7; shadowSize: 2
                             onClicked: { ShellState.closePanel(); Screenshot.captureWindow() }
+                        }
+                        ManiaButton {
+                            width: (parent.width - 10) / 2
+                            text: Screenshot.recording ? "■ STOP REC" : "● RECORD 60FPS"
+                            popOut: false; danger: Screenshot.recording; accent: !Screenshot.recording
+                            fontSize: 10; barHeight: 44; minWidth: 0; slant: 7; shadowSize: 2
+                            onClicked: { ShellState.closePanel(); Screenshot.toggleRecording() }
                         }
                     }
 
-                    Text { text: "SCREEN RECORDER (60 FPS MP4)"; color: Theme.cyan; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
-                    ManiaButton {
-                        width: parent.width
-                        text: Screenshot.recording ? "■ STOP RECORDING" : "● START RECORDING"
-                        popOut: false; danger: Screenshot.recording; accent: !Screenshot.recording
-                        fontSize: 12; barHeight: 38; slant: 7; shadowSize: 3
-                        onClicked: { ShellState.closePanel(); Screenshot.toggleRecording() }
-                    }
-                    Text {
+                    Slant {
                         visible: Screenshot.lastShotPath.length > 0
-                        width: parent.width; elide: Text.ElideMiddle
-                        text: "Last: " + Screenshot.lastShotPath
-                        color: Theme.muted; font.family: Theme.uiMonoFamily; font.pixelSize: 9
+                        width: parent.width; height: 34; slant: 6
+                        fill: Theme.surfaceDeep; borderColor: Theme.gridLine; borderWidth: 1.5; shadowVisible: false
+                        padLeft: 10; padRight: 10
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter; width: parent.width; elide: Text.ElideMiddle
+                            text: "SAVED: " + Screenshot.lastShotPath
+                            color: Theme.cyan; font.family: Theme.uiMonoFamily; font.pixelSize: 9
+                        }
                     }
                 }
 
