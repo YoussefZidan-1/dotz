@@ -1,0 +1,18 @@
+{
+  "id": "minecraft",
+  "kind": "ui",
+  "name": "Minecraft Classic",
+  "version": "1.0.0",
+  "author": "dotz",
+  "description": "Authentic Java & Bedrock classic stone GUI shell with bottom 9-slot hotbar, XP bar, beveled slots, and periwinkle hover buttons.",
+  "barPosition": "bottom",
+  "entry": "McShell.qml",
+  "theme": "theme.json",
+  "preview": {
+    "bg": "#C6C6C6",
+    "surface": "#8B8B8B",
+    "accent": "#6B74B8",
+    "gold": "#80FF20",
+    "text": "#3F3F3F"
+  }
+}

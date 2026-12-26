@@ -1,0 +1,16 @@
+{
+  "id": "minecraft-classic",
+  "kind": "colors",
+  "name": "Minecraft Classic",
+  "version": "1.0.0",
+  "author": "dotz",
+  "description": "Authentic Minecraft Java/Bedrock GUI colors (#C6C6C6 stone, #8B8B8B slots, #6B74B8 hover blue, #80FF20 XP green).",
+  "theme": "../../ui/minecraft/theme.json",
+  "preview": {
+    "bg": "#C6C6C6",
+    "surface": "#8B8B8B",
+    "accent": "#6B74B8",
+    "gold": "#80FF20",
+    "text": "#3F3F3F"
+  }
+}
