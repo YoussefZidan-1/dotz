@@ -11,7 +11,7 @@ import "../../utils/widgetRegistry.js" as WidgetRegistry
 // Only the ACTIVE renderer component is instantiated (zero hidden Clock/CAVA/Music trees in RAM/QSG!),
 // and plugin widgets receive live reactive updates whenever Inspector schema controls change!
 Item {
-    id: item
+    id: root
 
     required property var widget
     property real uiScale: 1.0
@@ -55,8 +55,8 @@ Item {
     property real popOpacity: previewMode ? 1.0 : 0.0
     Component.onCompleted: {
         if (!previewMode) {
-            item.popScale = 1.0
-            item.popOpacity = 1.0
+            root.popScale = 1.0
+            root.popOpacity = 1.0
         }
     }
     Behavior on popScale { SpringAnimation { spring: 5.8; damping: 0.34; mass: 0.8 } }
@@ -65,8 +65,8 @@ Item {
     readonly property real bgPad: widget && widget.bgEnabled ? (Number(widget.bgPadding) || 18) : 0
     readonly property real bgSlantVal: widget ? (Number(widget.bgSlant) || 0) : 0
     readonly property var _defSz: WidgetRegistry.defaultSizeFor(wType)
-    readonly property real bodyW: bodyLoader.item ? Math.max(24, bodyLoader.item.implicitWidth || bodyLoader.item.width || item._defSz.width) : item._defSz.width
-    readonly property real bodyH: bodyLoader.item ? Math.max(24, bodyLoader.item.implicitHeight || bodyLoader.item.height || item._defSz.height) : item._defSz.height
+    readonly property real bodyW: bodyLoader.item ? Math.max(24, bodyLoader.item.implicitWidth || bodyLoader.item.width || root._defSz.width) : root._defSz.width
+    readonly property real bodyH: bodyLoader.item ? Math.max(24, bodyLoader.item.implicitHeight || bodyLoader.item.height || root._defSz.height) : root._defSz.height
 
     readonly property real naturalWidth: bodyW + bgPad * 2 + bgSlantVal
     readonly property real naturalHeight: bodyH + (widget && widget.bgEnabled ? Math.max(12, bgPad * 1.2) : 0)
@@ -87,23 +87,23 @@ Item {
     height: naturalHeight
     visible: !hideStopped
     rotation: previewMode ? 0 : (widget ? (Number(widget.rotation) || 0) : 0)
-    opacity: (previewMode ? 1.0 : (widget ? Number(widget.opacity) || 0.96 : 0.96)) * item.popOpacity
+    opacity: (previewMode ? 1.0 : (widget ? Number(widget.opacity) || 0.96 : 0.96)) * root.popOpacity
 
     function _syncPluginProps() {
-        if (!item.isPlugin || !bodyLoader.item) return
-        if (bodyLoader.item.hasOwnProperty("widget")) bodyLoader.item.widget = item.widget
-        if (bodyLoader.item.hasOwnProperty("uiScale")) bodyLoader.item.uiScale = item.uiScale
-        if (bodyLoader.item.hasOwnProperty("previewMode")) bodyLoader.item.previewMode = item.previewMode
+        if (!root.isPlugin || !bodyLoader.item) return
+        if (bodyLoader.item.hasOwnProperty("widget")) bodyLoader.item.widget = root.widget
+        if (bodyLoader.item.hasOwnProperty("uiScale")) bodyLoader.item.uiScale = root.uiScale
+        if (bodyLoader.item.hasOwnProperty("previewMode")) bodyLoader.item.previewMode = root.previewMode
     }
-    onWidgetChanged: item._syncPluginProps()
-    onUiScaleChanged: item._syncPluginProps()
-    onPreviewModeChanged: item._syncPluginProps()
+    onWidgetChanged: root._syncPluginProps()
+    onUiScaleChanged: root._syncPluginProps()
+    onPreviewModeChanged: root._syncPluginProps()
 
     transform: Scale {
-        origin.x: item.width / 2
-        origin.y: item.height / 2
-        xScale: item.effScaleX * item.popScale
-        yScale: item.effScaleY * item.popScale
+        origin.x: root.width / 2
+        origin.y: root.height / 2
+        xScale: root.effScaleX * root.popScale
+        yScale: root.effScaleY * root.popScale
     }
 
     // Optional soft outer blur/glow behind background card
@@ -116,25 +116,25 @@ Item {
             width: parent.width + pad * 2
             height: parent.height + pad * 2
             radius: Math.max(0, Number(widget.bgRadius || 0) + pad * 0.5)
-            color: Qt.alpha(item.cardColor, (Number(widget.bgOpacity) || 0.45) * 0.16)
+            color: Qt.alpha(root.cardColor, (Number(widget.bgOpacity) || 0.45) * 0.16)
         }
     }
 
     // Optional customizable background card (flat/rounded OR slanted)
     Rectangle {
-        visible: !!(widget && widget.bgEnabled) && item.bgSlantVal <= 0
+        visible: !!(widget && widget.bgEnabled) && root.bgSlantVal <= 0
         anchors.fill: parent
         radius: widget ? (Number(widget.bgRadius) || 0) : 0
-        color: Qt.alpha(item.cardColor, widget ? (Number(widget.bgOpacity) || 0.45) : 0.45)
-        border.color: item.wType === "arcade" ? item.mainColor : Qt.alpha(Theme.white, 0.25)
-        border.width: item.wType === "arcade" ? 3 : 1.5
+        color: Qt.alpha(root.cardColor, widget ? (Number(widget.bgOpacity) || 0.45) : 0.45)
+        border.color: root.wType === "arcade" ? root.mainColor : Qt.alpha(Theme.white, 0.25)
+        border.width: root.wType === "arcade" ? 3 : 1.5
     }
     Slant {
-        visible: !!(widget && widget.bgEnabled) && item.bgSlantVal > 0
+        visible: !!(widget && widget.bgEnabled) && root.bgSlantVal > 0
         anchors.fill: parent
-        slant: item.bgSlantVal
-        fill: Qt.alpha(item.cardColor, widget ? (Number(widget.bgOpacity) || 0.45) : 0.45)
-        borderColor: item.mainColor
+        slant: root.bgSlantVal
+        fill: Qt.alpha(root.cardColor, widget ? (Number(widget.bgOpacity) || 0.45) : 0.45)
+        borderColor: root.mainColor
         borderWidth: 2
         shadowVisible: !previewMode
         shadowColor: Theme.ink
@@ -146,77 +146,77 @@ Item {
     Loader {
         id: bodyLoader
         anchors.centerIn: parent
-        source: item.isPlugin ? ("file://" + item.pluginEntry) : ""
+        source: root.isPlugin ? ("file://" + root.pluginEntry) : ""
         sourceComponent: {
-            if (item.isPlugin) return null
-            if (item.renderer === "builtin:cava") return cavaComp
-            if (item.renderer === "builtin:music") return musicComp
-            if (item.renderer === "builtin:text") return textComp
-            if (item.renderer === "builtin:image") return imageComp
+            if (root.isPlugin) return null
+            if (root.renderer === "builtin:cava") return cavaComp
+            if (root.renderer === "builtin:music") return musicComp
+            if (root.renderer === "builtin:text") return textComp
+            if (root.renderer === "builtin:image") return imageComp
             return clockComp
         }
-        onLoaded: item._syncPluginProps()
+        onLoaded: root._syncPluginProps()
     }
 
     Component {
         id: clockComp
         Column {
-            spacing: Math.round((item.wType === "stacked" ? -10 : 8) * item.uiScale)
+            spacing: Math.round((root.wType === "stacked" ? -10 : 8) * root.uiScale)
 
             MorphingClockText {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: (item.wType === "hour" || item.wType === "stacked") ? item.hourStr : Time.time
-                fontFamily: item.fontFamily
-                fontSize: Math.round(item.baseSize * item.uiScale)
-                letterSpacing: Math.round((item.widget && item.widget.letterSpacing !== undefined ? Number(item.widget.letterSpacing) : (item.wType === "arcade" ? 6 : 3)) * item.uiScale)
-                color: item.mainColor
-                autoShade: !!(item.widget && item.widget.autoShade)
-                bottomColor: item.shadeColor
-                outlineColor: item.outColor
-                outlineWidth: item.widget ? (Number(item.widget.outlineWidth) || 0) : 3
-                shadeSteps: item.widget ? (Number(item.widget.shadeSteps) || 2) : 2
-                shadeX: item.widget ? (Number(item.widget.shadeX) || 2) : 2
-                shadeY: item.widget ? (Number(item.widget.shadeY) || 3) : 3
-                shadowEnabled: !item.previewMode && !!(item.widget && item.widget.shadowEnabled)
-                shadowColor: item.shColor
-                shadowBlur: item.widget ? (Number(item.widget.shadowBlur) || 0) : 0
-                shadowOffsetX: item.widget ? (Number(item.widget.shadowOffsetX) || 0) : 0
-                shadowOffsetY: item.widget ? (Number(item.widget.shadowOffsetY) || 0) : 0
-                hollow: item.wType === "outline"
-                morphEnabled: !item.previewMode && !!(item.widget && item.widget.morphDigits)
+                text: (root.wType === "hour" || root.wType === "stacked") ? root.hourStr : Time.time
+                fontFamily: root.fontFamily
+                fontSize: Math.round(root.baseSize * root.uiScale)
+                letterSpacing: Math.round((root.widget && root.widget.letterSpacing !== undefined ? Number(root.widget.letterSpacing) : (root.wType === "arcade" ? 6 : 3)) * root.uiScale)
+                color: root.mainColor
+                autoShade: !!(root.widget && root.widget.autoShade)
+                bottomColor: root.shadeColor
+                outlineColor: root.outColor
+                outlineWidth: root.widget ? (Number(root.widget.outlineWidth) || 0) : 3
+                shadeSteps: root.widget ? (Number(root.widget.shadeSteps) || 2) : 2
+                shadeX: root.widget ? (Number(root.widget.shadeX) || 2) : 2
+                shadeY: root.widget ? (Number(root.widget.shadeY) || 3) : 3
+                shadowEnabled: !root.previewMode && !!(root.widget && root.widget.shadowEnabled)
+                shadowColor: root.shColor
+                shadowBlur: root.widget ? (Number(root.widget.shadowBlur) || 0) : 0
+                shadowOffsetX: root.widget ? (Number(root.widget.shadowOffsetX) || 0) : 0
+                shadowOffsetY: root.widget ? (Number(root.widget.shadowOffsetY) || 0) : 0
+                hollow: root.wType === "outline"
+                morphEnabled: !root.previewMode && !!(root.widget && root.widget.morphDigits)
             }
 
             MorphingClockText {
-                visible: item.wType === "stacked"
+                visible: root.wType === "stacked"
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: item.minStr
-                fontFamily: item.fontFamily
-                fontSize: Math.round(item.baseSize * item.uiScale)
-                letterSpacing: Math.round(3 * item.uiScale)
-                color: item.mainColor
-                autoShade: !!(item.widget && item.widget.autoShade)
-                bottomColor: item.shadeColor
-                outlineColor: item.outColor
-                outlineWidth: item.widget ? (Number(item.widget.outlineWidth) || 0) : 3
-                shadowEnabled: !item.previewMode && !!(item.widget && item.widget.shadowEnabled)
-                shadowColor: item.shColor
-                shadowBlur: item.widget ? (Number(item.widget.shadowBlur) || 0) : 0
-                shadowOffsetX: item.widget ? (Number(item.widget.shadowOffsetX) || 0) : 0
-                shadowOffsetY: item.widget ? (Number(item.widget.shadowOffsetY) || 0) : 0
+                text: root.minStr
+                fontFamily: root.fontFamily
+                fontSize: Math.round(root.baseSize * root.uiScale)
+                letterSpacing: Math.round(3 * root.uiScale)
+                color: root.mainColor
+                autoShade: !!(root.widget && root.widget.autoShade)
+                bottomColor: root.shadeColor
+                outlineColor: root.outColor
+                outlineWidth: root.widget ? (Number(root.widget.outlineWidth) || 0) : 3
+                shadowEnabled: !root.previewMode && !!(root.widget && root.widget.shadowEnabled)
+                shadowColor: root.shColor
+                shadowBlur: root.widget ? (Number(root.widget.shadowBlur) || 0) : 0
+                shadowOffsetX: root.widget ? (Number(root.widget.shadowOffsetX) || 0) : 0
+                shadowOffsetY: root.widget ? (Number(root.widget.shadowOffsetY) || 0) : 0
                 hollow: false
-                morphEnabled: !item.previewMode && !!(item.widget && item.widget.morphDigits)
+                morphEnabled: !root.previewMode && !!(root.widget && root.widget.morphDigits)
             }
 
             Slant {
-                visible: !!(item.widget && item.widget.showDate) && item.wType !== "stacked" && item.wType !== "hour" && item.wType !== "badge"
+                visible: !!(root.widget && root.widget.showDate) && root.wType !== "stacked" && root.wType !== "hour" && root.wType !== "badge"
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: dateTxt.implicitWidth + Math.round(34 * item.uiScale)
-                height: Math.round(28 * item.uiScale)
-                slant: item.wType === "arcade" ? 0 : 9
+                width: dateTxt.implicitWidth + Math.round(34 * root.uiScale)
+                height: Math.round(28 * root.uiScale)
+                slant: root.wType === "arcade" ? 0 : 9
                 fill: Qt.alpha(Theme.ink, 0.72)
-                borderColor: item.mainColor
+                borderColor: root.mainColor
                 borderWidth: 2
-                shadowVisible: !item.previewMode
+                shadowVisible: !root.previewMode
                 shadowColor: Theme.crimson
                 shadowX: 3
                 shadowY: 3
@@ -224,9 +224,9 @@ Item {
                 Text {
                     id: dateTxt
                     anchors.centerIn: parent
-                    text: item.dateStr
+                    text: root.dateStr
                     font.family: Theme.displayFamily
-                    font.pixelSize: Math.round(14 * item.uiScale)
+                    font.pixelSize: Math.max(1, Math.round(14 * root.uiScale))
                     font.letterSpacing: 1.4
                     color: Theme.gold
                     textFormat: Text.PlainText
@@ -234,14 +234,14 @@ Item {
             }
 
             Text {
-                visible: !!(item.widget && item.widget.showDate) && item.wType === "badge"
+                visible: !!(root.widget && root.widget.showDate) && root.wType === "badge"
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: item.dateStr
+                text: root.dateStr
                 font.family: Theme.uiMonoFamily
-                font.pixelSize: Math.round(13 * item.uiScale)
+                font.pixelSize: Math.max(1, Math.round(13 * root.uiScale))
                 font.bold: true
                 font.letterSpacing: 1.2
-                color: item.mainColor
+                color: root.mainColor
                 opacity: 0.88
                 textFormat: Text.PlainText
             }
@@ -251,29 +251,29 @@ Item {
     Component {
         id: cavaComp
         DepthCavaWidget {
-            widget: item.widget
-            uiScale: item.uiScale
-            previewMode: item.previewMode
+            widget: root.widget
+            uiScale: root.uiScale
+            previewMode: root.previewMode
         }
     }
 
     Component {
         id: musicComp
         DepthMusicWidget {
-            widget: item.widget
-            uiScale: item.uiScale
-            previewMode: item.previewMode
+            widget: root.widget
+            uiScale: root.uiScale
+            previewMode: root.previewMode
         }
     }
 
     Component {
         id: textComp
         Text {
-            text: (item.widget && item.widget.text) ? String(item.widget.text) : "dotz"
+            text: (root.widget && root.widget.text) ? String(root.widget.text) : "dotz"
             textFormat: Text.PlainText
-            color: item.mainColor
-            font.family: item.fontFamily
-            font.pixelSize: Math.round((item.widget && Number(item.widget.fontSize) > 0 ? Number(item.widget.fontSize) : 44) * item.uiScale)
+            color: root.mainColor
+            font.family: root.fontFamily
+            font.pixelSize: Math.max(1, Math.round((root.widget && Number(root.widget.fontSize) > 0 ? Number(root.widget.fontSize) : 44) * root.uiScale))
             font.bold: true
         }
     }
@@ -281,9 +281,9 @@ Item {
     Component {
         id: imageComp
         Image {
-            width: Math.round((item.widget && Number(item.widget.imageSize) > 0 ? Number(item.widget.imageSize) : 160) * item.uiScale)
+            width: Math.round((root.widget && Number(root.widget.imageSize) > 0 ? Number(root.widget.imageSize) : 160) * root.uiScale)
             height: width
-            source: (item.widget && item.widget.imagePath) ? ("file://" + String(item.widget.imagePath)) : ""
+            source: (root.widget && root.widget.imagePath) ? ("file://" + String(root.widget.imagePath)) : ""
             sourceSize.width: Math.max(1, width * 2)
             sourceSize.height: Math.max(1, height * 2)
             fillMode: Image.PreserveAspectFit

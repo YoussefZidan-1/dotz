@@ -104,7 +104,7 @@ Item {
                         visible: false
                         text: slot.targetChar
                         font.family: root.fontFamily
-                        font.pixelSize: root.fontSize
+                        font.pixelSize: Math.max(1, Math.round(root.fontSize))
                         textFormat: Text.PlainText
                     }
 
@@ -114,7 +114,7 @@ Item {
                         anchors.centerIn: parent
                         text: slot.prevChar
                         font.family: root.fontFamily
-                        font.pixelSize: root.fontSize
+                        font.pixelSize: Math.max(1, Math.round(root.fontSize))
                         color: root.color
                         style: Text.Outline
                         styleColor: root.outlineColor
@@ -147,7 +147,7 @@ Item {
                             shadowY: root.shadeY
                             shadowSteps: Math.max(1, Math.min(5, root.shadeSteps))
                             font.family: root.fontFamily
-                            font.pixelSize: root.fontSize
+                            font.pixelSize: Math.max(1, Math.round(root.fontSize))
                         }
 
                         // Flat or hollow-outlined digit face
@@ -156,7 +156,7 @@ Item {
                             anchors.centerIn: parent
                             text: slot.currentChar
                             font.family: root.fontFamily
-                            font.pixelSize: root.fontSize
+                            font.pixelSize: Math.max(1, Math.round(root.fontSize))
                             color: root.hollow ? Qt.alpha(root.outlineColor, 0.06) : root.color
                             style: root.outlineWidth > 0 ? Text.Outline : Text.Normal
                             styleColor: root.outlineColor
