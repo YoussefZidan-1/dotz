@@ -15,21 +15,49 @@ FloatingWindow {
     id: win
 
     title: "Task Manager"
-    implicitWidth: 1120
-    implicitHeight: 700
-    minimumSize: Qt.size(780, 520)
+    readonly property int availW: Math.max(780, (Quickshell.screens[0] ? Quickshell.screens[0].width : 1280) - 32)
+    readonly property int availH: Math.max(460, (Quickshell.screens[0] ? Quickshell.screens[0].height : 720) - Config.barReserveHeight - 24)
+    property bool _sizeArmed: false
+    implicitWidth: Math.max(780, Math.min(availW, Math.round(Number(Config.get("taskmgr.windowWidth", 1080)) || 1080)))
+    implicitHeight: Math.max(460, Math.min(availH, Math.round(Number(Config.get("taskmgr.windowHeight", 620)) || 620)))
+    minimumSize: Qt.size(780, Math.min(520, availH))
     color: Theme.canvas
     visible: TaskMgr.open
+
+    onWidthChanged: if (win.visible && win._sizeArmed && win.width >= 780) sizeSaveTimer.restart()
+    onHeightChanged: if (win.visible && win._sizeArmed && win.height >= 460) sizeSaveTimer.restart()
+
+    Timer {
+        id: armSizeTimer
+        interval: 400
+        onTriggered: win._sizeArmed = true
+    }
+
+    Timer {
+        id: sizeSaveTimer
+        interval: 350
+        onTriggered: {
+            const w = Math.max(780, Math.min(win.availW, Math.round(win.width)))
+            const h = Math.max(460, Math.min(win.availH, Math.round(win.height)))
+            if (Number(Config.get("taskmgr.windowWidth", 0)) !== w) Config.setValue("taskmgr.windowWidth", w)
+            if (Number(Config.get("taskmgr.windowHeight", 0)) !== h) Config.setValue("taskmgr.windowHeight", h)
+        }
+    }
 
     // Wire alwaysOnTop / minimizeOnUse preferences
     onVisibleChanged: {
         if (visible) {
+            win._sizeArmed = false
+            armSizeTimer.restart()
             win.pageToken++
             if (TaskMgr.alwaysOnTop) Compositor.pinWindowByTitle("^Task Manager$")
         } else if (TaskMgr.open) {
+            win._sizeArmed = false
             TaskMgr.open = false
         }
     }
+    Component.onCompleted: armSizeTimer.restart()
+
     Connections {
         target: TaskMgr
         function onAlwaysOnTopChanged() {

@@ -18,14 +18,39 @@ FloatingWindow {
     id: win
 
     title: "dotz Settings"
-    implicitWidth: 1040
-    implicitHeight: 690
-    minimumSize: Qt.size(780, 520)
+    readonly property int availW: Math.max(780, (Quickshell.screens[0] ? Quickshell.screens[0].width : 1280) - 32)
+    readonly property int availH: Math.max(460, (Quickshell.screens[0] ? Quickshell.screens[0].height : 720) - Config.barReserveHeight - 24)
+    property bool _sizeArmed: false
+    implicitWidth: Math.max(780, Math.min(availW, Math.round(Number(Config.get("settings.windowWidth", 1040)) || 1040)))
+    implicitHeight: Math.max(460, Math.min(availH, Math.round(Number(Config.get("settings.windowHeight", 620)) || 620)))
+    minimumSize: Qt.size(780, Math.min(520, availH))
     color: Theme.canvas
     visible: ShellState.settingsOpen
 
+    onWidthChanged: if (win.visible && win._sizeArmed && win.width >= 780) sizeSaveTimer.restart()
+    onHeightChanged: if (win.visible && win._sizeArmed && win.height >= 460) sizeSaveTimer.restart()
+
+    Timer {
+        id: armSizeTimer
+        interval: 400
+        onTriggered: win._sizeArmed = true
+    }
+
+    Timer {
+        id: sizeSaveTimer
+        interval: 350
+        onTriggered: {
+            const w = Math.max(780, Math.min(win.availW, Math.round(win.width)))
+            const h = Math.max(460, Math.min(win.availH, Math.round(win.height)))
+            if (Number(Config.get("settings.windowWidth", 0)) !== w) Config.setValue("settings.windowWidth", w)
+            if (Number(Config.get("settings.windowHeight", 0)) !== h) Config.setValue("settings.windowHeight", h)
+        }
+    }
+
     onVisibleChanged: {
         if (visible) {
+            win._sizeArmed = false
+            armSizeTimer.restart()
             win.pageToken++
             win.scanWallpapers()
             const savedSec = String(Config.get("settings.lastSection", ""))
@@ -37,6 +62,7 @@ FloatingWindow {
             if (savedFilt === "all" || savedFilt === "dark" || savedFilt === "light")
                 win.themeFilter = savedFilt
         } else if (ShellState.settingsOpen) {
+            win._sizeArmed = false
             ShellState.settingsOpen = false
         }
     }
@@ -135,6 +161,7 @@ FloatingWindow {
     }
 
     Component.onCompleted: {
+        armSizeTimer.restart()
         const savedSec = String(Config.get("settings.lastSection", ""))
         if (savedSec && win.navItems.some(n => n.id === savedSec))
             ShellState.settingsSection = savedSec
