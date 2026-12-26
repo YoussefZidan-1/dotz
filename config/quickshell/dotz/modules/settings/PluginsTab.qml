@@ -133,6 +133,83 @@ Item {
                 }
             }
 
+            // 1.5) AUTO-GENERATED DECLARATIVE SETTINGS FOR ACTIVE UI PLUGIN!
+            SettingCard {
+                readonly property var schema: (PluginManager.activeUi && Array.isArray(PluginManager.activeUi.settings)) ? PluginManager.activeUi.settings : []
+                visible: schema.length > 0
+                Text {
+                    text: String((PluginManager.activeUi && PluginManager.activeUi.name) || "PLUGIN").toUpperCase() + " SETTINGS"
+                    color: Theme.gold; font.family: Theme.displayFamily; font.pixelSize: 13
+                }
+                Text {
+                    width: parent.width; wrapMode: Text.Wrap
+                    text: "Generated automatically from this plugin's manifest.json — saved to config.json."
+                    color: Theme.textSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                }
+
+                Repeater {
+                    model: parent.schema
+                    Column {
+                        id: sItem
+                        required property var modelData
+                        required property int index
+                        readonly property string pid: PluginManager.activeUiId
+                        readonly property var curVal: PluginManager.getSetting(pid, modelData.key, modelData.default)
+                        width: parent.width
+                        spacing: 6
+
+                        Rectangle { visible: sItem.index > 0; width: parent.width; height: 1; color: Theme.gridLine }
+
+                        SettingRow {
+                            title: String(sItem.modelData.label || sItem.modelData.key)
+                            desc: String(sItem.modelData.desc || "")
+
+                            TogglePill {
+                                visible: sItem.modelData.type === "bool"
+                                checked: !!sItem.curVal
+                                onToggled: {
+                                    PluginManager.setSetting(sItem.pid, sItem.modelData.key, !sItem.curVal)
+                                    tabRoot.host.flashSaved()
+                                }
+                            }
+
+                            Stepper {
+                                visible: sItem.modelData.type === "int"
+                                value: Number(sItem.curVal)
+                                minVal: Number(sItem.modelData.min !== undefined ? sItem.modelData.min : 0)
+                                maxVal: Number(sItem.modelData.max !== undefined ? sItem.modelData.max : 100)
+                                step: Number(sItem.modelData.step !== undefined ? sItem.modelData.step : 1)
+                                suffix: String(sItem.modelData.suffix || "")
+                                onStepped: (v) => {
+                                    PluginManager.setSetting(sItem.pid, sItem.modelData.key, Math.round(v))
+                                    tabRoot.host.flashSaved()
+                                }
+                            }
+
+                            Row {
+                                visible: sItem.modelData.type === "choice"
+                                spacing: 5
+                                Repeater {
+                                    model: (sItem.modelData.options && Array.isArray(sItem.modelData.options)) ? sItem.modelData.options : []
+                                    ManiaButton {
+                                        required property string modelData
+                                        text: modelData.toUpperCase()
+                                        popOut: false
+                                        accent: String(sItem.curVal) === modelData
+                                        quiet: String(sItem.curVal) !== modelData
+                                        fontSize: 9; barHeight: 22; minWidth: 58; slant: 4; shadowSize: 1
+                                        onClicked: {
+                                            PluginManager.setSetting(sItem.pid, sItem.modelData.key, modelData)
+                                            tabRoot.host.flashSaved()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // 2) COLOR PALETTE PLUGINS
             SettingCard {
                 Text { text: "COLOR PLUGINS (" + PluginManager.colorPlugins.length + ")"; color: Theme.cyan; font.family: Theme.displayFamily; font.pixelSize: 13 }
