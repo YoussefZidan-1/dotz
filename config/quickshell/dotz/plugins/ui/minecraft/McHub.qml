@@ -84,7 +84,7 @@ PanelWindow {
                         anchors.left: parent.left
                         anchors.verticalCenter: parent.verticalCenter
                         text: "dotz Hub"
-                        color: "#3F3F3F"
+                        color: Theme.uiText
                         font.family: Theme.uiMonoFamily
                         font.pixelSize: 14
                         font.bold: true
@@ -116,7 +116,7 @@ PanelWindow {
                     }
                 }
 
-                Rectangle { width: parent.width; height: 2; color: "#555555" }
+                Rectangle { width: parent.width; height: 2; color: Theme.gridLine }
 
                 // Content host
                 Item {
@@ -173,11 +173,11 @@ PanelWindow {
 
                             // CPU
                             Rectangle {
-                                width: parent.cardW; height: 84; color: "#8B8B8B"
-                                Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: "#373737" }
-                                Rectangle { x: 0; y: 0; width: 2; height: parent.height; color: "#373737" }
-                                Rectangle { x: 0; y: parent.height - 2; width: parent.width; height: 2; color: "#FFFFFF" }
-                                Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: "#FFFFFF" }
+                                width: parent.cardW; height: 84; color: Theme.surfaceDeep
+                                Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: Theme.isDark ? "#0D0D0D" : "#373737" }
+                                Rectangle { x: 0; y: 0; width: 2; height: parent.height; color: Theme.isDark ? "#0D0D0D" : "#373737" }
+                                Rectangle { x: 0; y: parent.height - 2; width: parent.width; height: 2; color: Theme.isDark ? "#525252" : "#FFFFFF" }
+                                Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: Theme.isDark ? "#525252" : "#FFFFFF" }
                                 Column {
                                     anchors.fill: parent; anchors.margins: 12; spacing: 8
                                     Text { text: "CPU  —  " + Math.round(SysStats.cpu * 100) + "%"; color: "#FFFFFF"; style: Text.Raised; styleColor: "#222222"; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
@@ -191,11 +191,11 @@ PanelWindow {
 
                             // RAM
                             Rectangle {
-                                width: parent.cardW; height: 84; color: "#8B8B8B"
-                                Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: "#373737" }
-                                Rectangle { x: 0; y: 0; width: 2; height: parent.height; color: "#373737" }
-                                Rectangle { x: 0; y: parent.height - 2; width: parent.width; height: 2; color: "#FFFFFF" }
-                                Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: "#FFFFFF" }
+                                width: parent.cardW; height: 84; color: Theme.surfaceDeep
+                                Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: Theme.isDark ? "#0D0D0D" : "#373737" }
+                                Rectangle { x: 0; y: 0; width: 2; height: parent.height; color: Theme.isDark ? "#0D0D0D" : "#373737" }
+                                Rectangle { x: 0; y: parent.height - 2; width: parent.width; height: 2; color: Theme.isDark ? "#525252" : "#FFFFFF" }
+                                Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: Theme.isDark ? "#525252" : "#FFFFFF" }
                                 Column {
                                     anchors.fill: parent; anchors.margins: 12; spacing: 8
                                     Text { text: "RAM  —  " + Math.round(SysStats.mem * 100) + "%"; color: "#FFFFFF"; style: Text.Raised; styleColor: "#222222"; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
@@ -210,11 +210,11 @@ PanelWindow {
                             // Battery
                             Rectangle {
                                 visible: win.hasBat
-                                width: visible ? parent.cardW : 0; height: 84; color: "#8B8B8B"
-                                Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: "#373737" }
-                                Rectangle { x: 0; y: 0; width: 2; height: parent.height; color: "#373737" }
-                                Rectangle { x: 0; y: parent.height - 2; width: parent.width; height: 2; color: "#FFFFFF" }
-                                Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: "#FFFFFF" }
+                                width: visible ? parent.cardW : 0; height: 84; color: Theme.surfaceDeep
+                                Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: Theme.isDark ? "#0D0D0D" : "#373737" }
+                                Rectangle { x: 0; y: 0; width: 2; height: parent.height; color: Theme.isDark ? "#0D0D0D" : "#373737" }
+                                Rectangle { x: 0; y: parent.height - 2; width: parent.width; height: 2; color: Theme.isDark ? "#525252" : "#FFFFFF" }
+                                Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: Theme.isDark ? "#525252" : "#FFFFFF" }
                                 Column {
                                     anchors.fill: parent; anchors.margins: 12; spacing: 8
                                     Text { text: "PWR  —  " + Math.round(win.bat.percentage * 100) + "%"; color: "#FFFFFF"; style: Text.Raised; styleColor: "#222222"; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
@@ -259,7 +259,7 @@ PanelWindow {
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: "Esc returns Home / closes Hub  •  SUPER+V Clipboard  •  SUPER+= Calculator"
-                            color: "#555555"
+                            color: Theme.uiTextSub
                             font.family: Theme.uiMonoFamily
                             font.pixelSize: 10
                             font.bold: true

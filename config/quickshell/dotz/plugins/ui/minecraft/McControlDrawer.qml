@@ -59,8 +59,8 @@ PanelWindow {
                     width: parent.width; height: 24
                     Text {
                         anchors.centerIn: parent
-                        text: "Options — Minecraft Classic"
-                        color: "#3F3F3F"; font.family: Theme.uiMonoFamily; font.pixelSize: 13; font.bold: true
+                        text: "Options — " + Theme.name
+                        color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 13; font.bold: true
                     }
                     McButton {
                         anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
@@ -69,8 +69,8 @@ PanelWindow {
                     }
                 }
 
-                // Divider line (#555555)
-                Rectangle { width: parent.width; height: 2; color: "#555555" }
+                // Divider line
+                Rectangle { width: parent.width; height: 2; color: Theme.gridLine }
 
                 // Two-column Bedrock Settings body (matching ref/IMG_4007.PNG.webp!)
                 Row {
@@ -91,38 +91,38 @@ PanelWindow {
                         McButton { width: parent.width; barHeight: 26; fontSize: 10; darkMode: true; text: "Back to Mania"; onClicked: { win.closeRequested(); PluginManager.setUiPlugin("mania") } }
                     }
 
-                    Rectangle { width: 2; height: parent.height; color: "#555555" }
+                    Rectangle { width: 2; height: parent.height; color: Theme.gridLine }
 
                     // Right authentic toggles & sliders
                     Column {
                         width: parent.width - 194; spacing: 9
 
-                        Text { text: "Volume: " + Math.round(Audio.volume * 100) + "%"; color: "#3F3F3F"; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
+                        Text { text: "Volume: " + Math.round(Audio.volume * 100) + "%"; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
                         McSlider { width: parent.width; value: Audio.volume; onMoved: (v) => Audio.setVolume(v) }
 
-                        Text { visible: Brightness.available; text: "Brightness: " + Math.round(Brightness.percent * 100) + "%"; color: "#3F3F3F"; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
+                        Text { visible: Brightness.available; text: "Brightness: " + Math.round(Brightness.percent * 100) + "%"; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
                         McSlider { visible: Brightness.available; width: parent.width; value: Brightness.percent; onMoved: (v) => Brightness.setPercent(Math.max(0.05, v)) }
 
-                        Rectangle { width: parent.width; height: 2; color: "#9A9A9A" }
+                        Rectangle { width: parent.width; height: 2; color: Theme.gridLine }
 
                         Item {
                             width: parent.width; height: 26
-                            Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "Wi-Fi (" + (Network.connectedSsid || "Off") + ")"; color: "#3F3F3F"; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
+                            Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "Wi-Fi (" + (Network.connectedSsid || "Off") + ")"; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
                             McToggle { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; checked: Network.wifiEnabled; onToggled: Network.toggleWifi() }
                         }
                         Item {
                             width: parent.width; height: 26
-                            Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "Bluetooth"; color: "#3F3F3F"; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
+                            Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "Bluetooth"; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
                             McToggle { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; checked: Network.btEnabled; onToggled: Network.toggleBt() }
                         }
                         Item {
                             width: parent.width; height: 26
-                            Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "Night Light"; color: "#3F3F3F"; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
+                            Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "Night Light"; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
                             McToggle { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; checked: Network.nightLightOn; onToggled: Network.toggleNightLight() }
                         }
                         Item {
                             width: parent.width; height: 26
-                            Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "Do Not Disturb"; color: "#3F3F3F"; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
+                            Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "Do Not Disturb"; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
                             McToggle { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; checked: Notifs.dnd; onToggled: Notifs.toggleDnd() }
                         }
                     }

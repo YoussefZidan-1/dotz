@@ -41,10 +41,6 @@ PanelWindow {
             anchors.right: parent.right
             anchors.rightMargin: 24
             pad: 12
-            faceColor: PluginManager.skinColor("panelFace", "#C6C6C6")
-            lightBevel: PluginManager.skinColor("lightBevel", "#FFFFFF")
-            darkBevel: PluginManager.skinColor("darkBevel", "#555555")
-            outlineColor: PluginManager.skinColor("outline", "#1E1E1E")
 
             MouseArea { anchors.fill: parent }
 
@@ -58,7 +54,7 @@ PanelWindow {
                     Text {
                         anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
                         text: Media.hasPlayer ? ("Jukebox — " + (Media.source || "Playing")) : "Jukebox — Idle"
-                        color: "#3F3F3F"; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true
+                        color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true
                     }
                     McButton {
                         anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
@@ -67,18 +63,18 @@ PanelWindow {
                     }
                 }
 
-                Rectangle { width: parent.width; height: 2; color: "#555555" }
+                Rectangle { width: parent.width; height: 2; color: Theme.gridLine }
 
                 // Album art + track metadata
                 Row {
                     width: parent.width; height: 68; spacing: 12
                     Rectangle {
                         width: 68; height: 68
-                        color: "#8B8B8B"
-                        Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: "#373737" }
-                        Rectangle { x: 0; y: 0; width: 2; height: parent.height; color: "#373737" }
-                        Rectangle { x: 0; y: parent.height - 2; width: parent.width; height: 2; color: "#FFFFFF" }
-                        Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: "#FFFFFF" }
+                        color: Theme.surfaceDeep
+                        Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: Theme.isDark ? "#0D0D0D" : "#373737" }
+                        Rectangle { x: 0; y: 0; width: 2; height: parent.height; color: Theme.isDark ? "#0D0D0D" : "#373737" }
+                        Rectangle { x: 0; y: parent.height - 2; width: parent.width; height: 2; color: Theme.isDark ? "#525252" : "#FFFFFF" }
+                        Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: Theme.isDark ? "#525252" : "#FFFFFF" }
 
                         Image {
                             visible: Media.artUrl.length > 0
@@ -104,17 +100,17 @@ PanelWindow {
                         Text {
                             width: parent.width; elide: Text.ElideRight
                             text: Media.hasPlayer ? (Media.title || "Unknown Track") : "No Active Player"
-                            color: "#1E1E1E"; font.family: Theme.uiMonoFamily; font.pixelSize: 13; font.bold: true
+                            color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 13; font.bold: true
                         }
                         Text {
                             width: parent.width; elide: Text.ElideRight
                             text: Media.hasPlayer ? (Media.artist || "Unknown Artist") : "Start Spotify, mpv, or browser media"
-                            color: "#4A4A4A"; font.family: Theme.uiMonoFamily; font.pixelSize: 11
+                            color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 11
                         }
                         Text {
                             width: parent.width; elide: Text.ElideRight
                             text: Media.hasTimeline ? (Media.clockText(Media.position) + " / " + Media.clockText(Media.length)) : (Media.playing ? "Playing..." : "Paused")
-                            color: "#3C8527"; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
+                            color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
                         }
                     }
                 }

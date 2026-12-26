@@ -43,7 +43,7 @@ PanelWindow {
 
                 Item {
                     width: parent.width; height: 26
-                    Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "Advancements & Log (" + Notifs.historyModel.count + ")"; color: "#3F3F3F"; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
+                    Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "Advancements & Log (" + Notifs.historyModel.count + ")"; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
                     Row {
                         anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; spacing: 6
                         McButton { text: "Clear"; minWidth: 54; barHeight: 22; fontSize: 10; onClicked: Notifs.clearHistory() }
@@ -51,7 +51,7 @@ PanelWindow {
                     }
                 }
 
-                Rectangle { width: parent.width; height: 2; color: "#555555" }
+                Rectangle { width: parent.width; height: 2; color: Theme.gridLine }
 
                 ListView {
                     width: parent.width
@@ -68,11 +68,11 @@ PanelWindow {
                         required property string timestamp
                         width: ListView.view.width
                         height: 58
-                        color: "#8B8B8B"
-                        Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: "#373737" }
-                        Rectangle { x: 0; y: 0; width: 2; height: parent.height; color: "#373737" }
-                        Rectangle { x: 0; y: parent.height - 2; width: parent.width; height: 2; color: "#FFFFFF" }
-                        Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: "#FFFFFF" }
+                        color: Theme.surfaceDeep
+                        Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: Theme.isDark ? "#0D0D0D" : "#373737" }
+                        Rectangle { x: 0; y: 0; width: 2; height: parent.height; color: Theme.isDark ? "#0D0D0D" : "#373737" }
+                        Rectangle { x: 0; y: parent.height - 2; width: parent.width; height: 2; color: Theme.isDark ? "#525252" : "#FFFFFF" }
+                        Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: Theme.isDark ? "#525252" : "#FFFFFF" }
 
                         Column {
                             anchors.left: parent.left; anchors.leftMargin: 8; anchors.right: rmBtn.left; anchors.rightMargin: 6

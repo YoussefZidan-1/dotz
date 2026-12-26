@@ -81,32 +81,14 @@ PanelWindow {
     }
 
     function submitPw() {
-        const pw = pwInput.text
-        if (!pw) { win.pwError = "Enter password!"; return }
-        if (win.pwKind === "set") {
-            Clipboard.lockWithPassword(win.pwTargetId, pw)
-            Notifs.pushTest("VAULT", "ITEM LOCKED", "Saved behind your password.", 1)
+        const res = SpotlightEngine.submitVaultPassword(win.pwKind, win.pwTargetId, pwInput.text)
+        if (res.ok) {
             win.pwOpen = false
+            win.rebuild()
             searchInput.forceActiveFocus()
-        } else if (win.pwKind === "unlock") {
-            if (Clipboard.unlockForSession(win.pwTargetId, pw)) {
-                win.pwOpen = false
-                win.rebuild()
-                searchInput.forceActiveFocus()
-            } else {
-                win.pwError = "Wrong password!"
-                pwInput.text = ""
-            }
-        } else if (win.pwKind === "removelock") {
-            if (Clipboard.removeLock(win.pwTargetId, pw)) {
-                Notifs.pushTest("VAULT", "LOCK REMOVED", "Password protection removed.", 1)
-                win.pwOpen = false
-                win.rebuild()
-                searchInput.forceActiveFocus()
-            } else {
-                win.pwError = "Wrong password!"
-                pwInput.text = ""
-            }
+        } else {
+            win.pwError = res.error
+            if (pwInput.text.length > 0) pwInput.text = ""
         }
     }
 
@@ -199,10 +181,6 @@ PanelWindow {
         height: 492
         anchors.centerIn: parent
         pad: 12
-        faceColor: PluginManager.skinColor("panelFace", "#C6C6C6")
-        lightBevel: PluginManager.skinColor("lightBevel", "#FFFFFF")
-        darkBevel: PluginManager.skinColor("darkBevel", "#555555")
-        outlineColor: PluginManager.skinColor("outline", "#1E1E1E")
 
         MouseArea { anchors.fill: parent }
 
@@ -216,7 +194,7 @@ PanelWindow {
                 Text {
                     anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
                     text: win.headerLabel
-                    color: "#3F3F3F"; font.family: Theme.uiMonoFamily; font.pixelSize: 13; font.bold: true
+                    color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 13; font.bold: true
                 }
                 Rectangle {
                     width: 340; height: 26
@@ -362,11 +340,11 @@ PanelWindow {
                     readonly property bool isLocked: modelData.kind === "clip" && !!modelData.locked && !modelData.unlocked
                     width: ListView.view.width
                     height: modelData.kind === "calc" ? 72 : 46
-                    color: modelData.kind === "calc" ? "#212121" : (isSel ? "#6B74B8" : "#8B8B8B")
-                    Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: isSel ? "#FFFFFF" : "#373737" }
-                    Rectangle { x: 0; y: 0; width: 2; height: parent.height; color: isSel ? "#FFFFFF" : "#373737" }
-                    Rectangle { x: 0; y: parent.height - 2; width: parent.width; height: 2; color: isSel ? "#2D335B" : "#FFFFFF" }
-                    Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: isSel ? "#2D335B" : "#FFFFFF" }
+                    color: modelData.kind === "calc" ? "#212121" : (isSel ? Theme.blue : Theme.surfaceDeep)
+                    Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: isSel ? "#FFFFFF" : (Theme.isDark ? "#0D0D0D" : "#373737") }
+                    Rectangle { x: 0; y: 0; width: 2; height: parent.height; color: isSel ? "#FFFFFF" : (Theme.isDark ? "#0D0D0D" : "#373737") }
+                    Rectangle { x: 0; y: parent.height - 2; width: parent.width; height: 2; color: isSel ? Qt.darker(Theme.blue, 1.45) : (Theme.isDark ? "#525252" : "#FFFFFF") }
+                    Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: isSel ? Qt.darker(Theme.blue, 1.45) : (Theme.isDark ? "#525252" : "#FFFFFF") }
 
                     MouseArea {
                         anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
@@ -433,7 +411,7 @@ PanelWindow {
                     visible: win.results.length === 0
                     anchors.centerIn: parent
                     text: win.mode === "calc" ? "Type math above (e.g. 15% of 240)" : (win.mode === "fav" ? "No favorites saved yet" : "No matches")
-                    color: "#3F3F3F"; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true
+                    color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true
                 }
             }
 
@@ -489,7 +467,7 @@ PanelWindow {
                 Text {
                     anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                     text: win.results.length + " results  •  Tab next mode"
-                    color: "#555555"; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
+                    color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
                 }
             }
         }
