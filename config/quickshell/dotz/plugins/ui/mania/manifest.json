@@ -1,0 +1,18 @@
+{
+  "id": "mania",
+  "kind": "ui",
+  "name": "Sonic Mania",
+  "version": "1.0.0",
+  "author": "dotz",
+  "description": "Default high-energy slanted 16-bit Sonic Mania desktop shell with top bar & expanding hub.",
+  "barPosition": "top",
+  "entry": "",
+  "theme": "../../theme/themes/mania-enhanced.json",
+  "preview": {
+    "bg": "#161D3A",
+    "surface": "#111730",
+    "accent": "#2149C9",
+    "gold": "#EBC846",
+    "text": "#E8EEF8"
+  }
+}
