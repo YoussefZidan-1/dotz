@@ -512,18 +512,8 @@ Singleton {
     // in ~/.config/autostart/<file>.desktop, copying from /etc/xdg/autostart if needed!)
     function setStartupEnabled(item, enabled) {
         if (!item || !item.file) return
-        const py = "import os, shutil, sys\n" +
-            "fn, src, en = sys.argv[1], sys.argv[2], sys.argv[3] == '1'\n" +
-            "dst_dir = os.path.expanduser('~/.config/autostart')\n" +
-            "os.makedirs(dst_dir, exist_ok=True)\n" +
-            "dst = os.path.join(dst_dir, fn)\n" +
-            "if not os.path.exists(dst) and os.path.exists(src):\n" +
-            "    shutil.copyfile(src, dst)\n" +
-            "lines = open(dst, encoding='utf-8', errors='ignore').read().splitlines() if os.path.exists(dst) else ['[Desktop Entry]']\n" +
-            "out = [l for l in lines if not l.startswith('Hidden=')]\n" +
-            "out.append('Hidden=' + ('false' if en else 'true'))\n" +
-            "open(dst, 'w', encoding='utf-8').write('\\n'.join(out) + '\\n')\n"
-        Quickshell.execDetached(["python3", "-c", py, String(item.file), String(item.path || ""), enabled ? "1" : "0"])
+        const script = Qt.resolvedUrl("../scripts/toggle-autostart.py").toString().replace(/^file:\/\//, "")
+        Quickshell.execDetached(["python3", script, String(item.file), String(item.path || ""), enabled ? "1" : "0"])
         Notifs.pushTest("STARTUP", enabled ? "ENABLED" : "DISABLED", String(item.name || item.file), 1)
         pollLater.restart()
     }

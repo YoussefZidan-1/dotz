@@ -62,9 +62,11 @@ Item {
         id: glyphModel
     }
 
+    readonly property string pamCheckScript: Qt.resolvedUrl("../scripts/check-pam.sh").toString().replace(/^file:\/\//, "")
+
     Process {
         id: pamDetectProc
-        command: ["sh", "-c", "for c in hyprlock login system-auth; do [ -f /etc/pam.d/$c ] && { printf '%s' \"$c\"; exit 0; }; done; printf 'login'"]
+        command: ["sh", win.pamCheckScript]
         stdout: StdioCollector {
             onStreamFinished: {
                 const c = (this.text || "").trim()

@@ -53,6 +53,8 @@ Singleton {
         }
     }
 
+    readonly property string ctlScript: Qt.resolvedUrl("../scripts/net-ctl.sh").toString().replace(/^file:\/\//, "")
+
     function refreshAll() {
         root.refreshStatus()
         root.scanWifi(false)
@@ -61,16 +63,7 @@ Singleton {
 
     Process {
         id: statusProc
-        command: [
-            "sh", "-c",
-            "command -v nmcli >/dev/null 2>&1 || { echo 'NO_NM'; exit 0; }; " +
-            "echo \"WIFI:$(nmcli radio wifi 2>/dev/null)\"; " +
-            "nmcli -t -f DEVICE,TYPE,STATE,CONNECTION dev status 2>/dev/null; " +
-            "SIG=$(nmcli -t -f IN-USE,SIGNAL dev wifi 2>/dev/null | awk -F: '$1==\"*\"{print $2; exit}'); " +
-            "echo \"SIG:${SIG:-0}\"; " +
-            "IP=$(nmcli -t -f IP4.ADDRESS dev show 2>/dev/null | head -n1 | cut -d: -f2 | cut -d/ -f1); " +
-            "echo \"IP:${IP}\""
-        ]
+        command: ["sh", root.ctlScript, "status"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const raw = (this.text || "").trim()
@@ -139,12 +132,7 @@ Singleton {
     function scanWifi(rescan) {
         if (!root.nmAvailable || wifiListProc.running) return
         root.wifiScanning = true
-        const flag = rescan ? "--rescan yes" : "--rescan no"
-        wifiListProc.command = [
-            "sh", "-c",
-            "nmcli -t -f NAME,TYPE con show 2>/dev/null | awk -F: '$2==\"802-11-wireless\"{print \"SAVED:\"$1}'; " +
-            "nmcli -t -f IN-USE,SIGNAL,SECURITY,SSID dev wifi list " + flag + " 2>/dev/null"
-        ]
+        wifiListProc.command = ["sh", root.ctlScript, "wifi-list", rescan ? "1" : "0"]
         wifiListProc.running = true
     }
 
@@ -186,14 +174,14 @@ Singleton {
         if (password && password.length > 0) {
             wifiActProc.command = ["nmcli", "dev", "wifi", "connect", ssid, "password", password]
         } else {
-            wifiActProc.command = ["sh", "-c", "nmcli con up \"$1\" 2>/dev/null || nmcli dev wifi connect \"$1\"", "sh", ssid]
+            wifiActProc.command = ["sh", root.ctlScript, "wifi-connect", ssid]
         }
         wifiActProc.running = true
     }
 
     function disconnectWifi() {
         if (wifiActProc.running) return
-        wifiActProc.command = ["sh", "-c", "DEV=$(nmcli -t -f DEVICE,TYPE dev status | awk -F: '$2==\"wifi\"{print $1; exit}'); [ -n \"$DEV\" ] && nmcli dev disconnect \"$DEV\""]
+        wifiActProc.command = ["sh", root.ctlScript, "wifi-disconnect"]
         wifiActProc.running = true
     }
 
@@ -206,13 +194,7 @@ Singleton {
     // ---------- Bluetooth (BlueZ via bluetoothctl) ----------
     Process {
         id: btStatusProc
-        command: [
-            "sh", "-c",
-            "command -v bluetoothctl >/dev/null 2>&1 || { echo 'NO_BT'; exit 0; }; " +
-            "systemctl is-active -q bluetooth 2>/dev/null || { echo 'BT_DOWN'; exit 0; }; " +
-            "timeout 2 bluetoothctl show 2>/dev/null | awk '/Powered:/{print \"PWR:\"$2; exit}'; " +
-            "echo \"CONN:$(timeout 2 bluetoothctl devices Connected 2>/dev/null | wc -l)\""
-        ]
+        command: ["sh", root.ctlScript, "bt-status"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const raw = (this.text || "").trim()
@@ -232,14 +214,7 @@ Singleton {
 
     Process {
         id: btListProc
-        command: [
-            "sh", "-c",
-            "command -v bluetoothctl >/dev/null 2>&1 || exit 0; " +
-            "systemctl is-active -q bluetooth 2>/dev/null || exit 0; " +
-            "timeout 2 bluetoothctl devices Connected 2>/dev/null | sed 's/^Device /C|/'; " +
-            "timeout 2 bluetoothctl devices Paired 2>/dev/null | sed 's/^Device /P|/'; " +
-            "timeout 2 bluetoothctl devices 2>/dev/null | sed 's/^Device /A|/'"
-        ]
+        command: ["sh", root.ctlScript, "bt-list"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const raw = (this.text || "").trim()
@@ -305,7 +280,7 @@ Singleton {
     function toggleBtDevice(mac, connected) {
         if (!mac || btActProc.running) return
         root.btBusyMac = mac
-        btActProc.command = ["sh", "-c", connected ? "bluetoothctl disconnect \"$1\"" : "bluetoothctl pair \"$1\" >/dev/null 2>&1; bluetoothctl trust \"$1\" >/dev/null 2>&1; bluetoothctl connect \"$1\"", "sh", mac]
+        btActProc.command = ["sh", root.ctlScript, "bt-toggle", mac, connected ? "connected" : "disconnected"]
         btActProc.running = true
     }
 
