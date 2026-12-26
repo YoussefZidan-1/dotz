@@ -262,81 +262,41 @@ Item {
                     }
                 }
 
-                // Chunky Mania slanted Volume & Brightness sliders with matching PixelIcons
+                // Authentic Sound Test Menu ManiaSlider controls (Volume & Brightness)
                 ManiaSlideItem {
                     id: slidersBlock
                     visible: true
                     anchors.left: parent.left; anchors.right: parent.right; anchors.top: tilesBlock.bottom
-                    anchors.topMargin: 12
-                    height: Brightness.available ? 64 : 30
+                    anchors.topMargin: 14
+                    height: Brightness.available ? 124 : 58
                     token: win.pageToken
                     active: win.entered
                     delay: 85
 
                     Column {
-                        anchors.fill: parent; spacing: 8
-                        Row {
-                            width: parent.width; height: 26; spacing: 10
-                            PixelIcon {
-                                anchors.verticalCenter: parent.verticalCenter
-                                kind: Audio.muted ? "muted" : "speaker"
-                                size: 22; level: Audio.volume
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Audio.toggleMute() }
-                            }
-                            Slant {
-                                width: parent.width - 78; height: 18; anchors.verticalCenter: parent.verticalCenter
-                                slant: 6; fill: Theme.ink; borderColor: Theme.gridLine; borderWidth: 1.5; shadowVisible: false
-                                Rectangle {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    height: parent.height - 4; x: 1
-                                    width: Math.max(0, (parent.width - 2) * Math.max(0, Math.min(1, Audio.volume)))
-                                    color: Audio.muted ? Theme.red : Theme.gold
-                                    Behavior on width { NumberAnimation { duration: 70 } }
-                                }
-                                MouseArea {
-                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                    onPressed: (m) => Audio.setVolume(Math.max(0, Math.min(1, m.x / width)))
-                                    onPositionChanged: (m) => { if (pressed) Audio.setVolume(Math.max(0, Math.min(1, m.x / width))) }
-                                }
-                            }
-                            Text {
-                                width: 36; horizontalAlignment: Text.AlignRight; anchors.verticalCenter: parent.verticalCenter
-                                text: Math.round(Audio.volume * 100) + "%"
-                                color: Audio.muted ? Theme.red : Theme.gold
-                                font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true
-                            }
+                        anchors.fill: parent
+                        spacing: 12
+
+                        ManiaSlider {
+                            width: parent.width
+                            text: "VOLUME"
+                            iconKind: Audio.muted ? "muted" : "speaker"
+                            iconLevel: Audio.volume
+                            value: Audio.volume
+                            accent: Audio.muted ? Theme.red : Theme.gold
+                            accentDeep: Audio.muted ? Theme.crimson : Theme.goldDeep
+                            onMoved: (v) => Audio.setVolume(v)
                         }
 
-                        Row {
+                        ManiaSlider {
                             visible: Brightness.available
-                            width: parent.width; height: 26; spacing: 10
-                            PixelIcon {
-                                anchors.verticalCenter: parent.verticalCenter
-                                kind: "sun"; size: 22; eclipse: 1.0 - Brightness.percent
-                                biteColor: Theme.canvas
-                            }
-                            Slant {
-                                width: parent.width - 78; height: 18; anchors.verticalCenter: parent.verticalCenter
-                                slant: 6; fill: Theme.ink; borderColor: Theme.gridLine; borderWidth: 1.5; shadowVisible: false
-                                Rectangle {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    height: parent.height - 4; x: 1
-                                    width: Math.max(0, (parent.width - 2) * Math.max(0, Math.min(1, Brightness.percent)))
-                                    color: Theme.cyan
-                                    Behavior on width { NumberAnimation { duration: 70 } }
-                                }
-                                MouseArea {
-                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                    onPressed: (m) => Brightness.setPercent(Math.max(0.05, Math.min(1, m.x / width)))
-                                    onPositionChanged: (m) => { if (pressed) Brightness.setPercent(Math.max(0.05, Math.min(1, m.x / width))) }
-                                }
-                            }
-                            Text {
-                                width: 36; horizontalAlignment: Text.AlignRight; anchors.verticalCenter: parent.verticalCenter
-                                text: Math.round(Brightness.percent * 100) + "%"
-                                color: Theme.cyan
-                                font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true
-                            }
+                            width: parent.width
+                            text: "BRIGHT"
+                            iconKind: "sun"
+                            value: Brightness.percent
+                            accent: Theme.cyan
+                            accentDeep: Theme.cyanDeep
+                            onMoved: (v) => Brightness.setPercent(Math.max(0.05, v))
                         }
                     }
                 }
