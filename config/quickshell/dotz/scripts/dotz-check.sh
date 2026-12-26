@@ -144,7 +144,21 @@ assert.strictEqual(def.toggleStyle, "pill");
 assert.strictEqual(cc.resolve({ chrome: { style: "glass" } }).surfaceStyle, "glass");
 assert.strictEqual(cc.resolve({ chrome: { style: "flat" } }).surfaceStyle, "flat");
 
-console.log("  ✓ math.js, fuzzy.js, crypto.js, barWidgets.js, chromeContract.js passed");
+// widgetRegistry.js
+const wr = loadPragmaLib("widgetRegistry.js");
+assert.strictEqual(wr.isKind("cava_bars", "cava"), true);
+assert.strictEqual(wr.isKind("music_card", "music"), true);
+assert.strictEqual(wr.registerWidget({
+    id: "weather",
+    prefix: "weather_",
+    capabilities: { needsCava: false },
+    schema: [{ key: "unit", type: "choice", default: "c", choices: ["c", "f"] }]
+}), true);
+assert.strictEqual(wr.isKind("weather_mini", "weather"), true);
+assert.strictEqual(JSON.stringify(wr.defaultsFor("weather_mini")), JSON.stringify({ unit: "c" }));
+assert.strictEqual(wr.schemaFor("weather_mini").length, 1);
+
+console.log("  ✓ math.js, fuzzy.js, crypto.js, barWidgets.js, chromeContract.js, widgetRegistry.js passed");
 JS
 else
     echo "  ! node not found — skipping JS unit tests"

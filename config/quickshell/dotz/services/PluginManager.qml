@@ -190,7 +190,9 @@ Singleton {
                 category: "plugin",
                 label: w.name,
                 capabilities: w.capabilities || ({}),
-                inspectorSections: (w.inspectorSections && w.inspectorSections.length > 0) ? w.inspectorSections : ["transform", "style", "depth"],
+                inspectorSections: (w.inspectorSections && w.inspectorSections.length > 0) ? w.inspectorSections : ["transform", "schema", "depth"],
+                schema: Array.isArray(w.schema) ? w.schema : [],
+                defaults: (w.defaults && typeof w.defaults === "object") ? w.defaults : ({}),
                 entry: w.entry || ""
             })
         }

@@ -4,6 +4,7 @@ import qs.components
 import qs.services
 import "inspector"
 import "../../utils/depthPresets.js" as Presets
+import "../../utils/widgetRegistry.js" as WidgetRegistry
 
 // Authentic Sonic Mania Context-Aware Widget Settings Inspector (⚙ Knob):
 //   - Automatically adapts controls for CLOCK, CAVA visualizer, or MUSIC player!
@@ -28,11 +29,13 @@ Item {
         const _v = Depth.widgetsVersion
         return Depth.selectedWidget()
     }
+    readonly property var wMeta: WidgetRegistry.metaFor(w ? w.type : "clock")
     readonly property string wCat: w ? Presets.widgetCategory(w) : "clocks"
-    readonly property bool isCava: wCat === "cava"
-    readonly property bool isMusic: wCat === "music"
-    readonly property bool isClock: wCat === "clocks"
+    readonly property bool isCava: WidgetRegistry.hasCapability(w ? w.type : "clock", "needsCava")
+    readonly property bool isMusic: WidgetRegistry.hasCapability(w ? w.type : "clock", "needsMedia")
+    readonly property bool isClock: WidgetRegistry.isKind(w ? w.type : "clock", "clock")
     readonly property bool hasEq: isCava || (isMusic && !!(w && w.showMiniEq))
+    readonly property var pluginSchema: WidgetRegistry.schemaFor(w ? w.type : "clock")
 
     width: 476
     height: Math.min(720, parent ? parent.height - 208 : 620)
@@ -52,7 +55,6 @@ Item {
         if (!wBox.activeFocus && wBox.text !== nextW) wBox.text = nextW
         const nextH = Number(w.customHeight) > 0 ? String(Math.round(Number(w.customHeight))) : "AUTO"
         if (!hBox.activeFocus && hBox.text !== nextH) hBox.text = nextH
-        if (!srcInput.activeFocus && srcInput.text !== Cava.engineSource) srcInput.text = Cava.engineSource
     }
 
     function patch(obj) {
@@ -602,6 +604,18 @@ Item {
                         active: insp.hasEq
                         visible: active
                         sourceComponent: InspectorCavaSection { insp: insp }
+                    }
+
+                    // -------- 5C) SCHEMA-DRIVEN PLUGIN WIDGET CONTROLS (lazy-loaded!) --------
+                    Loader {
+                        width: form.width
+                        active: insp.pluginSchema.length > 0
+                        visible: active
+                        sourceComponent: InspectorSchemaSection {
+                            insp: insp
+                            title: String((insp.wMeta && insp.wMeta.label) || "PLUGIN OPTIONS").toUpperCase()
+                            schema: insp.pluginSchema
+                        }
                     }
 
                     // -------- 6) FONT & TRANSFORM (UNLIMITED BORDER RESIZE + LOCK!) --------
