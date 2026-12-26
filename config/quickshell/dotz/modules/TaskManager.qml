@@ -639,7 +639,7 @@ FloatingWindow {
                     id: searchInput
                     anchors.fill: parent
                     verticalAlignment: Text.AlignVCenter
-                    color: Theme.white; selectionColor: Theme.gold; selectedTextColor: Theme.ink
+                    color: Theme.uiText; selectionColor: Theme.gold; selectedTextColor: Theme.ink
                     font.family: Theme.uiMonoFamily; font.pixelSize: 12
                     clip: true; selectByMouse: true
                     onTextChanged: win.searchQuery = text
@@ -772,7 +772,7 @@ FloatingWindow {
                                     anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                                     spacing: 2
                                     Text { text: modelData.lbl; color: modelData.col; font.family: Theme.logoFamily; font.pixelSize: 12 }
-                                    Text { width: parent.width; elide: Text.ElideRight; text: modelData.val; color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 17; font.bold: true }
+                                    Text { width: parent.width; elide: Text.ElideRight; text: modelData.val; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 17; font.bold: true }
                                     Text { width: parent.width; elide: Text.ElideRight; text: modelData.sub; color: Theme.muted; font.family: Theme.uiMonoFamily; font.pixelSize: 10 }
                                 }
                                 MouseArea {
@@ -975,7 +975,7 @@ FloatingWindow {
                                         Text {
                                             anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter
                                             text: TaskMgr.formatMem(pRow.memMb)
-                                            color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 12
+                                            color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 12
                                         }
                                     }
 
@@ -1116,7 +1116,7 @@ FloatingWindow {
                                     Column {
                                         required property var modelData; spacing: 2
                                         Text { text: modelData.k; color: Theme.muted; font.family: Theme.uiMonoFamily; font.pixelSize: 10 }
-                                        Text { text: modelData.v; color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 16; font.bold: true }
+                                        Text { text: modelData.v; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 16; font.bold: true }
                                     }
                                 }
                             }
@@ -1156,11 +1156,11 @@ FloatingWindow {
                                     readonly property string ic: win.resolveProcIcon(modelData.name, "")
                                     IconImage { visible: parent.ic.length > 0; source: parent.ic; implicitSize: 18; anchors.verticalCenter: parent.verticalCenter }
                                     PixelIcon { visible: parent.ic.length === 0; kind: "star"; size: 15; color: Theme.gold; anchors.verticalCenter: parent.verticalCenter }
-                                    Text { text: modelData.name; color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 12; elide: Text.ElideRight; width: parent.width - 28; anchors.verticalCenter: parent.verticalCenter }
+                                    Text { text: modelData.name; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 12; elide: Text.ElideRight; width: parent.width - 28; anchors.verticalCenter: parent.verticalCenter }
                                 }
                                 Text { width: parent.width * 0.20; anchors.verticalCenter: parent.verticalCenter; text: win.formatCpuTime(modelData.cpuSum); color: Theme.cyan; font.family: Theme.uiMonoFamily; font.pixelSize: 12 }
                                 Text { width: parent.width * 0.18; anchors.verticalCenter: parent.verticalCenter; text: modelData.peakCpu.toFixed(1) + "%"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12 }
-                                Text { width: parent.width * 0.20; anchors.verticalCenter: parent.verticalCenter; text: TaskMgr.formatMem(modelData.peakMemMb); color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 12 }
+                                Text { width: parent.width * 0.20; anchors.verticalCenter: parent.verticalCenter; text: TaskMgr.formatMem(modelData.peakMemMb); color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 12 }
                             }
                         }
                     }
@@ -1281,9 +1281,9 @@ FloatingWindow {
                             Row {
                                 anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
                                 Text { width: parent.width * 0.36; anchors.verticalCenter: parent.verticalCenter; text: TaskMgr.showFullAccount ? (modelData.user + " (local)") : modelData.user; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 13; font.bold: true }
-                                Text { width: parent.width * 0.20; anchors.verticalCenter: parent.verticalCenter; text: String(modelData.procs); color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 12 }
+                                Text { width: parent.width * 0.20; anchors.verticalCenter: parent.verticalCenter; text: String(modelData.procs); color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 12 }
                                 Text { width: parent.width * 0.20; anchors.verticalCenter: parent.verticalCenter; text: modelData.cpu.toFixed(1) + "%"; color: Theme.cyan; font.family: Theme.uiMonoFamily; font.pixelSize: 12 }
-                                Text { width: parent.width * 0.24; anchors.verticalCenter: parent.verticalCenter; text: TaskMgr.formatMem(modelData.memMb); color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 12 }
+                                Text { width: parent.width * 0.24; anchors.verticalCenter: parent.verticalCenter; text: TaskMgr.formatMem(modelData.memMb); color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 12 }
                             }
                         }
                     }
@@ -1341,7 +1341,7 @@ FloatingWindow {
                                 Text { width: parent.width * 0.11; anchors.verticalCenter: parent.verticalCenter; text: dRow.status; elide: Text.ElideRight; color: dRow.status === "Running" ? Theme.green : Theme.muted; font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
                                 Text { width: parent.width * 0.11; anchors.verticalCenter: parent.verticalCenter; text: dRow.user; elide: Text.ElideRight; color: Theme.muted; font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
                                 Text { width: parent.width * 0.08; anchors.verticalCenter: parent.verticalCenter; text: dRow.cpu.toFixed(1); color: Theme.cyan; font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
-                                Text { width: parent.width * 0.13; anchors.verticalCenter: parent.verticalCenter; text: TaskMgr.formatMem(dRow.memMb); color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
+                                Text { width: parent.width * 0.13; anchors.verticalCenter: parent.verticalCenter; text: TaskMgr.formatMem(dRow.memMb); color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
                                 Text { width: parent.width * 0.27; anchors.verticalCenter: parent.verticalCenter; text: dRow.cmd; elide: Text.ElideRight; color: Theme.textSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10 }
                             }
                             MouseArea {
@@ -1565,7 +1565,7 @@ FloatingWindow {
                     CutoutText { text: "CREATE NEW TASK"; color: Theme.gold; outlineColor: Theme.ink; shadowColor: Theme.ink; outlineWidth: 2.2; shadowX: 1.5; shadowY: 2; shadowSteps: 1; font.family: Theme.titleFamily; font.pixelSize: 22 }
                     Rectangle {
                         width: parent.width; height: 34; color: Theme.tagFill; border.color: Theme.gold; border.width: 2
-                        TextInput { id: runInput; anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10; verticalAlignment: Text.AlignVCenter; color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 14; onAccepted: { TaskMgr.runTask(runInput.text); win.dialogKind = "" } }
+                        TextInput { id: runInput; anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10; verticalAlignment: Text.AlignVCenter; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 14; onAccepted: { TaskMgr.runTask(runInput.text); win.dialogKind = "" } }
                         Text { anchors.left: parent.left; anchors.leftMargin: 10; anchors.verticalCenter: parent.verticalCenter; visible: runInput.text.length === 0; text: "Type the name of a program or command..."; color: Theme.textPlaceholder; font.family: Theme.uiMonoFamily; font.pixelSize: 12 }
                     }
                     Row {
@@ -1578,7 +1578,7 @@ FloatingWindow {
                 Column {
                     visible: win.dialogKind === "end"; anchors.fill: parent; spacing: 14
                     CutoutText { text: "END TASK?"; color: Theme.red; outlineColor: Theme.ink; shadowColor: Theme.ink; outlineWidth: 2.2; shadowX: 1.5; shadowY: 2; shadowSteps: 1; font.family: Theme.titleFamily; font.pixelSize: 24 }
-                    Text { width: parent.width; wrapMode: Text.Wrap; text: win.selectedPids.length > 1 ? ("Terminate " + win.selectedProcName + " — " + win.selectedPids.length + " processes?") : ("Terminate " + win.selectedProcName + " (PID " + win.selectedPid + ")?"); color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 14 }
+                    Text { width: parent.width; wrapMode: Text.Wrap; text: win.selectedPids.length > 1 ? ("Terminate " + win.selectedProcName + " — " + win.selectedPids.length + " processes?") : ("Terminate " + win.selectedProcName + " (PID " + win.selectedPid + ")?"); color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 14 }
                     Row {
                         anchors.right: parent.right; spacing: 10
                         ManiaButton { text: "END TASK"; accent: true; fontSize: 12; barHeight: 26; popRoom: 8; slant: 7; shadowSize: 3; onClicked: { TaskMgr.endTasks(win.selectedPids.length > 0 ? win.selectedPids : [win.selectedPid], false, win.selectedProcName); win.selectedPid = -1; win.selectedPids = []; win.dialogKind = ""; if (TaskMgr.minimizeOnUse) TaskMgr.open = false } }
