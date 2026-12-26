@@ -78,14 +78,17 @@ PanelWindow {
 
                     // Left quick navigation buttons
                     Column {
-                        width: 170; spacing: 6
-                        McButton { width: parent.width; text: "Apps Launcher"; onClicked: { win.closeRequested(); ShellState.togglePanel("launcher") } }
-                        McButton { width: parent.width; text: "Wallpapers"; onClicked: { win.closeRequested(); ShellState.toggleWallpaperPicker() } }
-                        McButton { width: parent.width; text: "Color Themes"; onClicked: { win.closeRequested(); ShellState.toggleThemePicker() } }
-                        McButton { width: parent.width; text: "Task Manager"; onClicked: { win.closeRequested(); ShellState.toggleTaskManager() } }
-                        McButton { width: parent.width; text: "Full Settings"; onClicked: { win.closeRequested(); ShellState.openSettings("plugins") } }
-                        Item { width: 1; height: 6 }
-                        McButton { width: parent.width; darkMode: true; text: "Back to Mania"; onClicked: { win.closeRequested(); PluginManager.setUiPlugin("mania") } }
+                        width: 170; spacing: 5
+                        McButton { width: parent.width; barHeight: 26; fontSize: 10; text: "Main Menu / Hub"; onClicked: { win.closeRequested(); ShellState.togglePanel("dashboard") } }
+                        McButton { width: parent.width; barHeight: 26; fontSize: 10; text: "Apps Launcher"; onClicked: { win.closeRequested(); ShellState.toggleLauncherMode("") } }
+                        McButton { width: parent.width; barHeight: 26; fontSize: 10; text: "Clipboard History"; onClicked: { win.closeRequested(); ShellState.toggleLauncherMode("clip ") } }
+                        McButton { width: parent.width; barHeight: 26; fontSize: 10; text: "Calculator"; onClicked: { win.closeRequested(); ShellState.toggleLauncherMode("=") } }
+                        McButton { width: parent.width; barHeight: 26; fontSize: 10; text: "Wallpapers"; onClicked: { win.closeRequested(); ShellState.toggleWallpaperPicker() } }
+                        McButton { width: parent.width; barHeight: 26; fontSize: 10; text: "Color Themes"; onClicked: { win.closeRequested(); ShellState.toggleThemePicker() } }
+                        McButton { width: parent.width; barHeight: 26; fontSize: 10; text: "Task Manager"; onClicked: { win.closeRequested(); ShellState.toggleTaskManager() } }
+                        McButton { width: parent.width; barHeight: 26; fontSize: 10; text: "Full Settings"; onClicked: { win.closeRequested(); ShellState.openSettings("plugins") } }
+                        Item { width: 1; height: 2 }
+                        McButton { width: parent.width; barHeight: 26; fontSize: 10; darkMode: true; text: "Back to Mania"; onClicked: { win.closeRequested(); PluginManager.setUiPlugin("mania") } }
                     }
 
                     Rectangle { width: 2; height: parent.height; color: "#555555" }
