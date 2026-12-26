@@ -110,7 +110,7 @@ Item {
         text: root.displayText
         color: root.color
         style: Theme.isPixelSkin ? Text.Raised : ((root.outlineWidth > 0 && root.outlineWidth < 2.0) ? Text.Outline : Text.Normal)
-        styleColor: Theme.isPixelSkin ? "#3F3F3F" : root.outlineColor
+        styleColor: Theme.isPixelSkin ? (Theme.isDark ? "#111111" : "#3F3F3F") : root.outlineColor
         elide: root.elide
         horizontalAlignment: root.horizontalAlignment
         verticalAlignment: root.verticalAlignment

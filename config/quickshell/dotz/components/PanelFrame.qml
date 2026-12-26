@@ -59,15 +59,15 @@ Item {
         width: root.width
         height: root.height
         color: root.fill
-        border.color: Theme.isPixelSkin ? "#1E1E1E" : Theme.ink
+        border.color: Theme.isPixelSkin ? Theme.outline : Theme.ink
         border.width: root.showTopBorder ? (Theme.isPixelSkin ? 2 : root.borderWidth) : 0
         clip: true
 
-        // Authentic Minecraft Classic outer bevel when pixel skin is active!
-        Rectangle { visible: Theme.isPixelSkin; z: 45; x: 2; y: 2; width: Math.max(0, parent.width - 4); height: 2; color: "#FFFFFF" }
-        Rectangle { visible: Theme.isPixelSkin; z: 45; x: 2; y: 2; width: 2; height: Math.max(0, parent.height - 4); color: "#FFFFFF" }
-        Rectangle { visible: Theme.isPixelSkin; z: 45; x: 2; y: Math.max(2, parent.height - 4); width: Math.max(0, parent.width - 4); height: 2; color: "#555555" }
-        Rectangle { visible: Theme.isPixelSkin; z: 45; x: Math.max(2, parent.width - 4); y: 2; width: 2; height: Math.max(0, parent.height - 4); color: "#555555" }
+        // Theme-reactive beveled outer frame when pixel skin is active!
+        Rectangle { visible: Theme.isPixelSkin; z: 45; x: 2; y: 2; width: Math.max(0, parent.width - 4); height: 2; color: Theme.isDark ? "#4E4E4E" : "#FFFFFF" }
+        Rectangle { visible: Theme.isPixelSkin; z: 45; x: 2; y: 2; width: 2; height: Math.max(0, parent.height - 4); color: Theme.isDark ? "#4E4E4E" : "#FFFFFF" }
+        Rectangle { visible: Theme.isPixelSkin; z: 45; x: 2; y: Math.max(2, parent.height - 4); width: Math.max(0, parent.width - 4); height: 2; color: Theme.isDark ? "#0F0F0F" : "#555555" }
+        Rectangle { visible: Theme.isPixelSkin; z: 45; x: Math.max(2, parent.width - 4); y: 2; width: 2; height: Math.max(0, parent.height - 4); color: Theme.isDark ? "#0F0F0F" : "#555555" }
 
         Behavior on color {
             enabled: !Config.reducedMotion

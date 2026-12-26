@@ -27,8 +27,8 @@ Row {
         width: Math.max(68, valTxt.implicitWidth + 20)
         height: 24
         slant: Theme.isPixelSkin ? 0 : 5
-        fill: Theme.isPixelSkin ? "#404040" : Theme.ink
-        borderColor: Theme.isPixelSkin ? "#1E1E1E" : Theme.gold
+        fill: Theme.isPixelSkin ? (Theme.isDark ? "#181818" : "#404040") : Theme.ink
+        borderColor: Theme.isPixelSkin ? Theme.outline : Theme.gold
         borderWidth: Theme.isPixelSkin ? 2 : 1.5
         shadowVisible: false
         anchors.verticalCenter: parent.verticalCenter

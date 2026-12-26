@@ -38,11 +38,11 @@ Item {
 
     readonly property bool isPixel: Theme.isPixelSkin
     readonly property color faceColor: isPixel
-        ? (hovered && !danger ? "#6B74B8" : (danger ? "#A82626" : (active || accent ? "#9E9E9E" : "#C6C6C6")))
+        ? (hovered && !danger ? Theme.blue : (danger ? Theme.red : (active || accent ? (Theme.isDark ? "#3D3D3D" : "#9E9E9E") : Theme.canvas)))
         : (danger ? Theme.red : Theme.ink)
     readonly property color underColor: danger ? Theme.ink : Theme.crimson
     readonly property color fgColor: isPixel
-        ? ((hovered || danger) ? "#FFFFFF" : "#3F3F3F")
+        ? ((hovered || danger || Theme.isDark) ? "#FFFFFF" : Theme.uiText)
         : ((accent && !danger) ? Theme.gold : Theme.white)
 
     readonly property real effectiveBarH: barHeight
@@ -53,7 +53,7 @@ Item {
 
     readonly property bool isDarkCanvas: Theme.isDark
 
-    // Solid black slanted bar (or authentic beveled Minecraft button!)
+    // Solid black slanted bar (or theme-reactive beveled button!)
     Slant {
         id: bar
         anchors.left: parent.left
@@ -62,7 +62,7 @@ Item {
         height: root.effectiveBarH
         slant: root.isPixel ? 0 : root.slant
         fill: root.faceColor
-        borderColor: root.isPixel ? "#1E1E1E" : (root.elevated ? Theme.gold : (root.isDarkCanvas ? Qt.alpha(Theme.muted, 0.38) : Theme.ink))
+        borderColor: root.isPixel ? Theme.outline : (root.elevated ? Theme.gold : (root.isDarkCanvas ? Qt.alpha(Theme.muted, 0.38) : Theme.ink))
         borderWidth: root.isPixel ? 2 : ((root.isDarkCanvas || root.elevated) ? 1.5 : 0)
         shadowVisible: root.showUnderbar && !root.isPixel
         shadowColor: root.underColor

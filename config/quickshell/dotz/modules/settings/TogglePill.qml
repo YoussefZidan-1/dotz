@@ -14,9 +14,9 @@ Slant {
     height: Theme.isPixelSkin ? 24 : 26
     slant: Theme.isPixelSkin ? 0 : 6
     fill: Theme.isPixelSkin
-        ? (tp.checked ? "#3C8527" : "#4A4A4A")
+        ? (tp.checked ? "#3C8527" : (Theme.isDark ? "#1C1C1C" : "#4A4A4A"))
         : (tp.checked ? Theme.green : Theme.tagFill)
-    borderColor: Theme.isPixelSkin ? "#1E1E1E" : (tp.checked ? Theme.gold : Theme.ringSlate)
+    borderColor: Theme.isPixelSkin ? Theme.outline : (tp.checked ? Theme.gold : Theme.ringSlate)
     borderWidth: Theme.isPixelSkin ? 2 : 1.5
     shadowVisible: false
 
@@ -28,8 +28,8 @@ Slant {
         height: Math.max(14, parent.height - (Theme.isPixelSkin ? 2 : 6))
         anchors.verticalCenter: parent.verticalCenter
         x: tp.checked ? (parent.width - width - (Theme.isPixelSkin ? 1 : 3)) : (Theme.isPixelSkin ? 1 : 3)
-        color: Theme.isPixelSkin ? "#D0D0D0" : Theme.white
-        border.color: Theme.isPixelSkin ? "#1E1E1E" : Theme.ink
+        color: Theme.isPixelSkin ? (Theme.isDark ? "#4A4A4A" : "#D0D0D0") : Theme.white
+        border.color: Theme.isPixelSkin ? Theme.outline : Theme.ink
         border.width: Theme.isPixelSkin ? 2 : 1.5
         Behavior on x { SpringAnimation { spring: 6.5; damping: 0.38 } }
     }

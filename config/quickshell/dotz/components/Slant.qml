@@ -47,18 +47,18 @@ Item {
         }
     }
 
-    // Authentic beveled Minecraft rectangle when pixel skin is active!
+    // Authentic beveled rectangle when pixel skin is active (theme-reactive for light & dark!)
     Rectangle {
         visible: Theme.isPixelSkin
         width: root.width
         height: root.height
         color: root.fill
-        border.color: "#1E1E1E"
+        border.color: Theme.outline
         border.width: 2
-        Rectangle { x: 2; y: 2; width: Math.max(0, parent.width - 4); height: 2; color: "#FFFFFF"; opacity: 0.75 }
-        Rectangle { x: 2; y: 2; width: 2; height: Math.max(0, parent.height - 4); color: "#FFFFFF"; opacity: 0.75 }
-        Rectangle { x: 2; y: Math.max(2, parent.height - 4); width: Math.max(0, parent.width - 4); height: 2; color: "#555555"; opacity: 0.8 }
-        Rectangle { x: Math.max(2, parent.width - 4); y: 2; width: 2; height: Math.max(0, parent.height - 4); color: "#555555"; opacity: 0.8 }
+        Rectangle { x: 2; y: 2; width: Math.max(0, parent.width - 4); height: 2; color: Theme.isDark ? "#4E4E4E" : "#FFFFFF"; opacity: 0.78 }
+        Rectangle { x: 2; y: 2; width: 2; height: Math.max(0, parent.height - 4); color: Theme.isDark ? "#4E4E4E" : "#FFFFFF"; opacity: 0.78 }
+        Rectangle { x: 2; y: Math.max(2, parent.height - 4); width: Math.max(0, parent.width - 4); height: 2; color: Theme.isDark ? "#0F0F0F" : "#555555"; opacity: 0.85 }
+        Rectangle { x: Math.max(2, parent.width - 4); y: 2; width: 2; height: Math.max(0, parent.height - 4); color: Theme.isDark ? "#0F0F0F" : "#555555"; opacity: 0.85 }
     }
 
     // Main right-leaning slanted face (/) — Mania skin

@@ -40,19 +40,19 @@ Item {
         function onTransitionTokenChanged() { ribbonCanvas.requestPaint() }
     }
 
-    // Authentic flat beveled Minecraft title bar when pixel skin is active!
+    // Theme-reactive flat beveled title bar when pixel skin is active!
     Rectangle {
         visible: Theme.isPixelSkin
         width: root.width
         height: root.ribbonHeight
         anchors.verticalCenter: parent.verticalCenter
-        color: "#8B8B8B"
-        border.color: "#1E1E1E"
+        color: Theme.surfaceDeep
+        border.color: Theme.outline
         border.width: 2
-        Rectangle { x: 2; y: 2; width: Math.max(0, parent.width - 4); height: 2; color: "#373737" }
-        Rectangle { x: 2; y: 2; width: 2; height: Math.max(0, parent.height - 4); color: "#373737" }
-        Rectangle { x: 2; y: Math.max(2, parent.height - 4); width: Math.max(0, parent.width - 4); height: 2; color: "#FFFFFF" }
-        Rectangle { x: Math.max(2, parent.width - 4); y: 2; width: 2; height: Math.max(0, parent.height - 4); color: "#FFFFFF" }
+        Rectangle { x: 2; y: 2; width: Math.max(0, parent.width - 4); height: 2; color: Theme.isDark ? "#0D0D0D" : "#373737" }
+        Rectangle { x: 2; y: 2; width: 2; height: Math.max(0, parent.height - 4); color: Theme.isDark ? "#0D0D0D" : "#373737" }
+        Rectangle { x: 2; y: Math.max(2, parent.height - 4); width: Math.max(0, parent.width - 4); height: 2; color: Theme.isDark ? "#525252" : "#FFFFFF" }
+        Rectangle { x: Math.max(2, parent.width - 4); y: 2; width: 2; height: Math.max(0, parent.height - 4); color: Theme.isDark ? "#525252" : "#FFFFFF" }
     }
 
     Canvas {

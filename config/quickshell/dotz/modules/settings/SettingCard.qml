@@ -8,7 +8,7 @@ Slant {
     width: parent ? parent.width : 400
     height: cardCol.implicitHeight + 28
     slant: Theme.isPixelSkin ? 0 : 6
-    fill: Theme.isPixelSkin ? "#B4B4B4" : Theme.surfaceDark
+    fill: Theme.surfaceDark
     borderColor: Theme.ink
     borderWidth: 2
     shadowVisible: !Theme.isPixelSkin
