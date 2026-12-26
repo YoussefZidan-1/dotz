@@ -908,6 +908,12 @@ static void apply_hyprland(const Palette *p, const Settings *s) {
     }
 }
 
+/* Forward declarations for non-destructive config writers */
+typedef struct { const char *group; const char *key; char value[MAX_PATH]; } IniEntry;
+static char *ini_merge(const char *existing, const IniEntry *entries, int nentries);
+static void ini_set_str(IniEntry *e, const char *grp, const char *key, const char *val);
+static void update_managed_block(const char *path, const char *begin_tag, const char *end_tag, const char *block);
+
 static void apply_cursors(const Settings *s) {
     char path[MAX_PATH], buf[1024], sz[16];
     snprintf(sz, sizeof(sz), "%d", s->cursor_size);
@@ -919,10 +925,15 @@ static void apply_cursors(const Settings *s) {
     snprintf(path, sizeof(path), "%s/icons/default/index.theme", g_data);
     write_atomic(path, buf);
 
-    /* Xresources (XWayland / legacy X11 apps) */
+    /* Non-destructive Xresources managed block (preserves Xft/user resources!) */
     snprintf(path, sizeof(path), "%s/.Xresources", g_home);
-    snprintf(buf, sizeof(buf), "Xcursor.theme: %s\nXcursor.size: %d\n", s->cursor_theme, s->cursor_size);
-    write_atomic(path, buf);
+    snprintf(buf, sizeof(buf),
+        "! >>> dotz-theme >>>\n"
+        "Xcursor.theme: %s\n"
+        "Xcursor.size: %d\n"
+        "! <<< dotz-theme <<<\n",
+        s->cursor_theme, s->cursor_size);
+    update_managed_block(path, "! >>> dotz-theme >>>", "! <<< dotz-theme <<<", buf);
     if (has_bin("xrdb")) {
         char *argv[] = { "xrdb", "-merge", path, NULL };
         run_bg(argv);
@@ -957,25 +968,25 @@ static void apply_gtk(const Palette *p, const Settings *s) {
     snprintf(font_full, sizeof(font_full), "%s %d", s->ui_font, s->font_size);
     snprintf(mono_full, sizeof(mono_full), "%s %d", s->mono_font, s->font_size);
 
-    /* GTK 3 & GTK 4 settings.ini */
-    snprintf(buf, sizeof(buf),
-        "[Settings]\n"
-        "gtk-theme-name=%s\n"
-        "gtk-icon-theme-name=%s\n"
-        "gtk-font-name=%s\n"
-        "gtk-cursor-theme-name=%s\n"
-        "gtk-cursor-theme-size=%d\n"
-        "gtk-application-prefer-dark-theme=%d\n"
-        "gtk-xft-antialias=1\n"
-        "gtk-xft-hinting=1\n"
-        "gtk-xft-hintstyle=hintslight\n"
-        "gtk-xft-rgba=rgb\n",
-        s->gtk_theme, s->icon_theme, font_full, s->cursor_theme, s->cursor_size, p->is_dark ? 1 : 0
-    );
-    snprintf(path, sizeof(path), "%s/gtk-3.0/settings.ini", g_cfg);
-    write_atomic(path, buf);
-    snprintf(path, sizeof(path), "%s/gtk-4.0/settings.ini", g_cfg);
-    write_atomic(path, buf);
+    /* Non-destructive GTK 3 & GTK 4 settings.ini INI merge (preserves user tweaks!) */
+    const char *gtk_dirs[2] = { "gtk-3.0", "gtk-4.0" };
+    char dark_flag[8];
+    snprintf(dark_flag, sizeof(dark_flag), "%d", p->is_dark ? 1 : 0);
+    IniEntry ge[6];
+    int gk = 0;
+    ini_set_str(&ge[gk++], "Settings", "gtk-theme-name", s->gtk_theme);
+    ini_set_str(&ge[gk++], "Settings", "gtk-icon-theme-name", s->icon_theme);
+    ini_set_str(&ge[gk++], "Settings", "gtk-font-name", font_full);
+    ini_set_str(&ge[gk++], "Settings", "gtk-cursor-theme-name", s->cursor_theme);
+    ini_set_str(&ge[gk++], "Settings", "gtk-cursor-theme-size", sz);
+    ini_set_str(&ge[gk++], "Settings", "gtk-application-prefer-dark-theme", dark_flag);
+    for (int gi = 0; gi < 2; gi++) {
+        snprintf(path, sizeof(path), "%s/%s/settings.ini", g_cfg, gtk_dirs[gi]);
+        char *ex = read_file(path);
+        char *mg = ini_merge(ex, ge, gk);
+        free(ex);
+        if (mg) { write_atomic(path, mg); free(mg); }
+    }
 
     /* GTK 3 & GTK 4 / libadwaita CSS palette override */
     char css[4096];
@@ -1038,7 +1049,7 @@ static void apply_gtk(const Palette *p, const Settings *s) {
 }
 
 static void apply_qt(const Palette *p, const Settings *s) {
-    char qpal[2048], path[MAX_PATH], conf[2048];
+    char qpal[2048], path[MAX_PATH];
     const char *on_acc = luminance(p->accent) > 0.55 ? "#000000" : "#FFFFFF";
     /* 21 standard Qt QPalette roles:
      * WindowText, Button, Light, Midlight, Dark, Mid, Text, BrightText, ButtonText,
@@ -1069,26 +1080,22 @@ static void apply_qt(const Palette *p, const Settings *s) {
         write_atomic(path, qpal);
 
         snprintf(path, sizeof(path), "%s/%s/%s.conf", g_cfg, dirs[i], dirs[i]);
-        snprintf(conf, sizeof(conf),
-            "[Appearance]\n"
-            "color_scheme_path=%s/%s/colors/dotz.conf\n"
-            "custom_palette=true\n"
-            "icon_theme=%s\n"
-            "standard_dialogs=default\n"
-            "style=%s\n"
-            "\n[Fonts]\n"
-            "fixed=\"%s,%d,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0\"\n"
-            "general=\"%s,%d,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0\"\n"
-            "\n[Interface]\n"
-            "activate_item_on_single_click=1\n"
-            "menus_have_icons=true\n"
-            "show_shortcuts_in_context_menus=true\n",
-            g_cfg, dirs[i], s->icon_theme,
-            s->sync_kvantum ? "kvantum" : (p->is_dark ? "Fusion" : "Fusion"),
-            s->mono_font, s->font_size,
-            s->ui_font, s->font_size
-        );
-        write_atomic(path, conf);
+        char cpath[MAX_PATH], ffix[256], fgen[256];
+        snprintf(cpath, sizeof(cpath), "%s/%s/colors/dotz.conf", g_cfg, dirs[i]);
+        snprintf(ffix, sizeof(ffix), "\"%s,%d,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0\"", s->mono_font, s->font_size);
+        snprintf(fgen, sizeof(fgen), "\"%s,%d,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0\"", s->ui_font, s->font_size);
+        IniEntry qe[7];
+        int qk = 0;
+        ini_set_str(&qe[qk++], "Appearance", "color_scheme_path", cpath);
+        ini_set_str(&qe[qk++], "Appearance", "custom_palette", "true");
+        ini_set_str(&qe[qk++], "Appearance", "icon_theme", s->icon_theme);
+        ini_set_str(&qe[qk++], "Appearance", "style", s->sync_kvantum ? "kvantum" : "Fusion");
+        ini_set_str(&qe[qk++], "Fonts", "fixed", ffix);
+        ini_set_str(&qe[qk++], "Fonts", "general", fgen);
+        char *ex = read_file(path);
+        char *mg = ini_merge(ex, qe, qk);
+        free(ex);
+        if (mg) { write_atomic(path, mg); free(mg); }
     }
 }
 
@@ -1187,7 +1194,6 @@ static void apply_kvantum(const Palette *p, const Settings *s) {
 }
 
 /* Non-destructive INI group/key upsert: preserves all unrelated user groups & keys! */
-typedef struct { const char *group; const char *key; char value[256]; } IniEntry;
 
 static char *ini_merge(const char *existing, const IniEntry *entries, int nentries) {
     size_t cap = (existing ? strlen(existing) : 0) + (size_t)nentries * 320 + 256;
@@ -1618,15 +1624,17 @@ static void apply_terminals(const Palette *p, const Settings *s) {
 
 static void apply_electron(const Palette *p) {
     char path[MAX_PATH], buf[2048];
-    /* Electron / Vesktop / Chromium Wayland flags hint */
+    /* Non-destructive Electron / Vesktop / Chromium Wayland flags managed block */
     snprintf(path, sizeof(path), "%s/electron-flags.conf", g_cfg);
     snprintf(buf, sizeof(buf),
+        "# >>> dotz-theme >>>\n"
         "--enable-features=UseOzonePlatform\n"
         "--ozone-platform-hint=auto\n"
-        "%s",
+        "%s"
+        "# <<< dotz-theme <<<\n",
         p->is_dark ? "--force-dark-mode\n" : ""
     );
-    write_atomic(path, buf);
+    update_managed_block(path, "# >>> dotz-theme >>>", "# <<< dotz-theme <<<", buf);
 
     /* Vesktop / Discord CSS variables */
     snprintf(path, sizeof(path), "%s/vesktop", g_cfg);
@@ -1649,10 +1657,12 @@ static void apply_electron(const Palette *p) {
 }
 
 static void apply_browser_profiles_in(const char *root_dir, const Palette *p) {
-    DIR *d = opendir(root_dir);
-    if (!d) return;
-    struct dirent *ent;
-    char css[2048], path[MAX_PATH];
+    char ini_path[MAX_PATH];
+    snprintf(ini_path, sizeof(ini_path), "%s/profiles.ini", root_dir);
+    char *ini = read_file(ini_path);
+    if (!ini) return;
+
+    char css[2048], path[MAX_PATH + 64];
     snprintf(css, sizeof(css),
         "/* Auto-generated by dotz-theme (%s) */\n"
         ":root {\n"
@@ -1665,16 +1675,40 @@ static void apply_browser_profiles_in(const char *root_dir, const Palette *p) {
         "}\n",
         p->name, p->accent, p->canvas, p->surface_dark, p->text, p->surface_dark, p->accent
     );
-    while ((ent = readdir(d)) != NULL) {
-        if (ent->d_name[0] == '.') continue;
-        snprintf(path, sizeof(path), "%s/%s/chrome/dotz-theme.css", root_dir, ent->d_name);
-        char pdir[MAX_PATH];
-        snprintf(pdir, sizeof(pdir), "%s/%s", root_dir, ent->d_name);
-        if (dir_exists(pdir) && strchr(ent->d_name, '.')) {
-            write_atomic(path, css);
+
+    char prof_rel[MAX_PATH] = "";
+    int is_rel = 1;
+    const char *cur = ini;
+    while (1) {
+        const char *nl = *cur ? strchr(cur, '\n') : NULL;
+        size_t len = *cur ? (nl ? (size_t)(nl - cur) : strlen(cur)) : 0;
+        char line[1024];
+        if (len >= sizeof(line)) len = sizeof(line) - 1;
+        if (len > 0) memcpy(line, cur, len);
+        line[len] = '\0';
+        if (len > 0 && line[len - 1] == '\r') line[--len] = '\0';
+
+        if (!*cur || line[0] == '[') {
+            if (prof_rel[0]) {
+                char pdir[MAX_PATH];
+                if (is_rel) snprintf(pdir, sizeof(pdir), "%s/%s", root_dir, prof_rel);
+                else snprintf(pdir, sizeof(pdir), "%s", prof_rel);
+                if (dir_exists(pdir)) {
+                    snprintf(path, sizeof(path), "%s/chrome/dotz-theme.css", pdir);
+                    write_atomic(path, css);
+                }
+                prof_rel[0] = '\0';
+                is_rel = 1;
+            }
+            if (!*cur) break;
+        } else if (strncmp(line, "Path=", 5) == 0) {
+            snprintf(prof_rel, sizeof(prof_rel), "%s", line + 5);
+        } else if (strncmp(line, "IsRelative=", 11) == 0) {
+            is_rel = atoi(line + 11);
         }
+        cur = nl ? nl + 1 : cur + len;
     }
-    closedir(d);
+    free(ini);
 }
 
 static void apply_browsers(const Palette *p) {
@@ -1725,7 +1759,10 @@ static void apply_zed(const Palette *p) {
 
 static void update_managed_block(const char *path, const char *begin_tag, const char *end_tag, const char *block) {
     char *old = read_file(path);
-    if (!old) return;
+    if (!old) {
+        write_atomic(path, block);
+        return;
+    }
     size_t old_len = strlen(old), blk_len = strlen(block);
     char *out = (char *)malloc(old_len + blk_len + 64);
     if (!out) { free(old); return; }
@@ -2980,12 +3017,16 @@ static void cmd_doctor(const Settings *s) {
     snprintf(p_yazi, sizeof(p_yazi), "%s/yazi/theme.toml", g_cfg);
     snprintf(p_lg, sizeof(p_lg), "%s/lazygit/dotz-theme.yml", g_cfg);
     snprintf(p_snap, sizeof(p_snap), "%s/.local/state/dotz/theme-snapshot/dotz/theme-engine.json", g_home);
+    char p_coll_d[MAX_PATH], p_coll_l[MAX_PATH];
+    snprintf(p_coll_d, sizeof(p_coll_d), "%s/Kvantum/Colloid/ColloidDark.svg", g_cfg);
+    snprintf(p_coll_l, sizeof(p_coll_l), "%s/Kvantum/Colloid/Colloid.svg", g_cfg);
+    bool has_colloid = file_exists(p_coll_d) || file_exists(p_coll_l);
 
     char esc_cur[256];
     json_escape(s->cursor_theme, esc_cur, sizeof(esc_cur));
     printf("{\"ok\":true,\"cursor\":\"%s\",\"cursorSize\":%d,"
            "\"xcursorSynced\":%s,\"gtk3Synced\":%s,\"gtk4Synced\":%s,\"gtkWrapper\":%s,"
-           "\"qt6Synced\":%s,\"kdeSynced\":%s,\"kvantumSynced\":%s,\"kvantumSvg\":%s,"
+           "\"qt6Synced\":%s,\"kdeSynced\":%s,\"kvantumSynced\":%s,\"kvantumSvg\":%s,\"kvantumColloid\":%s,"
            "\"zshSynced\":%s,\"starshipSynced\":%s,\"ezaSynced\":%s,\"batSynced\":%s,"
            "\"nvimSynced\":%s,\"yaziSynced\":%s,\"lazygitSynced\":%s,\"hasSnapshot\":%s,"
            "\"xsettingsdRunning\":%s,"
@@ -3000,6 +3041,7 @@ static void cmd_doctor(const Settings *s) {
            file_exists(p_kde) ? "true" : "false",
            file_exists(p_kv) ? "true" : "false",
            file_exists(p_kvsvg) ? "true" : "false",
+           has_colloid ? "true" : "false",
            file_exists(p_zsh) ? "true" : "false",
            file_exists(p_star) ? "true" : "false",
            file_exists(p_eza) ? "true" : "false",
