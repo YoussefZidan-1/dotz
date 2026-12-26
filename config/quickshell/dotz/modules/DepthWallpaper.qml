@@ -391,11 +391,8 @@ PanelWindow {
                         id: wItem
                         required property int index
                         readonly property var modelData: index < win.activeWidgets.length ? win.activeWidgets[index] : null
-                        readonly property bool isCavaW: !!modelData && String(modelData.type || "").indexOf("cava_") === 0
                         readonly property string activeEditId: win.draggingId !== "" ? win.draggingId : win.resizingId
-                        // Outside Edit Mode, live CAVA widgets render inside tight DepthCavaWindow surfaces
-                        // so the full-screen 1080p background surface stays static (0 swaps/s)!
-                        visible: !!modelData && (!isCavaW || Depth.editMode)
+                        visible: !!modelData
                         widget: modelData
                         uiScale: win.uiScale
                         opacity: (activeEditId !== "" && modelData && modelData.id !== activeEditId) ? 0.65 : 1.0
