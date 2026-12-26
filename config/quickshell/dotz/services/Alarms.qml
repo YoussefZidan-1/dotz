@@ -120,7 +120,6 @@ Singleton {
                 snoozeLabel: root.snoozeLabel,
                 items: items
             }, null, 2))
-            Quickshell.execDetached(["chmod", "600", root.storePath])
         } catch (e) {
             console.warn("dotz: failed saving alarms.json:", e)
         }

@@ -81,7 +81,6 @@ Singleton {
                 showSec: root.showSec,
                 styleIdx: root.styleIdx
             }, null, 2))
-            Quickshell.execDetached(["chmod", "600", root.prefsPath])
         } catch (e) {
             console.warn("dotz: failed saving clock.json:", e)
         }

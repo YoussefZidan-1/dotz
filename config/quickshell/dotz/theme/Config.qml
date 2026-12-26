@@ -91,7 +91,6 @@ Singleton {
         try {
             root._ignoreSelfWriteUntil = Date.now() + 800
             cfgFile.setText(JSON.stringify(root.overrides || ({}), null, 2))
-            Quickshell.execDetached(["chmod", "600", root.configPath])
         } catch (e) {
             console.warn("dotz: failed saving config.json:", e)
         }

@@ -107,7 +107,6 @@ Singleton {
         }, null, 2)
         try {
             storeFile.setText(payload)
-            Quickshell.execDetached(["chmod", "600", root.storePath])
         } catch (e) {
             console.warn("dotz: failed saving notifications.json:", e)
         }

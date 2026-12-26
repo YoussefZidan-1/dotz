@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Ensure all dotz state/config files are created owner-only (0600) from creation time
+# instead of spawning per-save `chmod 600` subprocesses.
+umask 0077
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SHELL_DIR="$(dirname "$SCRIPT_DIR")"
 

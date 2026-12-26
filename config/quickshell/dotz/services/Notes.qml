@@ -137,7 +137,6 @@ Singleton {
         }
         try {
             storeFile.setText(JSON.stringify({ nextId: root.nextId, items: items }, null, 2))
-            Quickshell.execDetached(["chmod", "600", root.storePath])
             root.lastSavedText = "SAVED " + Qt.formatTime(new Date(), "HH:mm")
         } catch (e) {
             console.warn("dotz: failed saving notes.json:", e)
