@@ -109,8 +109,8 @@ def main() -> int:
                 tabs = os.path.normpath(os.path.join(pdir, trel))
                 if not os.path.isfile(tabs):
                     continue
-                # Skip duplicate Mania built-in
-                if pid == "mania" and "mania-enhanced" in found:
+                real = os.path.realpath(tabs)
+                if any(os.path.realpath(v["path"]) == real for v in found.values()):
                     continue
                 tid = str(md.get("id") or pid)
                 entry = load_theme(tabs, tid, source)
