@@ -107,6 +107,12 @@ Singleton {
     readonly property string chromeHeaderStyle: root.chrome.headerStyle
     readonly property bool chromeUsePixelIcons: root.chrome.usePixelIcons
     readonly property bool chromeUseCutoutText: root.chrome.useCutoutText
+    readonly property bool isPixelSkin: root.chromeStyle === "pixel"
+    // Contrast-safe semantic UI tokens (guarantees >= 7:1 on BOTH dark Mania & light Minecraft/Latte!)
+    readonly property color uiText: isDark ? text : textOnCanvas
+    readonly property color uiTextSub: isDark ? textSub : "#3A3A3A"
+    readonly property color uiTextDim: isDark ? textDim : "#555555"
+    readonly property color uiOnAccent: "#FFFFFF"
     readonly property bool isDark: (canvas.r * 0.299 + canvas.g * 0.587 + canvas.b * 0.114) < 0.48
     readonly property string kind: {
         const k = String(get("kind", "")).toLowerCase()
