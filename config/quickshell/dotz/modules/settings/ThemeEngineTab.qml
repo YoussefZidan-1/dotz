@@ -153,15 +153,16 @@ Item {
                         }
 
                         Slant {
+                            id: wcagPill
                             readonly property real cr: ThemeEngine.lastContrast || 0
                             readonly property string grade: cr >= 7.0 ? "AAA" : (cr >= 4.5 ? "AA" : "LOW")
                             readonly property color gcol: cr >= 7.0 ? Theme.green : (cr >= 4.5 ? Theme.gold : Theme.red)
                             width: wcagTxt.implicitWidth + 14; height: 20; slant: 5
-                            fill: Qt.alpha(gcol, 0.22); borderColor: gcol; borderWidth: 1; shadowVisible: false
+                            fill: Qt.alpha(wcagPill.gcol, 0.22); borderColor: wcagPill.gcol; borderWidth: 1; shadowVisible: false
                             Text {
                                 id: wcagTxt; anchors.centerIn: parent
-                                text: cr > 0 ? ("WCAG " + cr.toFixed(1) + ":1 " + grade) : "WCAG —"
-                                color: gcol; font.family: Theme.uiMonoFamily; font.pixelSize: 9; font.bold: true
+                                text: wcagPill.cr > 0 ? ("WCAG " + wcagPill.cr.toFixed(1) + ":1 " + wcagPill.grade) : "WCAG —"
+                                color: wcagPill.gcol; font.family: Theme.uiMonoFamily; font.pixelSize: 9; font.bold: true
                             }
                         }
                     }
