@@ -11,12 +11,13 @@ import qs.services
 Item {
     id: win
 
-    readonly property real osdWidth: 388
-    width: osdWidth
-    height: 96
+    readonly property bool isTextOsd: ShellState.osdKind === "layout"
+    readonly property real meterWidth: 388
+    readonly property real pillWidth: Math.max(100, Math.min(220, layRow.implicitWidth + 56))
+    width: win.isTextOsd ? win.pillWidth : win.meterWidth
+    height: win.isTextOsd ? 46 : 96
     visible: ShellState.osdVisible || win.keepOpen
 
-    readonly property bool isTextOsd: ShellState.osdKind === "layout"
     readonly property color accent: ShellState.osdNote === "MUTED" ? Theme.red
         : (ShellState.osdKind === "volume" ? Theme.cyan : (ShellState.osdKind === "mic" ? Theme.green : Theme.gold))
     readonly property color underColor: ShellState.osdNote === "MUTED" ? Theme.red : Theme.crimson
@@ -86,8 +87,71 @@ Item {
         scale: win.cardScale
         transformOrigin: Item.Bottom
 
-        // Trailing crimson/red offset shadow layer
+        // Compact slanted pill for keyboard layout ("ENG" / "ARA" / "US")
+        Item {
+            visible: win.isTextOsd
+            anchors.fill: parent
+
+            Slant {
+                anchors.fill: parent
+                anchors.topMargin: 6
+                anchors.bottomMargin: 2
+                slant: 10
+                fill: Theme.crimson
+                shadowVisible: false
+                transform: Translate { x: 4; y: win.shadowY }
+            }
+
+            Slant {
+                anchors.fill: parent
+                anchors.topMargin: 2
+                anchors.bottomMargin: 6
+                slant: 10
+                fill: Theme.ink
+                borderColor: Theme.gold
+                borderWidth: 2
+                shadowVisible: false
+                padLeft: 14
+                padRight: 14
+                transform: Translate { y: win.cardY }
+
+                Row {
+                    id: layRow
+                    anchors.centerIn: parent
+                    spacing: 8
+
+                    // Crisp pure-QML mini keycap icon (zero missing-glyph dependency!)
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 14; height: 12; radius: 2
+                        color: "transparent"
+                        border.color: Theme.cyan
+                        border.width: 1.5
+                        Rectangle {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.top: parent.top; anchors.topMargin: 2
+                            width: 8; height: 4; radius: 1
+                            color: Theme.cyan
+                        }
+                    }
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: (ShellState.osdNote.length > 0 ? ShellState.osdNote : "KB").toUpperCase()
+                        color: Theme.gold
+                        font.family: Theme.monoFamily
+                        font.pixelSize: 15
+                        font.bold: true
+                        font.letterSpacing: 1.2
+                        textFormat: Text.PlainText
+                    }
+                }
+            }
+        }
+
+        // Trailing crimson/red offset shadow layer (full meter bar)
         Slant {
+            visible: !win.isTextOsd
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
@@ -99,8 +163,9 @@ Item {
             transform: Translate { x: 6; y: win.shadowY }
         }
 
-        // Solid black bar leading ahead of its shadow
+        // Solid black bar leading ahead of its shadow (full meter bar)
         Slant {
+            visible: !win.isTextOsd
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
@@ -122,12 +187,11 @@ Item {
 
                 PixelIcon {
                     readonly property bool isVol: ShellState.osdKind === "volume" || ShellState.osdKind === "mic"
-                    readonly property bool isLay: ShellState.osdKind === "layout"
                     readonly property bool isMuted: ShellState.osdNote === "MUTED"
-                    kind: isLay ? "gear" : (isVol ? (isMuted ? "muted" : "speaker") : "sun")
+                    kind: isVol ? (isMuted ? "muted" : "speaker") : "sun"
                     size: 28
                     level: ShellState.osdValue
-                    eclipse: (isVol || isLay) ? 0 : Math.max(0, Math.min(1, 1 - ShellState.osdValue))
+                    eclipse: isVol ? 0 : Math.max(0, Math.min(1, 1 - ShellState.osdValue))
                     biteColor: Theme.ink
                     color: isMuted ? Theme.red : (ShellState.osdKind === "mic" ? Theme.green : (isVol ? Theme.cyan : Theme.gold))
                     accentColor: isMuted ? Theme.crimson : (isVol ? Theme.cyanDeep : Theme.goldDeep)
@@ -139,8 +203,7 @@ Item {
 
                 CutoutText {
                     text: ShellState.osdKind === "volume" ? "VOLUME"
-                        : (ShellState.osdKind === "mic" ? "MICROPHONE"
-                        : (ShellState.osdKind === "layout" ? "KEYBOARD" : "BRIGHTNESS"))
+                        : (ShellState.osdKind === "mic" ? "MICROPHONE" : "BRIGHTNESS")
                     color: Theme.gold
                     bottomColor: Theme.goldDeep
                     outlineColor: Theme.ink
@@ -161,7 +224,6 @@ Item {
                 spacing: 14
 
                 BlockMeter {
-                    visible: !win.isTextOsd
                     anchors.verticalCenter: parent.verticalCenter
                     width: Math.max(120, parent.width - pctText.implicitWidth - 18)
                     height: 24
@@ -176,7 +238,7 @@ Item {
                     id: pctText
                     anchors.verticalCenter: parent.verticalCenter
                     text: ShellState.osdNote.length > 0 ? ShellState.osdNote : Math.round(ShellState.osdValue * 100) + "%"
-                    color: ShellState.osdNote === "MUTED" ? Theme.red : (win.isTextOsd ? Theme.gold : Theme.white)
+                    color: ShellState.osdNote === "MUTED" ? Theme.red : Theme.white
                     outlineColor: Theme.ink
                     shadowColor: Theme.ink
                     outlineWidth: 2

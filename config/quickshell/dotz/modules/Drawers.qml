@@ -86,8 +86,6 @@ PanelWindow {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: Config.osdBottomMargin
             anchors.horizontalCenter: parent.horizontalCenter
-            width: 388
-            height: 96
             active: drawersWin.showOsd
             sourceComponent: Osd {}
         }
