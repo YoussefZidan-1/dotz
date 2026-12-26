@@ -1,6 +1,5 @@
 import QtQuick
 import Quickshell
-import Quickshell.Hyprland
 import Quickshell.Services.UPower
 import Quickshell.Wayland
 import Quickshell.Widgets
@@ -43,41 +42,6 @@ Item {
         return out
     }
 
-    // App class -> icon lookup for live workspace hotbar slot icons!
-    readonly property var appIconMap: {
-        const map = ({})
-        const list = DesktopEntries.applications ? DesktopEntries.applications.values : []
-        for (let i = 0; i < list.length; i++) {
-            const e = list[i]
-            if (!e || !e.icon) continue
-            if (e.id) map[String(e.id).toLowerCase()] = String(e.icon)
-            if (e.startupClass) map[String(e.startupClass).toLowerCase()] = String(e.icon)
-            if (e.name) map[String(e.name).toLowerCase()] = String(e.icon)
-        }
-        return map
-    }
-
-    function wsAppIcon(wsId) {
-        const tls = Hyprland.toplevels ? Hyprland.toplevels.values : []
-        for (let i = 0; i < tls.length; i++) {
-            const t = tls[i]
-            if (t && t.workspace && t.workspace.id === wsId) {
-                const cls = String((t.lastIpcObject && t.lastIpcObject.class) || "").toLowerCase()
-                if (cls && root.appIconMap[cls]) return Quickshell.iconPath(root.appIconMap[cls], "")
-                for (const k in root.appIconMap) {
-                    if (cls && k.indexOf(cls) === 0) return Quickshell.iconPath(root.appIconMap[k], "")
-                }
-                return Quickshell.iconPath(cls, "")
-            }
-        }
-        return ""
-    }
-
-    function activeWindowTitle() {
-        const t = Hyprland.activeToplevel
-        return (t && t.title) ? String(t.title) : ""
-    }
-
     Variants {
         model: Quickshell.screens
         delegate: Component {
@@ -96,11 +60,7 @@ Item {
                 property bool peekOpen: false
                 readonly property bool revealed: !root.autoHide || peekOpen || root.controlOpen || ShellState.panel !== ""
 
-                readonly property int activeWsId: {
-                    const m = Hyprland.focusedMonitor
-                    if (m && m.activeWorkspace) return m.activeWorkspace.id
-                    return 1
-                }
+                readonly property int activeWsId: Workspaces.activeId
                 onActiveWsIdChanged: {
                     if (root.autoHide) {
                         hudWin.peekOpen = true
@@ -124,11 +84,7 @@ Item {
                 readonly property string wsStyle: String(Config.get("bar.workspaceStyle", "halfIcon"))
 
                 function hasWindows(wsId) {
-                    const list = Hyprland.workspaces ? Hyprland.workspaces.values : []
-                    for (let i = 0; i < list.length; i++) {
-                        if (list[i].id === wsId) return true
-                    }
-                    return false
+                    return Workspaces.hasWindows(wsId)
                 }
 
                 function componentFor(widgetId) {
@@ -184,12 +140,12 @@ Item {
 
                     // Held-item style Active Window Title above the XP bar!
                     Text {
-                        visible: root.showActiveTitle && root.activeWindowTitle().length > 0
+                        visible: root.showActiveTitle && Workspaces.activeTitle.length > 0
                         anchors.horizontalCenter: parent.horizontalCenter
                         width: Math.min(540, Math.max(120, implicitWidth))
                         horizontalAlignment: Text.AlignHCenter
                         elide: Text.ElideRight
-                        text: root.activeWindowTitle()
+                        text: Workspaces.activeTitle
                         color: "#FFFFFF"
                         style: Text.Raised
                         styleColor: "#222222"
@@ -316,12 +272,12 @@ Item {
                                 id: wsSlot
                                 required property int index
                                 readonly property int wsId: index + 1
-                                readonly property string iconUrl: root.wsAppIcon(wsId)
+                                readonly property string iconUrl: Workspaces.appIconFor(wsId)
                                 readonly property bool showIcon: iconUrl.length > 0 && (hudWin.wsStyle === "icon" || hudWin.wsStyle === "halfIcon" || hudWin.wsStyle === "numberIcon")
                                 readonly property bool showNum: !showIcon || hudWin.wsStyle === "number" || hudWin.wsStyle === "halfIcon" || hudWin.wsStyle === "numberIcon"
                                 width: 42; height: 42
                                 selected: hudWin.activeWsId === wsId
-                                onClicked: Compositor.focusWorkspace(wsId)
+                                onClicked: Workspaces.focus(wsId)
 
                                 IconImage {
                                     visible: wsSlot.showIcon
