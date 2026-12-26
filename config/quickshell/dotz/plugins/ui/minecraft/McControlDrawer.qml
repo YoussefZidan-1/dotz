@@ -12,6 +12,7 @@ PanelWindow {
     screen: ShellState.overlayScreen()
     anchors { top: true; bottom: true; left: true; right: true }
     color: "transparent"
+    exclusionMode: ExclusionMode.Ignore
     exclusiveZone: 0
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "dotz-minecraft-options"
