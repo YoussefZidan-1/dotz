@@ -46,6 +46,8 @@ Item {
     opacity: enabled ? 1 : 0.45
     z: elevated ? 5 : 0
 
+    readonly property bool isDarkCanvas: (Theme.canvas.r * 0.299 + Theme.canvas.g * 0.587 + Theme.canvas.b * 0.114) < 0.45
+
     // Solid black slanted bar anchored to the bottom so the text breaks out ABOVE it
     Slant {
         id: bar
@@ -55,8 +57,8 @@ Item {
         height: root.effectiveBarH
         slant: root.slant
         fill: root.faceColor
-        borderColor: Theme.ink
-        borderWidth: 0
+        borderColor: root.elevated ? Theme.gold : (root.isDarkCanvas ? Qt.alpha(Theme.muted, 0.38) : Theme.ink)
+        borderWidth: (root.isDarkCanvas || root.elevated) ? 1.5 : 0
         shadowVisible: root.showUnderbar
         shadowColor: root.underColor
         shadowX: root.shadowSize

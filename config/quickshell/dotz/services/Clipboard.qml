@@ -21,6 +21,10 @@ Singleton {
     property string lastText: ""
     property int pendingPreviewId: -1
     property var unlockedIds: ({})    // id -> true (RAM only, wiped on close!)
+    property var unlockedTexts: ({})  // id -> decrypted plaintext (RAM only, wiped on close!)
+    property var failedPreviewIds: ({})
+    property string _entropyPool: ""
+    property string _lastSecretCopied: ""
     property int unlockVersion: 0
 
     readonly property string storeDir: (Quickshell.env("XDG_DATA_HOME") || (Quickshell.env("HOME") + "/.local/share")) + "/dotz"
@@ -31,9 +35,48 @@ Singleton {
     property alias model: clipModel
     ListModel { id: clipModel }
 
-    // Delegated to pure-JS utils/crypto.js (FIPS 180-4 SHA-256 + 128-bit salt)
+    // Delegated to pure-JS utils/crypto.js (FIPS 180-4 SHA-256 + stretched KDF + CTR-MAC cipher)
     function sha256(str) { return Crypto.sha256(str) }
-    function randomSalt() { return Crypto.randomSalt() }
+    function stretchKey(pw, salt) { return Crypto.stretchKey(pw, salt, 2000) }
+    function randomSalt() {
+        const chunk = root._entropyPool.length >= 32 ? root._entropyPool.slice(0, 32) : ""
+        if (chunk.length === 32) root._entropyPool = root._entropyPool.slice(32)
+        if (root._entropyPool.length < 64 && !rngProc.running) rngProc.running = true
+        return Crypto.randomSalt(chunk)
+    }
+
+    // Seed CSPRNG pool from /dev/urandom asynchronously
+    Process {
+        id: rngProc
+        command: ["od", "-An", "-tx1", "-N", "128", "/dev/urandom"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const hex = (this.text || "").replace(/[^0-9a-f]/gi, "").toLowerCase()
+                if (hex.length >= 32) root._entropyPool += hex
+            }
+        }
+    }
+
+    // Pipe copied text to wl-copy via env->stdin so secrets never appear in /proc/<pid>/cmdline.
+    Process {
+        id: copyProc
+        property string pendingText: ""
+        environment: ({ DOTZ_CLIP_TEXT: pendingText })
+        command: ["sh", "-c", "printf '%s' \"$DOTZ_CLIP_TEXT\" | exec wl-copy"]
+        onExited: { copyProc.pendingText = "" }
+    }
+
+    Timer {
+        id: secretClearTimer
+        interval: Math.max(5000, Config.clipboardSecretClearMs)
+        onTriggered: {
+            if (root._lastSecretCopied.length > 0 && root.lastText === root._lastSecretCopied) {
+                root._lastSecretCopied = ""
+                root.lastText = ""
+                Quickshell.execDetached(["wl-copy", "--clear"])
+            }
+        }
+    }
 
     FileView {
         id: storeFile
@@ -85,14 +128,32 @@ Singleton {
                         clipModel.setProperty(idx, "previewPath", path)
                         root.persist()
                     }
+                } else if (id >= 0) {
+                    root.failedPreviewIds[id] = true
                 }
                 root.pumpPreviewQueue()
             }
         }
+        onExited: (code) => {
+            if (code !== 0 && root.pendingPreviewId >= 0) {
+                root.failedPreviewIds[root.pendingPreviewId] = true
+                root.pendingPreviewId = -1
+            }
+            if (!previewProc.running && root.previewQueue.length > 0) {
+                previewPumpTimer.restart()
+            }
+        }
+    }
+
+    Timer {
+        id: previewPumpTimer
+        interval: 250
+        onTriggered: root.pumpPreviewQueue()
     }
 
     Component.onCompleted: {
         Quickshell.execDetached(["mkdir", "-p", root.storeDir])
+        if (!rngProc.running) rngProc.running = true
         if (!root.loaded) root.loadFromDisk()
         if (!readProc.running) readProc.running = true
     }
@@ -135,7 +196,12 @@ Singleton {
                 const locked = !!it.locked && String(it.lockHash || "").length > 0
                 clipModel.append({
                     id: id,
-                    text: txt,
+                    text: locked ? "" : txt,
+                    cipherHex: String(it.cipherHex || ""),
+                    cipherNonce: String(it.cipherNonce || ""),
+                    cipherMac: String(it.cipherMac || ""),
+                    kdfRounds: Number(it.kdfRounds) || 0,
+                    legacyText: (locked && !it.cipherHex && txt.length > 0) ? txt : "",
                     stamp: String(it.stamp || ""),
                     isUrl: urlFlag,
                     domain: String(it.domain || (urlFlag ? root.extractDomain(txt) : "")),
@@ -145,7 +211,7 @@ Singleton {
                     lockSalt: String(it.lockSalt || ""),
                     lockHash: String(it.lockHash || "")
                 })
-                if (urlFlag && !locked && (prev.length === 0 || !prev.endsWith("-v3.png")) && root.previewQueue.length < 40) {
+                if (Config.clipboardLinkPreviews && urlFlag && !locked && (prev.length === 0 || !prev.endsWith("-v3.png")) && root.previewQueue.length < 40) {
                     root.previewQueue.push({ id: id, url: txt.trim() })
                 }
             }
@@ -161,22 +227,27 @@ Singleton {
         const items = []
         for (let i = 0; i < clipModel.count; i++) {
             const r = clipModel.get(i)
+            const locked = !!r.locked
             items.push({
                 id: r.id,
-                text: r.text,
+                text: locked ? (r.cipherHex ? "" : String(r.legacyText || "")) : r.text,
+                cipherHex: locked ? String(r.cipherHex || "") : "",
+                cipherNonce: locked ? String(r.cipherNonce || "") : "",
+                cipherMac: locked ? String(r.cipherMac || "") : "",
+                kdfRounds: locked ? (Number(r.kdfRounds) || 0) : 0,
                 stamp: r.stamp,
                 isUrl: r.isUrl,
                 domain: r.domain,
                 previewPath: r.previewPath,
                 favorite: !!r.favorite,
-                locked: !!r.locked,
+                locked: locked,
                 lockSalt: String(r.lockSalt || ""),
                 lockHash: String(r.lockHash || "")
             })
         }
         try {
-            Quickshell.execDetached(["mkdir", "-p", root.storeDir])
             storeFile.setText(JSON.stringify({ nextId: root.nextId, items: items }, null, 2))
+            Quickshell.execDetached(["chmod", "600", root.storePath])
         } catch (e) {
             console.warn("dotz: failed saving clipboard.json:", e)
         }
@@ -193,8 +264,13 @@ Singleton {
         return !!root.unlockedIds[String(id)]
     }
 
+    function unlockedText(id) {
+        return root.unlockedTexts[String(id)] || ""
+    }
+
     function lockAll() {
         root.unlockedIds = ({})
+        root.unlockedTexts = ({})
         root.unlockVersion++
     }
 
@@ -202,33 +278,88 @@ Singleton {
         const idx = indexOfId(id)
         const pw = String(password || "")
         if (idx < 0 || pw.length === 0) return false
+        const r = clipModel.get(idx)
+        const plain = r.locked ? (root.unlockedTexts[String(id)] || String(r.legacyText || "")) : String(r.text || "")
         const salt = root.randomSalt()
-        const hash = root.sha256(salt + ":" + pw)
+        const nonce = root.randomSalt()
+        const keyHex = root.stretchKey(pw, salt)
+        const enc = Crypto.encryptText(plain, keyHex, nonce)
+        const verifier = root.sha256("verify:" + keyHex)
+        clipModel.setProperty(idx, "text", "")
+        clipModel.setProperty(idx, "legacyText", "")
+        clipModel.setProperty(idx, "cipherHex", enc.cipherHex)
+        clipModel.setProperty(idx, "cipherNonce", nonce)
+        clipModel.setProperty(idx, "cipherMac", enc.macHex)
+        clipModel.setProperty(idx, "kdfRounds", 2000)
         clipModel.setProperty(idx, "favorite", true)   // auto-save locked items in Favorites forever!
         clipModel.setProperty(idx, "locked", true)
         clipModel.setProperty(idx, "lockSalt", salt)
-        clipModel.setProperty(idx, "lockHash", hash)
+        clipModel.setProperty(idx, "lockHash", verifier)
         const nextMap = Object.assign({}, root.unlockedIds)
+        const nextTxt = Object.assign({}, root.unlockedTexts)
         delete nextMap[String(id)]
+        delete nextTxt[String(id)]
         root.unlockedIds = nextMap
+        root.unlockedTexts = nextTxt
         root.unlockVersion++
         root.persist()
         return true
     }
 
+    function _deriveAndVerify(r, password) {
+        if (!r || !r.locked || !r.lockHash) return { ok: true, keyHex: "", legacy: false }
+        const salt = String(r.lockSalt || "")
+        const pw = String(password || "")
+        const rounds = Number(r.kdfRounds) || 0
+        if (rounds > 0) {
+            const keyHex = Crypto.stretchKey(pw, salt, rounds)
+            return { ok: root.sha256("verify:" + keyHex) === String(r.lockHash), keyHex: keyHex, legacy: false }
+        }
+        // Legacy single-round SHA-256 verification (auto-migrated on unlock!)
+        const ok = root.sha256(salt + ":" + pw) === String(r.lockHash)
+        return { ok: ok, keyHex: "", legacy: true }
+    }
+
     function verifyPassword(id, password) {
         const idx = indexOfId(id)
         if (idx < 0) return false
-        const r = clipModel.get(idx)
-        if (!r.locked || !r.lockHash) return true
-        return root.sha256(String(r.lockSalt || "") + ":" + String(password || "")) === String(r.lockHash)
+        return root._deriveAndVerify(clipModel.get(idx), password).ok
     }
 
     function unlockForSession(id, password) {
-        if (!root.verifyPassword(id, password)) return false
+        const idx = indexOfId(id)
+        if (idx < 0) return false
+        const r = clipModel.get(idx)
+        const res = root._deriveAndVerify(r, password)
+        if (!res.ok) return false
+        let plain = ""
+        if (r.cipherHex) {
+            const dec = Crypto.decryptText(r.cipherHex, res.keyHex, r.cipherNonce, r.cipherMac)
+            if (dec === null) return false
+            plain = dec
+        } else {
+            plain = String(r.legacyText || r.text || "")
+            // Transparently upgrade legacy plaintext vault entry to encrypted format!
+            const salt = root.randomSalt()
+            const nonce = root.randomSalt()
+            const keyHex = root.stretchKey(password, salt)
+            const enc = Crypto.encryptText(plain, keyHex, nonce)
+            clipModel.setProperty(idx, "text", "")
+            clipModel.setProperty(idx, "legacyText", "")
+            clipModel.setProperty(idx, "cipherHex", enc.cipherHex)
+            clipModel.setProperty(idx, "cipherNonce", nonce)
+            clipModel.setProperty(idx, "cipherMac", enc.macHex)
+            clipModel.setProperty(idx, "kdfRounds", 2000)
+            clipModel.setProperty(idx, "lockSalt", salt)
+            clipModel.setProperty(idx, "lockHash", root.sha256("verify:" + keyHex))
+            root.persist()
+        }
         const nextMap = Object.assign({}, root.unlockedIds)
+        const nextTxt = Object.assign({}, root.unlockedTexts)
         nextMap[String(id)] = true
+        nextTxt[String(id)] = plain
         root.unlockedIds = nextMap
+        root.unlockedTexts = nextTxt
         root.unlockVersion++
         return true
     }
@@ -237,13 +368,31 @@ Singleton {
         const idx = indexOfId(id)
         if (idx < 0) return false
         const r = clipModel.get(idx)
-        if (r.locked && !root.isUnlocked(id) && !root.verifyPassword(id, password)) return false
+        let plain = ""
+        if (r.locked) {
+            if (root.isUnlocked(id)) {
+                plain = root.unlockedTexts[String(id)] || String(r.legacyText || "")
+            } else {
+                const res = root._deriveAndVerify(r, password)
+                if (!res.ok) return false
+                plain = r.cipherHex ? (Crypto.decryptText(r.cipherHex, res.keyHex, r.cipherNonce, r.cipherMac) || "") : String(r.legacyText || r.text || "")
+            }
+        }
+        clipModel.setProperty(idx, "text", plain)
+        clipModel.setProperty(idx, "legacyText", "")
+        clipModel.setProperty(idx, "cipherHex", "")
+        clipModel.setProperty(idx, "cipherNonce", "")
+        clipModel.setProperty(idx, "cipherMac", "")
+        clipModel.setProperty(idx, "kdfRounds", 0)
         clipModel.setProperty(idx, "locked", false)
         clipModel.setProperty(idx, "lockSalt", "")
         clipModel.setProperty(idx, "lockHash", "")
         const nextMap = Object.assign({}, root.unlockedIds)
+        const nextTxt = Object.assign({}, root.unlockedTexts)
         delete nextMap[String(id)]
+        delete nextTxt[String(id)]
         root.unlockedIds = nextMap
+        root.unlockedTexts = nextTxt
         root.unlockVersion++
         root.persist()
         return true
@@ -260,7 +409,7 @@ Singleton {
     }
 
     function pumpPreviewQueue() {
-        if (previewProc.running || root.previewQueue.length === 0) return
+        if (!Config.clipboardLinkPreviews || previewProc.running || root.previewQueue.length === 0) return
         const job = root.previewQueue.shift()
         if (!job) return
         root.pendingPreviewId = job.id
@@ -269,12 +418,13 @@ Singleton {
     }
 
     function refreshMissingPreviews() {
+        if (!Config.clipboardLinkPreviews) return
         const queued = ({})
         for (let q = 0; q < root.previewQueue.length; q++) queued[root.previewQueue[q].id] = true
         for (let i = 0; i < clipModel.count && root.previewQueue.length < 40; i++) {
             const r = clipModel.get(i)
             const prev = String(r.previewPath || "")
-            if (r.isUrl && !r.locked && !queued[r.id] && (prev.length === 0 || !prev.endsWith("-v3.png"))) {
+            if (r.isUrl && !r.locked && !queued[r.id] && !root.failedPreviewIds[r.id] && (prev.length === 0 || !prev.endsWith("-v3.png"))) {
                 root.previewQueue.push({ id: r.id, url: String(r.text || "").trim() })
             }
         }
@@ -311,7 +461,12 @@ Singleton {
         const dom = urlFlag ? root.extractDomain(txt) : ""
         clipModel.insert(0, {
             id: id,
-            text: txt,
+            text: existingLocked ? "" : txt,
+            cipherHex: "",
+            cipherNonce: "",
+            cipherMac: "",
+            kdfRounds: 0,
+            legacyText: "",
             stamp: root.formatStamp(new Date()),
             isUrl: urlFlag,
             domain: dom,
@@ -341,10 +496,16 @@ Singleton {
         const s = String(txt || "")
         if (s.length === 0) return
         root.lastText = s
-        Quickshell.execDetached(["wl-copy", "--", s])
+        if (copyProc.running) copyProc.running = false
+        copyProc.pendingText = s
+        copyProc.running = true
         if (isSecret) {
-            Notifs.pushTest("VAULT", "COPIED SECRET", "Copied to clipboard (hidden).", 1)
+            root._lastSecretCopied = s
+            secretClearTimer.restart()
+            Notifs.pushTest("VAULT", "COPIED SECRET", "Copied to clipboard (auto-clears in " + Math.round(Config.clipboardSecretClearMs / 1000) + "s).", 1)
         } else if (label) {
+            secretClearTimer.stop()
+            root._lastSecretCopied = ""
             Notifs.pushTest("COPIED", label, s.length > 72 ? s.slice(0, 72) + "..." : s, 1)
         }
     }

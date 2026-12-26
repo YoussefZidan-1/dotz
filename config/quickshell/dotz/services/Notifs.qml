@@ -20,6 +20,7 @@ Singleton {
 
     readonly property string storeDir: (Quickshell.env("XDG_DATA_HOME") || (Quickshell.env("HOME") + "/.local/share")) + "/dotz"
     readonly property string storePath: storeDir + "/notifications.json"
+    readonly property int maxHistory: 200
 
     property alias activeModel: activeModel
     property alias historyModel: historyModel
@@ -100,8 +101,8 @@ Singleton {
             items: items
         }, null, 2)
         try {
-            Quickshell.execDetached(["mkdir", "-p", root.storeDir])
             storeFile.setText(payload)
+            Quickshell.execDetached(["chmod", "600", root.storePath])
         } catch (e) {
             console.warn("dotz: failed saving notifications.json:", e)
         }
@@ -127,10 +128,13 @@ Singleton {
             }
             root.mockActions[uid] = actionList
 
-            const now = Qt.formatTime(new Date(), "HH:mm")
-            const timeoutSec = (n.expireTimeout && n.expireTimeout > 0)
-                ? Math.min(15, Math.max(2, n.expireTimeout))
-                : 5
+            const now = Qt.formatDate(new Date(), "MMM d") + " " + Qt.formatTime(new Date(), "HH:mm")
+            // Freedesktop spec / Quickshell reports expireTimeout in milliseconds (> 100) or seconds.
+            let timeoutSec = 5
+            if (n.expireTimeout && n.expireTimeout > 0) {
+                const rawTimeout = n.expireTimeout > 100 ? (n.expireTimeout / 1000.0) : n.expireTimeout
+                timeoutSec = Math.min(15, Math.max(2, rawTimeout))
+            }
 
             const rec = {
                 uid: uid,
@@ -163,13 +167,16 @@ Singleton {
             urgency: rec.urgency,
             timestamp: rec.timestamp
         })
-        root.unreadCount++
+        while (historyModel.count > root.maxHistory) {
+            historyModel.remove(historyModel.count - 1)
+        }
+        if (ShellState.panel !== "notifications") root.unreadCount++
         root.persist()
     }
 
     function pushTest(appName, summary, body, urgency) {
         const uid = root.nextUid++
-        const now = Qt.formatTime(new Date(), "HH:mm")
+        const now = Qt.formatDate(new Date(), "MMM d") + " " + Qt.formatTime(new Date(), "HH:mm")
         root.mockActions[uid] = [{ text: "NICE!", idx: 0 }]
 
         const rec = {

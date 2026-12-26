@@ -6,10 +6,13 @@ site apple-touch-icon -> og:image -> largest icon -> /favicon.ico -> Google s2/f
 import hashlib
 import html
 import io
+import ipaddress
 import os
 import re
+import socket
 import ssl
 import sys
+import time
 import urllib.parse
 import urllib.request
 
@@ -36,12 +39,109 @@ def normalize_url(raw: str) -> str:
     return u
 
 
+CACHE_MAX_FILES = 400
+CACHE_MAX_BYTES = 50 * 1024 * 1024
+CACHE_MAX_AGE_SEC = 30 * 24 * 3600
+SENSITIVE_QUERY_RE = re.compile(
+    r"(?:^|&)(?:token|access_token|auth|api_key|apikey|key|secret|password|passwd|session|sid|sig|signature|code|jwt|bearer|reset|verify|nonce)=",
+    re.IGNORECASE,
+)
+
+
+def is_public_ip(ip_str: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(ip_str)
+    except ValueError:
+        return False
+    return ip.is_global and not (
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+    )
+
+
 def safe_url(u: str) -> bool:
     try:
         p = urllib.parse.urlparse(u)
-        return p.scheme in ("http", "https") and bool(p.netloc)
+        if p.scheme not in ("http", "https") or not p.netloc:
+            return False
+        host = (p.hostname or "").strip().lower()
+        if not host or host in ("localhost",) or host.endswith((".local", ".internal", ".lan")):
+            return False
+        # Block literal private/loopback IPs without DNS lookup.
+        try:
+            ipaddress.ip_address(host)
+            if not is_public_ip(host):
+                return False
+        except ValueError:
+            pass
+        # Resolve DNS and verify every returned IP is globally routable (SSRF guard).
+        infos = socket.getaddrinfo(host, p.port or (443 if p.scheme == "https" else 80), type=socket.SOCK_STREAM)
+        if not infos:
+            return False
+        for info in infos:
+            if not is_public_ip(info[4][0]):
+                return False
+        return True
     except Exception:
         return False
+
+
+def has_sensitive_query(u: str) -> bool:
+    try:
+        q = urllib.parse.urlparse(u).query
+        return bool(q and SENSITIVE_QUERY_RE.search(q))
+    except Exception:
+        return False
+
+
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not safe_url(newurl):
+            raise urllib.error.URLError("blocked non-public redirect target")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_OPENER = urllib.request.build_opener(
+    urllib.request.HTTPSHandler(context=SSL_CTX),
+    _SafeRedirectHandler(),
+)
+
+
+def prune_cache(cache_dir: str) -> None:
+    try:
+        now = time.time()
+        entries = []
+        total = 0
+        for name in os.listdir(cache_dir):
+            p = os.path.join(cache_dir, name)
+            if not os.path.isfile(p):
+                continue
+            try:
+                st = os.stat(p)
+            except OSError:
+                continue
+            if now - st.st_mtime > CACHE_MAX_AGE_SEC:
+                try:
+                    os.remove(p)
+                    continue
+                except OSError:
+                    pass
+            entries.append((st.st_mtime, st.st_size, p))
+            total += st.st_size
+        entries.sort()
+        while entries and (len(entries) > CACHE_MAX_FILES or total > CACHE_MAX_BYTES):
+            _, sz, p = entries.pop(0)
+            try:
+                os.remove(p)
+                total -= sz
+            except OSError:
+                pass
+    except Exception:
+        pass
 
 
 def save_crisp_png(img_data: bytes, out_path: str) -> bool:
@@ -96,7 +196,7 @@ def download_head_checked(url: str):
             "Accept-Language": "en-US,en;q=0.8",
         },
     )
-    with urllib.request.urlopen(req, timeout=TIMEOUT, context=SSL_CTX) as resp:
+    with _OPENER.open(req, timeout=TIMEOUT) as resp:
         ctype = (resp.headers.get("Content-Type") or "").lower()
         limit = MAX_IMG if ctype.startswith("image/") else MAX_HTML
         data = resp.read(limit)
@@ -108,7 +208,7 @@ def download_image(url: str):
         url,
         headers={"User-Agent": UA, "Accept": "image/avif,image/webp,image/png,image/*,*/*;q=0.8"},
     )
-    with urllib.request.urlopen(req, timeout=TIMEOUT, context=SSL_CTX) as resp:
+    with _OPENER.open(req, timeout=TIMEOUT) as resp:
         ctype = (resp.headers.get("Content-Type") or "").lower()
         if ctype and ("html" in ctype or "svg" in ctype or "json" in ctype):
             return None
@@ -225,10 +325,12 @@ def image_area(img_data: bytes) -> int:
 
 
 def main():
+    if os.environ.get("DOTZ_LINK_PREVIEW_DISABLE") == "1":
+        return
     if len(sys.argv) < 2:
         return
     url = normalize_url(sys.argv[1])
-    if not safe_url(url):
+    if has_sensitive_query(url) or not safe_url(url):
         return
 
     cache_dir = os.path.join(
@@ -284,6 +386,7 @@ def main():
             continue
 
     if best_data and save_crisp_png(best_data, out_path):
+        prune_cache(cache_dir)
         print(out_path)
 
 

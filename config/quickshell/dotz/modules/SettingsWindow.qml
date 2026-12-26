@@ -53,11 +53,11 @@ FloatingWindow {
         { id: "performance", label: "PERFORMANCE", icon: "power" }
     ]
 
-    // Curated catalog of 21 verified pure color-only palettes (matching theme/themes/*.json)
+    // Curated catalog of 22 verified pure color-only palettes (matching theme/themes/*.json)
     readonly property var themeCatalog: [
         { id: "mania",                name: "Mania Classic",        kind: "light", desc: "Authentic golden Mania",  c: "#F8D000", s: "#0B1240", b: "#0028D8", g: "#F8E000", a: "#D81800", y: "#28D8FF", t: "#000000" },
         { id: "mania-enhanced",       name: "Mania Enhanced",       kind: "dark",  desc: "Full Mania, zero strain", c: "#161D3A", s: "#111730", b: "#2149C9", g: "#EBC846", a: "#D93E32", y: "#48CBF2", t: "#E8EEF8" },
-        { id: "mania-night",          name: "Mania Night",          kind: "dark",  desc: "Softer low-glare Mania",  c: "#D4AE22", s: "#0E1430", b: "#1A44B8", g: "#E6C83A", a: "#CC3022", y: "#48C4E8", t: "#0A0C16" },
+        { id: "mania-night",          name: "Mania Night",          kind: "light", desc: "Softer low-glare Mania",  c: "#D4AE22", s: "#0E1430", b: "#1A44B8", g: "#E6C83A", a: "#CC3022", y: "#48C4E8", t: "#0A0C16" },
         { id: "tokyo-night",          name: "Tokyo Night",          kind: "dark",  desc: "Neon dusk indigo",        c: "#1A1B26", s: "#1F2335", b: "#3D59A1", g: "#E0AF68", a: "#DB4B4B", y: "#7DCFFF", t: "#C0CAF5" },
         { id: "tokyo-storm",          name: "Tokyo Storm",          kind: "dark",  desc: "Slate midnight blue",     c: "#24283B", s: "#1F2335", b: "#3D59A1", g: "#E0AF68", a: "#DB4B4B", y: "#7DCFFF", t: "#C0CAF5" },
         { id: "catppuccin-mocha",     name: "Catppuccin Mocha",     kind: "dark",  desc: "Cozy pastel dark",        c: "#1E1E2E", s: "#181825", b: "#4D6AB3", g: "#F9E2AF", a: "#D95D7A", y: "#89DCEB", t: "#CDD6F4" },
@@ -190,9 +190,10 @@ FloatingWindow {
         id: wallScan
         command: [
             "sh", "-c",
-            "for d in \"" + win.shellWallDir + "\" \"" + win.userWallDir + "\"; do " +
+            "for d in \"$1\" \"$2\"; do " +
             "[ -d \"$d\" ] && find \"$d\" -maxdepth 1 -type f \\( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \\) ! -iname '*.fg.png' ! -iname '*_fg.png' ! -iname '*-fg.png'; " +
-            "done | sort -u"
+            "done | sort -u",
+            "sh", win.shellWallDir, win.userWallDir
         ]
         stdout: StdioCollector {
             onStreamFinished: {
@@ -248,7 +249,7 @@ FloatingWindow {
                 text: sr.title
                 elide: Text.ElideRight
                 color: Theme.white
-                font.family: "JetBrainsMono Nerd Font"
+                font.family: Theme.uiMonoFamily
                 font.pixelSize: 13
                 font.bold: true
             }
@@ -258,7 +259,7 @@ FloatingWindow {
                 text: sr.desc
                 wrapMode: Text.Wrap
                 color: Theme.textSub
-                font.family: "JetBrainsMono Nerd Font"
+                font.family: Theme.uiMonoFamily
                 font.pixelSize: 11
             }
         }
@@ -346,7 +347,7 @@ FloatingWindow {
                 anchors.centerIn: parent
                 text: (Number.isInteger(st.step) ? Math.round(st.value) : st.value.toFixed(2)) + st.suffix
                 color: Theme.gold
-                font.family: "JetBrainsMono Nerd Font"
+                font.family: Theme.uiMonoFamily
                 font.pixelSize: 11
                 font.bold: true
             }
@@ -516,7 +517,7 @@ FloatingWindow {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: String(win.themeCatalog.length)
                                 color: navBtn.active ? Theme.gold : Theme.textSub
-                                font.family: "JetBrainsMono Nerd Font"
+                                font.family: Theme.uiMonoFamily
                                 font.pixelSize: 10
                                 font.bold: true
                             }
@@ -569,7 +570,7 @@ FloatingWindow {
                                 text: Theme.name.toUpperCase()
                                 elide: Text.ElideRight
                                 color: Theme.gold
-                                font.family: "JetBrainsMono Nerd Font"
+                                font.family: Theme.uiMonoFamily
                                 font.pixelSize: 10
                                 font.bold: true
                             }
@@ -603,7 +604,7 @@ FloatingWindow {
                         horizontalAlignment: Text.AlignHCenter
                         text: "SUPER + SHIFT + E  •  CTRL+F"
                         color: Theme.textSub
-                        font.family: "JetBrainsMono Nerd Font"
+                        font.family: Theme.uiMonoFamily
                         font.pixelSize: 10
                     }
                 }
@@ -633,7 +634,7 @@ FloatingWindow {
                         anchors.verticalCenter: parent.verticalCenter
                         text: ">"
                         color: Theme.gold
-                        font.family: "JetBrainsMono Nerd Font"
+                        font.family: Theme.uiMonoFamily
                         font.pixelSize: 14
                         font.bold: true
                     }
@@ -650,7 +651,7 @@ FloatingWindow {
                             color: Theme.white
                             selectionColor: Theme.blue
                             selectedTextColor: Theme.gold
-                            font.family: "JetBrainsMono Nerd Font"
+                            font.family: Theme.uiMonoFamily
                             font.pixelSize: 12
                             onTextChanged: win.searchQuery = text
                         }
@@ -662,7 +663,7 @@ FloatingWindow {
                                 ? "Search " + win.themeCatalog.length + " color themes (e.g. mania, tokyo, mocha, light)..."
                                 : "Search settings or jump to any tab (Ctrl+F)..."
                             color: Theme.textPlaceholder
-                            font.family: "JetBrainsMono Nerd Font"
+                            font.family: Theme.uiMonoFamily
                             font.pixelSize: 11
                             elide: Text.ElideRight
                             width: parent.width
@@ -675,7 +676,7 @@ FloatingWindow {
                         width: 22; height: 22
                         color: clrM.containsMouse ? Theme.red : Theme.tagFill
                         border.color: Theme.ink; border.width: 1
-                        Text { anchors.centerIn: parent; text: "X"; color: Theme.white; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10; font.bold: true }
+                        Text { anchors.centerIn: parent; text: "X"; color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
                         MouseArea {
                             id: clrM
                             anchors.fill: parent
@@ -702,7 +703,7 @@ FloatingWindow {
                         anchors.centerIn: parent
                         text: win.savedFlash ? "SAVED!" : "AUTO-SAVE"
                         color: win.savedFlash ? Theme.white : Theme.textSub
-                        font.family: "JetBrainsMono Nerd Font"
+                        font.family: Theme.uiMonoFamily
                         font.pixelSize: 10
                         font.bold: true
                     }
@@ -741,7 +742,7 @@ FloatingWindow {
                             visible: win.globalMatches.length === 0
                             text: "No matching settings found. Try \"theme\", \"clock\", \"motion\", \"emoji\", or \"fps\"."
                             color: Theme.textSub
-                            font.family: "JetBrainsMono Nerd Font"
+                            font.family: Theme.uiMonoFamily
                             font.pixelSize: 11
                         }
                         Repeater {
@@ -765,14 +766,14 @@ FloatingWindow {
                                         Text {
                                             text: sRow.modelData.title
                                             color: Theme.gold
-                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.family: Theme.uiMonoFamily
                                             font.pixelSize: 12; font.bold: true
                                         }
                                         Text {
                                             width: parent.width; elide: Text.ElideRight
                                             text: sRow.modelData.desc
                                             color: Theme.textSub
-                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.family: Theme.uiMonoFamily
                                             font.pixelSize: 10
                                         }
                                     }
@@ -785,7 +786,7 @@ FloatingWindow {
                                             anchors.centerIn: parent
                                             text: sRow.modelData.section.toUpperCase()
                                             color: Theme.white
-                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.family: Theme.uiMonoFamily
                                             font.pixelSize: 10; font.bold: true
                                         }
                                     }
@@ -875,7 +876,7 @@ FloatingWindow {
                                     leftPadding: 8
                                     text: "Pure color swaps — instant live reload, zero restart."
                                     color: Theme.textOnCanvas
-                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.family: Theme.uiMonoFamily
                                     font.pixelSize: 11
                                     visible: thCol.width >= 600
                                 }
@@ -887,7 +888,7 @@ FloatingWindow {
                                 Text {
                                     text: "No themes match \"" + win.searchQuery + "\"."
                                     color: Theme.textSub
-                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.family: Theme.uiMonoFamily
                                     font.pixelSize: 12
                                 }
                             }
@@ -983,7 +984,7 @@ FloatingWindow {
                                                     anchors.centerIn: parent
                                                     text: "ACTIVE"
                                                     color: Theme.ink
-                                                    font.family: "JetBrainsMono Nerd Font"
+                                                    font.family: Theme.uiMonoFamily
                                                     font.pixelSize: 10
                                                     font.bold: true
                                                 }
@@ -1006,7 +1007,7 @@ FloatingWindow {
                                                     text: tCard.modelData.name
                                                     elide: Text.ElideRight
                                                     color: tCard.isActive ? Theme.gold : Theme.white
-                                                    font.family: "JetBrainsMono Nerd Font"
+                                                    font.family: Theme.uiMonoFamily
                                                     font.pixelSize: 12
                                                     font.bold: true
                                                 }
@@ -1015,7 +1016,7 @@ FloatingWindow {
                                                     horizontalAlignment: Text.AlignRight
                                                     text: tCard.modelData.kind.toUpperCase()
                                                     color: tCard.modelData.kind === "light" ? Theme.gold : Theme.cyan
-                                                    font.family: "JetBrainsMono Nerd Font"
+                                                    font.family: Theme.uiMonoFamily
                                                     font.pixelSize: 10
                                                 }
                                             }
@@ -1024,7 +1025,7 @@ FloatingWindow {
                                                 elide: Text.ElideRight
                                                 text: tCard.modelData.desc
                                                 color: Theme.textSub
-                                                font.family: "JetBrainsMono Nerd Font"
+                                                font.family: Theme.uiMonoFamily
                                                 font.pixelSize: 10
                                             }
                                         }
@@ -1046,7 +1047,7 @@ FloatingWindow {
                                     wrapMode: Text.Wrap
                                     text: "Want your own palette? Copy any file in theme/themes/ (e.g. tokyo-night.json) to <name>.json and launch with DOTZ_THEME=<name>. All 50 color tokens hot-reload live."
                                     color: Theme.textSub
-                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.family: Theme.uiMonoFamily
                                     font.pixelSize: 11
                                 }
                             }
@@ -1388,7 +1389,7 @@ FloatingWindow {
                                 Text {
                                     visible: win.wallpaperList.length === 0
                                     text: "No images found in wallpapers/ or ~/Wallpapers/."
-                                    color: Theme.textSub; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11
+                                    color: Theme.textSub; font.family: Theme.uiMonoFamily; font.pixelSize: 11
                                 }
                                 Repeater {
                                     model: win.wallpaperList
@@ -1408,7 +1409,7 @@ FloatingWindow {
                                                 text: wItem.modelData.split("/").pop()
                                                 elide: Text.ElideRight
                                                 color: wItem.selected ? Theme.gold : Theme.white
-                                                font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12
+                                                font.family: Theme.uiMonoFamily; font.pixelSize: 12
                                             }
                                             Text {
                                                 anchors.verticalCenter: parent.verticalCenter

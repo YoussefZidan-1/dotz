@@ -190,6 +190,8 @@ ShellRoot {
     }
 
     Component.onCompleted: {
+        // Boot Clipboard watcher immediately at login instead of waiting for lazy Launcher/TaskMgr.
+        void Clipboard.loaded
         if (ShellState.panel !== "") root.updatePanelHolds()
         if (ShellState.osdVisible) root.holdOsd = true
         if (Notifs.activeModel.count > 0) root.holdNotifs = true

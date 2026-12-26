@@ -328,7 +328,7 @@ Item {
                 text: root.trackArtist
                 color: Theme.white
                 opacity: 0.88
-                font.family: "JetBrainsMono Nerd Font"
+                font.family: Theme.uiMonoFamily
                 font.pixelSize: Math.round(11 * root.uiScale)
                 textFormat: Text.PlainText
             }
@@ -386,7 +386,7 @@ Item {
                     width: parent.width; elide: Text.ElideRight
                     text: root.trackArtist
                     color: Theme.white; opacity: 0.85
-                    font.family: "JetBrainsMono Nerd Font"
+                    font.family: Theme.uiMonoFamily
                     font.pixelSize: Math.round(12 * root.uiScale)
                     textFormat: Text.PlainText
                 }

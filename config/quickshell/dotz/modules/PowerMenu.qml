@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import qs.theme
 import qs.components
@@ -44,6 +45,24 @@ Item {
         { id: "power",   label: "POWER OFF", confirmLabel: "CONFIRM!", icon: "power",  accent: Theme.red,    accentDeep: Theme.crimson,    danger: true  }
     ]
 
+    function _runSystemctl(action, label) {
+        powerProc.label = label
+        powerProc.command = ["systemctl", action]
+        powerProc.running = true
+    }
+
+    Process {
+        id: powerProc
+        property string label: ""
+        stderr: StdioCollector {}
+        onExited: (code) => {
+            if (code !== 0) {
+                const msg = (stderr.text || "").trim().split("\n")[0] || ("exit code " + code)
+                Notifs.pushTest("POWER", powerProc.label + " FAILED", msg, 2)
+            }
+        }
+    }
+
     function trigger(actionObj) {
         if (!actionObj) return
         if (actionObj.danger && win.confirmAction !== actionObj.id) {
@@ -59,13 +78,13 @@ Item {
         if (id === "lock")
             ShellState.lockScreen()
         else if (id === "suspend")
-            Quickshell.execDetached(["systemctl", "suspend"])
+            win._runSystemctl("suspend", "SUSPEND")
         else if (id === "logout")
             ShellState.exitSession()
         else if (id === "reboot")
-            Quickshell.execDetached(["systemctl", "reboot"])
+            win._runSystemctl("reboot", "REBOOT")
         else if (id === "power")
-            Quickshell.execDetached(["systemctl", "poweroff"])
+            win._runSystemctl("poweroff", "POWER OFF")
     }
 
     function cancelOrClose() {
@@ -81,7 +100,7 @@ Item {
         closeTimer.stop()
         win.confirmAction = ""
         confirmTick.stop()
-        win.selected = 4
+        win.selected = 0
         win.keepOpen = true
         win.entered = false
         enterTimer.restart()

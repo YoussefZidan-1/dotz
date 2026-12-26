@@ -19,8 +19,12 @@ Singleton {
 
     property var overrides: ({})
     property bool _loaded: false
+    property double _ignoreSelfWriteUntil: 0
 
-    Component.onCompleted: reloadFromFile()
+    Component.onCompleted: {
+        Quickshell.execDetached(["mkdir", "-p", root.configDir])
+        reloadFromFile()
+    }
 
     FileView {
         id: cfgFile
@@ -29,7 +33,10 @@ Singleton {
         watchChanges: true
         printErrors: false
         onLoaded: root.reloadFromFile()
-        onFileChanged: reload()
+        onFileChanged: {
+            if (Date.now() < root._ignoreSelfWriteUntil) return
+            reload()
+        }
     }
 
     function reloadFromFile() {
@@ -65,8 +72,9 @@ Singleton {
 
     function save() {
         try {
-            Quickshell.execDetached(["mkdir", "-p", root.configDir])
+            root._ignoreSelfWriteUntil = Date.now() + 800
             cfgFile.setText(JSON.stringify(root.overrides || ({}), null, 2))
+            Quickshell.execDetached(["chmod", "600", root.configPath])
         } catch (e) {
             console.warn("dotz: failed saving config.json:", e)
         }
@@ -114,6 +122,8 @@ Singleton {
     // ---- Background polling & history caps ----
     readonly property int statsIntervalMs: get("stats.intervalMs", 2500)
     readonly property int clipboardMaxEntries: get("clipboard.maxEntries", 500)
+    readonly property bool clipboardLinkPreviews: get("clipboard.linkPreviews", true)
+    readonly property int clipboardSecretClearMs: get("clipboard.secretClearMs", 30000)
     readonly property int notifTopMargin: get("notifications.topMargin", 78)
     readonly property int notifRightMargin: get("notifications.rightMargin", 16)
     readonly property int notifWidth: get("notifications.width", 420)

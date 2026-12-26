@@ -208,7 +208,7 @@ Item {
             visible: !!(widget && widget.showDate) && item.wType === "badge"
             anchors.horizontalCenter: parent.horizontalCenter
             text: item.dateStr
-            font.family: "JetBrainsMono Nerd Font"
+            font.family: Theme.uiMonoFamily
             font.pixelSize: Math.round(13 * item.uiScale)
             font.bold: true
             font.letterSpacing: 1.2

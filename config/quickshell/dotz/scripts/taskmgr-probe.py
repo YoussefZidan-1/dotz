@@ -84,6 +84,7 @@ def get_disk_io():
     read_sec = 0
     write_sec = 0
     io_ms = 0
+    disk_count = 0
     for line in read_text("/proc/diskstats").splitlines():
         parts = line.split()
         if len(parts) < 14:
@@ -95,7 +96,8 @@ def get_disk_io():
             read_sec += int(parts[5])
             write_sec += int(parts[9])
             io_ms += int(parts[12])
-    return read_sec * 512, write_sec * 512, io_ms
+            disk_count += 1
+    return read_sec * 512, write_sec * 512, io_ms, max(1, disk_count)
 
 
 def get_disk_usage():
@@ -267,12 +269,13 @@ def get_startup_apps():
     return apps
 
 
-def get_services():
+def _collect_scope_services(scope):
     svcs = []
+    base = ["systemctl"] + (["--user"] if scope == "user" else [])
     boot_states = {}
     try:
         uf_out = subprocess.check_output(
-            ["systemctl", "list-unit-files", "--type=service", "--no-pager", "--no-legend"],
+            base + ["list-unit-files", "--type=service", "--no-pager", "--no-legend"],
             text=True,
             errors="ignore",
             timeout=2.5,
@@ -285,7 +288,7 @@ def get_services():
         pass
     try:
         out = subprocess.check_output(
-            ["systemctl", "list-units", "--type=service", "--all", "--no-pager", "--no-legend"],
+            base + ["list-units", "--type=service", "--all", "--no-pager", "--no-legend"],
             text=True,
             errors="ignore",
             timeout=2.5,
@@ -304,6 +307,7 @@ def get_services():
             svcs.append({
                 "name": unit.replace(".service", ""),
                 "unit": unit,
+                "scope": scope,
                 "load": load,
                 "status": "Running" if active == "active" and sub == "running" else active.capitalize(),
                 "sub": sub,
@@ -312,7 +316,11 @@ def get_services():
             })
     except Exception:
         pass
-    return svcs[:120]
+    return svcs
+
+
+def get_services():
+    return _collect_scope_services("system") + _collect_scope_services("user")
 
 
 def collect_snapshot(include_extras=False, static_cpu=None):
@@ -320,7 +328,7 @@ def collect_snapshot(include_extras=False, static_cpu=None):
     if static_cpu is None:
         static_cpu = get_cpu_info()
     cpu_model, cpu_ghz, cpu_cores = static_cpu
-    disk_r, disk_w, disk_io_ms = get_disk_io()
+    disk_r, disk_w, disk_io_ms, disk_count = get_disk_io()
     net_rx, net_tx, net_iface = get_net_io()
     procs, threads = get_processes()
 
@@ -334,6 +342,7 @@ def collect_snapshot(include_extras=False, static_cpu=None):
         "diskReadBytes": disk_r,
         "diskWriteBytes": disk_w,
         "diskIoMs": disk_io_ms,
+        "diskCount": disk_count,
         "diskUsage": get_disk_usage(),
         "netRxBytes": net_rx,
         "netTxBytes": net_tx,

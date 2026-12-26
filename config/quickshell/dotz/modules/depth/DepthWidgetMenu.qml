@@ -138,7 +138,7 @@ Slant {
                     text: "Click to add"
                     color: Theme.white
                     opacity: 0.72
-                    font.family: "JetBrainsMono Nerd Font"
+                    font.family: Theme.uiMonoFamily
                     font.pixelSize: 10
                     anchors.verticalCenter: parent.verticalCenter
                 }
@@ -274,7 +274,7 @@ Slant {
                                     text: aRow.modelData.name
                                     elide: Text.ElideRight
                                     color: aRow.sel ? Theme.gold : (aRow.on ? Theme.white : Theme.textDim)
-                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.family: Theme.uiMonoFamily
                                     font.pixelSize: 11
                                     font.bold: aRow.sel
                                 }
@@ -382,7 +382,7 @@ Slant {
                                         text: card.modelData.desc
                                         elide: Text.ElideRight; width: parent.width
                                         color: Theme.textSub
-                                        font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11
+                                        font.family: Theme.uiMonoFamily; font.pixelSize: 11
                                     }
                                 }
                             }
@@ -415,7 +415,7 @@ Slant {
                     wrapMode: Text.Wrap
                     text: "No saved custom widgets yet. Open STYLE on any widget and click SAVE AS NEW."
                     color: Theme.textSub
-                    font.family: "JetBrainsMono Nerd Font"
+                    font.family: Theme.uiMonoFamily
                     font.pixelSize: 11
                 }
                 Grid {

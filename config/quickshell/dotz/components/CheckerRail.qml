@@ -50,6 +50,6 @@ Item {
         to: root.square * 2
         duration: root.speed > 0 ? (root.square * 2 / root.speed) * 1000 : 1000
         loops: Animation.Infinite
-        running: root.speed > 0 && root.visible
+        running: root.speed > 0 && root.visible && !Config.reducedMotion
     }
 }

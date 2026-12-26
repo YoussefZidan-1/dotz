@@ -21,9 +21,23 @@ FloatingWindow {
     color: Theme.canvas
     visible: TaskMgr.open
 
+    // Wire alwaysOnTop / minimizeOnUse preferences
     onVisibleChanged: {
-        if (visible) win.pageToken++
-        else if (TaskMgr.open) TaskMgr.open = false
+        if (visible) {
+            win.pageToken++
+            if (TaskMgr.alwaysOnTop) {
+                Quickshell.execDetached(["hyprctl", "dispatch", "pin", "title:^Task Manager$"])
+            }
+        } else if (TaskMgr.open) {
+            TaskMgr.open = false
+        }
+    }
+    Connections {
+        target: TaskMgr
+        function onAlwaysOnTopChanged() {
+            if (!win.visible) return
+            Quickshell.execDetached(["hyprctl", "dispatch", "pin", "title:^Task Manager$"])
+        }
     }
 
     property bool sidebarExpanded: true
@@ -31,9 +45,11 @@ FloatingWindow {
     property string sortKey: "cpu"      // "name", "pid", "status", "cpu", "memMb"
     property bool sortDesc: true
     property int selectedPid: -1
+    property bool selectedIsGroup: false
     property string selectedProcName: ""
     property var selectedPids: []
     property string selectedUnit: ""
+    property string selectedUnitScope: "system"
     property var selectedStartup: null
     property int pageToken: 0
     // Persistent map of expanded user-app group keys (survives refreshes!)
@@ -138,6 +154,8 @@ FloatingWindow {
                 }
             }
         }
+        const keys = Object.keys(win._procMetaCache)
+        if (keys.length >= 256) win._procMetaCache = ({})
         win._procMetaCache[cKey] = res
         return res
     }
@@ -595,7 +613,7 @@ FloatingWindow {
                     anchors.fill: parent
                     verticalAlignment: Text.AlignVCenter
                     color: Theme.white; selectionColor: Theme.gold; selectedTextColor: Theme.ink
-                    font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12
+                    font.family: Theme.uiMonoFamily; font.pixelSize: 12
                     clip: true; selectByMouse: true
                     onTextChanged: win.searchQuery = text
                 }
@@ -604,7 +622,7 @@ FloatingWindow {
                     elide: Text.ElideRight
                     visible: searchInput.text.length === 0 && !searchInput.activeFocus
                     text: "Type a name, publisher, or PID to search"
-                    color: Theme.textSub; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11
+                    color: Theme.textSub; font.family: Theme.uiMonoFamily; font.pixelSize: 11
                 }
             }
 
@@ -663,7 +681,7 @@ FloatingWindow {
                         Row {
                             anchors.verticalCenter: parent.verticalCenter; spacing: 10
                             PixelIcon { anchors.verticalCenter: parent.verticalCenter; kind: navBtn.modelData.icon; size: 19; color: navBtn.active ? Theme.gold : Theme.white; accentColor: navBtn.active ? Theme.goldDeep : Theme.cyan }
-                            Text { visible: win.sidebarExpanded; anchors.verticalCenter: parent.verticalCenter; text: navBtn.modelData.label; color: navBtn.active ? Theme.gold : Theme.white; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 13; font.bold: navBtn.active }
+                            Text { visible: win.sidebarExpanded; anchors.verticalCenter: parent.verticalCenter; text: navBtn.modelData.label; color: navBtn.active ? Theme.gold : Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 13; font.bold: navBtn.active }
                         }
                         MouseArea { id: navM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.switchPage(navBtn.modelData.id) }
                     }
@@ -682,7 +700,7 @@ FloatingWindow {
                 Row {
                     anchors.verticalCenter: parent.verticalCenter; spacing: 10
                     PixelIcon { anchors.verticalCenter: parent.verticalCenter; kind: "ring"; size: 19; color: TaskMgr.currentPage === "settings" ? Theme.gold : Theme.white; accentColor: Theme.goldDeep }
-                    Text { visible: win.sidebarExpanded; anchors.verticalCenter: parent.verticalCenter; text: "Settings"; color: TaskMgr.currentPage === "settings" ? Theme.gold : Theme.white; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 13; font.bold: TaskMgr.currentPage === "settings" }
+                    Text { visible: win.sidebarExpanded; anchors.verticalCenter: parent.verticalCenter; text: "Settings"; color: TaskMgr.currentPage === "settings" ? Theme.gold : Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 13; font.bold: TaskMgr.currentPage === "settings" }
                 }
                 MouseArea { id: setM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.switchPage("settings") }
             }
@@ -727,8 +745,8 @@ FloatingWindow {
                                     anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                                     spacing: 2
                                     Text { text: modelData.lbl; color: modelData.col; font.family: Theme.logoFamily; font.pixelSize: 12 }
-                                    Text { width: parent.width; elide: Text.ElideRight; text: modelData.val; color: Theme.white; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 17; font.bold: true }
-                                    Text { width: parent.width; elide: Text.ElideRight; text: modelData.sub; color: Theme.muted; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10 }
+                                    Text { width: parent.width; elide: Text.ElideRight; text: modelData.val; color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 17; font.bold: true }
+                                    Text { width: parent.width; elide: Text.ElideRight; text: modelData.sub; color: Theme.muted; font.family: Theme.uiMonoFamily; font.pixelSize: 10 }
                                 }
                                 MouseArea {
                                     id: smM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
@@ -748,27 +766,27 @@ FloatingWindow {
                                 anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
                                 Item {
                                     width: parent.width * 0.42; height: 34
-                                    Text { anchors.verticalCenter: parent.verticalCenter; text: "Name" + win.sortArrow("name"); color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true }
+                                    Text { anchors.verticalCenter: parent.verticalCenter; text: "Name" + win.sortArrow("name"); color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
                                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.toggleSort("name") }
                                 }
                                 Item {
                                     width: parent.width * 0.14; height: 34
-                                    Text { anchors.verticalCenter: parent.verticalCenter; text: "Status" + win.sortArrow("status"); color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true }
+                                    Text { anchors.verticalCenter: parent.verticalCenter; text: "Status" + win.sortArrow("status"); color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
                                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.toggleSort("status") }
                                 }
                                 Item {
                                     width: parent.width * 0.13; height: 34
-                                    Text { anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; text: "CPU" + win.sortArrow("cpu"); color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true }
+                                    Text { anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; text: "CPU" + win.sortArrow("cpu"); color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
                                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.toggleSort("cpu") }
                                 }
                                 Item {
                                     width: parent.width * 0.17; height: 34
-                                    Text { anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; text: "Memory" + win.sortArrow("memMb"); color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true }
+                                    Text { anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; text: "Memory" + win.sortArrow("memMb"); color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
                                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.toggleSort("memMb") }
                                 }
                                 Item {
                                     width: parent.width * 0.14; height: 34
-                                    Text { anchors.right: parent.right; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter; text: "PID" + win.sortArrow("pid"); color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true }
+                                    Text { anchors.right: parent.right; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter; text: "PID" + win.sortArrow("pid"); color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
                                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.toggleSort("pid") }
                                 }
                             }
@@ -799,7 +817,7 @@ FloatingWindow {
                                 required property real cpu
                                 required property real memMb
                                 required property string cmd
-                                readonly property bool sel: win.selectedPid === pid && !pRow.isChild ? true : (win.selectedPid === pid && pRow.isChild)
+                                readonly property bool sel: win.selectedPid === pid && win.selectedIsGroup === pRow.isGroup
                                 readonly property bool showEnd: rowHover.hovered || pRow.sel
                                 width: procList.width
                                 height: pRow.isChild ? 28 : 32
@@ -828,6 +846,7 @@ FloatingWindow {
                                         win.ctxOpen = false
                                         const pidArr = pRow.pidsCsv ? pRow.pidsCsv.split(",").map(Number) : [pRow.pid]
                                         win.selectedPid = pRow.pid
+                                        win.selectedIsGroup = pRow.isGroup
                                         win.selectedPids = pidArr
                                         win.selectedProcName = pRow.isGroup ? (pRow.name + " (" + pRow.childCount + ")") : pRow.name
                                         if (m.button === Qt.RightButton) {
@@ -855,7 +874,7 @@ FloatingWindow {
                                                 anchors.centerIn: parent
                                                 text: pRow.expanded ? "▾" : "▸"
                                                 color: chevM.containsMouse ? Theme.gold : Theme.cyan
-                                                font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 13; font.bold: true
+                                                font.family: Theme.uiMonoFamily; font.pixelSize: 13; font.bold: true
                                             }
                                             MouseArea {
                                                 id: chevM
@@ -900,7 +919,7 @@ FloatingWindow {
                                             text: pRow.isGroup ? (pRow.name + "  (" + pRow.childCount + ")") : pRow.name
                                             elide: Text.ElideRight
                                             color: pRow.sel ? Theme.gold : (pRow.isChild ? Theme.muted : Theme.white)
-                                            font.family: "JetBrainsMono Nerd Font"; font.pixelSize: pRow.isChild ? 11 : 12; font.bold: pRow.sel || pRow.isGroup
+                                            font.family: Theme.uiMonoFamily; font.pixelSize: pRow.isChild ? 11 : 12; font.bold: pRow.sel || pRow.isGroup
                                         }
                                     }
 
@@ -908,7 +927,7 @@ FloatingWindow {
                                         width: parent.width * 0.14; anchors.verticalCenter: parent.verticalCenter
                                         text: pRow.status; elide: Text.ElideRight
                                         color: pRow.status === "Running" ? Theme.green : Theme.muted
-                                        font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11
+                                        font.family: Theme.uiMonoFamily; font.pixelSize: 11
                                     }
 
                                     Rectangle {
@@ -918,7 +937,7 @@ FloatingWindow {
                                             anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter
                                             text: pRow.cpu.toFixed(1) + "%"
                                             color: pRow.cpu >= 30 ? Theme.gold : Theme.white
-                                            font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12
+                                            font.family: Theme.uiMonoFamily; font.pixelSize: 12
                                         }
                                     }
 
@@ -929,7 +948,7 @@ FloatingWindow {
                                         Text {
                                             anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter
                                             text: TaskMgr.formatMem(pRow.memMb)
-                                            color: Theme.white; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12
+                                            color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 12
                                         }
                                     }
 
@@ -939,7 +958,7 @@ FloatingWindow {
                                             visible: !pRow.showEnd
                                             anchors.right: parent.right; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter
                                             text: String(pRow.pid)
-                                            color: Theme.muted; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11
+                                            color: Theme.muted; font.family: Theme.uiMonoFamily; font.pixelSize: 11
                                         }
                                         Rectangle {
                                             visible: pRow.showEnd
@@ -948,7 +967,7 @@ FloatingWindow {
                                             width: 44; height: 22; radius: 4
                                             color: endM.containsMouse ? Theme.gold : Theme.red
                                             border.color: Theme.ink; border.width: 1.5
-                                            Text { anchors.centerIn: parent; text: "END"; color: endM.containsMouse ? Theme.ink : Theme.white; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10; font.bold: true }
+                                            Text { anchors.centerIn: parent; text: "END"; color: endM.containsMouse ? Theme.ink : Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
                                             MouseArea {
                                                 id: endM; anchors.fill: parent; hoverEnabled: true; preventStealing: true; cursorShape: Qt.PointingHandCursor
                                                 onClicked: {
@@ -1001,7 +1020,7 @@ FloatingWindow {
                                     Column {
                                         anchors.verticalCenter: parent.verticalCenter; width: parent.width - 74; spacing: 3
                                         Text { text: perfCard.modelData.title; color: perfCard.active ? Theme.gold : Theme.white; font.family: Theme.logoFamily; font.pixelSize: 13 }
-                                        Text { width: parent.width; text: perfCard.modelData.sub; elide: Text.ElideRight; color: Theme.muted; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10 }
+                                        Text { width: parent.width; text: perfCard.modelData.sub; elide: Text.ElideRight; color: Theme.muted; font.family: Theme.uiMonoFamily; font.pixelSize: 10 }
                                     }
                                 }
                                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: TaskMgr.perfView = perfCard.modelData.id }
@@ -1027,7 +1046,7 @@ FloatingWindow {
                                     anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                                     width: Math.max(80, parent.width - 180); horizontalAlignment: Text.AlignRight; elide: Text.ElideRight
                                     text: TaskMgr.perfView === "cpu" ? TaskMgr.cpuModel : (TaskMgr.perfView === "memory" ? (TaskMgr.memTotalMb/1024).toFixed(1) + " GB RAM" : (TaskMgr.perfView === "disk" ? "/ (" + TaskMgr.diskTotalGb + " GB)" : TaskMgr.netIface))
-                                    color: Theme.muted; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11
+                                    color: Theme.muted; font.family: Theme.uiMonoFamily; font.pixelSize: 11
                                 }
                             }
                             PerfGraph {
@@ -1039,8 +1058,8 @@ FloatingWindow {
                             }
                             Item {
                                 width: parent.width; height: 14
-                                Text { anchors.left: parent.left; text: "60 seconds"; color: Theme.muted; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10 }
-                                Text { anchors.right: parent.right; text: TaskMgr.perfView === "network" ? ("Scale: " + TaskMgr.netScaleLabel) : "100% scale"; color: Theme.muted; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10 }
+                                Text { anchors.left: parent.left; text: "60 seconds"; color: Theme.muted; font.family: Theme.uiMonoFamily; font.pixelSize: 10 }
+                                Text { anchors.right: parent.right; text: TaskMgr.perfView === "network" ? ("Scale: " + TaskMgr.netScaleLabel) : "100% scale"; color: Theme.muted; font.family: Theme.uiMonoFamily; font.pixelSize: 10 }
                             }
                             Grid {
                                 width: parent.width
@@ -1069,8 +1088,8 @@ FloatingWindow {
                                     }
                                     Column {
                                         required property var modelData; spacing: 2
-                                        Text { text: modelData.k; color: Theme.muted; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10 }
-                                        Text { text: modelData.v; color: Theme.white; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 16; font.bold: true }
+                                        Text { text: modelData.k; color: Theme.muted; font.family: Theme.uiMonoFamily; font.pixelSize: 10 }
+                                        Text { text: modelData.v; color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 16; font.bold: true }
                                     }
                                 }
                             }
@@ -1089,10 +1108,10 @@ FloatingWindow {
                         id: hHdr; anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 32; color: Theme.blue
                         Row {
                             anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
-                            Text { width: parent.width * 0.42; anchors.verticalCenter: parent.verticalCenter; text: "Name"; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true }
-                            Text { width: parent.width * 0.20; anchors.verticalCenter: parent.verticalCenter; text: "CPU time"; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true }
-                            Text { width: parent.width * 0.18; anchors.verticalCenter: parent.verticalCenter; text: "Peak CPU"; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true }
-                            Text { width: parent.width * 0.20; anchors.verticalCenter: parent.verticalCenter; text: "Peak Memory"; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true }
+                            Text { width: parent.width * 0.42; anchors.verticalCenter: parent.verticalCenter; text: "Name"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
+                            Text { width: parent.width * 0.20; anchors.verticalCenter: parent.verticalCenter; text: "CPU time"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
+                            Text { width: parent.width * 0.18; anchors.verticalCenter: parent.verticalCenter; text: "Peak CPU"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
+                            Text { width: parent.width * 0.20; anchors.verticalCenter: parent.verticalCenter; text: "Peak Memory"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
                         }
                     }
                     ManiaScrollBar { flick: histList }
@@ -1110,11 +1129,11 @@ FloatingWindow {
                                     readonly property string ic: win.resolveProcIcon(modelData.name, "")
                                     IconImage { visible: parent.ic.length > 0; source: parent.ic; implicitSize: 18; anchors.verticalCenter: parent.verticalCenter }
                                     PixelIcon { visible: parent.ic.length === 0; kind: "star"; size: 15; color: Theme.gold; anchors.verticalCenter: parent.verticalCenter }
-                                    Text { text: modelData.name; color: Theme.white; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; elide: Text.ElideRight; width: parent.width - 28; anchors.verticalCenter: parent.verticalCenter }
+                                    Text { text: modelData.name; color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 12; elide: Text.ElideRight; width: parent.width - 28; anchors.verticalCenter: parent.verticalCenter }
                                 }
-                                Text { width: parent.width * 0.20; anchors.verticalCenter: parent.verticalCenter; text: win.formatCpuTime(modelData.cpuSum); color: Theme.cyan; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12 }
-                                Text { width: parent.width * 0.18; anchors.verticalCenter: parent.verticalCenter; text: modelData.peakCpu.toFixed(1) + "%"; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12 }
-                                Text { width: parent.width * 0.20; anchors.verticalCenter: parent.verticalCenter; text: TaskMgr.formatMem(modelData.peakMemMb); color: Theme.white; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12 }
+                                Text { width: parent.width * 0.20; anchors.verticalCenter: parent.verticalCenter; text: win.formatCpuTime(modelData.cpuSum); color: Theme.cyan; font.family: Theme.uiMonoFamily; font.pixelSize: 12 }
+                                Text { width: parent.width * 0.18; anchors.verticalCenter: parent.verticalCenter; text: modelData.peakCpu.toFixed(1) + "%"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12 }
+                                Text { width: parent.width * 0.20; anchors.verticalCenter: parent.verticalCenter; text: TaskMgr.formatMem(modelData.peakMemMb); color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 12 }
                             }
                         }
                     }
@@ -1148,7 +1167,7 @@ FloatingWindow {
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: win.selectedStartup ? ("Selected: " + win.selectedStartup.name) : "Select a startup app or click its status pill"
-                            color: Theme.textOnCanvas; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true
+                            color: Theme.textOnCanvas; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true
                         }
                     }
                     Rectangle {
@@ -1157,10 +1176,10 @@ FloatingWindow {
                             id: stHdr; anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 32; color: Theme.blue
                             Row {
                                 anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
-                                Text { width: parent.width * 0.28; anchors.verticalCenter: parent.verticalCenter; text: "Name"; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true }
-                                Text { width: parent.width * 0.12; anchors.verticalCenter: parent.verticalCenter; text: "Source"; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true }
-                                Text { width: parent.width * 0.18; anchors.verticalCenter: parent.verticalCenter; text: "Status"; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true }
-                                Text { width: parent.width * 0.42; anchors.verticalCenter: parent.verticalCenter; text: "Command"; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true }
+                                Text { width: parent.width * 0.28; anchors.verticalCenter: parent.verticalCenter; text: "Name"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
+                                Text { width: parent.width * 0.12; anchors.verticalCenter: parent.verticalCenter; text: "Source"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
+                                Text { width: parent.width * 0.18; anchors.verticalCenter: parent.verticalCenter; text: "Status"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
+                                Text { width: parent.width * 0.42; anchors.verticalCenter: parent.verticalCenter; text: "Command"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
                             }
                         }
                         ManiaScrollBar { flick: startList }
@@ -1181,8 +1200,8 @@ FloatingWindow {
                                 }
                                 Row {
                                     anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12; z: 1
-                                    Text { width: parent.width * 0.28; anchors.verticalCenter: parent.verticalCenter; text: stRow.modelData.name; elide: Text.ElideRight; color: stRow.sel ? Theme.gold : Theme.white; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12 }
-                                    Text { width: parent.width * 0.12; anchors.verticalCenter: parent.verticalCenter; text: stRow.modelData.source; color: Theme.muted; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11 }
+                                    Text { width: parent.width * 0.28; anchors.verticalCenter: parent.verticalCenter; text: stRow.modelData.name; elide: Text.ElideRight; color: stRow.sel ? Theme.gold : Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 12 }
+                                    Text { width: parent.width * 0.12; anchors.verticalCenter: parent.verticalCenter; text: stRow.modelData.source; color: Theme.muted; font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
                                     Item {
                                         width: parent.width * 0.18; height: 32
                                         Rectangle {
@@ -1190,7 +1209,7 @@ FloatingWindow {
                                             width: 76; height: 22; radius: 4
                                             color: stRow.modelData.enabled ? Theme.green : Theme.red
                                             border.color: Theme.ink; border.width: 1.5
-                                            Text { anchors.centerIn: parent; text: stRow.modelData.enabled ? "Enabled" : "Disabled"; color: Theme.white; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10; font.bold: true }
+                                            Text { anchors.centerIn: parent; text: stRow.modelData.enabled ? "Enabled" : "Disabled"; color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
                                             MouseArea {
                                                 anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                                                 onClicked: {
@@ -1200,7 +1219,7 @@ FloatingWindow {
                                             }
                                         }
                                     }
-                                    Text { width: parent.width * 0.42; anchors.verticalCenter: parent.verticalCenter; text: stRow.modelData.cmd; elide: Text.ElideRight; color: Theme.muted; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11 }
+                                    Text { width: parent.width * 0.42; anchors.verticalCenter: parent.verticalCenter; text: stRow.modelData.cmd; elide: Text.ElideRight; color: Theme.muted; font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
                                 }
                             }
                         }
@@ -1218,10 +1237,10 @@ FloatingWindow {
                         id: uHdr; anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 32; color: Theme.blue
                         Row {
                             anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
-                            Text { width: parent.width * 0.36; anchors.verticalCenter: parent.verticalCenter; text: "User"; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true }
-                            Text { width: parent.width * 0.20; anchors.verticalCenter: parent.verticalCenter; text: "Processes"; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true }
-                            Text { width: parent.width * 0.20; anchors.verticalCenter: parent.verticalCenter; text: "CPU"; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true }
-                            Text { width: parent.width * 0.24; anchors.verticalCenter: parent.verticalCenter; text: "Memory"; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true }
+                            Text { width: parent.width * 0.36; anchors.verticalCenter: parent.verticalCenter; text: "User"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
+                            Text { width: parent.width * 0.20; anchors.verticalCenter: parent.verticalCenter; text: "Processes"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
+                            Text { width: parent.width * 0.20; anchors.verticalCenter: parent.verticalCenter; text: "CPU"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
+                            Text { width: parent.width * 0.24; anchors.verticalCenter: parent.verticalCenter; text: "Memory"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
                         }
                     }
                     ManiaScrollBar { flick: usersList }
@@ -1234,10 +1253,10 @@ FloatingWindow {
                             width: ListView.view.width; height: 32; color: index % 2 === 0 ? Theme.surfaceRow : Theme.surfaceRowAlt
                             Row {
                                 anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
-                                Text { width: parent.width * 0.36; anchors.verticalCenter: parent.verticalCenter; text: TaskMgr.showFullAccount ? (modelData.user + " (local)") : modelData.user; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 13; font.bold: true }
-                                Text { width: parent.width * 0.20; anchors.verticalCenter: parent.verticalCenter; text: String(modelData.procs); color: Theme.white; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12 }
-                                Text { width: parent.width * 0.20; anchors.verticalCenter: parent.verticalCenter; text: modelData.cpu.toFixed(1) + "%"; color: Theme.cyan; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12 }
-                                Text { width: parent.width * 0.24; anchors.verticalCenter: parent.verticalCenter; text: TaskMgr.formatMem(modelData.memMb); color: Theme.white; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12 }
+                                Text { width: parent.width * 0.36; anchors.verticalCenter: parent.verticalCenter; text: TaskMgr.showFullAccount ? (modelData.user + " (local)") : modelData.user; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 13; font.bold: true }
+                                Text { width: parent.width * 0.20; anchors.verticalCenter: parent.verticalCenter; text: String(modelData.procs); color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 12 }
+                                Text { width: parent.width * 0.20; anchors.verticalCenter: parent.verticalCenter; text: modelData.cpu.toFixed(1) + "%"; color: Theme.cyan; font.family: Theme.uiMonoFamily; font.pixelSize: 12 }
+                                Text { width: parent.width * 0.24; anchors.verticalCenter: parent.verticalCenter; text: TaskMgr.formatMem(modelData.memMb); color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 12 }
                             }
                         }
                     }
@@ -1254,31 +1273,32 @@ FloatingWindow {
                         id: dHdr; anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 32; color: Theme.blue
                         Row {
                             anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
-                            Text { width: parent.width * 0.22; anchors.verticalCenter: parent.verticalCenter; text: "Name" + win.sortArrow("name"); color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: true; MouseArea { anchors.fill: parent; onClicked: win.toggleSort("name") } }
-                            Text { width: parent.width * 0.08; anchors.verticalCenter: parent.verticalCenter; text: "PID" + win.sortArrow("pid"); color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: true; MouseArea { anchors.fill: parent; onClicked: win.toggleSort("pid") } }
-                            Text { width: parent.width * 0.11; anchors.verticalCenter: parent.verticalCenter; text: "Status"; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: true }
-                            Text { width: parent.width * 0.11; anchors.verticalCenter: parent.verticalCenter; text: "User"; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: true }
-                            Text { width: parent.width * 0.08; anchors.verticalCenter: parent.verticalCenter; text: "CPU" + win.sortArrow("cpu"); color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: true; MouseArea { anchors.fill: parent; onClicked: win.toggleSort("cpu") } }
-                            Text { width: parent.width * 0.13; anchors.verticalCenter: parent.verticalCenter; text: "Memory" + win.sortArrow("memMb"); color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: true; MouseArea { anchors.fill: parent; onClicked: win.toggleSort("memMb") } }
-                            Text { width: parent.width * 0.27; anchors.verticalCenter: parent.verticalCenter; text: "Command line"; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: true }
+                            Text { width: parent.width * 0.22; anchors.verticalCenter: parent.verticalCenter; text: "Name" + win.sortArrow("name"); color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true; MouseArea { anchors.fill: parent; onClicked: win.toggleSort("name") } }
+                            Text { width: parent.width * 0.08; anchors.verticalCenter: parent.verticalCenter; text: "PID" + win.sortArrow("pid"); color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true; MouseArea { anchors.fill: parent; onClicked: win.toggleSort("pid") } }
+                            Text { width: parent.width * 0.11; anchors.verticalCenter: parent.verticalCenter; text: "Status"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
+                            Text { width: parent.width * 0.11; anchors.verticalCenter: parent.verticalCenter; text: "User"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
+                            Text { width: parent.width * 0.08; anchors.verticalCenter: parent.verticalCenter; text: "CPU" + win.sortArrow("cpu"); color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true; MouseArea { anchors.fill: parent; onClicked: win.toggleSort("cpu") } }
+                            Text { width: parent.width * 0.13; anchors.verticalCenter: parent.verticalCenter; text: "Memory" + win.sortArrow("memMb"); color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true; MouseArea { anchors.fill: parent; onClicked: win.toggleSort("memMb") } }
+                            Text { width: parent.width * 0.27; anchors.verticalCenter: parent.verticalCenter; text: "Command line"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
                         }
                     }
                     ManiaScrollBar { flick: detList }
                     ListView {
                         id: detList
                         anchors.left: parent.left; anchors.right: parent.right; anchors.top: dHdr.bottom; anchors.bottom: parent.bottom; clip: true
-                        model: procModel
+                        model: win.filteredProcs
                         boundsBehavior: Flickable.StopAtBounds
                         delegate: Rectangle {
                             id: dRow
+                            required property var modelData
                             required property int index
-                            required property int pid
-                            required property string name
-                            required property string user
-                            required property string status
-                            required property real cpu
-                            required property real memMb
-                            required property string cmd
+                            readonly property int pid: modelData.pid
+                            readonly property string name: modelData.name
+                            readonly property string user: modelData.user
+                            readonly property string status: modelData.status
+                            readonly property real cpu: modelData.cpu
+                            readonly property real memMb: modelData.memMb
+                            readonly property string cmd: modelData.cmd
                             readonly property bool sel: win.selectedPid === pid
                             readonly property string iconUrl: win.resolveProcIcon(name, cmd)
                             width: ListView.view.width; height: 28; color: sel ? Theme.blue : (index % 2 === 0 ? Theme.surfaceRow : Theme.surfaceRowAlt)
@@ -1288,14 +1308,14 @@ FloatingWindow {
                                     width: parent.width * 0.22; anchors.verticalCenter: parent.verticalCenter; spacing: 6
                                     IconImage { visible: dRow.iconUrl.length > 0; source: dRow.iconUrl; implicitSize: 16; anchors.verticalCenter: parent.verticalCenter }
                                     PixelIcon { visible: dRow.iconUrl.length === 0; kind: dRow.user === "root" ? "ring" : "star"; size: 14; color: dRow.user === "root" ? Theme.cyan : Theme.gold; anchors.verticalCenter: parent.verticalCenter }
-                                    Text { width: parent.width - 24; anchors.verticalCenter: parent.verticalCenter; text: dRow.name; elide: Text.ElideRight; color: dRow.sel ? Theme.gold : Theme.white; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11 }
+                                    Text { width: parent.width - 24; anchors.verticalCenter: parent.verticalCenter; text: dRow.name; elide: Text.ElideRight; color: dRow.sel ? Theme.gold : Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
                                 }
-                                Text { width: parent.width * 0.08; anchors.verticalCenter: parent.verticalCenter; text: String(dRow.pid); color: Theme.muted; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11 }
-                                Text { width: parent.width * 0.11; anchors.verticalCenter: parent.verticalCenter; text: dRow.status; elide: Text.ElideRight; color: dRow.status === "Running" ? Theme.green : Theme.muted; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11 }
-                                Text { width: parent.width * 0.11; anchors.verticalCenter: parent.verticalCenter; text: dRow.user; elide: Text.ElideRight; color: Theme.muted; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11 }
-                                Text { width: parent.width * 0.08; anchors.verticalCenter: parent.verticalCenter; text: dRow.cpu.toFixed(1); color: Theme.cyan; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11 }
-                                Text { width: parent.width * 0.13; anchors.verticalCenter: parent.verticalCenter; text: TaskMgr.formatMem(dRow.memMb); color: Theme.white; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11 }
-                                Text { width: parent.width * 0.27; anchors.verticalCenter: parent.verticalCenter; text: dRow.cmd; elide: Text.ElideRight; color: Theme.textSub; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10 }
+                                Text { width: parent.width * 0.08; anchors.verticalCenter: parent.verticalCenter; text: String(dRow.pid); color: Theme.muted; font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
+                                Text { width: parent.width * 0.11; anchors.verticalCenter: parent.verticalCenter; text: dRow.status; elide: Text.ElideRight; color: dRow.status === "Running" ? Theme.green : Theme.muted; font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
+                                Text { width: parent.width * 0.11; anchors.verticalCenter: parent.verticalCenter; text: dRow.user; elide: Text.ElideRight; color: Theme.muted; font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
+                                Text { width: parent.width * 0.08; anchors.verticalCenter: parent.verticalCenter; text: dRow.cpu.toFixed(1); color: Theme.cyan; font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
+                                Text { width: parent.width * 0.13; anchors.verticalCenter: parent.verticalCenter; text: TaskMgr.formatMem(dRow.memMb); color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
+                                Text { width: parent.width * 0.27; anchors.verticalCenter: parent.verticalCenter; text: dRow.cmd; elide: Text.ElideRight; color: Theme.textSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10 }
                             }
                             MouseArea {
                                 anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.RightButton; cursorShape: Qt.PointingHandCursor
@@ -1320,11 +1340,11 @@ FloatingWindow {
                     anchors.fill: parent; spacing: 10
                     Flow {
                         width: parent.width; spacing: 8
-                        ManiaButton { text: "START"; accent: true; enabled: win.selectedUnit !== ""; opacity: enabled ? 1 : 0.45; fontSize: 11; barHeight: 24; popRoom: 8; slant: 7; shadowSize: 2; onClicked: TaskMgr.serviceAction(win.selectedUnit, "start") }
-                        ManiaButton { text: "STOP"; danger: true; enabled: win.selectedUnit !== ""; opacity: enabled ? 1 : 0.45; fontSize: 11; barHeight: 24; popRoom: 8; slant: 7; shadowSize: 2; onClicked: TaskMgr.serviceAction(win.selectedUnit, "stop") }
-                        ManiaButton { text: "RESTART"; quiet: true; enabled: win.selectedUnit !== ""; opacity: enabled ? 1 : 0.45; fontSize: 11; barHeight: 24; popRoom: 8; slant: 7; shadowSize: 2; onClicked: TaskMgr.serviceAction(win.selectedUnit, "restart") }
-                        ManiaButton { text: "ENABLE"; accent: true; enabled: win.selectedUnit !== ""; opacity: enabled ? 1 : 0.45; fontSize: 11; barHeight: 24; popRoom: 8; slant: 7; shadowSize: 2; onClicked: TaskMgr.serviceAction(win.selectedUnit, "enable") }
-                        ManiaButton { text: "DISABLE"; danger: true; enabled: win.selectedUnit !== ""; opacity: enabled ? 1 : 0.45; fontSize: 11; barHeight: 24; popRoom: 8; slant: 7; shadowSize: 2; onClicked: TaskMgr.serviceAction(win.selectedUnit, "disable") }
+                        ManiaButton { text: "START"; accent: true; enabled: win.selectedUnit !== ""; opacity: enabled ? 1 : 0.45; fontSize: 11; barHeight: 24; popRoom: 8; slant: 7; shadowSize: 2; onClicked: TaskMgr.serviceAction(win.selectedUnit, "start", win.selectedUnitScope) }
+                        ManiaButton { text: "STOP"; danger: true; enabled: win.selectedUnit !== ""; opacity: enabled ? 1 : 0.45; fontSize: 11; barHeight: 24; popRoom: 8; slant: 7; shadowSize: 2; onClicked: TaskMgr.serviceAction(win.selectedUnit, "stop", win.selectedUnitScope) }
+                        ManiaButton { text: "RESTART"; quiet: true; enabled: win.selectedUnit !== ""; opacity: enabled ? 1 : 0.45; fontSize: 11; barHeight: 24; popRoom: 8; slant: 7; shadowSize: 2; onClicked: TaskMgr.serviceAction(win.selectedUnit, "restart", win.selectedUnitScope) }
+                        ManiaButton { text: "ENABLE"; accent: true; enabled: win.selectedUnit !== ""; opacity: enabled ? 1 : 0.45; fontSize: 11; barHeight: 24; popRoom: 8; slant: 7; shadowSize: 2; onClicked: TaskMgr.serviceAction(win.selectedUnit, "enable", win.selectedUnitScope) }
+                        ManiaButton { text: "DISABLE"; danger: true; enabled: win.selectedUnit !== ""; opacity: enabled ? 1 : 0.45; fontSize: 11; barHeight: 24; popRoom: 8; slant: 7; shadowSize: 2; onClicked: TaskMgr.serviceAction(win.selectedUnit, "disable", win.selectedUnitScope) }
                     }
                     Rectangle {
                         width: parent.width; height: parent.height - 46; color: Theme.ink; border.color: Theme.ink; border.width: 3
@@ -1332,10 +1352,10 @@ FloatingWindow {
                             id: sHdr; anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 32; color: Theme.blue
                             Row {
                                 anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
-                                Text { width: parent.width * 0.26; anchors.verticalCenter: parent.verticalCenter; text: "Name"; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true }
-                                Text { width: parent.width * 0.13; anchors.verticalCenter: parent.verticalCenter; text: "Status"; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true }
-                                Text { width: parent.width * 0.13; anchors.verticalCenter: parent.verticalCenter; text: "Startup"; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true }
-                                Text { width: parent.width * 0.48; anchors.verticalCenter: parent.verticalCenter; text: "Description"; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true }
+                                Text { width: parent.width * 0.26; anchors.verticalCenter: parent.verticalCenter; text: "Name"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
+                                Text { width: parent.width * 0.13; anchors.verticalCenter: parent.verticalCenter; text: "Status"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
+                                Text { width: parent.width * 0.13; anchors.verticalCenter: parent.verticalCenter; text: "Startup"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
+                                Text { width: parent.width * 0.48; anchors.verticalCenter: parent.verticalCenter; text: "Description"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
                             }
                         }
                         ManiaScrollBar { flick: svcList }
@@ -1351,12 +1371,19 @@ FloatingWindow {
                                 width: ListView.view.width; height: 28; color: sel ? Theme.blue : (index % 2 === 0 ? Theme.surfaceRow : Theme.surfaceRowAlt)
                                 Row {
                                     anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
-                                    Text { width: parent.width * 0.26; anchors.verticalCenter: parent.verticalCenter; text: sRow.modelData.name; elide: Text.ElideRight; color: sRow.sel ? Theme.gold : Theme.white; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12 }
-                                    Text { width: parent.width * 0.13; anchors.verticalCenter: parent.verticalCenter; text: sRow.modelData.status; color: sRow.modelData.status === "Running" ? Theme.green : Theme.muted; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: sRow.modelData.status === "Running" }
-                                    Text { width: parent.width * 0.13; anchors.verticalCenter: parent.verticalCenter; text: sRow.modelData.startup || "Static"; color: sRow.modelData.startup === "Enabled" ? Theme.cyan : (sRow.modelData.startup === "Disabled" ? Theme.red : Theme.muted); font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: sRow.modelData.startup === "Enabled" }
-                                    Text { width: parent.width * 0.48; anchors.verticalCenter: parent.verticalCenter; text: sRow.modelData.desc; elide: Text.ElideRight; color: Theme.textSub; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11 }
+                                    Text { width: parent.width * 0.26; anchors.verticalCenter: parent.verticalCenter; text: sRow.modelData.name; elide: Text.ElideRight; color: sRow.sel ? Theme.gold : Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 12 }
+                                    Text { width: parent.width * 0.13; anchors.verticalCenter: parent.verticalCenter; text: sRow.modelData.status; color: sRow.modelData.status === "Running" ? Theme.green : Theme.muted; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: sRow.modelData.status === "Running" }
+                                    Text { width: parent.width * 0.13; anchors.verticalCenter: parent.verticalCenter; text: sRow.modelData.startup || "Static"; color: sRow.modelData.startup === "Enabled" ? Theme.cyan : (sRow.modelData.startup === "Disabled" ? Theme.red : Theme.muted); font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: sRow.modelData.startup === "Enabled" }
+                                    Text { width: parent.width * 0.48; anchors.verticalCenter: parent.verticalCenter; text: sRow.modelData.desc; elide: Text.ElideRight; color: Theme.textSub; font.family: Theme.uiMonoFamily; font.pixelSize: 11 }
                                 }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.selectedUnit = sRow.modelData.unit }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        win.selectedUnit = sRow.modelData.unit
+                                        win.selectedUnitScope = sRow.modelData.scope || "system"
+                                    }
+                                }
                             }
                         }
                     }
@@ -1385,7 +1412,7 @@ FloatingWindow {
                             width: parent.width; height: spdCol.implicitHeight + 36; slant: 14; padding: 16; shadowVisible: true; shadowColor: Theme.crimson; shadowX: 4; shadowY: 4
                             Column {
                                 id: spdCol; width: parent.width; spacing: 10
-                                Text { text: "Real time update speed"; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 14; font.bold: true }
+                                Text { text: "Real time update speed"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 14; font.bold: true }
                                 Flow {
                                     width: parent.width; spacing: 10
                                     Repeater {
@@ -1400,7 +1427,7 @@ FloatingWindow {
                             width: parent.width; height: pgCol.implicitHeight + 36; slant: 14; padding: 16; shadowVisible: true; shadowColor: Theme.blue; shadowX: 4; shadowY: 4
                             Column {
                                 id: pgCol; width: parent.width; spacing: 10
-                                Text { text: "Default start page"; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 14; font.bold: true }
+                                Text { text: "Default start page"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 14; font.bold: true }
                                 Flow {
                                     width: parent.width; spacing: 8
                                     Repeater {
@@ -1415,7 +1442,7 @@ FloatingWindow {
                             width: parent.width; height: memCol.implicitHeight + 36; slant: 14; padding: 16; shadowVisible: true; shadowColor: Theme.green; shadowX: 4; shadowY: 4
                             Column {
                                 id: memCol; width: parent.width; spacing: 10
-                                Text { text: "Memory values display unit"; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 14; font.bold: true }
+                                Text { text: "Memory values display unit"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 14; font.bold: true }
                                 Flow {
                                     width: parent.width; spacing: 10
                                     Repeater {
@@ -1430,7 +1457,7 @@ FloatingWindow {
                             width: parent.width; height: wmCol.implicitHeight + 36; slant: 14; padding: 16; shadowVisible: true; shadowColor: Theme.gold; shadowX: 4; shadowY: 4
                             Column {
                                 id: wmCol; width: parent.width; spacing: 10
-                                Text { text: "Window management & display"; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 14; font.bold: true }
+                                Text { text: "Window management & display"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 14; font.bold: true }
                                 Flow {
                                     width: parent.width; spacing: 12
                                     ManiaButton { text: TaskMgr.showFullAccount ? "FULL ACCOUNT: ON" : "FULL ACCOUNT: OFF"; accent: TaskMgr.showFullAccount; quiet: !TaskMgr.showFullAccount; fontSize: 12; barHeight: 24; popRoom: 8; slant: 7; shadowSize: 2; onClicked: { TaskMgr.showFullAccount = !TaskMgr.showFullAccount; TaskMgr.saveSettings() } }
@@ -1463,7 +1490,7 @@ FloatingWindow {
                 anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 8
                 spacing: 4
 
-                Text { text: win.ctxName + " (" + win.ctxPid + ")"; elide: Text.ElideRight; width: parent.width; color: Theme.gold; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: true }
+                Text { text: win.ctxName + " (" + win.ctxPid + ")"; elide: Text.ElideRight; width: parent.width; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
                 Rectangle { width: parent.width; height: 2; color: Theme.blue }
 
                 Repeater {
@@ -1478,14 +1505,14 @@ FloatingWindow {
                         required property var modelData
                         width: parent.width; height: 26
                         color: cmM.containsMouse ? Theme.blue : "transparent"
-                        Text { anchors.left: parent.left; anchors.leftMargin: 8; anchors.verticalCenter: parent.verticalCenter; text: modelData.lbl; color: modelData.col; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12 }
+                        Text { anchors.left: parent.left; anchors.leftMargin: 8; anchors.verticalCenter: parent.verticalCenter; text: modelData.lbl; color: modelData.col; font.family: Theme.uiMonoFamily; font.pixelSize: 12 }
                         MouseArea {
                             id: cmM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 win.ctxOpen = false
                                 if (modelData.act === "expand") win.toggleGroup(win.ctxGroupKey)
-                                else if (modelData.act === "end") TaskMgr.endTasks(win.ctxPids, false, win.ctxName)
-                                else if (modelData.act === "kill") TaskMgr.endTasks(win.ctxPids, true, win.ctxName)
+                                else if (modelData.act === "end") { TaskMgr.endTasks(win.ctxPids, false, win.ctxName); if (TaskMgr.minimizeOnUse) TaskMgr.open = false }
+                                else if (modelData.act === "kill") { TaskMgr.endTasks(win.ctxPids, true, win.ctxName); if (TaskMgr.minimizeOnUse) TaskMgr.open = false }
                                 else if (modelData.act === "copy") Clipboard.copyText(String(win.ctxPid), "PID")
                             }
                         }
@@ -1511,8 +1538,8 @@ FloatingWindow {
                     CutoutText { text: "CREATE NEW TASK"; color: Theme.gold; outlineColor: Theme.ink; shadowColor: Theme.ink; outlineWidth: 2.2; shadowX: 1.5; shadowY: 2; shadowSteps: 1; font.family: Theme.titleFamily; font.pixelSize: 22 }
                     Rectangle {
                         width: parent.width; height: 34; color: Theme.tagFill; border.color: Theme.gold; border.width: 2
-                        TextInput { id: runInput; anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10; verticalAlignment: Text.AlignVCenter; color: Theme.white; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 14; onAccepted: { TaskMgr.runTask(runInput.text); win.dialogKind = "" } }
-                        Text { anchors.left: parent.left; anchors.leftMargin: 10; anchors.verticalCenter: parent.verticalCenter; visible: runInput.text.length === 0; text: "Type the name of a program or command..."; color: Theme.textPlaceholder; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12 }
+                        TextInput { id: runInput; anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10; verticalAlignment: Text.AlignVCenter; color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 14; onAccepted: { TaskMgr.runTask(runInput.text); win.dialogKind = "" } }
+                        Text { anchors.left: parent.left; anchors.leftMargin: 10; anchors.verticalCenter: parent.verticalCenter; visible: runInput.text.length === 0; text: "Type the name of a program or command..."; color: Theme.textPlaceholder; font.family: Theme.uiMonoFamily; font.pixelSize: 12 }
                     }
                     Row {
                         anchors.right: parent.right; spacing: 10
@@ -1524,11 +1551,11 @@ FloatingWindow {
                 Column {
                     visible: win.dialogKind === "end"; anchors.fill: parent; spacing: 14
                     CutoutText { text: "END TASK?"; color: Theme.red; outlineColor: Theme.ink; shadowColor: Theme.ink; outlineWidth: 2.2; shadowX: 1.5; shadowY: 2; shadowSteps: 1; font.family: Theme.titleFamily; font.pixelSize: 24 }
-                    Text { width: parent.width; wrapMode: Text.Wrap; text: win.selectedPids.length > 1 ? ("Terminate " + win.selectedProcName + " — " + win.selectedPids.length + " processes?") : ("Terminate " + win.selectedProcName + " (PID " + win.selectedPid + ")?"); color: Theme.white; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 14 }
+                    Text { width: parent.width; wrapMode: Text.Wrap; text: win.selectedPids.length > 1 ? ("Terminate " + win.selectedProcName + " — " + win.selectedPids.length + " processes?") : ("Terminate " + win.selectedProcName + " (PID " + win.selectedPid + ")?"); color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 14 }
                     Row {
                         anchors.right: parent.right; spacing: 10
-                        ManiaButton { text: "END TASK"; accent: true; fontSize: 12; barHeight: 26; popRoom: 8; slant: 7; shadowSize: 3; onClicked: { TaskMgr.endTasks(win.selectedPids.length > 0 ? win.selectedPids : [win.selectedPid], false, win.selectedProcName); win.selectedPid = -1; win.selectedPids = []; win.dialogKind = "" } }
-                        ManiaButton { text: "FORCE KILL"; danger: true; fontSize: 12; barHeight: 26; popRoom: 8; slant: 7; shadowSize: 3; onClicked: { TaskMgr.endTasks(win.selectedPids.length > 0 ? win.selectedPids : [win.selectedPid], true, win.selectedProcName); win.selectedPid = -1; win.selectedPids = []; win.dialogKind = "" } }
+                        ManiaButton { text: "END TASK"; accent: true; fontSize: 12; barHeight: 26; popRoom: 8; slant: 7; shadowSize: 3; onClicked: { TaskMgr.endTasks(win.selectedPids.length > 0 ? win.selectedPids : [win.selectedPid], false, win.selectedProcName); win.selectedPid = -1; win.selectedPids = []; win.dialogKind = ""; if (TaskMgr.minimizeOnUse) TaskMgr.open = false } }
+                        ManiaButton { text: "FORCE KILL"; danger: true; fontSize: 12; barHeight: 26; popRoom: 8; slant: 7; shadowSize: 3; onClicked: { TaskMgr.endTasks(win.selectedPids.length > 0 ? win.selectedPids : [win.selectedPid], true, win.selectedProcName); win.selectedPid = -1; win.selectedPids = []; win.dialogKind = ""; if (TaskMgr.minimizeOnUse) TaskMgr.open = false } }
                         ManiaButton { text: "CANCEL"; quiet: true; fontSize: 12; barHeight: 26; popRoom: 8; slant: 7; shadowSize: 3; onClicked: win.dialogKind = "" }
                     }
                 }

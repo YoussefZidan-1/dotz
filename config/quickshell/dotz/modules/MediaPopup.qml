@@ -248,6 +248,7 @@ Item {
                                     onPressed: (m) => Media.previewSeek(m.x / Math.max(1, miniSeek.width))
                                     onPositionChanged: (m) => { if (pressed) Media.previewSeek(m.x / Math.max(1, miniSeek.width)) }
                                     onReleased: (m) => Media.seekFraction(m.x / Math.max(1, miniSeek.width))
+                                    onCanceled: Media.cancelSeekHold()
                                 }
                             }
 

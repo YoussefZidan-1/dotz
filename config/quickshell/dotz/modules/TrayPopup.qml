@@ -181,13 +181,15 @@ Item {
         Item {
             id: popup
             x: win.targetLeft
-            y: 86
+            readonly property real popupH: Math.min(win.maxListH + 92, Math.max(132, win.activeContentH + 98))
+            readonly property bool flipUp: (86 + popupH) > (win.height - 12)
+            y: flipUp ? Math.max(12, win.height - popupH - 12) : 86
             width: win.menuWidth
-            height: Math.min(win.maxListH + 92, Math.max(132, win.activeContentH + 98))
+            height: popupH
             transform: Translate { y: win.popY }
             scale: win.popScale
             opacity: win.popOpacity
-            transformOrigin: Item.TopRight
+            transformOrigin: flipUp ? Item.BottomRight : Item.TopRight
 
             Behavior on height {
                 NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
@@ -342,7 +344,10 @@ Item {
                                 boundsBehavior: Flickable.StopAtBounds
                                 model: lvlOpener.children
                                 onContentHeightChanged: {
-                                    if (lvlPage.isTop) win.activeContentH = Math.max(48, contentHeight)
+                                    if (lvlPage.isTop) {
+                                        win.activeContentH = Math.max(48, contentHeight)
+                                        if (contentHeight > 0) win.subLoading = false
+                                    }
                                 }
 
                                 delegate: Item {
@@ -411,6 +416,7 @@ Item {
                                             Rectangle {
                                                 visible: rowItem.isChecked
                                                 width: 8; height: 8
+                                                radius: (rowItem.modelData && rowItem.modelData.buttonType === QsMenuButtonType.RadioButton) ? 4 : 0
                                                 color: Theme.green
                                                 border.color: Theme.ink
                                                 border.width: 1.5

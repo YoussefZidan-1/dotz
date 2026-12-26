@@ -29,16 +29,29 @@ PanelWindow {
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
     mask: Region {
-        item: Depth.editMode ? fullMask : emptyMask
-        Region { item: (!Depth.editMode && win.hasVisibleWidget) ? primaryHit : emptyMask }
-        Region { item: (!Depth.editMode && !!win.firstMusicWidget) ? musicHit : emptyMask }
+        item: win.isEditingThisScreen ? fullMask : emptyMask
+        Region { item: (!Depth.editMode && win.activeWidgets.length > 0) ? hitSlot0 : emptyMask }
+        Region { item: (!Depth.editMode && win.activeWidgets.length > 1) ? hitSlot1 : emptyMask }
+        Region { item: (!Depth.editMode && win.activeWidgets.length > 2) ? hitSlot2 : emptyMask }
+        Region { item: (!Depth.editMode && win.activeWidgets.length > 3) ? hitSlot3 : emptyMask }
+        Region { item: (!Depth.editMode && win.activeWidgets.length > 4) ? hitSlot4 : emptyMask }
+        Region { item: (!Depth.editMode && win.activeWidgets.length > 5) ? hitSlot5 : emptyMask }
     }
-    WlrLayershell.layer: Depth.editMode ? WlrLayer.Overlay : WlrLayer.Background
+    WlrLayershell.layer: win.isEditingThisScreen ? WlrLayer.Overlay : WlrLayer.Background
     WlrLayershell.namespace: "dotz-depth-wallpaper"
-    WlrLayershell.keyboardFocus: Depth.editMode ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: win.isEditingThisScreen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-    readonly property string bgUrl: Depth.wallpaperPath.length > 0 ? ("file://" + Depth.wallpaperPath) : ""
-    readonly property string fgUrl: Depth.fgPath.length > 0 ? ("file://" + Depth.fgPath) : ""
+    function encodeFilePath(p) {
+        if (!p) return ""
+        return "file://" + String(p).split("/").map(seg => encodeURIComponent(seg)).join("/")
+    }
+
+    readonly property string bgUrl: win.encodeFilePath(Depth.wallpaperPath)
+    readonly property string fgUrl: win.encodeFilePath(Depth.fgPath)
+    readonly property real dpr: (modelData && modelData.devicePixelRatio > 0) ? modelData.devicePixelRatio : 1.0
+    readonly property int physW: Math.max(1, Math.round(win.width * win.dpr))
+    readonly property int physH: Math.max(1, Math.round(win.height * win.dpr))
+    readonly property bool isEditingThisScreen: Depth.editMode && (!Depth.editScreenName || Depth.editScreenName === (modelData ? modelData.name : ""))
     readonly property real uiScale: Math.max(0.65, Math.min(1.45, Math.min(win.width / 1920, win.height / 1080) * 1.15))
     readonly property var activeWidgets: {
         const _v = Depth.widgetsVersion
@@ -88,11 +101,11 @@ PanelWindow {
     property int sizesVersion: 0
 
     // Smooth KDE Plasma 6 zoom-out preview transition!
-    property real editFade: Depth.editMode ? 1.0 : 0.0
-    property real stageScale: Depth.editMode ? 0.84 : 1.0
-    property real stageShiftY: Depth.editMode ? 12 : 0
-    property real topBarY: Depth.editMode ? 14 : -72
-    property real botBarY: Depth.editMode ? 0 : 64
+    property real editFade: win.isEditingThisScreen ? 1.0 : 0.0
+    property real stageScale: win.isEditingThisScreen ? 0.84 : 1.0
+    property real stageShiftY: win.isEditingThisScreen ? 12 : 0
+    property real topBarY: win.isEditingThisScreen ? 14 : -72
+    property real botBarY: win.isEditingThisScreen ? 0 : 64
     Behavior on editFade { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
     Behavior on stageScale { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
     Behavior on stageShiftY { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
@@ -113,6 +126,7 @@ PanelWindow {
             win.tapCount = 0
             tapResetTimer.stop()
             if (id) Depth.selectedWidgetId = id
+            Depth.editScreenName = win.modelData ? win.modelData.name : ""
             Depth.enterEditMode()
             editRoot.forceActiveFocus()
         }
@@ -227,28 +241,59 @@ PanelWindow {
     Item { id: fullMask; anchors.fill: parent }
     Item { id: emptyMask; x: 0; y: 0; width: 0; height: 0 }
 
-    // Clickable hit target matching primary active widget outside Edit Mode
-    Item {
-        id: primaryHit
-        readonly property var pw: win.hasVisibleWidget ? win.activeWidgets[0] : null
-        readonly property var bx: pw ? win.boxForWidget(pw) : ({ x: 0, y: 0, w: 0, h: 0 })
-        x: bx.x; y: bx.y; width: bx.w; height: bx.h
-        z: 100
-        MouseArea {
-            visible: !Depth.editMode && !!primaryHit.pw
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: win.registerTap(primaryHit.pw ? primaryHit.pw.id : "")
-        }
+    // Per-widget hit slots outside Edit Mode (supports up to 6 independent widgets + music controls,
+    // strictly click-through everywhere else on the desktop!).
+    function _hitBox(idx) {
+        if (idx < 0 || idx >= win.activeWidgets.length) return { x: 0, y: 0, w: 0, h: 0 }
+        return win.boxForWidget(win.activeWidgets[idx])
     }
-
-    // Hit target for desktop Music Player controls outside Edit Mode
+    function _hitWidget(idx) {
+        return (idx >= 0 && idx < win.activeWidgets.length) ? win.activeWidgets[idx] : null
+    }
+    function _isMusicWidget(w) {
+        return !!w && String(w.type || "").indexOf("music_") === 0
+    }
     Item {
-        id: musicHit
-        readonly property var mw: win.firstMusicWidget
-        readonly property var bx: mw ? win.boxForWidget(mw) : ({ x: 0, y: 0, w: 0, h: 0 })
-        x: bx.x; y: bx.y; width: bx.w; height: bx.h
-        z: 5
+        id: hitSlot0
+        readonly property var ww: win._hitWidget(0)
+        readonly property var bx: win._hitBox(0)
+        x: bx.x; y: bx.y; width: bx.w; height: bx.h; z: win._isMusicWidget(ww) ? 5 : 100
+        MouseArea { visible: !Depth.editMode && !!hitSlot0.ww && !win._isMusicWidget(hitSlot0.ww); anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.registerTap(hitSlot0.ww ? hitSlot0.ww.id : "") }
+    }
+    Item {
+        id: hitSlot1
+        readonly property var ww: win._hitWidget(1)
+        readonly property var bx: win._hitBox(1)
+        x: bx.x; y: bx.y; width: bx.w; height: bx.h; z: win._isMusicWidget(ww) ? 5 : 100
+        MouseArea { visible: !Depth.editMode && !!hitSlot1.ww && !win._isMusicWidget(hitSlot1.ww); anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.registerTap(hitSlot1.ww ? hitSlot1.ww.id : "") }
+    }
+    Item {
+        id: hitSlot2
+        readonly property var ww: win._hitWidget(2)
+        readonly property var bx: win._hitBox(2)
+        x: bx.x; y: bx.y; width: bx.w; height: bx.h; z: win._isMusicWidget(ww) ? 5 : 100
+        MouseArea { visible: !Depth.editMode && !!hitSlot2.ww && !win._isMusicWidget(hitSlot2.ww); anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.registerTap(hitSlot2.ww ? hitSlot2.ww.id : "") }
+    }
+    Item {
+        id: hitSlot3
+        readonly property var ww: win._hitWidget(3)
+        readonly property var bx: win._hitBox(3)
+        x: bx.x; y: bx.y; width: bx.w; height: bx.h; z: win._isMusicWidget(ww) ? 5 : 100
+        MouseArea { visible: !Depth.editMode && !!hitSlot3.ww && !win._isMusicWidget(hitSlot3.ww); anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.registerTap(hitSlot3.ww ? hitSlot3.ww.id : "") }
+    }
+    Item {
+        id: hitSlot4
+        readonly property var ww: win._hitWidget(4)
+        readonly property var bx: win._hitBox(4)
+        x: bx.x; y: bx.y; width: bx.w; height: bx.h; z: win._isMusicWidget(ww) ? 5 : 100
+        MouseArea { visible: !Depth.editMode && !!hitSlot4.ww && !win._isMusicWidget(hitSlot4.ww); anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.registerTap(hitSlot4.ww ? hitSlot4.ww.id : "") }
+    }
+    Item {
+        id: hitSlot5
+        readonly property var ww: win._hitWidget(5)
+        readonly property var bx: win._hitBox(5)
+        x: bx.x; y: bx.y; width: bx.w; height: bx.h; z: win._isMusicWidget(ww) ? 5 : 100
+        MouseArea { visible: !Depth.editMode && !!hitSlot5.ww && !win._isMusicWidget(hitSlot5.ww); anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.registerTap(hitSlot5.ww ? hitSlot5.ww.id : "") }
     }
 
     // Outer dark Plasma-style workspace canvas visible strictly during Edit Mode!
@@ -323,8 +368,8 @@ PanelWindow {
                 anchors.fill: parent
                 source: win.bgUrl
                 fillMode: Image.PreserveAspectCrop
-                sourceSize.width: Math.max(1, win.width)
-                sourceSize.height: Math.max(1, win.height)
+                sourceSize.width: win.physW
+                sourceSize.height: win.physH
                 asynchronous: true
                 cache: false
                 smooth: true
@@ -364,8 +409,8 @@ PanelWindow {
                 anchors.fill: parent
                 source: win.fgUrl
                 fillMode: Image.PreserveAspectCrop
-                sourceSize.width: Math.max(1, win.width)
-                sourceSize.height: Math.max(1, win.height)
+                sourceSize.width: win.physW
+                sourceSize.height: win.physH
                 asynchronous: true
                 cache: false
                 smooth: true
@@ -657,7 +702,7 @@ PanelWindow {
                                         return Math.round(vs.w) + "×" + Math.round(vs.h)
                                     }
                                     color: frameWrap.locked ? Theme.gold : Theme.green
-                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.family: Theme.uiMonoFamily
                                     font.pixelSize: 10
                                     font.bold: true
                                     textFormat: Text.PlainText
@@ -969,7 +1014,7 @@ PanelWindow {
                         return Math.round(vs.w) + "×" + Math.round(vs.h) + " px"
                     }
                     color: Theme.white
-                    font.family: "JetBrainsMono Nerd Font"
+                    font.family: Theme.uiMonoFamily
                     font.pixelSize: 10
                     font.bold: true
                     textFormat: Text.PlainText
@@ -989,7 +1034,7 @@ PanelWindow {
                     anchors.verticalCenter: parent.verticalCenter
                     text: "•   Drag to move   •   Borders resize   •   Ctrl+Z Undo   •   Enter Done   •   Esc Cancel"
                     color: Theme.textSub
-                    font.family: "JetBrainsMono Nerd Font"
+                    font.family: Theme.uiMonoFamily
                     font.pixelSize: 11
                     textFormat: Text.PlainText
                 }

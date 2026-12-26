@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Shapes
 import Quickshell
+import Quickshell.Hyprland
+import Quickshell.Io
 import Quickshell.Services.Pam
 import Quickshell.Services.UPower
 import Quickshell.Wayland
@@ -35,6 +37,10 @@ Item {
     property bool entered: false
     property string statusText: "ENTER PASSWORD"
     property bool statusError: false
+    property bool capsLockOn: false
+    property string kbLayout: ""
+    property string pamConfig: "hyprlock"
+    property bool pamPromptPending: false
     property int glyphCounter: 0
     property int lastKind: -1
     property int shakeToken: 0
@@ -57,7 +63,49 @@ Item {
         id: glyphModel
     }
 
+    Process {
+        id: pamDetectProc
+        command: ["sh", "-c", "for c in hyprlock login system-auth; do [ -f /etc/pam.d/$c ] && { printf '%s' \"$c\"; exit 0; }; done; printf 'login'"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const c = (this.text || "").trim()
+                if (c.length > 0) win.pamConfig = c
+            }
+        }
+    }
+
+    Process {
+        id: kbStateProc
+        command: ["hyprctl", "-j", "devices"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const raw = (this.text || "").trim()
+                if (!raw) return
+                try {
+                    const d = JSON.parse(raw)
+                    const kbs = Array.isArray(d.keyboards) ? d.keyboards : []
+                    const mainKb = kbs.find(k => k.main) || kbs[0]
+                    if (mainKb) {
+                        win.capsLockOn = !!mainKb.capsLock
+                        const lay = String(mainKb.active_keymap || "")
+                        win.kbLayout = lay.length > 0 ? lay.split(" ")[0].slice(0, 3).toUpperCase() : ""
+                    }
+                } catch (e) {}
+            }
+        }
+    }
+
+    Timer {
+        id: kbPollTimer
+        interval: 600
+        repeat: true
+        running: win.isLocked
+        triggeredOnStart: true
+        onTriggered: { if (!kbStateProc.running) kbStateProc.running = true }
+    }
+
     Component.onCompleted: {
+        if (!pamDetectProc.running) pamDetectProc.running = true
         if (isLocked) {
             win.resetState()
             sessionLock.locked = true
@@ -143,7 +191,19 @@ Item {
     }
 
     function submit() {
-        if (win.authenticating || win.unlocking) return
+        if (win.unlocking) return
+        // Multi-step PAM prompt (e.g. OTP/2FA): respond directly to the active session.
+        if (win.pamPromptPending && pam.active && pam.responseRequired) {
+            const otp = win.password
+            win.password = ""
+            win.pamPromptPending = false
+            win.statusError = false
+            win.statusText = "VERIFYING..."
+            glyphModel.clear()
+            pam.respond(otp)
+            return
+        }
+        if (win.authenticating) return
         if (win.password.length === 0) {
             win.statusText = "TYPE PASSWORD!"
             win.statusError = true
@@ -155,12 +215,26 @@ Item {
         win.statusText = "VERIFYING..."
         win.pendingPassword = win.password
         win.password = ""
-        if (pam.active) pam.abort()
+        if (pam.active) {
+            pam.abort()
+            pamStartTimer.restart()
+            return
+        }
+        win._beginPam()
+    }
+
+    function _beginPam() {
         if (!pam.start()) {
             win.pendingPassword = ""
             win.authenticating = false
             win.triggerFail("PAM START FAILED")
         }
+    }
+
+    Timer {
+        id: pamStartTimer
+        interval: 60
+        onTriggered: if (win.authenticating) win._beginPam()
     }
 
     function triggerFail(msg) {
@@ -220,18 +294,27 @@ Item {
 
     PamContext {
         id: pam
-        config: "hyprlock"
+        config: win.pamConfig
         user: win.userName
 
         onResponseRequiredChanged: {
-            if (pam.responseRequired && win.authenticating) {
+            if (!pam.responseRequired || !win.authenticating) return
+            if (win.pendingPassword.length > 0) {
                 const pw = win.pendingPassword
                 win.pendingPassword = ""
                 pam.respond(pw)
+            } else {
+                // Multi-step PAM challenge (e.g. OTP / 2FA)
+                win.pamPromptPending = true
+                win.statusError = false
+                const msg = String(pam.message || "ENTER CODE").trim().toUpperCase()
+                win.statusText = msg.length > 0 ? msg : "ENTER CODE"
+                glyphModel.clear()
             }
         }
 
         onCompleted: (result) => {
+            win.pamPromptPending = false
             if (result === PamResult.Success) {
                 win.startUnlock()
             } else if (result === PamResult.MaxTries) {
@@ -244,6 +327,7 @@ Item {
         }
 
         onError: (err) => {
+            win.pamPromptPending = false
             win.triggerFail(PamError.toString(err).toUpperCase())
         }
     }
@@ -316,8 +400,13 @@ Item {
                 Behavior on scale { NumberAnimation { duration: 480; easing.type: Easing.OutExpo } }
 
                 Keys.onPressed: (ev) => {
+                    if (ev.key === Qt.Key_CapsLock) {
+                        if (!kbStateProc.running) kbStateProc.running = true
+                        ev.accepted = true
+                        return
+                    }
                     if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter) {
-                        win.submit()
+                        if (!ev.isAutoRepeat) win.submit()
                         ev.accepted = true
                     } else if (ev.key === Qt.Key_Backspace) {
                         if (ev.modifiers & Qt.ControlModifier) win.clearAll()
@@ -561,7 +650,7 @@ Item {
                             spacing: Math.round(4 * surf.uiScale)
 
                             CutoutText {
-                                text: Time.hh
+                                text: Time.use24h ? Time.hh : Time.hh12
                                 color: Theme.gold
                                 bottomColor: Theme.goldDeep
                                 outlineColor: Theme.ink

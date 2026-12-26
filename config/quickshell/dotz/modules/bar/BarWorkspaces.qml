@@ -17,7 +17,11 @@ Row {
             readonly property bool isActive: modelData.focused || modelData.active
             readonly property bool isUrgent: modelData.urgent
             readonly property bool elevated: isActive || wsMouse.containsMouse
-            width: 42
+            readonly property bool isSpecial: Boolean(modelData.isSpecial || String(modelData.name || "").startsWith("special:"))
+            readonly property string displayLabel: isSpecial
+                ? String(modelData.name || "").replace(/^special:/, "S:").toUpperCase()
+                : String(modelData.name || modelData.id)
+            width: Math.max(42, Math.min(128, wsNum.implicitWidth + 24))
             height: 46
 
             Slant {
@@ -28,9 +32,9 @@ Row {
                 anchors.bottomMargin: 6
                 height: 28
                 slant: 10
-                fill: wsWrap.isUrgent ? Theme.red : Theme.ink
-                borderColor: Theme.ink
-                borderWidth: 0
+                fill: wsWrap.isUrgent ? Theme.red : (wsWrap.isSpecial ? Theme.blue : Theme.ink)
+                borderColor: wsWrap.isSpecial ? Theme.cyan : Theme.ink
+                borderWidth: wsWrap.isSpecial ? 1.5 : 0
                 shadowVisible: wsWrap.elevated || wsWrap.isUrgent
                 shadowColor: wsWrap.isUrgent ? Theme.gold : Theme.crimson
                 shadowX: 4
@@ -39,12 +43,13 @@ Row {
             }
 
             CutoutText {
+                id: wsNum
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.horizontalCenterOffset: -wsBar.lift
                 y: wsWrap.elevated ? (wsBar.y - implicitHeight * 0.62) : (wsBar.y - implicitHeight * 0.40)
                 scale: wsWrap.elevated ? 1.12 : 1.0
                 transformOrigin: Item.Bottom
-                text: wsWrap.modelData.name
+                text: wsWrap.displayLabel
                 color: wsWrap.elevated ? Theme.gold : Theme.white
                 bottomColor: wsWrap.elevated ? Theme.goldDeep : "transparent"
                 outlineColor: Theme.ink

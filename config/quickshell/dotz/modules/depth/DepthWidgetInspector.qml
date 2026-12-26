@@ -45,7 +45,13 @@ Item {
     Behavior on opacity { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
 
     onWChanged: {
-        if (w && nameInput.text !== w.name && !nameInput.activeFocus) nameInput.text = w.name
+        if (!w) return
+        if (!nameInput.activeFocus && nameInput.text !== w.name) nameInput.text = w.name
+        const nextW = Number(w.customWidth) > 0 ? String(Math.round(Number(w.customWidth))) : "AUTO"
+        if (!wBox.activeFocus && wBox.text !== nextW) wBox.text = nextW
+        const nextH = Number(w.customHeight) > 0 ? String(Math.round(Number(w.customHeight))) : "AUTO"
+        if (!hBox.activeFocus && hBox.text !== nextH) hBox.text = nextH
+        if (!srcInput.activeFocus && srcInput.text !== Cava.engineSource) srcInput.text = Cava.engineSource
     }
 
     function patch(obj) {
@@ -223,7 +229,7 @@ Item {
                                     anchors.leftMargin: 8; anchors.rightMargin: 8
                                     verticalAlignment: Text.AlignVCenter
                                     color: Theme.gold
-                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.family: Theme.uiMonoFamily
                                     font.pixelSize: 12
                                     text: cc.hexDraft
                                     onAccepted: {
@@ -361,7 +367,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         text: insp.w ? (insp.w.name.toUpperCase() + "   •   " + insp.wCat.toUpperCase()) : ""
                         color: insp.isCava ? Theme.cyan : (insp.isMusic ? Theme.green : Theme.gold)
-                        font.family: "JetBrainsMono Nerd Font"
+                        font.family: Theme.uiMonoFamily
                         font.pixelSize: 10
                         font.bold: true
                         elide: Text.ElideRight
@@ -397,7 +403,7 @@ Item {
                             wrapMode: Text.Wrap
                             text: Depth.analysisText
                             color: Theme.cyan
-                            font.family: "JetBrainsMono Nerd Font"
+                            font.family: Theme.uiMonoFamily
                             font.pixelSize: 10
                         }
                         Grid {
@@ -437,7 +443,7 @@ Item {
                                             elide: Text.ElideRight
                                             text: sugBtn.modelData.desc
                                             color: Theme.textSub
-                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.family: Theme.uiMonoFamily
                                             font.pixelSize: 10
                                         }
                                     }
@@ -485,7 +491,7 @@ Item {
                                 anchors.leftMargin: 10; anchors.rightMargin: 10
                                 verticalAlignment: Text.AlignVCenter
                                 color: Theme.gold
-                                font.family: "JetBrainsMono Nerd Font"
+                                font.family: Theme.uiMonoFamily
                                 font.pixelSize: 12
                                 clip: true
                                 text: insp.w ? insp.w.name : ""
@@ -859,11 +865,17 @@ Item {
                                         anchors.leftMargin: 8; anchors.rightMargin: 8
                                         verticalAlignment: Text.AlignVCenter
                                         color: Theme.gold
-                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.family: Theme.uiMonoFamily
                                         font.pixelSize: 11
                                         clip: true
                                         text: Cava.engineSource
                                         onAccepted: Cava.applyEngineSettings({ source: text.trim() || "auto" })
+                                        Connections {
+                                            target: Cava
+                                            function onEngineSourceChanged() {
+                                                if (!srcInput.activeFocus) srcInput.text = Cava.engineSource
+                                            }
+                                        }
                                     }
                                 }
                                 ManiaButton {
@@ -927,7 +939,7 @@ Item {
                             wrapMode: Text.Wrap
                             text: "Drag any of the 8 borders/corners on the widget to resize with NO limit. Type exact px below:"
                             color: Theme.textSub
-                            font.family: "JetBrainsMono Nerd Font"
+                            font.family: Theme.uiMonoFamily
                             font.pixelSize: 11
                         }
                         Row {
@@ -941,7 +953,7 @@ Item {
                                     id: wBox
                                     anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
                                     verticalAlignment: Text.AlignVCenter; color: Theme.gold
-                                    font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11
+                                    font.family: Theme.uiMonoFamily; font.pixelSize: 11
                                     text: insp.w && Number(insp.w.customWidth) > 0 ? String(Math.round(Number(insp.w.customWidth))) : "AUTO"
                                     onAccepted: {
                                         const v = parseInt(text, 10)
@@ -958,7 +970,7 @@ Item {
                                     id: hBox
                                     anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
                                     verticalAlignment: Text.AlignVCenter; color: Theme.gold
-                                    font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11
+                                    font.family: Theme.uiMonoFamily; font.pixelSize: 11
                                     text: insp.w && Number(insp.w.customHeight) > 0 ? String(Math.round(Number(insp.w.customHeight))) : "AUTO"
                                     onAccepted: {
                                         const v = parseInt(text, 10)

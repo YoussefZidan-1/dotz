@@ -1,7 +1,112 @@
 .pragma library
 
 // Pure-JS cryptographic helpers for the Clipboard Favorites vault.
-// Keeps Clipboard.qml focused on state & persistence with zero external deps.
+// Provides FIPS 180-4 SHA-256, iterated PBKDF2-style key stretching, and
+// SHA-256 counter-mode authenticated XOR encryption so locked vault entries
+// are NOT stored as plaintext in clipboard.json.
+
+function utf8Bytes(str) {
+    const u = unescape(encodeURIComponent(String(str)))
+    const out = []
+    for (let i = 0; i < u.length; i++) out.push(u.charCodeAt(i))
+    return out
+}
+
+function bytesToUtf8(bytes) {
+    let s = ""
+    for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i] & 0xff)
+    return decodeURIComponent(escape(s))
+}
+
+function bytesToHex(bytes) {
+    let out = ""
+    for (let i = 0; i < bytes.length; i++) {
+        const h = (bytes[i] & 0xff).toString(16)
+        out += h.length === 1 ? "0" + h : h
+    }
+    return out
+}
+
+function hexToBytes(hex) {
+    const clean = String(hex || "").trim()
+    const out = []
+    for (let i = 0; i + 1 < clean.length; i += 2) {
+        const v = parseInt(clean.slice(i, i + 2), 16)
+        if (isNaN(v)) return null
+        out.push(v)
+    }
+    return out
+}
+
+function fallbackEntropyHex(byteLen) {
+    const n = Math.max(16, byteLen || 16)
+    let seed = Date.now() ^ Math.floor(Math.random() * 0xffffffff)
+    let out = ""
+    for (let i = 0; out.length < n * 2; i++) {
+        seed = (seed + 0x9e3779b9 + i) | 0
+        out += sha256(seed + ":" + Math.random() + ":" + Date.now() + ":" + i)
+    }
+    return out.slice(0, n * 2)
+}
+
+/**
+ * Derive a stretched hex digest using iterated SHA-256 (default 2000 rounds).
+ * Fast enough for interactive unlock in V4 JS while meaningfully slowing brute force.
+ */
+function stretchKey(password, salt, rounds) {
+    const r = Math.max(100, rounds || 2000)
+    const saltStr = String(salt || "")
+    let cur = sha256(saltStr + ":" + String(password || ""))
+    for (let i = 1; i < r; i++) {
+        cur = sha256(cur + ":" + saltStr + ":" + i)
+    }
+    return cur
+}
+
+function _keystreamBytes(keyHex, nonceHex, neededLen) {
+    const out = []
+    let ctr = 0
+    while (out.length < neededLen) {
+        const blkHex = sha256(keyHex + ":" + nonceHex + ":" + ctr)
+        const blk = hexToBytes(blkHex)
+        for (let i = 0; i < blk.length && out.length < neededLen; i++) out.push(blk[i])
+        ctr++
+    }
+    return out
+}
+
+/**
+ * Encrypt plaintext with keyHex (from stretchKey) + nonceHex.
+ * Returns { cipherHex, macHex } (Encrypt-then-MAC).
+ */
+function encryptText(plaintext, keyHex, nonceHex) {
+    const pt = utf8Bytes(plaintext)
+    const ks = _keystreamBytes(keyHex, nonceHex, pt.length)
+    const ct = new Array(pt.length)
+    for (let i = 0; i < pt.length; i++) ct[i] = pt[i] ^ ks[i]
+    const cipherHex = bytesToHex(ct)
+    const macHex = sha256("mac:" + keyHex + ":" + nonceHex + ":" + cipherHex)
+    return { cipherHex: cipherHex, macHex: macHex }
+}
+
+/**
+ * Decrypt cipherHex using keyHex + nonceHex, verifying macHex.
+ * Returns decrypted string, or null if authentication/decoding fails.
+ */
+function decryptText(cipherHex, keyHex, nonceHex, macHex) {
+    const expected = sha256("mac:" + keyHex + ":" + nonceHex + ":" + String(cipherHex || ""))
+    if (macHex && expected !== String(macHex)) return null
+    const ct = hexToBytes(cipherHex)
+    if (!ct) return null
+    const ks = _keystreamBytes(keyHex, nonceHex, ct.length)
+    const pt = new Array(ct.length)
+    for (let i = 0; i < ct.length; i++) pt[i] = ct[i] ^ ks[i]
+    try {
+        return bytesToUtf8(pt)
+    } catch (e) {
+        return null
+    }
+}
 
 /**
  * Compute a FIPS 180-4 SHA-256 hex digest for a UTF-8 string.
@@ -63,10 +168,12 @@ function sha256(str) {
 
 /**
  * Generate a 128-bit random hexadecimal salt string.
+ * Uses optional CSPRNG entropy (e.g. from /dev/urandom) when supplied.
+ * @param {string=} entropyHex Optional hex entropy from CSPRNG.
  * @returns {string} 32-character hex salt.
  */
-function randomSalt() {
-    let s = ""
-    for (let i = 0; i < 4; i++) s += Math.floor(Math.random() * 0x100000000).toString(16).padStart(8, "0")
-    return s
+function randomSalt(entropyHex) {
+    const clean = String(entropyHex || "").replace(/[^0-9a-f]/gi, "").toLowerCase()
+    if (clean.length >= 32) return clean.slice(0, 32)
+    return fallbackEntropyHex(16)
 }

@@ -298,7 +298,14 @@ run_report() {
   latest_log="$(ls -t "/run/user/$(id -u)/quickshell/by-id/"*/log.qslog 2>/dev/null | head -n 1 || true)"
   if [ -n "$latest_log" ] && [ -r "$latest_log" ]; then
     echo "  Log: $latest_log ($(du -h "$latest_log" | awk '{print $1}'))"
-    grep -iE 'warn|err|crit|fatal|built against qt|binding loop|leak|cannot' "$latest_log" 2>/dev/null \
+    grep_cmd() {
+      if command -v strings >/dev/null 2>&1; then
+        strings "$latest_log" 2>/dev/null
+      else
+        cat "$latest_log" 2>/dev/null
+      fi
+    }
+    grep_cmd | grep -aiE 'warn|err|crit|fatal|built against qt|binding loop|leak|cannot' 2>/dev/null \
       | tail -n 15 | sed 's/^/    /' || echo "    (no warnings/errors)"
   else
     echo "  (no qslog found)"
@@ -308,7 +315,7 @@ run_report() {
   echo "[16] AUTO HEALTH FLAGS"
   pd_mb="$(awk '/^Private_Dirty:/{printf "%d", $2/1024}' "/proc/$PID/smaps_rollup" 2>/dev/null || echo 0)"
   thp_mb="$(awk '/^AnonHugePages:/{printf "%d", $2/1024}' "/proc/$PID/smaps_rollup" 2>/dev/null || echo 0)"
-  js_mb="$(awk '/memfd:JSGCHeap/{h=1;next} h && /^Rss:/{printf "%d",$2/1024; exit}' "/proc/$PID/smaps" 2>/dev/null || echo 0)"
+  js_mb="$(awk '/memfd:JSGCHeap/{h=1; next} h && /^Rss:/{s+=$2; h=0} END{printf "%d", s/1024}' "/proc/$PID/smaps" 2>/dev/null || echo 0)"
   [ "$qs_count" -gt 1 ] && echo "  [WARN] $qs_count quickshell/qs instances running!" || echo "  [OK]   Single qs instance"
   [ "$orphans" -gt 0 ] && echo "  [WARN] $orphans orphaned dotz helper process(es) (PPID=1)" || echo "  [OK]   No orphaned helper processes"
   [ "$clip_watchers" -eq 0 ] && echo "  [WARN] Clipboard watcher (__DOTZ_CLIP__) is NOT running" || echo "  [OK]   Clipboard watcher active ($clip_watchers)"

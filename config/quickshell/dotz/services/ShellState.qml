@@ -31,17 +31,20 @@ Singleton {
     }
 
     function openPanel(name) {
+        if (locked) return
         const s = overlayScreen()
         if (s) screen = s
         panel = name
     }
 
     function openDashboardTab(tab) {
+        if (locked) return
         dashboardTab = tab
         openPanel("dashboard")
     }
 
     function openTrayMenu(handle, title, anchorX) {
+        if (locked) return
         const s = overlayScreen()
         if (s) screen = s
         if (panel === "trayMenu" && trayMenuHandle === handle) {
@@ -60,6 +63,7 @@ Singleton {
 
     function lockScreen() {
         panel = ""
+        settingsOpen = false
         locked = true
     }
 
@@ -68,17 +72,20 @@ Singleton {
     }
 
     function openSettings(section) {
+        if (locked) return
         if (section) settingsSection = String(section)
         panel = ""
         settingsOpen = true
     }
 
     function toggleSettings() {
+        if (locked) return
         if (settingsOpen) settingsOpen = false
         else openSettings(settingsSection)
     }
 
     function togglePanel(name) {
+        if (locked) return
         if (panel === name) {
             panel = ""
             return
@@ -88,6 +95,7 @@ Singleton {
     }
 
     function toggleLauncherMode(prefix) {
+        if (locked) return
         const p = String(prefix || "")
         if (panel === "launcher" && launcherPrefix === p) {
             launcherPrefix = ""
@@ -102,6 +110,7 @@ Singleton {
     // both /dev/input/event0 and /dev/input/event3 at the exact same timestamp,
     // which otherwise opens and immediately closes PowerMenu in 0ms!).
     function togglePower() {
+        if (locked) return
         const now = Date.now()
         if (now - lastPowerToggleMs < 350) return
         lastPowerToggleMs = now

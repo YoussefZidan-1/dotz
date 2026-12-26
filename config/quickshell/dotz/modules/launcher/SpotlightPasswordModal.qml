@@ -62,7 +62,7 @@ Item {
                     color: Theme.gold
                     echoMode: TextInput.Password
                     passwordCharacter: "●"
-                    font.family: "JetBrainsMono Nerd Font"
+                    font.family: Theme.uiMonoFamily
                     font.pixelSize: 15
                     clip: true
                     onAccepted: modal.submitted(pwInput.text)
@@ -80,7 +80,7 @@ Item {
                             ? "Set vault password..."
                             : (modal.kind === "removelock" ? "Password to remove lock..." : "Enter vault password..."))
                     color: modal.errorText.length > 0 ? Theme.gold : Theme.textPlaceholder
-                    font.family: "JetBrainsMono Nerd Font"
+                    font.family: Theme.uiMonoFamily
                     font.pixelSize: 12
                 }
             }

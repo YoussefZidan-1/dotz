@@ -461,11 +461,13 @@ Item {
                                     slant: 7
                                     shadowSize: 3
                                     onClicked: {
-                                        if (toast.isMock) {
-                                            toast.triggerExit(false)
-                                        } else {
-                                            Notifs.invokeAction(toast.uid, modelData.idx)
+                                        if (!toast.isMock) {
+                                            const n = Notifs.liveMap[toast.uid]
+                                            if (n && n.actions && n.actions[modelData.idx]) {
+                                                try { n.actions[modelData.idx].invoke() } catch (e) {}
+                                            }
                                         }
+                                        toast.triggerExit(false)
                                     }
                                 }
                             }

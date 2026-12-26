@@ -37,11 +37,8 @@ Item {
     property int tabToken: 0
     property real shadowKickX: 0
 
-    // Real /usr/bin/cava runs while viewing SOUND TEST tab OR the mini MediaPopup (0% CPU otherwise!)
-    readonly property bool cavaNeeded: (ShellState.panel === "mediaPopup") || (win.active && win.tab === "media")
-    onCavaNeededChanged: Cava.active = cavaNeeded
+    // Cava.active is owned solely by shell.qml::syncCava() (avoid duplicate ownership).
     Component.onCompleted: {
-        Cava.active = cavaNeeded
         if (active) {
             win.entered = true
             win.tabToken++
@@ -102,15 +99,22 @@ Item {
     height: menuHeight
     focus: active
 
+    function _textInputFocused() {
+        const fi = win.Window.activeFocusItem
+        if (!fi) return false
+        const cn = String(fi.toString())
+        return cn.indexOf("TextInput") >= 0 || cn.indexOf("TextEdit") >= 0 || fi.hasOwnProperty("cursorPosition")
+    }
+
     Keys.onEscapePressed: win.backAction()
     Keys.onLeftPressed: (e) => {
-        if (win.tab !== "notes") {
+        if (win.tab !== "notes" && !win._textInputFocused()) {
             carousel.prev()
             e.accepted = true
         }
     }
     Keys.onRightPressed: (e) => {
-        if (win.tab !== "notes") {
+        if (win.tab !== "notes" && !win._textInputFocused()) {
             carousel.next()
             e.accepted = true
         }
@@ -153,6 +157,9 @@ Item {
                     ModeCarousel {
                         id: carousel
                         anchors.centerIn: parent
+                        readonly property real availW: Math.max(260, header.width - 280)
+                        width: Math.min(590, availW)
+                        scale: Math.min(1.0, availW / 590)
                         items: win.modeItems
                         currentId: win.tab
                         fontSize: 42

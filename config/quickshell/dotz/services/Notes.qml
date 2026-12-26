@@ -50,7 +50,7 @@ Singleton {
                     notesModel.setProperty(i, "timerTotalMs", 0)
                     dirty = true
                     Notifs.pushTest("NOTE TIMER", title, "Countdown finished!", 2)
-                    Quickshell.execDetached(["pw-play", "/usr/share/sounds/freedesktop/stereo/bell.oga"])
+                    Quickshell.execDetached(["sh", "-c", "command -v pw-play >/dev/null && [ -f /usr/share/sounds/freedesktop/stereo/bell.oga ] && pw-play /usr/share/sounds/freedesktop/stereo/bell.oga"])
                 }
             }
             if (dirty) {
@@ -136,8 +136,8 @@ Singleton {
             })
         }
         try {
-            Quickshell.execDetached(["mkdir", "-p", root.storeDir])
             storeFile.setText(JSON.stringify({ nextId: root.nextId, items: items }, null, 2))
+            Quickshell.execDetached(["chmod", "600", root.storePath])
             root.lastSavedText = "SAVED " + Qt.formatTime(new Date(), "HH:mm")
         } catch (e) {
             console.warn("dotz: failed saving notes.json:", e)

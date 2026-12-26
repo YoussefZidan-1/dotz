@@ -17,6 +17,10 @@ Item {
 
     function play() {
         if (running) return
+        if (Config.reducedMotion) {
+            finished()
+            return
+        }
         running = true
         life.restart()
     }

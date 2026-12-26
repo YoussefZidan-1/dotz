@@ -1,4 +1,5 @@
 import QtQuick
+import qs.theme
 
 // Ultra-smooth GPU-accelerated Mania slide wrapper using pure `transform: Translate`
 // (zero layout recalculations!) so every element inside a view can cascade in
@@ -27,6 +28,11 @@ Item {
 
     function replay() {
         anim.stop()
+        if (Config.reducedMotion) {
+            root.tx = 0
+            root.op = 1
+            return
+        }
         root.tx = root.dir * root.distance
         root.op = 0
         anim.start()

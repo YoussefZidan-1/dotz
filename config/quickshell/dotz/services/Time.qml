@@ -76,12 +76,12 @@ Singleton {
     function savePrefs() {
         if (!root.prefsLoaded) return
         try {
-            Quickshell.execDetached(["mkdir", "-p", root.prefsDir])
             prefsFile.setText(JSON.stringify({
                 use24h: root.use24h,
                 showSec: root.showSec,
                 styleIdx: root.styleIdx
             }, null, 2))
+            Quickshell.execDetached(["chmod", "600", root.prefsPath])
         } catch (e) {
             console.warn("dotz: failed saving clock.json:", e)
         }

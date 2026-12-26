@@ -12,6 +12,7 @@ Row {
 
     readonly property var items: [
         { lbl: ": EMOJI",   go: ":" },
+        { lbl: "KAO",       go: "kao " },
         { lbl: "CLIPBOARD", go: "clip " },
         { lbl: "★ FAVS",    go: "fav " },
         { lbl: "= CALC",    go: "=" },

@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.theme
+import qs.services
 
 // CPU, memory and uptime, sampled from /proc every 2 seconds.
 Singleton {
@@ -75,7 +76,7 @@ Singleton {
 
     Timer {
         interval: Config.statsIntervalMs
-        running: true
+        running: !ShellState.locked
         repeat: true
         triggeredOnStart: true
         onTriggered: { if (!sampler.running) sampler.running = true }

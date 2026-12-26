@@ -293,6 +293,46 @@ def file_digest(path: str) -> str:
     return h.hexdigest()[:20]
 
 
+ALLOWED_MODELS = {
+    "auto",
+    "flood",
+    "birefnet-general-lite",
+    "birefnet-general",
+    "bria-rmbg",
+    "isnet-anime",
+    "u2netp",
+}
+CACHE_MAX_FILES = 40
+CACHE_MAX_BYTES = 256 * 1024 * 1024
+
+
+def prune_depth_cache(cache_dir: str) -> None:
+    """Keep ~/.cache/dotz/depth bounded by count and total size (oldest mtime first)."""
+    try:
+        entries = []
+        total = 0
+        for name in os.listdir(cache_dir):
+            if not name.endswith(".png"):
+                continue
+            p = os.path.join(cache_dir, name)
+            try:
+                st = os.stat(p)
+            except OSError:
+                continue
+            entries.append((st.st_mtime, st.st_size, p))
+            total += st.st_size
+        entries.sort()
+        while entries and (len(entries) > CACHE_MAX_FILES or total > CACHE_MAX_BYTES):
+            _, sz, p = entries.pop(0)
+            try:
+                os.remove(p)
+                total -= sz
+            except OSError:
+                pass
+    except Exception:
+        pass
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("wallpaper", help="Path to background wallpaper image")
@@ -326,7 +366,12 @@ def main() -> int:
     )
     os.makedirs(cache_dir, exist_ok=True)
     req_model = args.model.strip().lower()
-    out_path = os.path.join(cache_dir, f"{file_digest(bg)}-{req_model}.png")
+    if req_model not in ALLOWED_MODELS:
+        emit({"ok": False, "error": "invalid_model", "hint": f"Unsupported model: {req_model}"})
+        return 1
+    max_w = max(64, int(args.max_w))
+    max_h = max(64, int(args.max_h))
+    out_path = os.path.join(cache_dir, f"{file_digest(bg)}-{req_model}-{max_w}x{max_h}.png")
 
     # 2) Cache hit — instant, zero CPU!
     if not args.force and os.path.isfile(out_path) and os.path.getsize(out_path) > 0:
@@ -336,8 +381,9 @@ def main() -> int:
     # 3) Smart native-res edge flood-fill (when requested OR auto-detected on crisp art!)
     if req_model in ("auto", "flood"):
         tmp_edge = out_path + ".edge.tmp"
-        if try_auto_edge_cutout(bg, tmp_edge, args.max_w, args.max_h):
+        if try_auto_edge_cutout(bg, tmp_edge, max_w, max_h):
             os.replace(tmp_edge, out_path)
+            prune_depth_cache(cache_dir)
             emit({"ok": True, "fgPath": out_path, "source": "auto-edge"})
             return 0
         if os.path.exists(tmp_edge):
@@ -372,8 +418,9 @@ def main() -> int:
             err = (proc.stderr or "rembg failed").strip().splitlines()[-1]
             emit({"ok": False, "error": "rembg_failed", "hint": err})
             return 3
-        sharpen_cutout(tmp_path, args.max_w, args.max_h)
+        sharpen_cutout(tmp_path, max_w, max_h)
         os.replace(tmp_path, out_path)
+        prune_depth_cache(cache_dir)
         emit({"ok": True, "fgPath": out_path, "source": "rembg", "model": nn_model})
         return 0
     except Exception as e:

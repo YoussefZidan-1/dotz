@@ -114,6 +114,12 @@ Singleton {
         seekHoldTimer.restart()
     }
 
+    function cancelSeekHold() {
+        seekHoldTimer.stop()
+        root.seekHold = false
+        root.tick++
+    }
+
     function seekFraction(frac) {
         if (!player || length <= 0) return
         const f = Math.max(0, Math.min(1, frac))
@@ -125,24 +131,30 @@ Singleton {
         seekHold = true
         seekHoldTimer.restart()
 
-        // 1) Try native MPRIS relative seek / position assignment
+        // Fire a SINGLE seek backend to avoid double-seeking on sensitive players.
+        let dispatched = false
         try {
             if (typeof player.seek === "function") {
                 player.seek(delta)
+                dispatched = true
             }
         } catch (e) {}
 
-        try {
-            player.position = target
-        } catch (e2) {}
+        if (!dispatched) {
+            try {
+                player.position = target
+                dispatched = true
+            } catch (e2) {}
+        }
 
-        // 2) Fallback via playerctl (absolute position first; also handles relative delta players)
-        const secStr = target.toFixed(1)
-        const pName = player.dbusName ? player.dbusName.replace(/^org\.mpris\.MediaPlayer2\./, "") : ""
-        if (pName.length > 0) {
-            Quickshell.execDetached(["playerctl", "-p", pName, "position", secStr])
-        } else {
-            Quickshell.execDetached(["playerctl", "position", secStr])
+        if (!dispatched) {
+            const secStr = target.toFixed(1)
+            const pName = player.dbusName ? player.dbusName.replace(/^org\.mpris\.MediaPlayer2\./, "") : ""
+            if (pName.length > 0) {
+                Quickshell.execDetached(["playerctl", "-p", pName, "position", secStr])
+            } else {
+                Quickshell.execDetached(["playerctl", "position", secStr])
+            }
         }
         root.tick++
     }

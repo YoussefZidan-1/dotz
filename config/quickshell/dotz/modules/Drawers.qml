@@ -28,13 +28,21 @@ PanelWindow {
             || p === "trayMenu" || p === "power"
     }
 
-    readonly property ShellScreen focusedScreen: {
+    readonly property ShellScreen _stableScreen: {
         const name = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
         const list = Quickshell.screens
         return list.find(s => s.name === name) ?? list[0] ?? null
     }
+    property ShellScreen _pinnedScreen: null
 
-    screen: drawersWin.modalOpen ? (ShellState.screen ?? drawersWin.focusedScreen) : drawersWin.focusedScreen
+    onModalOpenChanged: {
+        if (modalOpen) _pinnedScreen = ShellState.screen ?? _stableScreen
+        else _pinnedScreen = null
+    }
+
+    screen: (drawersWin.modalOpen && drawersWin._pinnedScreen)
+        ? drawersWin._pinnedScreen
+        : (drawersWin._stableScreen ?? Quickshell.screens[0] ?? null)
     anchors {
         top: true
         left: true
@@ -45,9 +53,9 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: Depth.editMode ? WlrLayer.Top : WlrLayer.Overlay
     WlrLayershell.namespace: "dotz-drawers"
-    WlrLayershell.keyboardFocus: drawersWin.modalOpen
+    WlrLayershell.keyboardFocus: (drawersWin.modalOpen || Alarms.ringing)
         ? WlrKeyboardFocus.Exclusive
-        : (Alarms.ringing ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None)
+        : WlrKeyboardFocus.None
 
     // Dynamic click-through input mask (Caelestia Drawers pattern)
     mask: drawersWin.modalOpen ? fullRegion : overlayRegion

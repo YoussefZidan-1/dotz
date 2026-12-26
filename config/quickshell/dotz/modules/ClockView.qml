@@ -20,11 +20,13 @@ Item {
     property int pickHour: (new Date().getHours())
     property int pickMin: ((new Date().getMinutes() + 5) % 60)
 
-    // Stopwatch state
-    property bool swRunning: false
-    property real swElapsedMs: 0
-    property real swLastTick: 0
-    property var laps: []
+    // Shared stopwatch state lives in Pomodoro singleton so tab/close never resets it.
+    readonly property bool swRunning: Pomodoro.swRunning
+    property real swNowMs: Date.now()
+    readonly property real swElapsedMs: Pomodoro.swRunning
+        ? Math.max(0, Pomodoro.swBaseMs + (swNowMs - Pomodoro.swStartMs))
+        : Pomodoro.swElapsedMs
+    readonly property var laps: Pomodoro.swLaps
 
     readonly property bool compact: height < 480
     readonly property color heroTop: Time.heroTop
@@ -35,16 +37,18 @@ Item {
         return n < 10 ? "0" + n : String(n)
     }
 
-    function fmtOffset(utcOffsetHours) {
-        const d = new Date(nowDate.getTime() + utcOffsetHours * 3600000)
-        let h = d.getUTCHours()
-        const m = d.getUTCMinutes()
-        let suf = ""
-        if (!Time.use24h) {
-            suf = h >= 12 ? " PM" : " AM"
-            h = h % 12 || 12
+    function fmtZone(tz) {
+        try {
+            const parts = new Intl.DateTimeFormat("en-GB", {
+                timeZone: tz,
+                hour: "2-digit",
+                minute: "2-digit",
+                hour12: !Time.use24h
+            }).format(nowDate)
+            return parts.toUpperCase()
+        } catch (e) {
+            return pad2(nowDate.getUTCHours()) + ":" + pad2(nowDate.getUTCMinutes())
         }
-        return pad2(h) + ":" + pad2(m) + suf
     }
 
     function fmtLocal() {
@@ -68,7 +72,7 @@ Item {
     }
 
     Timer {
-        interval: 250
+        interval: Time.showSec ? 250 : 1000
         repeat: true
         running: root.visible
         onTriggered: root.nowDate = new Date()
@@ -77,12 +81,8 @@ Item {
     Timer {
         interval: 30
         repeat: true
-        running: root.swRunning
-        onTriggered: {
-            const t = Date.now()
-            root.swElapsedMs += Math.max(0, t - root.swLastTick)
-            root.swLastTick = t
-        }
+        running: root.visible && Pomodoro.swRunning
+        onTriggered: root.swNowMs = Date.now()
     }
 
     // Left: Custom Hero Clock + compact World Clocks inside starry SpaceViewport
@@ -196,10 +196,10 @@ Item {
 
                     Repeater {
                         model: [
-                            { label: "UTC",      off: 0,  col: Theme.cyan },
-                            { label: "LONDON",   off: 0,  col: Theme.green },
-                            { label: "NEW YORK", off: -5, col: Theme.gold },
-                            { label: "TOKYO",    off: 9,  col: Theme.red }
+                            { label: "UTC",      tz: "UTC",              col: Theme.cyan },
+                            { label: "LONDON",   tz: "Europe/London",    col: Theme.green },
+                            { label: "NEW YORK", tz: "America/New_York", col: Theme.gold },
+                            { label: "TOKYO",    tz: "Asia/Tokyo",       col: Theme.red }
                         ]
 
                         Slant {
@@ -227,7 +227,7 @@ Item {
                                 }
                                 Text {
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    text: root.fmtOffset(modelData.off)
+                                    text: root.fmtZone(modelData.tz)
                                     color: Theme.white
                                     font.family: Theme.monoFamily
                                     font.pixelSize: root.compact ? 13 : 15
@@ -699,12 +699,8 @@ Item {
                             slant: 8
                             shadowSize: 3
                             onClicked: {
-                                if (root.swRunning) {
-                                    root.swRunning = false
-                                } else {
-                                    root.swLastTick = Date.now()
-                                    root.swRunning = true
-                                }
+                                Pomodoro.swToggle()
+                                root.swNowMs = Date.now()
                             }
                         }
                         ManiaButton {
@@ -717,9 +713,7 @@ Item {
                             slant: 8
                             shadowSize: 3
                             enabled: root.swElapsedMs > 0
-                            onClicked: {
-                                root.laps = [root.fmtSw(root.swElapsedMs)].concat(root.laps).slice(0, 3)
-                            }
+                            onClicked: Pomodoro.swLap()
                         }
                         ManiaButton {
                             text: "RESET"
@@ -731,9 +725,8 @@ Item {
                             slant: 8
                             shadowSize: 3
                             onClicked: {
-                                root.swRunning = false
-                                root.swElapsedMs = 0
-                                root.laps = []
+                                Pomodoro.swReset()
+                                root.swNowMs = Date.now()
                             }
                         }
                     }
@@ -743,11 +736,11 @@ Item {
                         spacing: 12
                         visible: root.laps.length > 0
                         Repeater {
-                            model: root.laps
+                            model: root.laps.slice(0, 3)
                             Text {
-                                required property string modelData
+                                required property var modelData
                                 required property int index
-                                text: "L" + (root.laps.length - index) + " " + modelData
+                                text: "L" + (root.laps.length - index) + " " + root.fmtSw(modelData)
                                 color: index === 0 ? Theme.cyan : Theme.muted
                                 font.family: Theme.monoFamily
                                 font.pixelSize: 11

@@ -9,8 +9,15 @@ import qs.services
 Slant {
     id: utilityDock
     property bool hasTray: false
-    property int trayHoverCount: 0
-    readonly property bool hovered: trayHoverCount > 0 || volMouse.containsMouse || bellMouse.containsMouse
+    property var hoveredTrayKeys: ({})
+    readonly property bool hovered: Object.keys(hoveredTrayKeys).length > 0 || volMouse.containsMouse || bellMouse.containsMouse
+
+    function setTrayHover(key, on) {
+        const next = Object.assign({}, hoveredTrayKeys)
+        if (on) next[key] = true
+        else delete next[key]
+        hoveredTrayKeys = next
+    }
 
     signal trayClicked(var item, real screenX, real screenY)
 
@@ -41,6 +48,9 @@ Slant {
                 id: trayItem
                 required property var modelData
                 width: 22
+                required property int index
+                readonly property string hoverKey: String(trayItem.modelData.id || trayItem.modelData.title || index)
+                Component.onDestruction: utilityDock.setTrayHover(hoverKey, false)
                 height: 26
                 anchors.verticalCenter: parent.verticalCenter
 
@@ -70,8 +80,8 @@ Slant {
                     hoverEnabled: true
                     acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                     cursorShape: Qt.PointingHandCursor
-                    onEntered: utilityDock.trayHoverCount++
-                    onExited: utilityDock.trayHoverCount = Math.max(0, utilityDock.trayHoverCount - 1)
+                    onEntered: utilityDock.setTrayHover(trayItem.hoverKey, true)
+                    onExited: utilityDock.setTrayHover(trayItem.hoverKey, false)
                     onClicked: (m) => {
                         const item = trayItem.modelData
                         const pt = trayMouse.mapToItem(null, trayMouse.width / 2, trayMouse.height + 6)

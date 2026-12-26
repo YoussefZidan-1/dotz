@@ -25,10 +25,25 @@ Item {
     readonly property var weekNames: ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
     readonly property var fullWeekNames: ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"]
 
-    readonly property var today: new Date()
+    property date today: new Date()
     readonly property int todayY: today.getFullYear()
     readonly property int todayM: today.getMonth()
     readonly property int todayD: today.getDate()
+
+    Timer {
+        interval: 30000
+        repeat: true
+        running: root.visible
+        onTriggered: {
+            const n = new Date()
+            if (n.getDate() !== root.todayD || n.getMonth() !== root.todayM || n.getFullYear() !== root.todayY) {
+                root.today = n
+            }
+        }
+    }
+    onVisibleChanged: {
+        if (visible) root.today = new Date()
+    }
 
     readonly property var selDateObj: new Date(selYear, selMonth, selDay)
     readonly property int dayOfYear: {

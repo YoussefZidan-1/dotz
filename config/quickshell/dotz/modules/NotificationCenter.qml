@@ -130,11 +130,15 @@ Item {
             anchors.right: parent.right
             anchors.topMargin: win.topMargin
             anchors.bottomMargin: win.bottomMargin
-            anchors.rightMargin: win.entered ? win.sideMargin : -(win.drawerW + 64)
+            anchors.rightMargin: win.sideMargin
             width: win.drawerW
 
-            Behavior on anchors.rightMargin {
-                SpringAnimation { spring: 5.8; damping: 0.36; mass: 0.65 }
+            transform: Translate {
+                x: win.entered ? 0 : (win.drawerW + win.sideMargin + 64)
+                Behavior on x {
+                    enabled: !Config.reducedMotion
+                    SpringAnimation { spring: 5.8; damping: 0.36; mass: 0.65 }
+                }
             }
 
             MouseArea {
@@ -319,7 +323,7 @@ Item {
 
                         SequentialAnimation {
                             id: histClearAnim
-                            PauseAnimation { duration: Math.min(itemWrap.index, 8) * 45 }
+                            PauseAnimation { duration: Math.max(0, Math.min(itemWrap.index, 8)) * 45 }
                             ParallelAnimation {
                                 NumberAnimation { target: itemWrap; property: "cardX"; to: -10; duration: 70; easing.type: Easing.OutCubic }
                                 NumberAnimation { target: itemWrap; property: "shadowX"; to: -4; duration: 80; easing.type: Easing.OutCubic }

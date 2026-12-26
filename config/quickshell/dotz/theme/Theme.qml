@@ -142,6 +142,7 @@ Singleton {
     readonly property string displayFamily: resolveFont(get("fonts.display", "Sonic Mania"))
     readonly property string bodyFamily: resolveFont(get("fonts.body", "Mania UISmallFont"))
     readonly property string monoFamily: resolveFont(get("fonts.mono", "Mania UISmallFont"))
+    readonly property string uiMonoFamily: get("fonts.uiMono", "JetBrainsMono Nerd Font")
     readonly property int weightBold: get("fonts.weightBold", 400)
     readonly property int weightHeavy: get("fonts.weightHeavy", 400)
 

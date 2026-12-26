@@ -23,6 +23,8 @@ Singleton {
     property bool generating: false
     property string lastError: ""
     property string model: Config.depthModel
+    property string _pendingFgPath: ""
+    property bool cavaEngineLoaded: false
 
     // Multi-widget array & user-saved custom widget presets
     property var widgets: []
@@ -40,6 +42,7 @@ Singleton {
 
     // Edit Mode / UI panel state
     property bool editMode: false
+    property string editScreenName: ""
     property bool widgetMenuOpen: false
     property string selectedWidgetId: ""
     property bool inspectorOpen: false
@@ -212,6 +215,18 @@ Singleton {
         if (root.wallpaperPath.length > 0) root.extractPalette()
     }
 
+    Connections {
+        target: Cava
+        function onEngineFramerateChanged() { if (root.cavaEngineLoaded) root.persist() }
+        function onEngineSensitivityChanged() { if (root.cavaEngineLoaded) root.persist() }
+        function onEngineIntegralChanged() { if (root.cavaEngineLoaded) root.persist() }
+        function onEngineGravityChanged() { if (root.cavaEngineLoaded) root.persist() }
+        function onEngineNoiseReductionChanged() { if (root.cavaEngineLoaded) root.persist() }
+        function onEngineSourceChanged() { if (root.cavaEngineLoaded) root.persist() }
+        function onEngineChannelsChanged() { if (root.cavaEngineLoaded) root.persist() }
+        function onEngineAutosensChanged() { if (root.cavaEngineLoaded) root.persist() }
+    }
+
     function loadFromDisk() {
         if (root.loaded) return
         root.loaded = true
@@ -253,6 +268,18 @@ Singleton {
             if (Array.isArray(d.palette) && d.palette.length > 0) {
                 root.palette = d.palette
             }
+            if (d.cavaEngine && typeof d.cavaEngine === "object") {
+                const ce = d.cavaEngine
+                if (ce.framerate !== undefined) Cava.engineFramerate = Math.max(15, Math.min(120, Math.round(Number(ce.framerate))))
+                if (ce.sensitivity !== undefined) Cava.engineSensitivity = Math.max(10, Math.min(500, Math.round(Number(ce.sensitivity))))
+                if (ce.integral !== undefined) Cava.engineIntegral = Math.max(0, Math.min(99, Math.round(Number(ce.integral))))
+                if (ce.gravity !== undefined) Cava.engineGravity = Math.max(20, Math.min(400, Math.round(Number(ce.gravity))))
+                if (ce.noiseReduction !== undefined) Cava.engineNoiseReduction = Math.max(0, Math.min(100, Math.round(Number(ce.noiseReduction))))
+                if (ce.source !== undefined) Cava.engineSource = String(ce.source || "auto").trim() || "auto"
+                if (ce.channels !== undefined) Cava.engineChannels = ce.channels === "mono" ? "mono" : "stereo"
+                if (ce.autosens !== undefined) Cava.engineAutosens = !!ce.autosens
+            }
+            root.cavaEngineLoaded = true
         } catch (e) {
             console.warn("dotz: could not parse depth.json:", e)
             root.widgets = [Presets.defaultWidget(Presets.BUILTIN_PRESETS[0])]
@@ -268,11 +295,21 @@ Singleton {
             model: root.model,
             palette: root.palette,
             widgets: root.widgets,
-            customPresets: root.customPresets
+            customPresets: root.customPresets,
+            cavaEngine: {
+                framerate: Cava.engineFramerate,
+                sensitivity: Cava.engineSensitivity,
+                integral: Cava.engineIntegral,
+                gravity: Cava.engineGravity,
+                noiseReduction: Cava.engineNoiseReduction,
+                source: Cava.engineSource,
+                channels: Cava.engineChannels,
+                autosens: Cava.engineAutosens
+            }
         }, null, 2)
         try {
-            Quickshell.execDetached(["mkdir", "-p", root.storeDir])
             storeFile.setText(payload)
+            Quickshell.execDetached(["chmod", "600", root.storePath])
         } catch (e) {
             console.warn("dotz: failed saving depth.json:", e)
         }
@@ -398,8 +435,9 @@ Singleton {
     function generateForeground(force) {
         if (!root.wallpaperPath || genProc.running) return
         const sc = Quickshell.screens[0]
-        const mw = sc ? Math.max(1280, sc.width) : 1920
-        const mh = sc ? Math.max(720, sc.height) : 1080
+        const dpr = (sc && sc.devicePixelRatio > 0) ? sc.devicePixelRatio : 1
+        const mw = sc ? Math.max(1280, Math.round(sc.width * dpr)) : 1920
+        const mh = sc ? Math.max(720, Math.round(sc.height * dpr)) : 1080
         root.generating = true
         root.lastError = ""
         Notifs.pushTest("DEPTH", "GENERATING CUTOUT", "Processing foreground layer (" + root.model + ")...", 1)
@@ -553,7 +591,8 @@ Singleton {
         if (root.editMode) return
         root._editBackup = JSON.stringify({
             widgets: root.widgets,
-            customPresets: root.customPresets
+            customPresets: root.customPresets,
+            originalAspects: root.originalAspects
         })
         if (!root.selectedWidgetId && root.widgets.length > 0) {
             root.selectedWidgetId = root.widgets[0].id
@@ -591,6 +630,13 @@ Singleton {
                 if (Array.isArray(snap.widgets)) {
                     root.widgets = snap.widgets
                     root.widgetsVersion++
+                }
+                if (Array.isArray(snap.customPresets)) {
+                    root.customPresets = snap.customPresets
+                    root.presetsVersion++
+                }
+                if (snap.originalAspects && typeof snap.originalAspects === "object") {
+                    root.originalAspects = snap.originalAspects
                 }
             } catch (e) {}
         }
@@ -662,7 +708,7 @@ Singleton {
         const clean = String(path || "").trim().replace(/^file:\/\//, "")
         if (!clean) return
         root.wallpaperPath = clean
-        root.fgPath = ""
+        // Keep previous fgPath visible until the new cutout succeeds (no flash of missing foreground).
         root.enabled = true
         root.persist()
         root.extractPalette()

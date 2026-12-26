@@ -9,7 +9,6 @@ PlayPauseMorph 1.0 PlayPauseMorph.qml
 BackBadge 1.0 BackBadge.qml
 SpaceViewport 1.0 SpaceViewport.qml
 CheckerRail 1.0 CheckerRail.qml
-StripeField 1.0 StripeField.qml
 CheckerWipe 1.0 CheckerWipe.qml
 PanelFrame 1.0 PanelFrame.qml
 Card 1.0 Card.qml

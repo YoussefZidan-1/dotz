@@ -86,6 +86,14 @@ Singleton {
                 })
             }
             root.nextId = Math.max(Number(data.nextId) || 1, maxId + 1)
+            const savedSnooze = Number(data.snoozeDueAt) || 0
+            if (savedSnooze > Date.now()) {
+                root.snoozeDueAt = savedSnooze
+                root.snoozeLabel = String(data.snoozeLabel || "ALARM")
+            } else {
+                root.snoozeDueAt = 0
+                root.snoozeLabel = ""
+            }
             root.syncEnabled()
         } catch (e) {
             console.warn("dotz: could not parse alarms.json:", e)
@@ -106,8 +114,13 @@ Singleton {
             })
         }
         try {
-            Quickshell.execDetached(["mkdir", "-p", root.storeDir])
-            storeFile.setText(JSON.stringify({ nextId: root.nextId, items: items }, null, 2))
+            storeFile.setText(JSON.stringify({
+                nextId: root.nextId,
+                snoozeDueAt: root.snoozeDueAt,
+                snoozeLabel: root.snoozeLabel,
+                items: items
+            }, null, 2))
+            Quickshell.execDetached(["chmod", "600", root.storePath])
         } catch (e) {
             console.warn("dotz: failed saving alarms.json:", e)
         }
@@ -158,7 +171,7 @@ Singleton {
 
     Process {
         id: chimeProc
-        command: ["pw-play", root.alarmSound]
+        command: ["sh", "-c", "command -v pw-play >/dev/null && [ -f \"$1\" ] && exec pw-play \"$1\"", "sh", root.alarmSound]
     }
 
     function playChime() {
@@ -188,6 +201,7 @@ Singleton {
         const mins = Math.max(1, Math.round(Number(minutes) || 5))
         root.snoozeLabel = root.ringLabel || "ALARM"
         root.snoozeDueAt = Date.now() + mins * 60000
+        root.persist()
         root.stopRinging()
         Notifs.pushTest("ALARM", "SNOOZED " + mins + "M", root.snoozeLabel + " will ring again soon.", 1)
     }
@@ -208,6 +222,8 @@ Singleton {
             if (root.snoozeDueAt > 0 && nowMs >= root.snoozeDueAt) {
                 const lbl = root.snoozeLabel || "ALARM"
                 root.snoozeDueAt = 0
+                root.snoozeLabel = ""
+                root.persist()
                 root.triggerRing(-1, root.pad2(d.getHours()) + ":" + root.pad2(d.getMinutes()), lbl)
                 return
             }
@@ -215,16 +231,21 @@ Singleton {
             const m = d.getMinutes()
             const today = root.dateKey(d)
             let dirty = false
+            const firedLabels = []
+            let firstId = -1
             for (let i = 0; i < alarmsModel.count; i++) {
                 const r = alarmsModel.get(i)
                 if (r.enabled && r.hour === h && r.minute === m && r.lastFiredDate !== today) {
                     alarmsModel.setProperty(i, "lastFiredDate", today)
                     dirty = true
-                    root.triggerRing(r.id, root.pad2(h) + ":" + root.pad2(m), r.label)
-                    break
+                    if (firstId < 0) firstId = r.id
+                    firedLabels.push(r.label || "ALARM")
                 }
             }
-            if (dirty) root.persist()
+            if (dirty) {
+                root.persist()
+                root.triggerRing(firstId, root.pad2(h) + ":" + root.pad2(m), firedLabels.join(" + "))
+            }
         }
     }
 

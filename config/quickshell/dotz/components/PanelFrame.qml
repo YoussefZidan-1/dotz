@@ -269,7 +269,6 @@ Item {
         // 5) Subtle rotating Mania corner diamonds
         Repeater {
             model: root.showRings ? [
-                { fx: 0.93, fy: 0.16, sz: 18, col: Theme.ringAmber, dur: 11000, dir: 1 },
                 { fx: 0.89, fy: 0.86, sz: 14, col: Theme.ringSlate, dur: 14000, dir: -1 },
                 { fx: 0.56, fy: 0.13, sz: 12, col: Theme.ringAmber, dur: 9500,  dir: 1 },
                 { fx: 0.62, fy: 0.91, sz: 16, col: Theme.ringSlate, dur: 12500, dir: -1 }

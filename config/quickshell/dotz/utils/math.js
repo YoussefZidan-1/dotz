@@ -18,9 +18,13 @@ function looksLikeMath(s) {
     const t = String(s || "").trim()
     if (t.length < 2) return false
     if (/^=\s*\S/.test(t)) return true
-    if (/^\d+\s*%\s*of\s*\d+/i.test(t)) return true
+    if (/^0[xXbB][0-9a-fA-F]+$/.test(t)) return true
+    if (/^\d+(?:\.\d+)?\s*%\s*(?:of|\*)\s*\d+/i.test(t)) return true
     if (/^(sqrt|abs|sin|cos|tan|log|ln|round|floor|ceil)\s*\(/i.test(t)) return true
-    return /^[0-9.\s()+\-*/%^×÷−]+$/.test(t) && /[+\-*/%^×÷−]/.test(t) && /\d/.test(t)
+    if (/^(?:pi|e)\b/i.test(t) && /[+\-*/%^×÷−]/.test(t)) return true
+    return /^[0-9a-fA-FxXbB.\s()+\-*/%^×÷−eE]+$/.test(t)
+        && (/[+\-*/%^×÷−]/.test(t) || /0[xXbB][0-9a-fA-F]+/.test(t))
+        && /\d/.test(t)
 }
 
 /**
@@ -37,7 +41,21 @@ function evalMath(raw) {
     }
 
     expr = expr.replace(/×/g, "*").replace(/÷/g, "/").replace(/−/g, "-")
-    expr = expr.replace(/\bpi\b/gi, String(Math.PI)).replace(/\be\b/gi, String(Math.E))
+    // Convert hex / binary literals before constant/implicit-multiplication passes.
+    expr = expr.replace(/\b0x([0-9a-f]+)\b/gi, (_, h) => String(parseInt(h, 16)))
+    expr = expr.replace(/\b0b([01]+)\b/gi, (_, b) => String(parseInt(b, 2)))
+    // Support trailing percentage adjustments like "100 - 15%" or "200 + 10%".
+    expr = expr.replace(/(\d+(?:\.\d+)?)\s*([+\-])\s*(\d+(?:\.\d+)?)\s*%/g, "($1 $2 ($1 * $3 / 100))")
+    // Insert implicit multiplication: 2pi, 2e (NOT 1e5 / 2.5e-3), 2(3+4), (2)(3), 3sqrt(4), (2)3.
+    expr = expr.replace(/(\d)\s*(pi)(?!\w)/gi, "$1*$2")
+    expr = expr.replace(/(\d)\s*(e)(?![0-9+\-]|\w)/gi, "$1*$2")
+    expr = expr.replace(/(\d)\s*\(/g, "$1*(")
+    expr = expr.replace(/\)\s*(\d)/g, ")*$1")
+    expr = expr.replace(/\)\s*\(/g, ")*(")
+    expr = expr.replace(/(\d)\s*(sqrt|abs|sin|cos|tan|log|ln|round|floor|ceil)\s*\(/gi, "$1*$2(")
+    // Replace constants `pi` and Euler's `e` (excluding scientific notation like 1e5 / 2.5e-3).
+    expr = expr.replace(/\bpi\b/gi, "(" + String(Math.PI) + ")")
+    expr = expr.replace(/(^|[^0-9.])e(?![0-9+\-]|(?:\w))/gi, "$1(" + String(Math.E) + ")")
 
     let pos = 0
     function skip() { while (pos < expr.length && expr[pos] === " ") pos++ }
@@ -99,8 +117,18 @@ function evalMath(raw) {
             if (fn === "floor") return Math.floor(arg)
             if (fn === "ceil") return Math.ceil(arg)
         }
-        const numMatch = expr.slice(pos).match(/^(?:\d+\.?\d*|\.\d+)/)
-        if (numMatch) { pos += numMatch[0].length; return parseFloat(numMatch[0]) }
+        const numMatch = expr.slice(pos).match(/^(?:\d+\.?\d*|\.\d+)(?:[eE][+\-]?\d+)?/)
+        if (numMatch) {
+            pos += numMatch[0].length
+            let v = parseFloat(numMatch[0])
+            // Standalone postfix percent (e.g. "50%" -> 0.5) when not followed by modulo operand.
+            const rest = expr.slice(pos)
+            if (/^%(?!\s*[\d.(a-zA-Z])/.test(rest)) {
+                pos += 1
+                v = v / 100
+            }
+            return v
+        }
         return null
     }
 

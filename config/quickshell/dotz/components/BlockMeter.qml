@@ -111,17 +111,27 @@ Item {
         }
     }
 
-    // Crisp native-outlined value label (1 scene-graph node!)
-    Text {
+    // Crisp high-contrast value label with subtle backing pill (always legible over bright yellow!)
+    Rectangle {
         visible: root.showText
         anchors.centerIn: parent
-        anchors.verticalCenterOffset: 1
-        text: root.centerText.length > 0 ? root.centerText : Math.round(root.displayValue * 100) + "%"
-        font.family: Theme.monoFamily
-        font.pixelSize: root.fontSize
-        color: Theme.white
-        style: Text.Outline
-        styleColor: root.inkColor
-        textFormat: Text.PlainText
+        anchors.verticalCenterOffset: 0.5
+        width: valLbl.implicitWidth + 8
+        height: Math.min(root.height - 4, valLbl.implicitHeight + 2)
+        radius: 3
+        color: Qt.alpha(root.inkColor, 0.72)
+
+        Text {
+            id: valLbl
+            anchors.centerIn: parent
+            text: root.centerText.length > 0 ? root.centerText : Math.round(root.displayValue * 100) + "%"
+            font.family: Theme.monoFamily
+            font.pixelSize: root.fontSize
+            font.bold: true
+            color: Theme.white
+            style: Text.Outline
+            styleColor: root.inkColor
+            textFormat: Text.PlainText
+        }
     }
 }

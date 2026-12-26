@@ -52,12 +52,24 @@ Item {
         }
     }
 
+    function flushSave() {
+        if (saveTimer.running) {
+            saveTimer.stop()
+            if (Notes.selectedId >= 0) {
+                Notes.updateNote(Notes.selectedId, titleInput.text.trim() || "UNTITLED", bodyInput.text)
+            }
+        }
+    }
+
     Component.onCompleted: loadSelected()
+    Component.onDestruction: flushSave()
+    onActiveChanged: if (!active) flushSave()
+    onVisibleChanged: if (!visible) flushSave()
 
     Connections {
         target: Notes
         function onSelectedIdChanged() {
-            saveTimer.stop()
+            root.flushSave()
             root.loadSelected()
             editorSwapAnim.restart()
         }
@@ -347,6 +359,14 @@ Item {
                         clip: true
                         selectByMouse: true
                         onTextChanged: if (!root.syncing) saveTimer.restart()
+                        onCursorRectangleChanged: {
+                            const r = cursorRectangle
+                            if (r.y < editorFlick.contentY) {
+                                editorFlick.contentY = Math.max(0, r.y - 12)
+                            } else if (r.y + r.height > editorFlick.contentY + editorFlick.height) {
+                                editorFlick.contentY = Math.max(0, r.y + r.height - editorFlick.height + 16)
+                            }
+                        }
                     }
 
                     Text {
@@ -571,6 +591,14 @@ Item {
                         wrapMode: TextEdit.Wrap
                         selectByMouse: true
                         onTextChanged: if (!root.syncing) saveTimer.restart()
+                        onCursorRectangleChanged: {
+                            const r = cursorRectangle
+                            if (r.y < editorFlick.contentY) {
+                                editorFlick.contentY = Math.max(0, r.y - 12)
+                            } else if (r.y + r.height > editorFlick.contentY + editorFlick.height) {
+                                editorFlick.contentY = Math.max(0, r.y + r.height - editorFlick.height + 16)
+                            }
+                        }
                     }
                 }
 

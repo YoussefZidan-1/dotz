@@ -44,7 +44,12 @@ Singleton {
     property bool hasSignal: false
     property int _silentTicks: 0
 
-    readonly property string configPath: "/tmp/dotz-cava.conf"
+    property bool _restarting: false
+    property int _crashCount: 0
+    property double _lastStartMs: 0
+    property bool _cfgDirty: false
+
+    readonly property string configPath: ((Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/dotz-cava.conf")
     readonly property string configContent:
         "[general]\n" +
         "bars = " + root.rawBinCount + "\n" +
@@ -76,6 +81,9 @@ Singleton {
     function writeConfig() {
         try {
             cfgFile.setText(root.configContent)
+            // Small safety write-complete trigger: FileView writes are async, so start via
+            // short delay only after writing completes (or fallback timer below).
+            root._cfgDirty = true
         } catch (e) {}
     }
 
@@ -113,11 +121,14 @@ Singleton {
 
     onShouldRunChanged: {
         if (shouldRun) {
+            root._crashCount = 0
             root.writeConfig()
             startDelay.restart()
         } else {
             restartDebounce.stop()
             startDelay.stop()
+            crashRetry.stop()
+            root._crashCount = 0
             proc.running = false
             for (let i = 0; i < root._rawBuf.length; i++) root._rawBuf[i] = 0
             for (let j = 0; j < root._legacyBuf.length; j++) root._legacyBuf[j] = 0
@@ -129,10 +140,22 @@ Singleton {
 
     Timer {
         id: startDelay
-        interval: 200
+        interval: 220
         onTriggered: {
             if (root.shouldRun && !proc.running) {
+                root._lastStartMs = Date.now()
                 proc.running = true
+            }
+        }
+    }
+
+    Timer {
+        id: crashRetry
+        interval: 1000
+        onTriggered: {
+            if (root.shouldRun && root.available && !proc.running) {
+                root.writeConfig()
+                startDelay.restart()
             }
         }
     }
@@ -196,7 +219,18 @@ Singleton {
             }
         }
         onExited: (code) => {
-            if (code === 127) root.available = false
+            if (code === 127) {
+                root.available = false
+                return
+            }
+            if (!root.shouldRun || !root.available) return
+            // Auto-restart with bounded backoff on unexpected exit (e.g. PipeWire restart / suspend).
+            const uptime = Date.now() - root._lastStartMs
+            root._crashCount = uptime > 10000 ? 1 : (root._crashCount + 1)
+            if (root._crashCount <= 6) {
+                crashRetry.interval = Math.min(15000, 600 * Math.pow(2, root._crashCount - 1))
+                crashRetry.restart()
+            }
         }
     }
 }

@@ -82,12 +82,12 @@ Item {
     FileView {
         id: emojiFile
         path: win._emojisLoaded ? Qt.resolvedUrl("../data/emojis.json").toString().replace(/^file:\/\//, "") : ""
-        blockLoading: true
         printErrors: false
         onLoaded: {
             try {
                 const parsed = JSON.parse(emojiFile.text())
                 if (Array.isArray(parsed)) win.allEmojis = win.prepareList(parsed)
+                if (win.mode === "emoji") win.rebuild()
             } catch (e) {
                 console.warn("dotz: failed parsing emojis.json:", e)
             }
@@ -97,12 +97,12 @@ Item {
     FileView {
         id: kaomojiFile
         path: win._kaomojisLoaded ? Qt.resolvedUrl("../data/kaomojis.json").toString().replace(/^file:\/\//, "") : ""
-        blockLoading: true
         printErrors: false
         onLoaded: {
             try {
                 const parsed = JSON.parse(kaomojiFile.text())
                 if (Array.isArray(parsed)) win.allKaomojis = win.prepareList(parsed)
+                if (win.mode === "emoji") win.rebuild()
             } catch (e) {
                 console.warn("dotz: failed parsing kaomojis.json:", e)
             }
@@ -242,9 +242,22 @@ Item {
     }
     onAllEmojisChanged: if (win.mode === "emoji") rebuild()
     onAllKaomojisChanged: if (win.mode === "kaomoji") rebuild()
+    property bool _kbNavActive: false
+    Timer {
+        id: emojiSearchDebounce
+        interval: 60
+        onTriggered: {
+            win.selected = 0
+            win.rebuild()
+        }
+    }
     onQueryChanged: {
-        selected = 0
-        rebuild()
+        if (win.mode === "emoji") {
+            emojiSearchDebounce.restart()
+        } else {
+            selected = 0
+            rebuild()
+        }
     }
     onSelectedChanged: {
         if (showResults && results.length > 0)
@@ -268,10 +281,13 @@ Item {
 
     function buildClipRow(r) {
         const unlocked = !r.locked || Clipboard.isUnlocked(r.id)
+        const txt = r.locked
+            ? (unlocked ? (Clipboard.unlockedText(r.id) || String(r.text || "")) : "")
+            : String(r.text || "")
         return {
             kind: "clip",
             id: r.id,
-            text: unlocked ? r.text : "",   // NEVER expose secret text to delegate when locked!
+            text: txt,   // NEVER expose secret text to delegate when locked!
             stamp: r.stamp,
             isUrl: r.isUrl,
             domain: unlocked ? r.domain : "LOCKED",
@@ -523,7 +539,25 @@ Item {
         } else if (item.kind === "cmd") {
             item.cmd.act()
         } else if (item.kind === "app") {
-            try { item.entry.execute() } catch (e) { console.warn("dotz: launch failed:", e) }
+            try {
+                const e = item.entry
+                if (e.runInTerminal) {
+                    const cmd = (Array.isArray(e.command) && e.command.length > 0) ? e.command : []
+                    if (cmd.length > 0) {
+                        Quickshell.execDetached([
+                            "sh", "-c",
+                            "for t in kitty foot alacritty wezterm xterm; do command -v \"$t\" >/dev/null 2>&1 && exec \"$t\" -e \"$@\"; done; exec \"$@\"",
+                            "sh"
+                        ].concat(cmd))
+                    } else {
+                        e.execute()
+                    }
+                } else {
+                    e.execute()
+                }
+            } catch (err) {
+                console.warn("dotz: launch failed:", err)
+            }
             ShellState.closePanel()
         }
     }
@@ -683,7 +717,7 @@ Item {
                         anchors.verticalCenterOffset: -1
                         text: {
                             if (win.mode === "calc") return "CALC"
-                            if (win.mode === "emoji") return win.allEmojis.length + " EMOJI"
+                            if (win.mode === "emoji") return win.results.length + " MATCH" + (win.results.length === 1 ? "" : "ES")
                             if (win.mode === "fav") return win.results.length + " FAVS"
                             if (win.mode === "clipboard") return win.results.length + " SAVED"
                             if (win.mode === "cmd") return win.results.length + " CMDS"
@@ -740,7 +774,7 @@ Item {
                             color: Theme.white
                             selectionColor: Theme.gold
                             selectedTextColor: Theme.ink
-                            font.family: "JetBrainsMono Nerd Font"
+                            font.family: Theme.uiMonoFamily
                             font.pixelSize: 18
                             font.bold: true
                             clip: true
@@ -748,8 +782,8 @@ Item {
 
                             onTextChanged: win.query = text
                             onAccepted: win.launchSelected()
-                            Keys.onUpPressed: (e) => { win.move(-1); e.accepted = true }
-                            Keys.onDownPressed: (e) => { win.move(1); e.accepted = true }
+                            Keys.onUpPressed: (e) => { win._kbNavActive = true; win.move(-1); e.accepted = true }
+                            Keys.onDownPressed: (e) => { win._kbNavActive = true; win.move(1); e.accepted = true }
                             Keys.onEscapePressed: (e) => {
                                 if (win.pwModalOpen) win.closePwModal()
                                 else ShellState.closePanel()
@@ -762,7 +796,7 @@ Item {
                             anchors.left: input.left
                             anchors.verticalCenter: parent.verticalCenter
                             text: "Search apps, :emoji, kao, clip, fav, =calc, >cmd"
-                            font.family: "JetBrainsMono Nerd Font"
+                            font.family: Theme.uiMonoFamily
                             font.pixelSize: 14
                             color: Theme.muted
                             opacity: 0.65
@@ -1091,7 +1125,7 @@ Item {
                                     shadowX: 1.8
                                     shadowY: 2.5
                                     shadowSteps: rowItem.modelData.kind === "kaomoji" ? 1 : 2
-                                    font.family: rowItem.modelData.kind === "calc" ? Theme.titleFamily : ((rowItem.modelData.kind === "kaomoji" || (rowItem.isClip && !rowItem.isLockedMasked)) ? "JetBrainsMono Nerd Font" : Theme.displayFamily)
+                                    font.family: rowItem.modelData.kind === "calc" ? Theme.titleFamily : ((rowItem.modelData.kind === "kaomoji" || (rowItem.isClip && !rowItem.isLockedMasked)) ? Theme.uiMonoFamily : Theme.displayFamily)
                                     font.pixelSize: rowItem.modelData.kind === "calc" ? 28 : (rowItem.modelData.kind === "kaomoji" ? 19 : (rowItem.isClip ? 14 : 21))
                                     font.bold: rowItem.isClip || rowItem.modelData.kind === "kaomoji"
                                     font.letterSpacing: (rowItem.isClip || rowItem.modelData.kind === "kaomoji") ? 0.2 : 0.9
@@ -1108,7 +1142,13 @@ Item {
                                     anchors.rightMargin: rowItem.isClip ? (rightCtrl.width + 10) : 0
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onEntered: win.selected = rowItem.index
+                                    onPositionChanged: (m) => {
+                                        if (win._kbNavActive) win._kbNavActive = false
+                                        win.selected = rowItem.index
+                                    }
+                                    onEntered: {
+                                        if (!win._kbNavActive) win.selected = rowItem.index
+                                    }
                                     onClicked: {
                                         if (rowItem.rowExiting) return
                                         win.selected = rowItem.index

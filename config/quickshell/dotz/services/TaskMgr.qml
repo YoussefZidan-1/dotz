@@ -123,7 +123,6 @@ Singleton {
     function saveSettings() {
         if (!root.settingsLoaded) return
         try {
-            Quickshell.execDetached(["mkdir", "-p", root.storeDir])
             settingsFile.setText(JSON.stringify({
                 updateSpeed: root.updateSpeed,
                 defaultPage: root.defaultPage,
@@ -132,6 +131,7 @@ Singleton {
                 minimizeOnUse: root.minimizeOnUse,
                 alwaysOnTop: root.alwaysOnTop
             }, null, 2))
+            Quickshell.execDetached(["chmod", "600", root.settingsPath])
         } catch (e) {
             console.warn("dotz: failed saving taskmgr.json:", e)
         }
@@ -211,10 +211,11 @@ Singleton {
 
     function pollNow(forceExtras) {
         if (probeProc.running) return
-        const needEx = !!forceExtras || root.wantExtras || (root.currentPage === "startup" || root.currentPage === "services")
-        if (!needEx && watchProc.running) return
+        const needEx = !!forceExtras || root.wantExtras
+        if (watchProc.running && !needEx) return
         root.wantExtras = false
         root.extrasCounter++
+        // When watchProc is already polling /proc, fetch ONLY extras or skip duplicate /proc work.
         probeProc.command = needEx
             ? ["python3", root.probeScript, "--extras"]
             : ["python3", root.probeScript]
@@ -246,7 +247,8 @@ Singleton {
         }
         if (root.prevDiskIoMs >= 0 && dio >= root.prevDiskIoMs) {
             const dIo = dio - root.prevDiskIoMs
-            root.diskActivePct = Math.max(0, Math.min(100, Math.round((dIo / (dt * 1000.0)) * 1000) / 10))
+            const diskCount = Math.max(1, Number(d.diskCount) || 1)
+            root.diskActivePct = Math.max(0, Math.min(100, Math.round((dIo / (dt * 1000.0 * diskCount)) * 1000) / 10))
         }
         root.prevDiskR = dr
         root.prevDiskW = dw
@@ -391,6 +393,16 @@ Singleton {
     function openWindow(page) {
         if (page) root.currentPage = page
         else root.currentPage = root.defaultPage
+        // Reset previous delta counters on reopen so first tick doesn't span the entire closed duration.
+        root.prevCpuTotal = -1
+        root.prevCpuIdle = -1
+        root.prevProcTicks = ({})
+        root.prevDiskR = -1
+        root.prevDiskW = -1
+        root.prevDiskIoMs = -1
+        root.prevNetRx = -1
+        root.prevNetTx = -1
+        root.prevTimeMs = -1
         root.wantExtras = true
         root.needsBaselineKick = true
         root.open = true
@@ -405,11 +417,34 @@ Singleton {
         }
     }
 
+    Process {
+        id: killProc
+        property string label: ""
+        property bool force: false
+        stdout: StdioCollector {}
+        stderr: StdioCollector {}
+        onExited: (code) => {
+            if (code === 0) {
+                Notifs.pushTest("TASK MANAGER", killProc.force ? "TASK TERMINATED" : "END TASK SENT", killProc.label, 1)
+            } else {
+                const err = (stderr.text || "").trim().split("\n")[0] || ("exit code " + code)
+                Notifs.pushTest("TASK MANAGER", "END TASK FAILED", killProc.label + ": " + err, 2)
+            }
+            pollLater.restart()
+        }
+    }
+
     function endTask(pid, force) {
         const sig = force ? "-9" : "-15"
-        Quickshell.execDetached(["kill", sig, String(pid)])
-        Notifs.pushTest("TASK MANAGER", force ? "TASK TERMINATED" : "END TASK SENT", "Signal " + sig + " sent to PID " + pid, 1)
-        pollLater.restart()
+        if (killProc.running) {
+            Quickshell.execDetached(["kill", sig, String(pid)])
+            pollLater.restart()
+            return
+        }
+        killProc.force = !!force
+        killProc.label = "PID " + pid + " (" + sig + ")"
+        killProc.command = ["kill", sig, String(pid)]
+        killProc.running = true
     }
 
     function endTasks(pids, force, label) {
@@ -417,9 +452,15 @@ Singleton {
         if (list.length === 0) return
         if (list.length === 1) { root.endTask(list[0], force); return }
         const sig = force ? "-9" : "-15"
-        Quickshell.execDetached(["kill", sig].concat(list))
-        Notifs.pushTest("TASK MANAGER", force ? "GROUP TERMINATED" : "END APP SENT", (label || "App") + " (" + list.length + " processes)", 1)
-        pollLater.restart()
+        if (killProc.running) {
+            Quickshell.execDetached(["kill", sig].concat(list))
+            pollLater.restart()
+            return
+        }
+        killProc.force = !!force
+        killProc.label = (label || "App") + " (" + list.length + " processes)"
+        killProc.command = ["kill", sig].concat(list)
+        killProc.running = true
     }
 
     function runTask(cmdLine) {
@@ -430,10 +471,31 @@ Singleton {
         pollLater.restart()
     }
 
-    function serviceAction(unit, action) {
-        if (!unit || !action) return
-        Quickshell.execDetached(["pkexec", "systemctl", action, unit])
-        pollLater.restart()
+    Process {
+        id: svcProc
+        property string unit: ""
+        property string action: ""
+        stderr: StdioCollector {}
+        onExited: (code) => {
+            if (code !== 0) {
+                const msg = (code === 126 || code === 127)
+                    ? "Authorization canceled or pkexec missing."
+                    : ((stderr.text || "").trim().split("\n")[0] || ("exit code " + code))
+                Notifs.pushTest("SERVICES", svcProc.action.toUpperCase() + " FAILED", svcProc.unit + ": " + msg, 2)
+            }
+            pollLater.restart()
+        }
+    }
+
+    function serviceAction(unit, action, scope) {
+        if (!unit || !action || svcProc.running) return
+        const isUser = String(scope || "system") === "user"
+        svcProc.unit = String(unit)
+        svcProc.action = String(action)
+        svcProc.command = isUser
+            ? ["systemctl", "--user", String(action), String(unit)]
+            : ["pkexec", "systemctl", String(action), String(unit)]
+        svcProc.running = true
     }
 
     // Standard XDG autostart enable/disable (zero sudo needed — writes Hidden=true/false
