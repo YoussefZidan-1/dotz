@@ -21,7 +21,7 @@ Item {
             width: parent.width
             text: sr.title
             elide: Text.ElideRight
-            color: Theme.white
+            color: Theme.uiText
             font.family: Theme.uiMonoFamily
             font.pixelSize: 13
             font.bold: true
@@ -31,7 +31,7 @@ Item {
             width: parent.width
             text: sr.desc
             wrapMode: Text.Wrap
-            color: Theme.textSub
+            color: Theme.uiTextSub
             font.family: Theme.uiMonoFamily
             font.pixelSize: 11
         }

@@ -2,40 +2,42 @@ import QtQuick
 import qs.theme
 import qs.components
 
-// Reusable ON/OFF slanted toggle pill for Settings pages.
-// Knob and label are positioned strictly relative to Slant's inner contentItem
-// (`parent.width` / `parent.height`) so they stay perfectly centered and NEVER
-// overflow or drift regardless of slant width, font, or theme!
+// Reusable ON/OFF toggle pill:
+//   - Sonic Mania skin: slanted green/slate pill with sliding white knob
+//   - Minecraft Classic (pixel) skin: authentic Bedrock switch (#4A4A4A / #3C8527
+//     inset track + raised #D0D0D0 bevel thumb + "|" / "○" indicators!)
 Slant {
     id: tp
     property bool checked: false
     signal toggled()
-    width: 68
-    height: 26
-    slant: 6
-    fill: tp.checked ? Theme.green : Theme.tagFill
-    borderColor: tp.checked ? Theme.gold : Theme.ringSlate
-    borderWidth: 1.5
+    width: Theme.isPixelSkin ? 46 : 68
+    height: Theme.isPixelSkin ? 24 : 26
+    slant: Theme.isPixelSkin ? 0 : 6
+    fill: Theme.isPixelSkin
+        ? (tp.checked ? "#3C8527" : "#4A4A4A")
+        : (tp.checked ? Theme.green : Theme.tagFill)
+    borderColor: Theme.isPixelSkin ? "#1E1E1E" : (tp.checked ? Theme.gold : Theme.ringSlate)
+    borderWidth: Theme.isPixelSkin ? 2 : 1.5
     shadowVisible: false
 
-    Behavior on fill { ColorAnimation { duration: 140 } }
+    Behavior on fill { ColorAnimation { duration: 130 } }
 
     Rectangle {
         id: knob
-        width: 22
-        height: Math.max(14, parent.height - 6)
+        width: Theme.isPixelSkin ? 18 : 22
+        height: Math.max(14, parent.height - (Theme.isPixelSkin ? 2 : 6))
         anchors.verticalCenter: parent.verticalCenter
-        x: tp.checked ? (parent.width - width - 3) : 3
-        color: Theme.white
-        border.color: Theme.ink
-        border.width: 1.5
+        x: tp.checked ? (parent.width - width - (Theme.isPixelSkin ? 1 : 3)) : (Theme.isPixelSkin ? 1 : 3)
+        color: Theme.isPixelSkin ? "#D0D0D0" : Theme.white
+        border.color: Theme.isPixelSkin ? "#1E1E1E" : Theme.ink
+        border.width: Theme.isPixelSkin ? 2 : 1.5
         Behavior on x { SpringAnimation { spring: 6.5; damping: 0.38 } }
     }
 
     Text {
         anchors.verticalCenter: parent.verticalCenter
-        x: tp.checked ? 6 : (parent.width - implicitWidth - 6)
-        text: tp.checked ? "ON" : "OFF"
+        x: tp.checked ? (Theme.isPixelSkin ? 5 : 6) : (parent.width - implicitWidth - (Theme.isPixelSkin ? 4 : 6))
+        text: Theme.isPixelSkin ? (tp.checked ? "|" : "○") : (tp.checked ? "ON" : "OFF")
         color: Theme.white
         font.family: Theme.uiMonoFamily
         font.pixelSize: 10
