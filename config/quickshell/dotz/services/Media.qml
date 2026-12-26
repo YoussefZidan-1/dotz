@@ -11,8 +11,13 @@ Singleton {
     id: root
 
     readonly property var players: Mpris.players ? Mpris.players.values : []
+    property int selectedPlayerIndex: -1
     readonly property var player: {
         const list = players
+        if (list.length === 0) return null
+        if (root.selectedPlayerIndex >= 0 && root.selectedPlayerIndex < list.length) {
+            return list[root.selectedPlayerIndex]
+        }
         for (let i = 0; i < list.length; i++) {
             if (list[i].isPlaying && list[i].canControl)
                 return list[i]
@@ -21,8 +26,14 @@ Singleton {
             if (list[j].canControl)
                 return list[j]
         }
-        return list.length > 0 ? list[0] : null
+        return list[0]
     }
+    readonly property int playerCount: players.length
+    readonly property bool shuffleSupported: !!(player && player.shuffleSupported)
+    readonly property bool shuffle: !!(player && player.shuffle)
+    readonly property bool loopSupported: !!(player && player.loopSupported)
+    readonly property int loopState: player ? Number(player.loopState || 0) : 0
+    readonly property string loopLabel: loopState === MprisLoopState.Track ? "ONE" : (loopState === MprisLoopState.Playlist ? "ALL" : "OFF")
     readonly property bool hasPlayer: player !== null
     readonly property bool playing: player ? player.isPlaying : false
     readonly property string title: player && player.trackTitle ? player.trackTitle : ""
@@ -104,6 +115,36 @@ Singleton {
         seekHold = false
         if (player && player.canGoPrevious)
             player.previous()
+    }
+
+    function selectPlayer(index) {
+        if (index < 0 || index >= players.length) {
+            root.selectedPlayerIndex = -1
+            return
+        }
+        root.selectedPlayerIndex = index
+        root.seekHold = false
+        root.tick++
+    }
+
+    function nextPlayer() {
+        if (players.length <= 1) return
+        const cur = players.indexOf(player)
+        const nextIdx = (cur + 1) % players.length
+        root.selectPlayer(nextIdx)
+    }
+
+    function toggleShuffle() {
+        if (player && player.shuffleSupported) {
+            player.shuffle = !player.shuffle
+        }
+    }
+
+    function cycleLoop() {
+        if (!player || !player.loopSupported) return
+        if (player.loopState === MprisLoopState.None) player.loopState = MprisLoopState.Playlist
+        else if (player.loopState === MprisLoopState.Playlist) player.loopState = MprisLoopState.Track
+        else player.loopState = MprisLoopState.None
     }
 
     function previewSeek(frac) {
