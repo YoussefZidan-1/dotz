@@ -411,8 +411,35 @@ Singleton {
         return false
     }
 
-    // Shared Vault password handler used by ALL UI skins (zero duplicate auth branches!).
-    // Returns { ok: bool, error: string, toastTitle: string, toastBody: string }
+    // Shared async Vault password handler (Argon2id + XChaCha20-Poly1305 via dotz-vault!)
+    // Calls cb({ ok: bool, error: string })
+    function submitVaultPasswordAsync(kind, id, password, cb) {
+        const pw = String(password || "")
+        if (pw.length === 0) { if (cb) cb({ ok: false, error: "ENTER A PASSWORD" }); return }
+        if (kind === "set") {
+            Clipboard.lockWithPasswordAsync(id, pw, function(ok, err) {
+                if (ok) Notifs.pushTest("VAULT", "ITEM LOCKED", "Encrypted with Argon2id + XChaCha20-Poly1305.", 1)
+                if (cb) cb({ ok: ok, error: ok ? "" : (err || "VAULT ERROR") })
+            })
+            return
+        }
+        if (kind === "unlock") {
+            Clipboard.unlockForSessionAsync(id, pw, function(ok, err) {
+                if (cb) cb({ ok: ok, error: ok ? "" : (err || "WRONG PASSWORD!") })
+            })
+            return
+        }
+        if (kind === "removelock") {
+            Clipboard.removeLockAsync(id, pw, function(ok, err) {
+                if (ok) Notifs.pushTest("VAULT", "LOCK REMOVED", "Password protection removed.", 1)
+                if (cb) cb({ ok: ok, error: ok ? "" : (err || "WRONG PASSWORD!") })
+            })
+            return
+        }
+        if (cb) cb({ ok: false, error: "UNKNOWN ACTION" })
+    }
+
+    // Legacy sync wrapper kept for compatibility
     function submitVaultPassword(kind, id, password) {
         const pw = String(password || "")
         if (pw.length === 0) return { ok: false, error: "ENTER A PASSWORD" }

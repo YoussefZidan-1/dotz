@@ -29,8 +29,49 @@ Singleton {
 
     readonly property string storeDir: (Quickshell.env("XDG_DATA_HOME") || (Quickshell.env("HOME") + "/.local/share")) + "/dotz"
     readonly property string storePath: storeDir + "/clipboard.json"
+    readonly property string vaultBin: Qt.resolvedUrl("../scripts/dotz-vault/dotz-vault").toString().replace(/^file:\/\//, "")
     readonly property string previewScript: Qt.resolvedUrl("../scripts/fetch-link-preview.py").toString().replace(/^file:\/\//, "")
     readonly property int maxEntries: Config.clipboardMaxEntries
+    property bool vaultBusy: false
+    property var _vaultJob: null
+
+    Process {
+        id: vaultProc
+        property string pendingInput: ""
+        stdinEnabled: false
+        onStarted: {
+            if (vaultProc.pendingInput.length > 0) {
+                vaultProc.write(vaultProc.pendingInput)
+                vaultProc.pendingInput = ""
+            }
+            vaultProc.stdinEnabled = false
+        }
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const job = root._vaultJob
+                root._vaultJob = null
+                root.vaultBusy = false
+                if (!job) return
+                const raw = (this.text || "").trim()
+                let res = null
+                try { res = JSON.parse(raw) } catch (e) { res = null }
+                job.done(res || { ok: false, error: "vault_exec_failed" })
+            }
+        }
+    }
+
+    function _runVault(mode, payloadObj, doneCb) {
+        if (vaultProc.running) {
+            if (doneCb) doneCb({ ok: false, error: "busy" })
+            return
+        }
+        root.vaultBusy = true
+        root._vaultJob = { mode: mode, done: doneCb }
+        vaultProc.pendingInput = JSON.stringify(payloadObj)
+        vaultProc.stdinEnabled = true
+        vaultProc.command = [root.vaultBin, mode]
+        vaultProc.running = true
+    }
 
     property alias model: clipModel
     ListModel { id: clipModel }
@@ -204,7 +245,8 @@ Singleton {
                 const txt = String(it.text || "")
                 const urlFlag = !!it.isUrl || root.isUrl(txt)
                 const prev = String(it.previewPath || "")
-                const locked = !!it.locked && String(it.lockHash || "").length > 0
+                const vVer = Number(it.vaultVersion) || 0
+                const locked = !!it.locked && (vVer >= 2 ? String(it.cipherHex || "").length > 0 : String(it.lockHash || "").length > 0)
                 clipModel.append({
                     id: id,
                     text: locked ? "" : txt,
@@ -212,6 +254,9 @@ Singleton {
                     cipherNonce: String(it.cipherNonce || ""),
                     cipherMac: String(it.cipherMac || ""),
                     kdfRounds: Number(it.kdfRounds) || 0,
+                    vaultVersion: vVer,
+                    vaultOps: Number(it.vaultOps) || 0,
+                    vaultMem: Number(it.vaultMem) || 0,
                     legacyText: (locked && !it.cipherHex && txt.length > 0) ? txt : "",
                     stamp: String(it.stamp || ""),
                     isUrl: urlFlag,
@@ -246,6 +291,9 @@ Singleton {
                 cipherNonce: locked ? String(r.cipherNonce || "") : "",
                 cipherMac: locked ? String(r.cipherMac || "") : "",
                 kdfRounds: locked ? (Number(r.kdfRounds) || 0) : 0,
+                vaultVersion: locked ? (Number(r.vaultVersion) || 0) : 0,
+                vaultOps: locked ? (Number(r.vaultOps) || 0) : 0,
+                vaultMem: locked ? (Number(r.vaultMem) || 0) : 0,
                 stamp: r.stamp,
                 isUrl: r.isUrl,
                 domain: r.domain,
@@ -282,6 +330,144 @@ Singleton {
         root.unlockedIds = ({})
         root.unlockedTexts = ({})
         root.unlockVersion++
+    }
+
+    function _applyV2Cipher(idx, enc) {
+        clipModel.setProperty(idx, "text", "")
+        clipModel.setProperty(idx, "legacyText", "")
+        clipModel.setProperty(idx, "cipherHex", String(enc.cipher || ""))
+        clipModel.setProperty(idx, "cipherNonce", String(enc.nonce || ""))
+        clipModel.setProperty(idx, "cipherMac", "")
+        clipModel.setProperty(idx, "kdfRounds", 0)
+        clipModel.setProperty(idx, "vaultVersion", 2)
+        clipModel.setProperty(idx, "vaultOps", Number(enc.ops) || 0)
+        clipModel.setProperty(idx, "vaultMem", Number(enc.mem) || 0)
+        clipModel.setProperty(idx, "favorite", true)
+        clipModel.setProperty(idx, "locked", true)
+        clipModel.setProperty(idx, "lockSalt", String(enc.salt || ""))
+        clipModel.setProperty(idx, "lockHash", "")
+        root.persist()
+    }
+
+    function lockWithPasswordAsync(id, password, cb) {
+        const idx = indexOfId(id)
+        const pw = String(password || "")
+        if (idx < 0 || pw.length === 0) { if (cb) cb(false, "ENTER A PASSWORD"); return }
+        const r = clipModel.get(idx)
+        const plain = r.locked ? (root.unlockedTexts[String(id)] || String(r.legacyText || "")) : String(r.text || "")
+        root._runVault("encrypt", { password: pw, plaintext: plain }, function(res) {
+            if (!res || !res.ok) {
+                if (cb) cb(false, "VAULT ERROR")
+                return
+            }
+            const curIdx = indexOfId(id)
+            if (curIdx < 0) { if (cb) cb(false, "ITEM REMOVED"); return }
+            root._applyV2Cipher(curIdx, res)
+            const nextMap = Object.assign({}, root.unlockedIds)
+            const nextTxt = Object.assign({}, root.unlockedTexts)
+            delete nextMap[String(id)]
+            delete nextTxt[String(id)]
+            root.unlockedIds = nextMap
+            root.unlockedTexts = nextTxt
+            root.unlockVersion++
+            if (cb) cb(true, "")
+        })
+    }
+
+    function _upgradeToV2InPlace(id, password, plain) {
+        root._runVault("encrypt", { password: password, plaintext: plain }, function(res) {
+            if (!res || !res.ok) return
+            const curIdx = indexOfId(id)
+            if (curIdx < 0) return
+            if (!clipModel.get(curIdx).locked) return
+            root._applyV2Cipher(curIdx, res)
+        })
+    }
+
+    function unlockForSessionAsync(id, password, cb) {
+        const idx = indexOfId(id)
+        if (idx < 0) { if (cb) cb(false, "NOT FOUND"); return }
+        const r = clipModel.get(idx)
+        if (Number(r.vaultVersion) >= 2) {
+            root._runVault("decrypt", {
+                password: String(password || ""),
+                salt: String(r.lockSalt || ""),
+                nonce: String(r.cipherNonce || ""),
+                cipher: String(r.cipherHex || ""),
+                ops: Number(r.vaultOps) || 0,
+                mem: Number(r.vaultMem) || 0
+            }, function(res) {
+                if (!res || !res.ok) { if (cb) cb(false, "WRONG PASSWORD!"); return }
+                const nextMap = Object.assign({}, root.unlockedIds)
+                const nextTxt = Object.assign({}, root.unlockedTexts)
+                nextMap[String(id)] = true
+                nextTxt[String(id)] = String(res.plaintext || "")
+                root.unlockedIds = nextMap
+                root.unlockedTexts = nextTxt
+                root.unlockVersion++
+                if (cb) cb(true, "")
+            })
+            return
+        }
+        // Legacy v0/v1 entry -> verify with JS fallback, unlock, then auto-upgrade to Argon2id v2!
+        const ok = root.unlockForSession(id, password)
+        if (!ok) { if (cb) cb(false, "WRONG PASSWORD!"); return }
+        const plain = root.unlockedTexts[String(id)] || ""
+        root._upgradeToV2InPlace(id, String(password || ""), plain)
+        if (cb) cb(true, "")
+    }
+
+    function _clearLockFields(idx, plain) {
+        clipModel.setProperty(idx, "text", plain)
+        clipModel.setProperty(idx, "legacyText", "")
+        clipModel.setProperty(idx, "cipherHex", "")
+        clipModel.setProperty(idx, "cipherNonce", "")
+        clipModel.setProperty(idx, "cipherMac", "")
+        clipModel.setProperty(idx, "kdfRounds", 0)
+        clipModel.setProperty(idx, "vaultVersion", 0)
+        clipModel.setProperty(idx, "vaultOps", 0)
+        clipModel.setProperty(idx, "vaultMem", 0)
+        clipModel.setProperty(idx, "locked", false)
+        clipModel.setProperty(idx, "lockSalt", "")
+        clipModel.setProperty(idx, "lockHash", "")
+        root.persist()
+    }
+
+    function removeLockAsync(id, password, cb) {
+        const idx = indexOfId(id)
+        if (idx < 0) { if (cb) cb(false, "NOT FOUND"); return }
+        const r = clipModel.get(idx)
+        if (!r.locked || root.isUnlocked(id)) {
+            const ok = root.removeLock(id, password)
+            if (cb) cb(ok, ok ? "" : "WRONG PASSWORD!")
+            return
+        }
+        if (Number(r.vaultVersion) >= 2) {
+            root._runVault("decrypt", {
+                password: String(password || ""),
+                salt: String(r.lockSalt || ""),
+                nonce: String(r.cipherNonce || ""),
+                cipher: String(r.cipherHex || ""),
+                ops: Number(r.vaultOps) || 0,
+                mem: Number(r.vaultMem) || 0
+            }, function(res) {
+                if (!res || !res.ok) { if (cb) cb(false, "WRONG PASSWORD!"); return }
+                const curIdx = indexOfId(id)
+                if (curIdx < 0) { if (cb) cb(false, "NOT FOUND"); return }
+                root._clearLockFields(curIdx, String(res.plaintext || ""))
+                const nextMap = Object.assign({}, root.unlockedIds)
+                const nextTxt = Object.assign({}, root.unlockedTexts)
+                delete nextMap[String(id)]
+                delete nextTxt[String(id)]
+                root.unlockedIds = nextMap
+                root.unlockedTexts = nextTxt
+                root.unlockVersion++
+                if (cb) cb(true, "")
+            })
+            return
+        }
+        const ok = root.removeLock(id, password)
+        if (cb) cb(ok, ok ? "" : "WRONG PASSWORD!")
     }
 
     function lockWithPassword(id, password) {
@@ -400,6 +586,9 @@ Singleton {
         clipModel.setProperty(idx, "cipherNonce", "")
         clipModel.setProperty(idx, "cipherMac", "")
         clipModel.setProperty(idx, "kdfRounds", 0)
+        clipModel.setProperty(idx, "vaultVersion", 0)
+        clipModel.setProperty(idx, "vaultOps", 0)
+        clipModel.setProperty(idx, "vaultMem", 0)
         clipModel.setProperty(idx, "locked", false)
         clipModel.setProperty(idx, "lockSalt", "")
         clipModel.setProperty(idx, "lockHash", "")
@@ -482,6 +671,9 @@ Singleton {
             cipherNonce: "",
             cipherMac: "",
             kdfRounds: 0,
+            vaultVersion: 0,
+            vaultOps: 0,
+            vaultMem: 0,
             legacyText: "",
             stamp: root.formatStamp(new Date()),
             isUrl: urlFlag,

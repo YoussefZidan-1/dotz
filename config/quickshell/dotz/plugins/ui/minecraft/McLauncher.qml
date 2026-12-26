@@ -81,15 +81,17 @@ PanelWindow {
     }
 
     function submitPw() {
-        const res = SpotlightEngine.submitVaultPassword(win.pwKind, win.pwTargetId, pwInput.text)
-        if (res.ok) {
-            win.pwOpen = false
-            win.rebuild()
-            searchInput.forceActiveFocus()
-        } else {
-            win.pwError = res.error
-            if (pwInput.text.length > 0) pwInput.text = ""
-        }
+        const entered = pwInput.text
+        SpotlightEngine.submitVaultPasswordAsync(win.pwKind, win.pwTargetId, entered, function(res) {
+            if (res.ok) {
+                win.pwOpen = false
+                win.rebuild()
+                searchInput.forceActiveFocus()
+            } else {
+                win.pwError = res.error
+                if (entered.length > 0) pwInput.text = ""
+            }
+        })
     }
 
     function modeHint() {

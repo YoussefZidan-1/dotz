@@ -77,14 +77,15 @@ Item {
 
     function submitPwModal(pwArg) {
         const pw = pwArg !== undefined ? String(pwArg) : pwBarWrap.passwordText
-        const res = SpotlightEngine.submitVaultPassword(win.pwModalKind, win.pwModalTargetId, pw)
-        if (res.ok) {
-            win.closePwModal()
-        } else {
-            win.pwError = res.error
-            if (pw.length > 0) pwBarWrap.clear()
-            pwShakeAnim.restart()
-        }
+        SpotlightEngine.submitVaultPasswordAsync(win.pwModalKind, win.pwModalTargetId, pw, function(res) {
+            if (res.ok) {
+                win.closePwModal()
+            } else {
+                win.pwError = res.error
+                if (pw.length > 0) pwBarWrap.clear()
+                pwShakeAnim.restart()
+            }
+        })
     }
 
     SequentialAnimation {
