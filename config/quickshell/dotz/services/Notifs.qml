@@ -16,11 +16,28 @@ Singleton {
     property int unreadCount: 0
     property var liveMap: ({})     // uid -> real Notification QObject
     property var mockActions: ({}) // uid -> array of { text, idx }
+    property var _extIdToUid: ({}) // freedesktop notification.id -> uid (for replacesId updates!)
+    property var mutedApps: ({})   // lowercased appName -> true (persisted!)
     property bool loaded: false
     property bool dnd: false
 
     function toggleDnd() {
         root.dnd = !root.dnd
+    }
+
+    function isAppMuted(appName) {
+        const k = String(appName || "").trim().toLowerCase()
+        return k.length > 0 && !!root.mutedApps[k]
+    }
+
+    function toggleMuteApp(appName) {
+        const k = String(appName || "").trim().toLowerCase()
+        if (!k) return
+        const next = Object.assign({}, root.mutedApps)
+        if (next[k]) delete next[k]
+        else next[k] = true
+        root.mutedApps = next
+        root.persist()
     }
 
     readonly property string storeDir: (Quickshell.env("XDG_DATA_HOME") || (Quickshell.env("HOME") + "/.local/share")) + "/dotz"
@@ -77,6 +94,7 @@ Singleton {
             }
             root.nextUid = Math.max(Number(data.nextUid) || 1, maxUid + 1)
             root.unreadCount = Math.max(0, Number(data.unreadCount) || 0)
+            root.mutedApps = (data.mutedApps && typeof data.mutedApps === "object") ? data.mutedApps : ({})
         } catch (e) {
             console.warn("dotz: could not parse notifications.json:", e)
         }
@@ -103,6 +121,7 @@ Singleton {
         const payload = JSON.stringify({
             nextUid: root.nextUid,
             unreadCount: root.unreadCount,
+            mutedApps: root.mutedApps,
             items: items
         }, null, 2)
         try {
@@ -120,7 +139,13 @@ Singleton {
         actionsSupported: true
         imageSupported: true
         onNotification: (n) => {
-            const uid = root.nextUid++
+            const extId = Number(n.id || 0)
+            let uid = (extId > 0 && root._extIdToUid[extId]) ? root._extIdToUid[extId] : 0
+            const isReplace = uid > 0
+            if (!isReplace) {
+                uid = root.nextUid++
+                if (extId > 0) root._extIdToUid[extId] = uid
+            }
             n.tracked = true
             root.liveMap[uid] = n
 
@@ -140,10 +165,11 @@ Singleton {
                 timeoutSec = Math.min(15, Math.max(2, rawTimeout))
             }
 
+            const appLabel = n.appName || "NOTICE"
             const rec = {
                 uid: uid,
                 isMock: false,
-                appName: n.appName || "NOTICE",
+                appName: appLabel,
                 appIcon: n.appIcon || "",
                 image: n.image || "",
                 summary: n.summary || "",
@@ -153,10 +179,40 @@ Singleton {
                 timestamp: now
             }
 
-            n.closed.connect(() => root.removeActiveByUid(uid))
+            n.closed.connect(() => {
+                if (extId > 0 && root._extIdToUid[extId] === uid) delete root._extIdToUid[extId]
+                root.removeActiveByUid(uid)
+            })
 
-            if (!root.dnd) activeModel.append(rec)
-            root.saveHistory(rec)
+            const showToast = !root.dnd && !root.isAppMuted(appLabel)
+            if (isReplace) {
+                let updatedActive = false
+                for (let ai = 0; ai < activeModel.count; ai++) {
+                    if (activeModel.get(ai).uid === uid) {
+                        activeModel.set(ai, rec)
+                        updatedActive = true
+                        break
+                    }
+                }
+                if (!updatedActive && showToast) activeModel.append(rec)
+                let updatedHist = false
+                for (let hi = 0; hi < historyModel.count; hi++) {
+                    if (historyModel.get(hi).uid === uid) {
+                        historyModel.set(hi, {
+                            uid: rec.uid, appName: rec.appName, appIcon: rec.appIcon,
+                            image: rec.image || "", summary: rec.summary, body: rec.body,
+                            urgency: rec.urgency, timestamp: rec.timestamp
+                        })
+                        updatedHist = true
+                        break
+                    }
+                }
+                if (!updatedHist) root.saveHistory(rec)
+                else root.persist()
+            } else {
+                if (showToast) activeModel.append(rec)
+                root.saveHistory(rec)
+            }
         }
     }
 

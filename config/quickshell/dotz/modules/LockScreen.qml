@@ -38,6 +38,7 @@ Item {
     property string statusText: "ENTER PASSWORD"
     property bool statusError: false
     readonly property bool capsLockOn: Compositor.capsLockOn
+    readonly property bool numLockOn: Compositor.numLockOn
     readonly property string kbLayout: Compositor.kbLayout
     property string pamConfig: "hyprlock"
     property bool pamPromptPending: false
@@ -1004,6 +1005,36 @@ Item {
                                 font.family: Theme.logoFamily
                                 font.pixelSize: Math.max(12, Math.round(15 * surf.uiScale))
                                 font.letterSpacing: 1
+                            }
+                        }
+
+                        // Live Caps Lock / Num Lock / Keyboard Layout badges on top-right
+                        Row {
+                            anchors.right: parent.right
+                            anchors.rightMargin: Math.round(16 * surf.uiScale)
+                            y: Math.round(3 * surf.uiScale)
+                            spacing: 6
+
+                            Slant {
+                                visible: win.capsLockOn
+                                width: capsLbl.implicitWidth + 16
+                                height: Math.round(22 * surf.uiScale)
+                                slant: 6; fill: Theme.red; borderColor: Theme.ink; borderWidth: 1.5; shadowVisible: false
+                                Text { id: capsLbl; anchors.centerIn: parent; text: "CAPS"; color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                            }
+                            Slant {
+                                visible: win.numLockOn
+                                width: numLbl.implicitWidth + 16
+                                height: Math.round(22 * surf.uiScale)
+                                slant: 6; fill: Theme.green; borderColor: Theme.ink; borderWidth: 1.5; shadowVisible: false
+                                Text { id: numLbl; anchors.centerIn: parent; text: "NUM"; color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                            }
+                            Slant {
+                                visible: win.kbLayout.length > 0
+                                width: layLbl.implicitWidth + 16
+                                height: Math.round(22 * surf.uiScale)
+                                slant: 6; fill: Theme.tagFill; borderColor: Theme.gold; borderWidth: 1.5; shadowVisible: false
+                                Text { id: layLbl; anchors.centerIn: parent; text: win.kbLayout; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
                             }
                         }
                     }

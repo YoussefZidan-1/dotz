@@ -30,6 +30,7 @@ Singleton {
     }
 
     property bool capsLockOn: false
+    property bool numLockOn: false
     property string kbLayout: ""
     property bool pollKeyboard: false
 
@@ -84,6 +85,7 @@ Singleton {
                     const mainKb = kbs.find(k => k.main) || kbs[0]
                     if (mainKb) {
                         root.capsLockOn = !!mainKb.capsLock
+                        root.numLockOn = !!mainKb.numLock
                         const lay = String(mainKb.active_keymap || "")
                         root.kbLayout = lay.length > 0 ? lay.split(" ")[0].slice(0, 3).toUpperCase() : ""
                     }
