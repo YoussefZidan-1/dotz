@@ -24,13 +24,15 @@ ShellRoot {
     // Dedicated top-edge-only reserve surface per screen so Hyprland ALWAYS
     // reserves space for the bar (wlr-layer-shell ignores exclusiveZone on
     // 4-edge anchored full-screen surfaces like Bar.qml). 100% click-through.
+    // Edge reserve surface adapts cleanly to the active UI plugin's barPosition ("top" | "bottom")!
     Variants {
         model: Quickshell.screens
         PanelWindow {
             required property ShellScreen modelData
             screen: modelData
             anchors {
-                top: true
+                top: PluginManager.activeBarPosition !== "bottom"
+                bottom: PluginManager.activeBarPosition === "bottom"
                 left: true
                 right: true
             }
@@ -70,10 +72,31 @@ ShellRoot {
         }
     }
 
-    // One bar per screen (expands seamlessly downward into the Mania Hub!).
+    // Built-in Sonic Mania bar (unloaded completely when a custom UI shell plugin is active!)
     Variants {
         model: Quickshell.screens
-        Bar {}
+        delegate: Component {
+            LazyLoader {
+                id: maniaBarLoader
+                required property ShellScreen modelData
+                active: !PluginManager.usingCustomShell
+                Bar { modelData: maniaBarLoader.modelData }
+            }
+        }
+    }
+
+    // Dynamic swappable UI Shell Plugin loader (0 bytes when using default Mania!)
+    LazyLoader {
+        active: PluginManager.usingCustomShell
+        Loader {
+            source: PluginManager.usingCustomShell ? ("file://" + PluginManager.activeUi.entry) : ""
+            onStatusChanged: {
+                if (status === Loader.Error) {
+                    console.warn("dotz: UI plugin failed to load, falling back to mania:", source)
+                    PluginManager.setUiPlugin("mania")
+                }
+            }
+        }
     }
 
     // Keep overlays lazy-loaded so idle RAM/VRAM stays tiny: only the Bar
@@ -228,6 +251,7 @@ ShellRoot {
         // Boot Clipboard watcher & ThemeEngine listener immediately at login.
         void Clipboard.loaded
         void ThemeEngine.loaded
+        void PluginManager.loaded
         if (ShellState.panel !== "") root.updatePanelHolds()
         if (ShellState.osdVisible) root.holdOsd = true
         if (Notifs.activeModel.count > 0) root.holdNotifs = true
