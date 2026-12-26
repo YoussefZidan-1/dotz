@@ -8,6 +8,7 @@ import Quickshell.Wayland
 import qs.theme
 import qs.components
 import qs.services
+import "lock"
 
 // Expressive Sonic Mania native Wayland Lock Screen (WlSessionLock + PAM):
 // - Deep midnight Sonic Mania starfield with twinkling pixel stars and
@@ -913,169 +914,30 @@ Item {
                                             }
 
                                             // Trailing offset shadow behind shape (moves slower than front glyph!)
-                                            Item {
+                                            LockGlyph {
                                                 x: 3
                                                 y: 4
-                                                width: gItem.sz
-                                                height: gItem.sz
+                                                kind: gItem.kind
+                                                sz: gItem.sz
+                                                fill: gItem.col.shadow
+                                                outlined: false
                                                 opacity: 0.92
                                                 scale: gItem.landed ? 1.0 : 0.25
                                                 rotation: gItem.scattering ? gItem.scatterRot * 0.75 : (gItem.landed ? 0 : gItem.spinDir * -110)
                                                 Behavior on scale { NumberAnimation { duration: 360; easing.type: Easing.OutExpo } }
                                                 Behavior on rotation { NumberAnimation { duration: 380; easing.type: Easing.OutExpo } }
-
-                                                Rectangle {
-                                                    visible: gItem.kind === 0
-                                                    anchors.centerIn: parent
-                                                    width: gItem.sz * 0.86
-                                                    height: width
-                                                    radius: width / 2
-                                                    color: "transparent"
-                                                    border.color: gItem.col.shadow
-                                                    border.width: Math.max(4, Math.round(gItem.sz * 0.21))
-                                                }
-                                                Shape {
-                                                    visible: gItem.kind === 1
-                                                    anchors.fill: parent
-                                                    ShapePath {
-                                                        fillColor: gItem.col.shadow
-                                                        strokeWidth: 0
-                                                        startX: gItem.sz * 0.24; startY: gItem.sz * 0.08
-                                                        PathLine { x: gItem.sz * 0.50; y: gItem.sz * 0.34 }
-                                                        PathLine { x: gItem.sz * 0.76; y: gItem.sz * 0.08 }
-                                                        PathLine { x: gItem.sz * 0.92; y: gItem.sz * 0.24 }
-                                                        PathLine { x: gItem.sz * 0.66; y: gItem.sz * 0.50 }
-                                                        PathLine { x: gItem.sz * 0.92; y: gItem.sz * 0.76 }
-                                                        PathLine { x: gItem.sz * 0.76; y: gItem.sz * 0.92 }
-                                                        PathLine { x: gItem.sz * 0.50; y: gItem.sz * 0.66 }
-                                                        PathLine { x: gItem.sz * 0.24; y: gItem.sz * 0.92 }
-                                                        PathLine { x: gItem.sz * 0.08; y: gItem.sz * 0.76 }
-                                                        PathLine { x: gItem.sz * 0.34; y: gItem.sz * 0.50 }
-                                                        PathLine { x: gItem.sz * 0.08; y: gItem.sz * 0.24 }
-                                                        PathLine { x: gItem.sz * 0.24; y: gItem.sz * 0.08 }
-                                                    }
-                                                }
-                                                Rectangle {
-                                                    visible: gItem.kind === 2
-                                                    anchors.centerIn: parent
-                                                    width: gItem.sz * 0.78
-                                                    height: width
-                                                    color: "transparent"
-                                                    border.color: gItem.col.shadow
-                                                    border.width: Math.max(4, Math.round(gItem.sz * 0.20))
-                                                }
-                                                Shape {
-                                                    visible: gItem.kind === 3
-                                                    anchors.fill: parent
-                                                    ShapePath {
-                                                        fillColor: gItem.col.shadow
-                                                        strokeWidth: 0
-                                                        startX: gItem.sz * 0.50; startY: gItem.sz * 0.08
-                                                        PathLine { x: gItem.sz * 0.92; y: gItem.sz * 0.86 }
-                                                        PathLine { x: gItem.sz * 0.08; y: gItem.sz * 0.86 }
-                                                        PathLine { x: gItem.sz * 0.50; y: gItem.sz * 0.08 }
-                                                    }
-                                                }
                                             }
 
                                             // Front crisp vector glyph (springs FAST with overshoot!)
-                                            Item {
-                                                anchors.fill: parent
+                                            LockGlyph {
+                                                kind: gItem.kind
+                                                sz: gItem.sz
+                                                fill: gItem.col.fill
+                                                outlined: true
                                                 scale: gItem.landed ? 1.0 : 0.15
                                                 rotation: gItem.scattering ? gItem.scatterRot : (gItem.landed ? 0 : gItem.spinDir * -120)
                                                 Behavior on scale { NumberAnimation { duration: 280; easing.type: Easing.OutBack; easing.overshoot: 1.65 } }
                                                 Behavior on rotation { NumberAnimation { duration: 300; easing.type: Easing.OutBack; easing.overshoot: 1.3 } }
-
-                                                // ○ CIRCLE (crisp bold ring)
-                                                Rectangle {
-                                                    visible: gItem.kind === 0
-                                                    anchors.centerIn: parent
-                                                    width: gItem.sz * 0.86
-                                                    height: width
-                                                    radius: width / 2
-                                                    color: "transparent"
-                                                    border.color: gItem.col.fill
-                                                    border.width: Math.max(4, Math.round(gItem.sz * 0.21))
-                                                }
-                                                Rectangle {
-                                                    visible: gItem.kind === 0
-                                                    anchors.centerIn: parent
-                                                    width: gItem.sz * 0.92
-                                                    height: width
-                                                    radius: width / 2
-                                                    color: "transparent"
-                                                    border.color: Theme.ink
-                                                    border.width: 2
-                                                }
-
-                                                // × CROSS (bold arcade X)
-                                                Shape {
-                                                    visible: gItem.kind === 1
-                                                    anchors.fill: parent
-                                                    ShapePath {
-                                                        fillColor: gItem.col.fill
-                                                        strokeColor: Theme.ink
-                                                        strokeWidth: 2
-                                                        joinStyle: ShapePath.MiterJoin
-                                                        startX: gItem.sz * 0.24; startY: gItem.sz * 0.08
-                                                        PathLine { x: gItem.sz * 0.50; y: gItem.sz * 0.34 }
-                                                        PathLine { x: gItem.sz * 0.76; y: gItem.sz * 0.08 }
-                                                        PathLine { x: gItem.sz * 0.92; y: gItem.sz * 0.24 }
-                                                        PathLine { x: gItem.sz * 0.66; y: gItem.sz * 0.50 }
-                                                        PathLine { x: gItem.sz * 0.92; y: gItem.sz * 0.76 }
-                                                        PathLine { x: gItem.sz * 0.76; y: gItem.sz * 0.92 }
-                                                        PathLine { x: gItem.sz * 0.50; y: gItem.sz * 0.66 }
-                                                        PathLine { x: gItem.sz * 0.24; y: gItem.sz * 0.92 }
-                                                        PathLine { x: gItem.sz * 0.08; y: gItem.sz * 0.76 }
-                                                        PathLine { x: gItem.sz * 0.34; y: gItem.sz * 0.50 }
-                                                        PathLine { x: gItem.sz * 0.08; y: gItem.sz * 0.24 }
-                                                        PathLine { x: gItem.sz * 0.24; y: gItem.sz * 0.08 }
-                                                    }
-                                                }
-
-                                                // □ SQUARE (bold hollow neon square)
-                                                Rectangle {
-                                                    visible: gItem.kind === 2
-                                                    anchors.centerIn: parent
-                                                    width: gItem.sz * 0.78
-                                                    height: width
-                                                    color: "transparent"
-                                                    border.color: gItem.col.fill
-                                                    border.width: Math.max(4, Math.round(gItem.sz * 0.20))
-                                                }
-                                                Rectangle {
-                                                    visible: gItem.kind === 2
-                                                    anchors.centerIn: parent
-                                                    width: gItem.sz * 0.86
-                                                    height: width
-                                                    color: "transparent"
-                                                    border.color: Theme.ink
-                                                    border.width: 2
-                                                }
-
-                                                // △ TRIANGLE (crisp hollow-accent arcade triangle)
-                                                Shape {
-                                                    visible: gItem.kind === 3
-                                                    anchors.fill: parent
-                                                    ShapePath {
-                                                        fillColor: gItem.col.fill
-                                                        strokeColor: Theme.ink
-                                                        strokeWidth: 2
-                                                        joinStyle: ShapePath.MiterJoin
-                                                        startX: gItem.sz * 0.50; startY: gItem.sz * 0.08
-                                                        PathLine { x: gItem.sz * 0.92; y: gItem.sz * 0.86 }
-                                                        PathLine { x: gItem.sz * 0.08; y: gItem.sz * 0.86 }
-                                                        PathLine { x: gItem.sz * 0.50; y: gItem.sz * 0.08 }
-                                                    }
-                                                    ShapePath {
-                                                        fillColor: Theme.ink
-                                                        strokeWidth: 0
-                                                        startX: gItem.sz * 0.50; startY: gItem.sz * 0.42
-                                                        PathLine { x: gItem.sz * 0.67; y: gItem.sz * 0.72 }
-                                                        PathLine { x: gItem.sz * 0.33; y: gItem.sz * 0.72 }
-                                                        PathLine { x: gItem.sz * 0.50; y: gItem.sz * 0.42 }
-                                                    }
-                                                }
                                             }
                                         }
                                     }

@@ -7,6 +7,7 @@ import qs.theme
 import qs.components
 import qs.services
 import "launcher"
+import "launcher"
 
 // Sonic Mania SMART SPOTLIGHT Skin Renderer powered by unified `SpotlightEngine`.
 // Shares 100% of data, fuzzy matching, lazy Emoji/Kaomoji loading, Vault, Calc,
@@ -775,136 +776,17 @@ Item {
                                 }
 
                                 // ---- RIGHT CONTROLS: action pill + FAVORITE ★ + LOCK + DELETE X ----
-                                Row {
+                                LauncherRowActions {
                                     id: rightCtrl
                                     z: 10
                                     anchors.right: parent.right
                                     anchors.verticalCenter: parent.verticalCenter
-                                    spacing: 8
-
-                                    Slant {
-                                        visible: !rowItem.isClip && (rowItem.elevated || rowItem.modelData.kind === "calc")
-                                        width: actTxt.implicitWidth + 16
-                                        height: 20
-                                        slant: 6
-                                        fill: rowItem.modelData.kind === "calc" ? Theme.green : Theme.gold
-                                        borderColor: Theme.ink
-                                        borderWidth: 1.5
-                                        shadowVisible: false
-
-                                        Text {
-                                            id: actTxt
-                                            anchors.centerIn: parent
-                                            text: (rowItem.modelData.kind === "emoji" || rowItem.modelData.kind === "kaomoji" || rowItem.modelData.kind === "calc")
-                                                ? "COPY"
-                                                : (rowItem.modelData.kind === "cmd" ? "RUN" : "OPEN")
-                                            color: Theme.ink
-                                            font.family: Theme.monoFamily
-                                            font.pixelSize: 10
-                                        }
-                                    }
-
-                                    // ★ Favorite toggle button (bigger crisp hit target!)
-                                    Rectangle {
-                                        visible: rowItem.isClip
-                                        width: 28
-                                        height: 28
-                                        radius: 5
-                                        color: favM.containsMouse ? Theme.gold : (rowItem.modelData.favorite ? Theme.gold : Theme.tagFill)
-                                        border.color: Theme.ink
-                                        border.width: 1.5
-                                        scale: favM.containsMouse ? 1.12 : 1.0
-                                        Behavior on scale { SpringAnimation { spring: 6; damping: 0.34 } }
-
-                                        PixelIcon {
-                                            anchors.centerIn: parent
-                                            kind: "star"
-                                            size: 18
-                                            color: rowItem.modelData.favorite ? Theme.ink : Theme.muted
-                                            accentColor: rowItem.modelData.favorite ? Theme.goldDeep : Theme.tagFill
-                                        }
-                                        MouseArea {
-                                            id: favM
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            preventStealing: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: {
-                                                if (rowItem.modelData.locked) {
-                                                    win.openPwModal("removelock", rowItem.modelData.id)
-                                                } else {
-                                                    Clipboard.toggleFavorite(rowItem.modelData.id)
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    // 🔒 Password Lock / Unlock button (bigger crisp hit target!)
-                                    Rectangle {
-                                        visible: rowItem.isClip
-                                        width: 28
-                                        height: 28
-                                        radius: 5
-                                        color: lockM.containsMouse ? Theme.cyan : (rowItem.modelData.locked ? (rowItem.modelData.unlocked ? Theme.green : Theme.red) : Theme.tagFill)
-                                        border.color: Theme.ink
-                                        border.width: 1.5
-                                        scale: lockM.containsMouse ? 1.12 : 1.0
-                                        Behavior on scale { SpringAnimation { spring: 6; damping: 0.34 } }
-
-                                        PixelIcon {
-                                            anchors.centerIn: parent
-                                            kind: "lock"
-                                            size: 18
-                                            color: rowItem.modelData.locked ? Theme.white : Theme.cyan
-                                            accentColor: rowItem.modelData.locked ? Theme.gold : Theme.blue
-                                        }
-                                        MouseArea {
-                                            id: lockM
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            preventStealing: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: {
-                                                if (!rowItem.modelData.locked) {
-                                                    win.openPwModal("set", rowItem.modelData.id)
-                                                } else if (!rowItem.modelData.unlocked) {
-                                                    win.openPwModal("unlock", rowItem.modelData.id)
-                                                } else {
-                                                    win.openPwModal("removelock", rowItem.modelData.id)
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    // Delete X (animated slide-out! Disabled while locked & masked)
-                                    Rectangle {
-                                        visible: rowItem.isClip && !rowItem.isLockedMasked
-                                        width: 26
-                                        height: 26
-                                        radius: 13
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        color: cDelM.containsMouse ? Theme.gold : Theme.red
-                                        border.color: Theme.ink
-                                        border.width: 1.5
-                                        scale: cDelM.containsMouse ? 1.12 : 1.0
-                                        Behavior on scale { SpringAnimation { spring: 6; damping: 0.34 } }
-
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: "X"
-                                            color: Theme.ink
-                                            font.family: Theme.displayFamily
-                                            font.pixelSize: 11
-                                        }
-                                        MouseArea {
-                                            id: cDelM
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            preventStealing: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: rowItem.deleteAnimated()
-                                        }
-                                    }
+                                    rowData: rowItem.modelData
+                                    isClip: rowItem.isClip
+                                    isLockedMasked: rowItem.isLockedMasked
+                                    elevated: rowItem.elevated
+                                    onRequestPwModal: (kind, targetId) => win.openPwModal(kind, targetId)
+                                    onRequestDelete: rowItem.deleteAnimated()
                                 }
                             }
                         }
