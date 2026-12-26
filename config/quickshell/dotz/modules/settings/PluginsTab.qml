@@ -1,0 +1,188 @@
+import QtQuick
+import qs.theme
+import qs.components
+import qs.services
+
+// Unified Plugin Studio tab inside Settings:
+// Switch live between full QML UI Shell plugins (Sonic Mania <-> Minecraft Classic),
+// inspect Color Palette plugins, and see installed Widget plugins!
+Item {
+    id: tabRoot
+    required property var host
+    width: parent ? parent.width : 600
+    implicitHeight: innerSlide.height
+    height: implicitHeight
+
+    Component.onCompleted: PluginManager.refresh()
+    onVisibleChanged: if (visible) PluginManager.refresh()
+
+    ManiaSlideItem {
+        id: innerSlide
+        visible: true
+        width: tabRoot.width
+        height: col.implicitHeight
+        token: tabRoot.host.pageToken
+        active: tabRoot.host.visible && tabRoot.visible
+        delay: 10
+
+        Column {
+            id: col
+            width: parent.width
+            spacing: 14
+
+            Item {
+                width: parent.width; height: 34
+                CutoutText {
+                    anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
+                    text: "PLUGINS"
+                    color: Theme.gold; outlineColor: Theme.ink; shadowColor: Theme.ink
+                    outlineWidth: 2.5; shadowX: 2; shadowY: 2.5; shadowSteps: 2
+                    font.family: Theme.titleFamily; font.pixelSize: 28
+                }
+                ManiaButton {
+                    anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                    text: "RESCAN"
+                    popOut: false; quiet: true; fontSize: 10; barHeight: 24; minWidth: 74; slant: 5; shadowSize: 1
+                    onClicked: PluginManager.refresh()
+                }
+            }
+
+            // 1) UI SHELL PLUGINS (full alternate QML shells!)
+            SettingCard {
+                Text { text: "UI SHELL PLUGINS"; color: Theme.gold; font.family: Theme.displayFamily; font.pixelSize: 13 }
+                Text {
+                    width: parent.width; wrapMode: Text.Wrap
+                    text: "Swap the entire desktop shell layout, bar position, bevel components, and bundled color system live. Drop user plugins into ~/.config/dotz/plugins/ui/<id>/."
+                    color: Theme.textSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                }
+
+                Repeater {
+                    model: PluginManager.uiPlugins
+                    Rectangle {
+                        id: pCard
+                        required property var modelData
+                        readonly property bool isActive: PluginManager.activeUiId === modelData.id
+                        readonly property var pv: modelData.preview || ({})
+                        width: parent.width
+                        height: 82
+                        color: isActive ? Qt.alpha(Theme.blue, 0.35) : Theme.surfaceDeep
+                        border.color: isActive ? Theme.gold : Theme.gridLine
+                        border.width: isActive ? 2 : 1.5
+
+                        Row {
+                            anchors.left: parent.left; anchors.leftMargin: 12
+                            anchors.right: actBtn.left; anchors.rightMargin: 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 12
+
+                            // Live miniature swatch block representing the shell plugin
+                            Rectangle {
+                                width: 64; height: 50
+                                color: pCard.pv.bg || "#161D3A"
+                                border.color: "#1E1E1E"; border.width: 2
+                                Rectangle {
+                                    anchors.left: parent.left; anchors.right: parent.right
+                                    anchors.top: pCard.modelData.barPosition === "bottom" ? undefined : parent.top
+                                    anchors.bottom: pCard.modelData.barPosition === "bottom" ? parent.bottom : undefined
+                                    height: 11
+                                    color: pCard.pv.surface || "#111730"
+                                }
+                                Row {
+                                    anchors.centerIn: parent; spacing: 3
+                                    Rectangle { width: 10; height: 10; color: pCard.pv.accent || "#2149C9"; border.color: "#000000"; border.width: 1 }
+                                    Rectangle { width: 10; height: 10; color: pCard.pv.gold || "#EBC846"; border.color: "#000000"; border.width: 1 }
+                                }
+                            }
+
+                            Column {
+                                width: Math.max(120, parent.width - 78)
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 3
+                                Row {
+                                    spacing: 8
+                                    Text { text: pCard.modelData.name; color: pCard.isActive ? Theme.gold : Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 13; font.bold: true }
+                                    Rectangle {
+                                        width: posTxt.implicitWidth + 10; height: 16; anchors.verticalCenter: parent.verticalCenter
+                                        color: Theme.tagFill; border.color: Theme.gridLine; border.width: 1
+                                        Text { id: posTxt; anchors.centerIn: parent; text: String(pCard.modelData.barPosition || "top").toUpperCase() + " BAR"; color: Theme.cyan; font.family: Theme.uiMonoFamily; font.pixelSize: 8; font.bold: true }
+                                    }
+                                    Text { text: "v" + pCard.modelData.version; color: Theme.textDim; font.family: Theme.uiMonoFamily; font.pixelSize: 9; anchors.verticalCenter: parent.verticalCenter }
+                                }
+                                Text {
+                                    width: parent.width; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
+                                    text: pCard.modelData.description
+                                    color: Theme.textSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                                }
+                            }
+                        }
+
+                        ManiaButton {
+                            id: actBtn
+                            anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
+                            text: pCard.isActive ? "ACTIVE" : "ACTIVATE"
+                            popOut: false
+                            accent: pCard.isActive
+                            quiet: !pCard.isActive
+                            fontSize: 10; barHeight: 26; minWidth: 88; slant: 5; shadowSize: 1
+                            onClicked: {
+                                PluginManager.setUiPlugin(pCard.modelData.id)
+                                tabRoot.host.flashSaved()
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2) COLOR PALETTE PLUGINS
+            SettingCard {
+                Text { text: "COLOR PLUGINS (" + PluginManager.colorPlugins.length + ")"; color: Theme.cyan; font.family: Theme.displayFamily; font.pixelSize: 13 }
+                Text {
+                    visible: PluginManager.colorPlugins.length === 0
+                    text: "Drop color plugins into ~/.config/dotz/plugins/colors/<id>/manifest.json"
+                    color: Theme.textSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                }
+                Flow {
+                    width: parent.width; spacing: 8
+                    Repeater {
+                        model: PluginManager.colorPlugins
+                        ManiaButton {
+                            required property var modelData
+                            text: modelData.name
+                            popOut: false; quiet: true; fontSize: 10; barHeight: 24; minWidth: 110; slant: 5; shadowSize: 1
+                            onClicked: {
+                                if (modelData.theme) {
+                                    Config.setValue("theme.active", "_plugin_")
+                                    Config.setValue("plugins.activeThemePath", modelData.theme)
+                                    tabRoot.host.flashSaved()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3) WIDGET PLUGINS
+            SettingCard {
+                Text { text: "WIDGET PLUGINS (" + PluginManager.widgetPlugins.length + ")"; color: Theme.green; font.family: Theme.displayFamily; font.pixelSize: 13 }
+                Text {
+                    visible: PluginManager.widgetPlugins.length === 0
+                    text: "Ready for drop-in desktop widgets inside ~/.config/dotz/plugins/widgets/<id>/manifest.json (auto-registered into WidgetRegistry)."
+                    width: parent.width; wrapMode: Text.Wrap
+                    color: Theme.textSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                }
+                Flow {
+                    width: parent.width; spacing: 8
+                    Repeater {
+                        model: PluginManager.widgetPlugins
+                        Slant {
+                            required property var modelData
+                            width: wtTxt.implicitWidth + 18; height: 24; slant: 5
+                            fill: Qt.alpha(Theme.green, 0.2); borderColor: Theme.green; borderWidth: 1; shadowVisible: false
+                            Text { id: wtTxt; anchors.centerIn: parent; text: modelData.name; color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
