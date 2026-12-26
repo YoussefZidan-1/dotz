@@ -166,6 +166,12 @@ ShellRoot {
         target: Depth
         function onEditModeChanged() { if (!Depth.editMode) idleGcTimer.restart() }
     }
+    Connections {
+        target: Compositor
+        function onLayoutChanged(lay) {
+            if (!ShellState.locked) ShellState.showOsd("layout", 1.0, lay)
+        }
+    }
 
     Component.onCompleted: {
         void Clipboard.loaded
@@ -329,6 +335,39 @@ ShellRoot {
         description: "Open Spotlight Commands"
         onPressed: ShellState.toggleLauncherMode(">")
     }
+    GlobalShortcut {
+        appid: "dotz"
+        name: "captureRegion"
+        description: "Screenshot selected region (PNG)"
+        onPressed: Screenshot.captureRegion()
+    }
+    GlobalShortcut {
+        appid: "dotz"
+        name: "captureScreen"
+        description: "Screenshot full screen (PNG)"
+        onPressed: Screenshot.captureScreen()
+    }
+    GlobalShortcut {
+        appid: "dotz"
+        name: "captureWindow"
+        description: "Screenshot active window (PNG)"
+        onPressed: Screenshot.captureWindow()
+    }
+    GlobalShortcut {
+        appid: "dotz"
+        name: "toggleRecording"
+        description: "Toggle 60fps screen recording"
+        onPressed: Screenshot.toggleRecording()
+    }
+    GlobalShortcut {
+        appid: "dotz"
+        name: "toggleMicMute"
+        description: "Toggle microphone mute"
+        onPressed: {
+            Audio.toggleMicMute()
+            ShellState.showOsd("mic", Audio.micMuted ? 0 : Audio.micVolume, Audio.micMuted ? "MUTED" : "")
+        }
+    }
 
     IpcHandler {
         target: "dotz"
@@ -444,6 +483,34 @@ ShellRoot {
         }
         function version(): string {
             return "0.1.0"
+        }
+        function captureRegion(): void {
+            Screenshot.captureRegion()
+        }
+        function captureScreen(): void {
+            Screenshot.captureScreen()
+        }
+        function captureWindow(): void {
+            Screenshot.captureWindow()
+        }
+        function toggleRecording(): void {
+            Screenshot.toggleRecording()
+        }
+        function toggleMicMute(): void {
+            Audio.toggleMicMute()
+            ShellState.showOsd("mic", Audio.micMuted ? 0 : Audio.micVolume, Audio.micMuted ? "MUTED" : "")
+        }
+        function nextPlayer(): void {
+            Media.nextPlayer()
+        }
+        function toggleShuffle(): void {
+            Media.toggleShuffle()
+        }
+        function cycleLoop(): void {
+            Media.cycleLoop()
+        }
+        function muteApp(appName: string): void {
+            Notifs.toggleMuteApp(appName)
         }
     }
 }

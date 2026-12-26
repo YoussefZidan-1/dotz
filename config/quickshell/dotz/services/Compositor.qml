@@ -21,11 +21,23 @@ Singleton {
     }
 
     signal rawEvent(string name)
+    signal layoutChanged(string layout)
 
     Connections {
         target: Hyprland
         function onRawEvent(ev) {
-            if (ev && ev.name) root.rawEvent(String(ev.name))
+            if (!ev || !ev.name) return
+            const n = String(ev.name)
+            root.rawEvent(n)
+            if (n === "activelayout" && ev.data) {
+                const parts = String(ev.data).split(",")
+                const rawLay = (parts.length >= 2 ? parts[1] : parts[0]).trim()
+                const shortLay = rawLay.length > 0 ? rawLay.split(" ")[0].slice(0, 3).toUpperCase() : ""
+                if (shortLay.length > 0 && shortLay !== root.kbLayout) {
+                    root.kbLayout = shortLay
+                    root.layoutChanged(shortLay)
+                }
+            }
         }
     }
 

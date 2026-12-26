@@ -16,8 +16,9 @@ Item {
     height: 96
     visible: ShellState.osdVisible || win.keepOpen
 
+    readonly property bool isTextOsd: ShellState.osdKind === "layout"
     readonly property color accent: ShellState.osdNote === "MUTED" ? Theme.red
-        : (ShellState.osdKind === "volume" ? Theme.cyan : Theme.gold)
+        : (ShellState.osdKind === "volume" ? Theme.cyan : (ShellState.osdKind === "mic" ? Theme.green : Theme.gold))
     readonly property color underColor: ShellState.osdNote === "MUTED" ? Theme.red : Theme.crimson
 
     property bool keepOpen: false
@@ -120,14 +121,15 @@ Item {
                 spacing: 8
 
                 PixelIcon {
-                    readonly property bool isVol: ShellState.osdKind === "volume"
+                    readonly property bool isVol: ShellState.osdKind === "volume" || ShellState.osdKind === "mic"
+                    readonly property bool isLay: ShellState.osdKind === "layout"
                     readonly property bool isMuted: ShellState.osdNote === "MUTED"
-                    kind: isVol ? (isMuted ? "muted" : "speaker") : "sun"
+                    kind: isLay ? "gear" : (isVol ? (isMuted ? "muted" : "speaker") : "sun")
                     size: 28
                     level: ShellState.osdValue
-                    eclipse: isVol ? 0 : Math.max(0, Math.min(1, 1 - ShellState.osdValue))
+                    eclipse: (isVol || isLay) ? 0 : Math.max(0, Math.min(1, 1 - ShellState.osdValue))
                     biteColor: Theme.ink
-                    color: isMuted ? Theme.red : (isVol ? Theme.cyan : Theme.gold)
+                    color: isMuted ? Theme.red : (ShellState.osdKind === "mic" ? Theme.green : (isVol ? Theme.cyan : Theme.gold))
                     accentColor: isMuted ? Theme.crimson : (isVol ? Theme.cyanDeep : Theme.goldDeep)
                     scale: isVol && !isMuted ? (0.92 + ShellState.osdValue * 0.24) : 1.0
                     transformOrigin: Item.Center
@@ -136,7 +138,9 @@ Item {
                 }
 
                 CutoutText {
-                    text: ShellState.osdKind === "volume" ? "VOLUME" : "BRIGHTNESS"
+                    text: ShellState.osdKind === "volume" ? "VOLUME"
+                        : (ShellState.osdKind === "mic" ? "MICROPHONE"
+                        : (ShellState.osdKind === "layout" ? "KEYBOARD" : "BRIGHTNESS"))
                     color: Theme.gold
                     bottomColor: Theme.goldDeep
                     outlineColor: Theme.ink
@@ -157,13 +161,14 @@ Item {
                 spacing: 14
 
                 BlockMeter {
+                    visible: !win.isTextOsd
                     anchors.verticalCenter: parent.verticalCenter
                     width: Math.max(120, parent.width - pctText.implicitWidth - 18)
                     height: 24
                     slant: 7
                     segments: 12
                     showText: false
-                    value: ShellState.osdValue
+                    value: Math.min(1.0, ShellState.osdValue)
                     color: win.accent
                 }
 
@@ -171,7 +176,7 @@ Item {
                     id: pctText
                     anchors.verticalCenter: parent.verticalCenter
                     text: ShellState.osdNote.length > 0 ? ShellState.osdNote : Math.round(ShellState.osdValue * 100) + "%"
-                    color: ShellState.osdNote === "MUTED" ? Theme.red : Theme.white
+                    color: ShellState.osdNote === "MUTED" ? Theme.red : (win.isTextOsd ? Theme.gold : Theme.white)
                     outlineColor: Theme.ink
                     shadowColor: Theme.ink
                     outlineWidth: 2
