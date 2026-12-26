@@ -406,32 +406,7 @@ Item {
                     "....................",
                     "...................."
                 ], pal)
-            } else {
-                // Iconic beveled 5-point Sonic Mania Super Star
-                drawMap([
-                    ".........OO.........",
-                    "........OYYO........",
-                    "........OYGO........",
-                    ".......OYWWgO.......",
-                    ".......OYGGgO.......",
-                    ".OOOOOOYWGGGgOOOOOO.",
-                    "OYYYYYYYWWWWGGGGGggO",
-                    ".OYWWGGGGGGGGGGgggO.",
-                    "..OYYGGGGGGGGGGyyO..",
-                    "...OGGGGGGGGGGyyO...",
-                    "....OGGGGGGGyyyO....",
-                    "....OGGGGGGyyyyO....",
-                    "...OGGGGOOOgyyyyO...",
-                    "...OGggO...OgyyyO...",
-                    "..OGggO.....OyyyO...",
-                    "..OggO.......OyyO...",
-                    "..OOO.........OOO...",
-                    "....................",
-                    "....................",
-                    "...................."
-                ], pal)
-            }
-            if (root.kind === "control") {
+            } else if (root.kind === "control") {
                 drawMap([
                     "....................",
                     "....................",
@@ -454,8 +429,7 @@ Item {
                     "......OOOO..........",
                     "...................."
                 ], pal)
-            }
-            if (root.kind === "wifi") {
+            } else if (root.kind === "wifi") {
                 drawMap([
                     "....................",
                     "....................",
@@ -478,8 +452,7 @@ Item {
                     "....................",
                     "...................."
                 ], pal)
-            }
-            if (root.kind === "bluetooth") {
+            } else if (root.kind === "bluetooth") {
                 drawMap([
                     "....................",
                     ".........OOO........",
@@ -500,6 +473,30 @@ Item {
                     ".........OBOBBO.....",
                     ".........OBBBO......",
                     ".........OOOO.......",
+                    "...................."
+                ], pal)
+            } else {
+                // Iconic beveled 5-point Sonic Mania Super Star
+                drawMap([
+                    ".........OO.........",
+                    "........OYYO........",
+                    "........OYGO........",
+                    ".......OYWWgO.......",
+                    ".......OYGGgO.......",
+                    ".OOOOOOYWGGGgOOOOOO.",
+                    "OYYYYYYYWWWWGGGGGggO",
+                    ".OYWWGGGGGGGGGGgggO.",
+                    "..OYYGGGGGGGGGGyyO..",
+                    "...OGGGGGGGGGGyyO...",
+                    "....OGGGGGGGyyyO....",
+                    "....OGGGGGGyyyyO....",
+                    "...OGGGGOOOgyyyyO...",
+                    "...OGggO...OgyyyO...",
+                    "..OGggO.....OyyyO...",
+                    "..OggO.......OyyO...",
+                    "..OOO.........OOO...",
+                    "....................",
+                    "....................",
                     "...................."
                 ], pal)
             }
