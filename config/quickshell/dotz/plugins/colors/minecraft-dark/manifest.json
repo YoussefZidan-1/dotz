@@ -1,0 +1,16 @@
+{
+  "id": "minecraft-dark",
+  "kind": "colors",
+  "name": "Minecraft Dark",
+  "version": "1.0.0",
+  "author": "dotz",
+  "description": "Classic Minecraft Dark / Deepslate GUI palette (#2B2B2B slate stone, #1A1A1A slots, #6B74B8 hover blue, #80FF20 XP green).",
+  "theme": "theme.json",
+  "preview": {
+    "bg": "#2B2B2B",
+    "surface": "#1A1A1A",
+    "accent": "#6B74B8",
+    "gold": "#80FF20",
+    "text": "#E6E6E6"
+  }
+}
