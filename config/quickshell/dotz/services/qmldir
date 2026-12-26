@@ -9,6 +9,7 @@ singleton Notifs 1.0 Notifs.qml
 singleton Cava 1.0 Cava.qml
 singleton Notes 1.0 Notes.qml
 singleton Pomodoro 1.0 Pomodoro.qml
+singleton Screenshot 1.0 Screenshot.qml
 singleton Alarms 1.0 Alarms.qml
 singleton Clipboard 1.0 Clipboard.qml
 singleton TaskMgr 1.0 TaskMgr.qml

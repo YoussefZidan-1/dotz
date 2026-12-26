@@ -51,11 +51,13 @@ Item {
         shadowColor: ab.danger ? Theme.ink : (ab.active ? Theme.crimson : Theme.ink)
         shadowX: 2; shadowY: 2
         lift: abM.pressed ? -1 : (abM.containsMouse ? 1.5 : 0)
-        padLeft: 6; padRight: 6
+        padLeft: 4; padRight: 4
         Behavior on fill { ColorAnimation { duration: 110 } }
 
         Text {
             anchors.centerIn: parent
+            width: Math.max(0, parent.width)
+            horizontalAlignment: Text.AlignHCenter
             text: ab.label
             color: ab.labelColor
             font.family: Theme.uiMonoFamily
@@ -490,7 +492,7 @@ Item {
                                                 }
                                                 ActionBtn {
                                                     visible: wCard.modelData.saved && !wCard.modelData.active
-                                                    width: 30; height: 26; fontSize: 10
+                                                    width: 34; height: 26; slant: 4; fontSize: 10
                                                     label: "✕"
                                                     onClicked: Network.forgetWifi(wCard.modelData.ssid)
                                                 }
@@ -706,26 +708,28 @@ Item {
                                     Repeater {
                                         model: Audio.appStreams
                                         Column {
+                                            id: appRow
                                             required property var modelData
+                                            readonly property bool appMuted: !!(appRow.modelData && appRow.modelData.audio && appRow.modelData.audio.muted)
                                             width: parent.width; spacing: 4
                                             Item {
                                                 width: parent.width; height: 22
-                                                Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: Audio.nodeLabel(parent.modelData).toUpperCase(); color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                                                Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: Audio.nodeLabel(appRow.modelData).toUpperCase(); color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
                                                 ActionBtn {
                                                     anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                                                    width: 64; height: 20; fontSize: 8
-                                                    label: (parent.modelData.audio && parent.modelData.audio.muted) ? "MUTED" : "MUTE"
-                                                    danger: !!(parent.modelData.audio && parent.modelData.audio.muted)
-                                                    onClicked: Audio.toggleAppMute(parent.modelData)
+                                                    width: 68; height: 20; fontSize: 8
+                                                    label: appRow.appMuted ? "MUTED" : "MUTE"
+                                                    danger: appRow.appMuted
+                                                    onClicked: Audio.toggleAppMute(appRow.modelData)
                                                 }
                                             }
                                             ManiaSlider {
                                                 width: parent.width
-                                                text: ""
-                                                value: (parent.modelData.audio && !parent.modelData.audio.muted) ? (parent.modelData.audio.volume / Audio.maxVolume) : 0
-                                                accent: (parent.modelData.audio && parent.modelData.audio.muted) ? Theme.red : Theme.cyan
+                                                text: "LEVEL"
+                                                value: (appRow.modelData && appRow.modelData.audio && !appRow.appMuted) ? (appRow.modelData.audio.volume / Audio.maxVolume) : 0
+                                                accent: appRow.appMuted ? Theme.red : Theme.cyan
                                                 accentDeep: Theme.blue
-                                                onMoved: (v) => Audio.setAppVolume(parent.modelData, v * Audio.maxVolume)
+                                                onMoved: (v) => Audio.setAppVolume(appRow.modelData, v * Audio.maxVolume)
                                             }
                                         }
                                     }
@@ -752,14 +756,15 @@ Item {
 
                                 Repeater {
                                     model: [
-                                        { id: "region", glyph: "⬚", title: "REGION SHOT",   sub: "Drag area • PNG",     col: Theme.gold,  danger: false },
-                                        { id: "screen", glyph: "▣", title: "FULL SCREEN",   sub: "Entire display • PNG",col: Theme.cyan,  danger: false },
-                                        { id: "window", glyph: "❐", title: "ACTIVE WINDOW", sub: "Focused app • PNG",   col: Theme.green, danger: false },
-                                        { id: "record", glyph: Screenshot.recording ? "■" : "●", title: Screenshot.recording ? "STOP REC" : "RECORD 60FPS", sub: Screenshot.recording ? "Recording MP4..." : "Save video • MP4", col: Theme.red, danger: Screenshot.recording }
+                                        { id: "region", title: "REGION SHOT",   sub: "Drag area • PNG",     col: Theme.gold,  danger: false },
+                                        { id: "screen", title: "FULL SCREEN",   sub: "Entire display • PNG",col: Theme.cyan,  danger: false },
+                                        { id: "window", title: "ACTIVE WINDOW", sub: "Focused app • PNG",   col: Theme.green, danger: false },
+                                        { id: "record", title: Screenshot.recording ? "STOP REC" : "RECORD 60FPS", sub: Screenshot.recording ? "Recording MP4..." : "Save video • MP4", col: Theme.red, danger: Screenshot.recording }
                                     ]
                                     Slant {
                                         id: capCard
                                         required property var modelData
+                                        readonly property color iconCol: capCard.modelData.danger ? Theme.white : capCard.modelData.col
                                         width: Math.floor((parent.width - 10) / 2)
                                         height: 76
                                         slant: 8
@@ -775,14 +780,54 @@ Item {
 
                                         Column {
                                             anchors.verticalCenter: parent.verticalCenter
-                                            width: parent.width; spacing: 4
+                                            width: parent.width; spacing: 5
                                             Row {
                                                 spacing: 8
-                                                Text {
-                                                    text: capCard.modelData.glyph
-                                                    color: capCard.modelData.danger ? Theme.white : capCard.modelData.col
-                                                    font.pixelSize: 16; font.bold: true
+                                                // Pure-QML vector icon (zero missing-glyph tofu in any font!)
+                                                Item {
+                                                    width: 16; height: 16
                                                     anchors.verticalCenter: parent.verticalCenter
+
+                                                    // region: corner-bracket selection box
+                                                    Item {
+                                                        visible: capCard.modelData.id === "region"
+                                                        anchors.fill: parent
+                                                        Rectangle { x: 1; y: 1; width: 5; height: 2; color: capCard.iconCol }
+                                                        Rectangle { x: 1; y: 1; width: 2; height: 5; color: capCard.iconCol }
+                                                        Rectangle { x: 10; y: 1; width: 5; height: 2; color: capCard.iconCol }
+                                                        Rectangle { x: 13; y: 1; width: 2; height: 5; color: capCard.iconCol }
+                                                        Rectangle { x: 1; y: 13; width: 5; height: 2; color: capCard.iconCol }
+                                                        Rectangle { x: 1; y: 10; width: 2; height: 5; color: capCard.iconCol }
+                                                        Rectangle { x: 10; y: 13; width: 5; height: 2; color: capCard.iconCol }
+                                                        Rectangle { x: 13; y: 10; width: 2; height: 5; color: capCard.iconCol }
+                                                        Rectangle { x: 6; y: 6; width: 4; height: 4; color: capCard.iconCol }
+                                                    }
+                                                    // screen: display frame + stand
+                                                    Item {
+                                                        visible: capCard.modelData.id === "screen"
+                                                        anchors.fill: parent
+                                                        Rectangle { x: 1; y: 2; width: 14; height: 10; color: "transparent"; border.color: capCard.iconCol; border.width: 2 }
+                                                        Rectangle { x: 4; y: 5; width: 8; height: 4; color: capCard.iconCol }
+                                                        Rectangle { x: 6; y: 12; width: 4; height: 2; color: capCard.iconCol }
+                                                        Rectangle { x: 4; y: 14; width: 8; height: 2; color: capCard.iconCol }
+                                                    }
+                                                    // window: app window with title bar
+                                                    Item {
+                                                        visible: capCard.modelData.id === "window"
+                                                        anchors.fill: parent
+                                                        Rectangle { x: 1; y: 2; width: 14; height: 12; color: "transparent"; border.color: capCard.iconCol; border.width: 2 }
+                                                        Rectangle { x: 1; y: 2; width: 14; height: 4; color: capCard.iconCol }
+                                                        Rectangle { x: 4; y: 8; width: 8; height: 2; color: capCard.iconCol; opacity: 0.7 }
+                                                    }
+                                                    // record: pulsing circle or stop square
+                                                    Rectangle {
+                                                        visible: capCard.modelData.id === "record"
+                                                        anchors.centerIn: parent
+                                                        width: Screenshot.recording ? 10 : 12
+                                                        height: Screenshot.recording ? 10 : 12
+                                                        radius: Screenshot.recording ? 1 : 6
+                                                        color: capCard.iconCol
+                                                    }
                                                 }
                                                 Text {
                                                     text: capCard.modelData.title

@@ -261,21 +261,23 @@ PanelWindow {
                             Repeater {
                                 model: Audio.appStreams
                                 Row {
+                                    id: dzAppRow
                                     required property var modelData
+                                    readonly property bool appMuted: !!(dzAppRow.modelData && dzAppRow.modelData.audio && dzAppRow.modelData.audio.muted)
                                     width: parent.width; spacing: 6
                                     CapsuleSlider {
                                         width: parent.width - 34
-                                        label: Audio.nodeLabel(parent.modelData)
-                                        value: (parent.modelData.audio && !parent.modelData.audio.muted) ? parent.modelData.audio.volume : 0
+                                        label: Audio.nodeLabel(dzAppRow.modelData)
+                                        value: (dzAppRow.modelData && dzAppRow.modelData.audio && !dzAppRow.appMuted) ? dzAppRow.modelData.audio.volume : 0
                                         maxValue: Audio.maxVolume
-                                        fillColor: (parent.modelData.audio && parent.modelData.audio.muted) ? Theme.red : Theme.cyan
-                                        onMoved: (v) => Audio.setAppVolume(parent.modelData, v)
+                                        fillColor: dzAppRow.appMuted ? Theme.red : Theme.cyan
+                                        onMoved: (v) => Audio.setAppVolume(dzAppRow.modelData, v)
                                     }
                                     Rectangle {
                                         width: 28; height: 24; radius: 8; anchors.bottom: parent.bottom
-                                        color: (parent.modelData.audio && parent.modelData.audio.muted) ? Theme.red : Qt.alpha(Theme.panel, 0.7)
-                                        Text { anchors.centerIn: parent; text: (parent.modelData.audio && parent.modelData.audio.muted) ? "✕" : "♪"; color: (parent.modelData.audio && parent.modelData.audio.muted) ? Theme.white : Theme.uiText; font.pixelSize: 10 }
-                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Audio.toggleAppMute(parent.modelData) }
+                                        color: dzAppRow.appMuted ? Theme.red : Qt.alpha(Theme.panel, 0.7)
+                                        Text { anchors.centerIn: parent; text: dzAppRow.appMuted ? "✕" : "♪"; color: dzAppRow.appMuted ? Theme.white : Theme.uiText; font.pixelSize: 10 }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Audio.toggleAppMute(dzAppRow.modelData) }
                                     }
                                 }
                             }

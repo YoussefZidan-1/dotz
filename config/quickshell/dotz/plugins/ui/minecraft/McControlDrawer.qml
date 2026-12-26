@@ -180,14 +180,16 @@ PanelWindow {
                                 Repeater {
                                     model: Audio.appStreams
                                     Column {
+                                        id: mcAppRow
                                         required property var modelData
+                                        readonly property bool appMuted: !!(mcAppRow.modelData && mcAppRow.modelData.audio && mcAppRow.modelData.audio.muted)
                                         width: parent.width; spacing: 3
                                         Item {
                                             width: parent.width; height: 18
-                                            Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: Audio.nodeLabel(parent.modelData); color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 9; font.bold: true }
-                                            McButton { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; minWidth: 44; barHeight: 16; fontSize: 8; darkMode: !!(parent.modelData.audio && parent.modelData.audio.muted); text: (parent.modelData.audio && parent.modelData.audio.muted) ? "Unm" : "Mute"; onClicked: Audio.toggleAppMute(parent.modelData) }
+                                            Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: Audio.nodeLabel(mcAppRow.modelData); color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 9; font.bold: true }
+                                            McButton { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; minWidth: 44; barHeight: 16; fontSize: 8; darkMode: mcAppRow.appMuted; text: mcAppRow.appMuted ? "Unm" : "Mute"; onClicked: Audio.toggleAppMute(mcAppRow.modelData) }
                                         }
-                                        McSlider { width: parent.width; value: (parent.modelData.audio && !parent.modelData.audio.muted) ? Math.min(1.0, parent.modelData.audio.volume / Audio.maxVolume) : 0; onMoved: (v) => Audio.setAppVolume(parent.modelData, v * Audio.maxVolume) }
+                                        McSlider { width: parent.width; value: (mcAppRow.modelData && mcAppRow.modelData.audio && !mcAppRow.appMuted) ? Math.min(1.0, mcAppRow.modelData.audio.volume / Audio.maxVolume) : 0; onMoved: (v) => Audio.setAppVolume(mcAppRow.modelData, v * Audio.maxVolume) }
                                     }
                                 }
                             }
