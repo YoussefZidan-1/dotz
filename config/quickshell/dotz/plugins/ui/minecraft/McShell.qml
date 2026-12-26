@@ -457,7 +457,9 @@ Item {
     LazyLoader { active: ShellState.panel === "dashboard"; McHub {} }
     LazyLoader { active: ShellState.panel === "launcher"; McLauncher {} }
     LazyLoader { active: ShellState.panel === "mediaPopup"; McMediaPopup {} }
+    LazyLoader { active: ShellState.panel === "trayMenu"; McTrayPopup {} }
     LazyLoader { active: ShellState.panel === "notifications"; McNotifications {} }
     LazyLoader { active: ShellState.panel === "power"; McPowerMenu {} }
+    LazyLoader { active: Alarms.ringing; McAlarmRing {} }
     LazyLoader { active: root.controlOpen; McControlDrawer { onCloseRequested: root.controlOpen = false } }
 }
