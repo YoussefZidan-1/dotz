@@ -102,6 +102,10 @@ Singleton {
     readonly property int barReserveHeight: get("bar.reserveHeight", 74)
     readonly property int barCompactMediaWidth: get("bar.compactMediaWidth", 1140)
     readonly property bool barAlwaysShowMedia: get("bar.alwaysShowMedia", true)
+    // "number" | "icon" | "halfIcon" | "numberIcon"
+    readonly property string barWorkspaceStyle: get("bar.workspaceStyle", "number")
+    readonly property bool barWorkspaceShowTitle: get("bar.workspaceShowTitle", false)
+    readonly property int barWorkspaceTitleMaxWidth: get("bar.workspaceTitleMaxWidth", 170)
 
     // ---- Overlay unloading & deferred GC timings (ms) ----
     readonly property int overlayUnloadHoldMs: get("motion.overlayUnloadHoldMs", 460)

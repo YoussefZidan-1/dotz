@@ -306,11 +306,12 @@ PanelWindow {
                 Rectangle { width: 48; height: 5; color: Theme.green }
             }
 
-            // ---------------- LEFT (WORKSPACES ONLY) ----------------
+            // ---------------- LEFT (WORKSPACES — STRICTLY CLAMPED LEFT OF CLOCK!) ----------------
             BarWorkspaces {
                 id: leftRow
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
+                maxWidth: Math.max(64, ((face.width - clockBox.naturalW) / 2) - 34)
                 workspaces: win.workspaces
             }
 

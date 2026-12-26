@@ -91,6 +91,64 @@ Item {
                     }
                 }
             }
+
+            CutoutText {
+                text: "WORKSPACE CHIPS"
+                color: Theme.cyan
+                outlineColor: Theme.ink
+                shadowColor: Theme.ink
+                outlineWidth: 2.2
+                shadowX: 1.5
+                shadowY: 2
+                shadowSteps: 1
+                font.family: Theme.titleFamily
+                font.pixelSize: 22
+            }
+
+            SettingCard {
+                SettingRow {
+                    title: "Workspace Style"
+                    desc: "Choose cutout numbers, app icons, split half-icon peek, or both."
+                    Row {
+                        spacing: 6
+                        Repeater {
+                            model: [
+                                { id: "number",     lbl: "NUM" },
+                                { id: "icon",       lbl: "ICON" },
+                                { id: "halfIcon",   lbl: "HALF" },
+                                { id: "numberIcon", lbl: "BOTH" }
+                            ]
+                            ManiaButton {
+                                required property var modelData
+                                text: modelData.lbl
+                                accent: Config.barWorkspaceStyle === modelData.id
+                                quiet: Config.barWorkspaceStyle !== modelData.id
+                                fontSize: 10; barHeight: 24; popRoom: 6; minWidth: 52; slant: 5; shadowSize: 2
+                                onClicked: { Config.setValue("bar.workspaceStyle", modelData.id); tabRoot.host.flashSaved() }
+                            }
+                        }
+                    }
+                }
+                Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
+                SettingRow {
+                    title: "Show Active Window Title"
+                    desc: "Smoothly grows the focused workspace chip (never overlaps the clock)."
+                    TogglePill {
+                        checked: Config.barWorkspaceShowTitle
+                        onToggled: { Config.setValue("bar.workspaceShowTitle", !Config.barWorkspaceShowTitle); tabRoot.host.flashSaved() }
+                    }
+                }
+                Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
+                SettingRow {
+                    title: "Max Title Width"
+                    desc: "Maximum extra width allocated to the active window title (px)."
+                    Stepper {
+                        value: Config.barWorkspaceTitleMaxWidth
+                        step: 10; minVal: 80; maxVal: 280; suffix: " px"
+                        onStepped: (v) => { Config.setValue("bar.workspaceTitleMaxWidth", Math.round(v)); tabRoot.host.flashSaved() }
+                    }
+                }
+            }
         }
     }
 }

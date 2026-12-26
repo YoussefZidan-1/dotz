@@ -305,7 +305,7 @@ Slant {
                     }
                 }
 
-                // 2) BUILT-IN PRESET PLUGINS GRID (filtered by activeTab!)
+                // 2) BUILT-IN PRESET PLUGINS (kept instantiated once -> 0ms instant tab switches!)
                 Text {
                     visible: menu.filteredBuiltins.length > 0
                     text: (menu.activeTab === "all" ? "ALL PRESET PLUGINS" : (menu.activeTab.toUpperCase() + " PRESETS")) + " (" + menu.filteredBuiltins.length + ")"
@@ -313,19 +313,19 @@ Slant {
                     font.family: Theme.monoFamily
                     font.pixelSize: 10
                 }
-                Grid {
-                    visible: menu.filteredBuiltins.length > 0
+                Flow {
+                    visible: menu.activeTab !== "saved"
                     width: parent.width
-                    columns: 2
-                    columnSpacing: 10
-                    rowSpacing: 10
+                    spacing: 10
 
                     Repeater {
-                        model: menu.filteredBuiltins
+                        model: Presets.BUILTIN_PRESETS
                         Rectangle {
                             id: card
                             required property var modelData
+                            readonly property bool tabMatch: menu.activeTab === "all" || menu.activeTab === modelData.category
                             readonly property color catCol: menu.categoryColor(modelData.category)
+                            visible: tabMatch
                             width: Math.floor((innerCol.width - 10) / 2)
                             height: 112
                             color: cM.containsMouse ? Theme.surfaceHover : Theme.surfaceDeep
@@ -334,7 +334,7 @@ Slant {
                             scale: cM.containsMouse ? 1.03 : 1.0
                             Behavior on scale { SpringAnimation { spring: 6.5; damping: 0.35 } }
 
-                            // Live miniature widget preview!
+                            // Lightweight lazy miniature preview (only instantiates when menu is open!)
                             Item {
                                 anchors.top: parent.top
                                 anchors.left: parent.left
@@ -342,11 +342,15 @@ Slant {
                                 height: 72
                                 clip: true
 
-                                DepthWidgetItem {
+                                Loader {
                                     anchors.centerIn: parent
-                                    widget: card.modelData
-                                    previewMode: true
-                                    uiScale: menu.previewScaleFor(card.modelData)
+                                    active: menu.visible && card.tabMatch
+                                    asynchronous: true
+                                    sourceComponent: DepthWidgetItem {
+                                        widget: card.modelData
+                                        previewMode: true
+                                        uiScale: menu.previewScaleFor(card.modelData)
+                                    }
                                 }
 
                                 // Tiny category tag top-right
@@ -441,11 +445,15 @@ Slant {
                             Item {
                                 anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
                                 height: 72; clip: true
-                                DepthWidgetItem {
+                                Loader {
                                     anchors.centerIn: parent
-                                    widget: uCard.modelData
-                                    previewMode: true
-                                    uiScale: menu.previewScaleFor(uCard.modelData)
+                                    active: menu.visible && (menu.activeTab === "all" || menu.activeTab === "saved")
+                                    asynchronous: true
+                                    sourceComponent: DepthWidgetItem {
+                                        widget: uCard.modelData
+                                        previewMode: true
+                                        uiScale: menu.previewScaleFor(uCard.modelData)
+                                    }
                                 }
                             }
 

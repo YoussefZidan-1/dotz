@@ -69,12 +69,17 @@ Item {
 
     // Free unlimited X/Y resize factors:
     //   - CAVA widgets resize their canvas directly (1:1 razor crisp at any size!)
-    //   - Clocks & Music stretch/scale cleanly to ANY customWidth/customHeight (no limit!)
+    //   - When lockAspect is ON (default), use ONE uniform scale so proportional
+    //     clock digits changing width (e.g. "11:11" -> "20:58") NEVER skew/stretch!
     readonly property real customW: (!previewMode && widget && Number(widget.customWidth) > 0) ? Number(widget.customWidth) : 0
     readonly property real customH: (!previewMode && widget && Number(widget.customHeight) > 0) ? Number(widget.customHeight) : 0
     readonly property real baseScale: previewMode ? 1.0 : (widget ? (Number(widget.scale) || 1.0) : 1.0)
-    readonly property real effScaleX: (isCava || customW <= 0 || naturalWidth <= 0) ? (isCava && customW > 0 ? 1.0 : baseScale) : (customW / naturalWidth)
-    readonly property real effScaleY: (isCava || customH <= 0 || naturalHeight <= 0) ? (isCava && customH > 0 ? 1.0 : baseScale) : (customH / naturalHeight)
+    readonly property bool keepAspect: !widget || widget.lockAspect !== false
+    readonly property real _fitScale: (customW > 0 && customH > 0 && naturalWidth > 0 && naturalHeight > 0)
+        ? Math.min(customW / naturalWidth, customH / naturalHeight)
+        : (customW > 0 && naturalWidth > 0 ? customW / naturalWidth : (customH > 0 && naturalHeight > 0 ? customH / naturalHeight : baseScale))
+    readonly property real effScaleX: isCava ? (customW > 0 ? 1.0 : baseScale) : (customW <= 0 && customH <= 0 ? baseScale : (keepAspect ? _fitScale : (customW > 0 && naturalWidth > 0 ? customW / naturalWidth : baseScale)))
+    readonly property real effScaleY: isCava ? (customH > 0 ? 1.0 : baseScale) : (customW <= 0 && customH <= 0 ? baseScale : (keepAspect ? _fitScale : (customH > 0 && naturalHeight > 0 ? customH / naturalHeight : baseScale)))
 
     implicitWidth: naturalWidth
     implicitHeight: naturalHeight

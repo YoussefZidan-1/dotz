@@ -26,6 +26,8 @@ function searchIndex(themeCount) {
         { section: "clock",       title: "Show Seconds",             desc: "Display ticking seconds inside the pill beside the clock." },
         { section: "clock",       title: "Clock Color Style",        desc: "Cycle between GOLD, CYAN, and RETRO clock gradients." },
         { section: "clock",       title: "Alarms & Stopwatch",       desc: "Manage persistent alarms directly inside the Mania Hub." },
+        { section: "clock",       title: "Workspace Style",          desc: "Choose cutout numbers, icons, half-icon peek, or both." },
+        { section: "clock",       title: "Show Active Window Title", desc: "Smoothly grows the focused workspace chip without overlapping the clock." },
         { section: "depth",       title: "Enable Depth Wallpaper",   desc: "Layer 1 (BG) -> Layer 2 (Clock/Widgets) -> Layer 3 (FG cutout)." },
         { section: "depth",       title: "Edit Mode (Widgets)",      desc: "Open KDE-style Edit Mode to add Clocks, CAVA & Music widgets." },
         { section: "depth",       title: "Layer 2 Clock Widget",     desc: "Choose Full Clock, Time Only, or Giant Hour Only." },
