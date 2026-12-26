@@ -162,7 +162,13 @@ if command -v qmllint >/dev/null 2>&1; then
         "$DOTZ_DIR"/modules/Bar.qml \
         "$DOTZ_DIR"/modules/bar/*.qml \
         "$DOTZ_DIR"/modules/Launcher.qml \
+        "$DOTZ_DIR"/modules/launcher/*.qml \
+        "$DOTZ_DIR"/modules/LockScreen.qml \
+        "$DOTZ_DIR"/modules/lock/*.qml \
         "$DOTZ_DIR"/modules/DepthWallpaper.qml \
+        "$DOTZ_DIR"/modules/depth/DepthEditToolbar.qml \
+        "$DOTZ_DIR"/modules/depth/DepthWidgetInspector.qml \
+        "$DOTZ_DIR"/modules/depth/inspector/*.qml \
         "$DOTZ_DIR"/modules/TaskManager.qml \
         "$DOTZ_DIR"/modules/taskmgr/*.qml \
         "$DOTZ_DIR"/modules/settings/*.qml; then
