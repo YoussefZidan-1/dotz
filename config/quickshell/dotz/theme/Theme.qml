@@ -103,12 +103,32 @@ Singleton {
     readonly property string description: get("description", get("desc", ""))
     readonly property var chrome: ChromeContract.resolve(root.raw)
     readonly property string chromeStyle: root.chrome.style
+    readonly property string chromeSurfaceStyle: root.chrome.surfaceStyle
+    readonly property bool chromeIsBevel: root.chromeSurfaceStyle === "bevel"
+    readonly property bool chromeIsSlanted: root.chromeSurfaceStyle === "slanted"
     readonly property string chromeShadowMode: root.chrome.shadowMode
+    readonly property bool chromeHasHardShadow: root.chromeShadowMode === "hard"
     readonly property string chromeButtonStyle: root.chrome.buttonStyle
     readonly property string chromeHeaderStyle: root.chrome.headerStyle
+    readonly property string chromeToggleStyle: root.chrome.toggleStyle
+    readonly property string chromeSliderStyle: root.chrome.sliderStyle
+    readonly property string chromeMotionProfile: root.chrome.motionProfile
+    readonly property bool chromeShowRings: root.chrome.showRings
     readonly property bool chromeUsePixelIcons: root.chrome.usePixelIcons
     readonly property bool chromeUseCutoutText: root.chrome.useCutoutText
     readonly property bool isPixelSkin: root.chromeStyle === "pixel"
+    // Theme-reactive chrome palette tokens (zero hardcoded hexes inside shared components!)
+    readonly property color chromeBevelLight: root.chrome.bevelLight !== "" ? root.chrome.bevelLight : (isDark ? "#4E4E4E" : "#FFFFFF")
+    readonly property color chromeBevelDark: root.chrome.bevelDark !== "" ? root.chrome.bevelDark : (isDark ? "#0F0F0F" : "#555555")
+    readonly property color chromeInsetLight: isDark ? "#0D0D0D" : "#373737"
+    readonly property color chromeInsetDark: isDark ? "#525252" : "#FFFFFF"
+    readonly property color chromeTextShadow: isDark ? "#111111" : "#3F3F3F"
+    readonly property color chromeToggleOn: root.chrome.toggleOn !== "" ? root.chrome.toggleOn : (chromeIsBevel ? "#3C8527" : green)
+    readonly property color chromeToggleOff: root.chrome.toggleOff !== "" ? root.chrome.toggleOff : (chromeIsBevel ? (isDark ? "#1C1C1C" : "#4A4A4A") : tagFill)
+    readonly property color chromeToggleThumb: root.chrome.toggleThumb !== "" ? root.chrome.toggleThumb : (chromeIsBevel ? (isDark ? "#4A4A4A" : "#D0D0D0") : white)
+    readonly property color chromeButtonActiveFill: root.chrome.buttonActiveFill !== "" ? root.chrome.buttonActiveFill : (isDark ? "#3D3D3D" : "#9E9E9E")
+    readonly property color chromeStepperFill: root.chrome.stepperFill !== "" ? root.chrome.stepperFill : (chromeIsBevel ? (isDark ? "#181818" : "#404040") : ink)
+    readonly property real chromeFrameBorder: root.chrome.borderWidth
     // Contrast-safe semantic UI tokens (guarantees >= 7:1 on BOTH dark Mania & light Minecraft/Latte!)
     readonly property color uiText: isDark ? text : textOnCanvas
     readonly property color uiTextSub: isDark ? textSub : "#3A3A3A"

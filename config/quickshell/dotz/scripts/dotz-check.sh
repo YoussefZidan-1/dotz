@@ -97,8 +97,18 @@ assert.strictEqual(JSON.stringify(bw.workspaceFlags("icon", "")), JSON.stringify
 
 // chromeContract.js
 const cc = loadPragmaLib("chromeContract.js");
-assert.strictEqual(cc.resolve({ chrome: { style: "pixel", slant: 0 } }).style, "pixel");
-assert.strictEqual(cc.resolve({}).style, "mania");
+const px = cc.resolve({ chrome: { style: "pixel", slant: 0 } });
+assert.strictEqual(px.style, "pixel");
+assert.strictEqual(px.surfaceStyle, "bevel");
+assert.strictEqual(px.toggleStyle, "switch");
+assert.strictEqual(px.sliderStyle, "bevel");
+assert.strictEqual(px.motionProfile, "crisp");
+const def = cc.resolve({});
+assert.strictEqual(def.style, "mania");
+assert.strictEqual(def.surfaceStyle, "slanted");
+assert.strictEqual(def.toggleStyle, "pill");
+assert.strictEqual(cc.resolve({ chrome: { style: "glass" } }).surfaceStyle, "glass");
+assert.strictEqual(cc.resolve({ chrome: { style: "flat" } }).surfaceStyle, "flat");
 
 console.log("  ✓ math.js, fuzzy.js, crypto.js, barWidgets.js, chromeContract.js passed");
 JS
