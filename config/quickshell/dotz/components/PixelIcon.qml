@@ -6,7 +6,7 @@ import qs.theme
 //   so every sprite stays vivid and readable on BOTH dark navy and golden yellow!
 // - Exact edge-to-edge integer pixel snapping (zero blurry seams or mud).
 // - Supported kinds: speaker, muted, sun, lock, unlock, gear, moon, logout,
-//   reboot, power, bell, ring, note, star.
+//   reboot, power, bell, ring, note, star, control, wifi, bluetooth.
 Item {
     id: root
 
@@ -428,6 +428,75 @@ Item {
                     "..OOO.........OOO...",
                     "....................",
                     "....................",
+                    "...................."
+                ], pal)
+            } else if (root.kind === "control") {
+                drawMap([
+                    "....................",
+                    "....................",
+                    "....OOOO............",
+                    "..OOWYGOOOOOOOOOOO..",
+                    ".OOSOGgOsssssssssMO.",
+                    "..OOSGGOOOOOOOOOOO..",
+                    "....OOOO............",
+                    "....................",
+                    "............OOOO....",
+                    "..OOOOOOOOOOWCBOOO..",
+                    ".OSSssssssMOOcBOmO..",
+                    "..OOOOOOOOOOCBBOOO..",
+                    "............OOOO....",
+                    "....................",
+                    "......OOOO..........",
+                    "..OOOOWLEOOOOOOOOO..",
+                    ".OSSsOOeEOssssssmO..",
+                    "..OOOOLEEOOOOOOOOO..",
+                    "......OOOO..........",
+                    "...................."
+                ], pal)
+            } else if (root.kind === "wifi") {
+                drawMap([
+                    "....................",
+                    "....................",
+                    "......OOOOOOOO......",
+                    "....OOCccCCccCOO....",
+                    "..OOCcOOOBBOOOCcO...",
+                    ".OOCcO..OOOO..OcCO..",
+                    ".OOBO..OCCCCO..OBO..",
+                    "..OO..OCcOOCcO..OO..",
+                    ".....OCBO..OBCO.....",
+                    ".....OBO.OO.OBO.....",
+                    "......O.OWcO.O......",
+                    ".......OCcBBO.......",
+                    "........OBBO........",
+                    ".........OO.........",
+                    "........OWGO........",
+                    ".......OGggO........",
+                    "........OggO........",
+                    ".........OO.........",
+                    "....................",
+                    "...................."
+                ], pal)
+            } else if (root.kind === "bluetooth") {
+                drawMap([
+                    "....................",
+                    ".........OOO........",
+                    ".........OWCO.......",
+                    ".........OCcCO......",
+                    ".........OCOcCO.....",
+                    "....OO...OCOOcCO....",
+                    "...OCCO..OCOOCcO....",
+                    "....OCCO.OCOCcO.....",
+                    ".....OCCOOCOcO......",
+                    "......OCCOCcO.......",
+                    ".......OCCcBO.......",
+                    "......OBCOCBO.......",
+                    ".....OBCOOBOcO......",
+                    "....OBBO.OBOBCO.....",
+                    "...OBBO..OBOOBCO....",
+                    "....OO...OBOOBBO....",
+                    ".........OBOBBO.....",
+                    ".........OBBBO......",
+                    ".........OOOO.......",
                     "...................."
                 ], pal)
             }

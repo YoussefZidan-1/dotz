@@ -4,303 +4,562 @@ import qs.theme
 import qs.components
 import qs.services
 
-// Native Sonic Mania Connectivity & Quick Control Center (replaces nm-applet!).
-// Lives inside Drawers.qml unified GPU surface -> 0 extra surfaces when idle!
+// Authentic Sonic Mania Control Center drawer (matches NotificationCenter.qml!).
+// Replaces nm-applet (~47 MB RSS) inside the unified Drawers GPU surface.
+// Smooth spring slide-in AND slide-out with lagging offset shadow, Slant quick
+// toggles, 16-bit PixelIcon sprites, Mania sliders, and ManiaScrollBar lists.
 Item {
-    id: cc
+    id: win
     anchors.fill: parent
+    readonly property ShellScreen screen: ShellState.screen ?? Quickshell.screens[0]
+    visible: win.shown || win.keepOpen
 
-    property string tab: "wifi"     // "wifi" | "bluetooth"
-    property string pwTarget: ""    // SSID currently prompting for password
+    readonly property bool shown: ShellState.panel === "controlCenter"
     property bool entered: false
+    property bool keepOpen: false
+    property int pageToken: 0
+    property string tab: "wifi"      // "wifi" | "bluetooth"
+    property string pwTarget: ""
 
-    Component.onCompleted: {
+    readonly property real screenW: win.width > 0 ? win.width : (win.screen ? win.screen.width : 1280)
+    readonly property real screenH: win.height > 0 ? win.height : (win.screen ? win.screen.height : 720)
+    readonly property real sideMargin: Math.round(Math.max(10, Math.min(22, screenW * 0.016)))
+    readonly property real bottomMargin: Math.round(Math.max(10, Math.min(24, screenH * 0.024)))
+    readonly property real topMargin: Math.round(Math.max(76, Math.min(82, screenH * 0.072)))
+    readonly property real drawerW: Math.round(Math.min(Math.max(440, Math.min(500, screenW * 0.26)), Math.max(260, screenW - sideMargin * 2)))
+    readonly property real uiScale: Math.max(0.72, Math.min(1.04, Math.min(drawerW / 440, Math.max(300, screenH - topMargin - bottomMargin) / 580)))
+
+    function triggerOpen() {
+        closeTimer.stop()
+        win.keepOpen = true
         Network.activePanel = true
         Network.refreshAll()
-        enterTick.restart()
+        win.pageToken++
+        win.entered = false
+        enterTimer.restart()
+        overlay.forceActiveFocus()
+    }
+
+    Component.onCompleted: {
+        if (ShellState.panel === "controlCenter") win.triggerOpen()
     }
     Component.onDestruction: Network.activePanel = false
 
-    Timer { id: enterTick; interval: 16; onTriggered: cc.entered = true }
-
-    // Click outside to close
-    MouseArea {
-        anchors.fill: parent
-        onClicked: ShellState.closePanel()
+    Connections {
+        target: ShellState
+        function onPanelChanged() {
+            if (ShellState.panel === "controlCenter") {
+                win.triggerOpen()
+            } else if (win.keepOpen) {
+                enterTimer.stop()
+                Network.activePanel = false
+                win.entered = false
+                closeTimer.restart()
+            }
+        }
     }
 
-    Rectangle {
-        id: card
-        width: 392
-        height: Math.min(parent.height - 96, 560)
-        anchors.top: parent.top
-        anchors.topMargin: Config.barReserveHeight + 8
-        anchors.right: parent.right
-        anchors.rightMargin: 18
-        color: Theme.surfaceDark
-        border.color: Theme.gold
-        border.width: 2.5
-        scale: cc.entered ? 1.0 : 0.92
-        opacity: cc.entered ? 1.0 : 0.0
-        transform: Translate {
-            y: cc.entered ? 0 : -18
-            Behavior on y { NumberAnimation { duration: 200; easing.type: Easing.OutBack; easing.overshoot: 1.1 } }
-        }
-        Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutBack; easing.overshoot: 1.1 } }
-        Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+    Timer { id: enterTimer; interval: 20; onTriggered: win.entered = true }
+    Timer { id: closeTimer; interval: 380; onTriggered: { if (!win.shown) win.keepOpen = false } }
 
-        // Hard Mania offset shadow
-        Rectangle { z: -1; x: 6; y: 6; width: parent.width; height: parent.height; color: Theme.ink }
-        MouseArea { anchors.fill: parent }
+    Item {
+        id: overlay
+        anchors.fill: parent
+        focus: true
+        Keys.onEscapePressed: ShellState.closePanel()
 
-        Column {
+        Rectangle {
             anchors.fill: parent
-            anchors.margins: 14
-            spacing: 12
+            color: Theme.dim
+            opacity: win.entered ? 0.42 : 0
+            Behavior on opacity { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+        }
+        MouseArea { anchors.fill: parent; onClicked: ShellState.closePanel() }
 
-            // Header
-            Item {
-                width: parent.width; height: 28
-                CutoutText {
-                    anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
-                    text: "CONTROL CENTER"
-                    color: Theme.gold; outlineColor: Theme.ink; shadowColor: Theme.ink
-                    outlineWidth: 2; shadowX: 1.5; shadowY: 2; shadowSteps: 1
-                    font.family: Theme.titleFamily; font.pixelSize: 20
-                }
-                Text {
-                    anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                    text: Network.ipAddress || (Network.online ? "ONLINE" : "OFFLINE")
-                    color: Network.online ? Theme.green : Theme.red
-                    font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
+        // Right-side drawer (moves faster than its black Mania shadow on open & close!)
+        Item {
+            id: panel
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.right: parent.right
+            anchors.topMargin: win.topMargin
+            anchors.bottomMargin: win.bottomMargin
+            anchors.rightMargin: win.sideMargin
+            width: win.drawerW
+
+            transform: Translate {
+                x: win.entered ? 0 : (win.drawerW + win.sideMargin + 64)
+                Behavior on x {
+                    enabled: !Config.reducedMotion
+                    SpringAnimation { spring: 5.8; damping: 0.36; mass: 0.65 }
                 }
             }
 
-            // 6 Quick Toggles Grid (3x2)
-            Grid {
-                width: parent.width
-                columns: 3
-                spacing: 7
-                Repeater {
-                    model: [
-                        { id: "wifi",  label: "WI-FI",     on: Network.wifiEnabled,      sub: Network.connectedSsid || (Network.wifiEnabled ? "On" : "Off") },
-                        { id: "bt",    label: "BLUETOOTH", on: Network.btEnabled,        sub: Network.btConnectedCount > 0 ? (Network.btConnectedCount + " conn") : (Network.btEnabled ? "On" : "Off") },
-                        { id: "air",   label: "AIRPLANE",  on: Network.airplaneMode,     sub: Network.airplaneMode ? "On" : "Off" },
-                        { id: "night", label: "NIGHT",     on: Network.nightLightOn,     sub: Network.nightLightOn ? "4200K" : "Off" },
-                        { id: "sync",  label: "OS SYNC",   on: ThemeEngine.enabled,      sub: ThemeEngine.enabled ? "Auto" : "Off" },
-                        { id: "dnd",   label: "QUIET",     on: Notifs.dnd,               sub: Notifs.dnd ? "DND" : "All" }
-                    ]
-                    Rectangle {
-                        id: tile
-                        required property var modelData
-                        width: (parent.width - 14) / 3
-                        height: 46
-                        color: modelData.on ? Theme.blue : Theme.surfaceDeep
-                        border.color: modelData.on ? Theme.gold : (tm.containsMouse ? Theme.cyan : Theme.gridLine)
-                        border.width: modelData.on ? 2 : 1.5
-                        Column {
-                            anchors.centerIn: parent; width: parent.width - 10; spacing: 1
-                            Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: tile.modelData.label; color: tile.modelData.on ? Theme.gold : Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
-                            Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: tile.modelData.sub; color: tile.modelData.on ? Theme.white : Theme.textSub; font.family: Theme.uiMonoFamily; font.pixelSize: 9 }
+            MouseArea { anchors.fill: parent }
+
+            PanelFrame {
+                id: frame
+                anchors.fill: parent
+                padding: Math.round(Math.max(12, Math.min(20, 18 * win.uiScale)))
+                borderWidth: win.uiScale < 0.8 ? 3 : 4
+                shadowSize: Math.max(5, Math.round(8 * win.uiScale))
+                animActive: win.shown
+                shadowSlideX: win.entered ? 0 : 28
+                shadowSlideY: win.entered ? 0 : 18
+                shadowScale: win.entered ? 1.0 : 0.96
+                Behavior on shadowSlideX { SpringAnimation { spring: 3.0; damping: 0.40; mass: 1.10 } }
+                Behavior on shadowSlideY { SpringAnimation { spring: 3.0; damping: 0.40; mass: 1.10 } }
+                Behavior on shadowScale { SpringAnimation { spring: 3.1; damping: 0.40; mass: 1.05 } }
+
+                // Header (matches NotificationCenter ALERTS header!)
+                Item {
+                    id: header
+                    anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                    height: Math.round(62 * win.uiScale)
+
+                    BackBadge {
+                        id: backBtn
+                        anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
+                        badgeSize: Math.round(30 * win.uiScale)
+                        labelSize: Math.round(14 * win.uiScale)
+                        showLabel: header.width >= 300
+                        keyText: "B"
+                        label: "BACK"
+                        onClicked: ShellState.closePanel()
+                    }
+
+                    ManiaHeader {
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: Math.max(backBtn.x + backBtn.width + 10, Math.min((header.width - width) / 2, header.width - width))
+                        text: "CENTER"
+                        minRibbonWidth: 0
+                        maxRibbonWidth: Math.max(100, header.width - backBtn.width - 20)
+                        fontSize: Math.round(26 * win.uiScale)
+                        ribbonHeight: Math.round(32 * win.uiScale)
+                        pointSize: Math.round(18 * win.uiScale)
+                        trimThickness: Math.max(4, Math.round(5 * win.uiScale))
+                        sidePadding: Math.round(20 * win.uiScale)
+                        toothCount: 4
+                    }
+                }
+
+                // Live status ribbon
+                Slant {
+                    id: statusStrip
+                    anchors.left: parent.left; anchors.right: parent.right; anchors.top: header.bottom
+                    anchors.topMargin: 2
+                    height: 26
+                    slant: 7
+                    fill: Theme.ink
+                    borderColor: Network.online ? Theme.cyan : Theme.red
+                    borderWidth: 1.5
+                    shadowVisible: false
+                    padLeft: 10; padRight: 10
+
+                    Row {
+                        anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; spacing: 8
+                        Rectangle {
+                            width: 8; height: 8; radius: 4; anchors.verticalCenter: parent.verticalCenter
+                            color: Network.online ? Theme.green : Theme.red
                         }
-                        MouseArea {
-                            id: tm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                const k = tile.modelData.id
-                                if (k === "wifi") Network.toggleWifi()
-                                else if (k === "bt") Network.toggleBt()
-                                else if (k === "air") Network.toggleAirplane()
-                                else if (k === "night") Network.toggleNightLight()
-                                else if (k === "sync") ThemeEngine.setProp("enabled", !ThemeEngine.enabled, false)
-                                else if (k === "dnd") Notifs.toggleDnd()
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: Network.ethernetConnected ? "WIRED ETHERNET"
+                                : (Network.connectedSsid.length > 0 ? Network.connectedSsid.toUpperCase() : (Network.wifiEnabled ? "DISCONNECTED" : "WI-FI OFF"))
+                            color: Network.online ? Theme.gold : Theme.textSub
+                            font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
+                        }
+                    }
+                    Text {
+                        anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                        text: Network.ipAddress || "NO IP"
+                        color: Network.online ? Theme.cyan : Theme.textDim
+                        font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                    }
+                }
+
+                // Staggered 3x2 Slanted Quick-Toggle Tiles with authentic PixelIcons
+                ManiaSlideItem {
+                    id: tilesBlock
+                    visible: true
+                    anchors.left: parent.left; anchors.right: parent.right; anchors.top: statusStrip.bottom
+                    anchors.topMargin: 12
+                    height: 112
+                    token: win.pageToken
+                    active: win.entered
+                    delay: 40
+
+                    Grid {
+                        anchors.fill: parent
+                        columns: 3
+                        columnSpacing: 10
+                        rowSpacing: 10
+
+                        Repeater {
+                            model: [
+                                { id: "wifi",  icon: "wifi",      label: "WI-FI",   on: Network.wifiEnabled,  sub: Network.connectedSsid || (Network.wifiEnabled ? "READY" : "OFF") },
+                                { id: "bt",    icon: "bluetooth", label: "BT",      on: Network.btEnabled,    sub: Network.btConnectedCount > 0 ? (Network.btConnectedCount + " LINKED") : (Network.btEnabled ? "READY" : "OFF") },
+                                { id: "air",   icon: "power",     label: "FLIGHT",  on: Network.airplaneMode, sub: Network.airplaneMode ? "ON" : "OFF" },
+                                { id: "night", icon: "moon",      label: "NIGHT",   on: Network.nightLightOn, sub: Network.nightLightOn ? "4200K" : "OFF" },
+                                { id: "sync",  icon: "gear",      label: "OS SYNC", on: ThemeEngine.enabled,  sub: ThemeEngine.enabled ? "AUTO" : "OFF" },
+                                { id: "dnd",   icon: "bell",      label: "QUIET",   on: Notifs.dnd,           sub: Notifs.dnd ? "DND" : "ALL" }
+                            ]
+                            Slant {
+                                id: qTile
+                                required property var modelData
+                                width: (parent.width - 20) / 3
+                                height: 50
+                                slant: 8
+                                fill: modelData.on ? Theme.blue : Theme.surfaceDeep
+                                borderColor: modelData.on ? Theme.gold : (qm.containsMouse ? Theme.cyan : Theme.ink)
+                                borderWidth: modelData.on ? 2 : 1.5
+                                shadowVisible: modelData.on || qm.containsMouse
+                                shadowColor: modelData.on ? Theme.crimson : Theme.ink
+                                shadowX: 3; shadowY: 3
+                                lift: qm.pressed ? -1 : (qm.containsMouse ? 2 : 0)
+                                padLeft: 8; padRight: 6
+                                Behavior on fill { ColorAnimation { duration: 130 } }
+
+                                Row {
+                                    anchors.fill: parent; spacing: 6
+                                    PixelIcon {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        kind: qTile.modelData.icon
+                                        size: 20
+                                        opacity: qTile.modelData.on ? 1.0 : 0.62
+                                    }
+                                    Column {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: Math.max(36, parent.width - 26)
+                                        Text {
+                                            width: parent.width; elide: Text.ElideRight
+                                            text: qTile.modelData.label
+                                            color: qTile.modelData.on ? Theme.gold : Theme.white
+                                            font.family: Theme.displayFamily; font.pixelSize: 11
+                                        }
+                                        Text {
+                                            width: parent.width; elide: Text.ElideRight
+                                            text: qTile.modelData.sub
+                                            color: qTile.modelData.on ? Theme.white : Theme.textSub
+                                            font.family: Theme.uiMonoFamily; font.pixelSize: 9
+                                        }
+                                    }
+                                }
+                                MouseArea {
+                                    id: qm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        const k = qTile.modelData.id
+                                        if (k === "wifi") Network.toggleWifi()
+                                        else if (k === "bt") Network.toggleBt()
+                                        else if (k === "air") Network.toggleAirplane()
+                                        else if (k === "night") Network.toggleNightLight()
+                                        else if (k === "sync") ThemeEngine.setProp("enabled", !ThemeEngine.enabled, false)
+                                        else if (k === "dnd") Notifs.toggleDnd()
+                                    }
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            // Volume & Brightness Sliders
-            Column {
-                width: parent.width; spacing: 7
-                Row {
-                    width: parent.width; spacing: 8
-                    Text { width: 42; anchors.verticalCenter: parent.verticalCenter; text: "VOL"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
-                    Rectangle {
-                        id: volBar
-                        width: parent.width - 88; height: 14; anchors.verticalCenter: parent.verticalCenter
-                        color: Theme.surfaceDeep; border.color: Theme.gridLine; border.width: 1
-                        Rectangle { height: parent.height - 2; y: 1; x: 1; width: Math.max(0, (parent.width - 2) * Math.max(0, Math.min(1, Audio.volume))); color: Audio.muted ? Theme.red : Theme.gold }
-                        MouseArea {
-                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                            onPressed: (m) => Audio.setVolume(Math.max(0, Math.min(1, m.x / width)))
-                            onPositionChanged: (m) => { if (pressed) Audio.setVolume(Math.max(0, Math.min(1, m.x / width))) }
-                        }
-                    }
-                    Text { width: 30; horizontalAlignment: Text.AlignRight; anchors.verticalCenter: parent.verticalCenter; text: Math.round(Audio.volume * 100) + "%"; color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 10 }
-                }
-                Row {
-                    visible: Brightness.available
-                    width: parent.width; spacing: 8
-                    Text { width: 42; anchors.verticalCenter: parent.verticalCenter; text: "BRT"; color: Theme.cyan; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
-                    Rectangle {
-                        width: parent.width - 88; height: 14; anchors.verticalCenter: parent.verticalCenter
-                        color: Theme.surfaceDeep; border.color: Theme.gridLine; border.width: 1
-                        Rectangle { height: parent.height - 2; y: 1; x: 1; width: Math.max(0, (parent.width - 2) * Math.max(0, Math.min(1, Brightness.percent))); color: Theme.cyan }
-                        MouseArea {
-                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                            onPressed: (m) => Brightness.setPercent(Math.max(0.05, Math.min(1, m.x / width)))
-                            onPositionChanged: (m) => { if (pressed) Brightness.setPercent(Math.max(0.05, Math.min(1, m.x / width))) }
-                        }
-                    }
-                    Text { width: 30; horizontalAlignment: Text.AlignRight; anchors.verticalCenter: parent.verticalCenter; text: Math.round(Brightness.percent * 100) + "%"; color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 10 }
-                }
-            }
-
-            Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
-
-            // Tab Bar (WI-FI | BLUETOOTH) + Rescan button
-            Item {
-                width: parent.width; height: 28
-                Row {
-                    anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; spacing: 6
-                    ManiaButton { text: "WI-FI"; popOut: false; accent: cc.tab === "wifi"; quiet: cc.tab !== "wifi"; fontSize: 10; barHeight: 24; minWidth: 68; slant: 5; shadowSize: 1; onClicked: { cc.tab = "wifi"; Network.scanWifi(false) } }
-                    ManiaButton { text: "BLUETOOTH"; popOut: false; accent: cc.tab === "bluetooth"; quiet: cc.tab !== "bluetooth"; fontSize: 10; barHeight: 24; minWidth: 88; slant: 5; shadowSize: 1; onClicked: { cc.tab = "bluetooth"; Network.refreshBt() } }
-                }
-                ManiaButton {
-                    anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                    text: (cc.tab === "wifi" ? (Network.wifiScanning ? "..." : "SCAN") : (Network.btScanning ? "..." : "SCAN"))
-                    popOut: false; quiet: true; fontSize: 9; barHeight: 24; minWidth: 60; slant: 5; shadowSize: 1
-                    onClicked: { if (cc.tab === "wifi") Network.scanWifi(true); else Network.scanBt() }
-                }
-            }
-
-            // Error banner (Wi-Fi auth failure etc.)
-            Text {
-                visible: cc.tab === "wifi" && Network.wifiError.length > 0
-                width: parent.width; wrapMode: Text.Wrap
-                text: Network.wifiError
-                color: Theme.red; font.family: Theme.uiMonoFamily; font.pixelSize: 10
-            }
-
-            // WI-FI LIST
-            ListView {
-                visible: cc.tab === "wifi"
-                width: parent.width
-                height: Math.max(120, card.height - 295)
-                clip: true
-                spacing: 5
-                model: Network.networks
-                boundsBehavior: Flickable.StopAtBounds
-
-                delegate: Rectangle {
-                    id: wRow
-                    required property var modelData
-                    readonly property bool askingPw: cc.pwTarget === modelData.ssid
-                    width: ListView.view.width
-                    height: askingPw ? 72 : 38
-                    color: modelData.active ? Qt.alpha(Theme.blue, 0.45) : Theme.surfaceDeep
-                    border.color: modelData.active ? Theme.gold : Theme.gridLine
-                    border.width: modelData.active ? 1.5 : 1
+                // Chunky Mania slanted Volume & Brightness sliders with matching PixelIcons
+                ManiaSlideItem {
+                    id: slidersBlock
+                    visible: true
+                    anchors.left: parent.left; anchors.right: parent.right; anchors.top: tilesBlock.bottom
+                    anchors.topMargin: 12
+                    height: Brightness.available ? 64 : 30
+                    token: win.pageToken
+                    active: win.entered
+                    delay: 85
 
                     Column {
-                        anchors.fill: parent; anchors.margins: 7; spacing: 5
-                        Item {
-                            width: parent.width; height: 22
-                            Row {
-                                anchors.left: parent.left; anchors.right: actRow.left; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter; spacing: 6
-                                Text { text: wRow.modelData.signal >= 70 ? "▂▄▆█" : (wRow.modelData.signal >= 40 ? "▂▄▆" : "▂▄"); color: wRow.modelData.active ? Theme.gold : Theme.cyan; font.family: Theme.uiMonoFamily; font.pixelSize: 9; anchors.verticalCenter: parent.verticalCenter }
-                                Text { elide: Text.ElideRight; width: Math.max(60, parent.width - 68); text: wRow.modelData.ssid; color: wRow.modelData.active ? Theme.gold : Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: wRow.modelData.active; anchors.verticalCenter: parent.verticalCenter }
-                                Text { visible: wRow.modelData.security.length > 0 && wRow.modelData.security !== "--"; text: "🔒"; font.pixelSize: 9; anchors.verticalCenter: parent.verticalCenter }
+                        anchors.fill: parent; spacing: 8
+                        Row {
+                            width: parent.width; height: 26; spacing: 10
+                            PixelIcon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                kind: Audio.muted ? "muted" : "speaker"
+                                size: 22; level: Audio.volume
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Audio.toggleMute() }
                             }
-                            Row {
-                                id: actRow; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; spacing: 4
-                                ManiaButton {
-                                    visible: wRow.modelData.active
-                                    text: "DISC"
-                                    popOut: false; danger: true; fontSize: 8; barHeight: 20; minWidth: 48; slant: 4; shadowSize: 1
-                                    onClicked: Network.disconnectWifi()
+                            Slant {
+                                width: parent.width - 78; height: 18; anchors.verticalCenter: parent.verticalCenter
+                                slant: 6; fill: Theme.ink; borderColor: Theme.gridLine; borderWidth: 1.5; shadowVisible: false
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    height: parent.height - 4; x: 1
+                                    width: Math.max(0, (parent.width - 2) * Math.max(0, Math.min(1, Audio.volume)))
+                                    color: Audio.muted ? Theme.red : Theme.gold
+                                    Behavior on width { NumberAnimation { duration: 70 } }
                                 }
-                                ManiaButton {
-                                    visible: !wRow.modelData.active
-                                    text: Network.connectingSsid === wRow.modelData.ssid ? "..." : "JOIN"
-                                    popOut: false; accent: wRow.modelData.saved; quiet: !wRow.modelData.saved; fontSize: 8; barHeight: 20; minWidth: 48; slant: 4; shadowSize: 1
-                                    onClicked: {
-                                        if (wRow.modelData.saved || !wRow.modelData.security || wRow.modelData.security === "--") {
-                                            Network.connectWifi(wRow.modelData.ssid, "")
-                                        } else {
-                                            cc.pwTarget = wRow.askingPw ? "" : wRow.modelData.ssid
+                                MouseArea {
+                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                    onPressed: (m) => Audio.setVolume(Math.max(0, Math.min(1, m.x / width)))
+                                    onPositionChanged: (m) => { if (pressed) Audio.setVolume(Math.max(0, Math.min(1, m.x / width))) }
+                                }
+                            }
+                            Text {
+                                width: 36; horizontalAlignment: Text.AlignRight; anchors.verticalCenter: parent.verticalCenter
+                                text: Math.round(Audio.volume * 100) + "%"
+                                color: Audio.muted ? Theme.red : Theme.gold
+                                font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true
+                            }
+                        }
+
+                        Row {
+                            visible: Brightness.available
+                            width: parent.width; height: 26; spacing: 10
+                            PixelIcon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                kind: "sun"; size: 22; eclipse: 1.0 - Brightness.percent
+                                biteColor: Theme.canvas
+                            }
+                            Slant {
+                                width: parent.width - 78; height: 18; anchors.verticalCenter: parent.verticalCenter
+                                slant: 6; fill: Theme.ink; borderColor: Theme.gridLine; borderWidth: 1.5; shadowVisible: false
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    height: parent.height - 4; x: 1
+                                    width: Math.max(0, (parent.width - 2) * Math.max(0, Math.min(1, Brightness.percent)))
+                                    color: Theme.cyan
+                                    Behavior on width { NumberAnimation { duration: 70 } }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                    onPressed: (m) => Brightness.setPercent(Math.max(0.05, Math.min(1, m.x / width)))
+                                    onPositionChanged: (m) => { if (pressed) Brightness.setPercent(Math.max(0.05, Math.min(1, m.x / width))) }
+                                }
+                            }
+                            Text {
+                                width: 36; horizontalAlignment: Text.AlignRight; anchors.verticalCenter: parent.verticalCenter
+                                text: Math.round(Brightness.percent * 100) + "%"
+                                color: Theme.cyan
+                                font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true
+                            }
+                        }
+                    }
+                }
+
+                // Slanted Tab Strip + Scan action
+                Item {
+                    id: tabRow
+                    anchors.left: parent.left; anchors.right: parent.right; anchors.top: slidersBlock.bottom
+                    anchors.topMargin: 12
+                    height: 30
+                    Row {
+                        anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; spacing: 8
+                        ManiaButton {
+                            text: "WI-FI"
+                            popOut: false; accent: win.tab === "wifi"; quiet: win.tab !== "wifi"
+                            fontSize: 11; barHeight: 26; minWidth: 82; slant: 6; shadowSize: 2
+                            onClicked: { win.tab = "wifi"; Network.scanWifi(false) }
+                        }
+                        ManiaButton {
+                            text: "BLUETOOTH"
+                            popOut: false; accent: win.tab === "bluetooth"; quiet: win.tab !== "bluetooth"
+                            fontSize: 11; barHeight: 26; minWidth: 108; slant: 6; shadowSize: 2
+                            onClicked: { win.tab = "bluetooth"; Network.refreshBt() }
+                        }
+                    }
+                    ManiaButton {
+                        anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                        text: (win.tab === "wifi" ? (Network.wifiScanning ? "..." : "SCAN") : (Network.btScanning ? "..." : "SCAN"))
+                        popOut: false; quiet: true; fontSize: 10; barHeight: 26; minWidth: 66; slant: 6; shadowSize: 1
+                        onClicked: { if (win.tab === "wifi") Network.scanWifi(true); else Network.scanBt() }
+                    }
+                }
+
+                // Error line
+                Text {
+                    id: errTxt
+                    visible: win.tab === "wifi" && Network.wifiError.length > 0
+                    anchors.left: parent.left; anchors.right: parent.right; anchors.top: tabRow.bottom; anchors.topMargin: 6
+                    wrapMode: Text.Wrap; text: Network.wifiError
+                    color: Theme.red; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
+                }
+
+                // Scrollable WI-FI list (Mania slanted cards + ManiaScrollBar!)
+                ListView {
+                    id: wifiList
+                    visible: win.tab === "wifi"
+                    anchors.left: parent.left; anchors.right: parent.right
+                    anchors.top: errTxt.visible ? errTxt.bottom : tabRow.bottom
+                    anchors.topMargin: 10; anchors.bottom: parent.bottom
+                    clip: true; spacing: 8
+                    model: Network.networks
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    delegate: Slant {
+                        id: wCard
+                        required property var modelData
+                        readonly property bool askingPw: win.pwTarget === modelData.ssid
+                        width: ListView.view.width - 8
+                        height: askingPw ? 82 : 44
+                        slant: 7
+                        fill: modelData.active ? Theme.blue : Theme.surfaceDeep
+                        borderColor: modelData.active ? Theme.gold : (wm.containsMouse ? Theme.cyan : Theme.ink)
+                        borderWidth: modelData.active ? 2 : 1.5
+                        shadowVisible: modelData.active
+                        shadowColor: Theme.crimson
+                        shadowX: 3; shadowY: 3
+                        padLeft: 10; padRight: 8
+
+                        MouseArea { id: wm; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton }
+
+                        Column {
+                            anchors.fill: parent; anchors.topMargin: 6; anchors.bottomMargin: 6; spacing: 6
+                            Item {
+                                width: parent.width; height: 28
+                                Row {
+                                    anchors.left: parent.left; anchors.right: wBtns.left; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; spacing: 8
+                                    // Crisp stepped signal bars (matches 16-bit Mania aesthetic!)
+                                    Row {
+                                        anchors.verticalCenter: parent.verticalCenter; spacing: 2
+                                        Repeater {
+                                            model: 4
+                                            Rectangle {
+                                                required property int index
+                                                readonly property bool lit: wCard.modelData.signal >= (index * 24 + 10)
+                                                anchors.bottom: parent.bottom
+                                                width: 3; height: 5 + index * 3
+                                                color: lit ? (wCard.modelData.active ? Theme.gold : Theme.cyan) : Theme.tagFill
+                                            }
+                                        }
+                                    }
+                                    Column {
+                                        anchors.verticalCenter: parent.verticalCenter; width: Math.max(60, parent.width - 28)
+                                        Text {
+                                            width: parent.width; elide: Text.ElideRight
+                                            text: wCard.modelData.ssid
+                                            color: wCard.modelData.active ? Theme.gold : Theme.white
+                                            font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true
+                                        }
+                                        Text {
+                                            text: (wCard.modelData.active ? "CONNECTED" : (wCard.modelData.saved ? "SAVED" : "AVAILABLE"))
+                                                + (wCard.modelData.security && wCard.modelData.security !== "--" ? " • " + wCard.modelData.security : "")
+                                            color: wCard.modelData.active ? Theme.white : Theme.textSub
+                                            font.family: Theme.uiMonoFamily; font.pixelSize: 8
+                                        }
+                                    }
+                                }
+                                Row {
+                                    id: wBtns; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; spacing: 5
+                                    ManiaButton {
+                                        visible: wCard.modelData.active
+                                        text: "DROP"
+                                        popOut: false; danger: true; fontSize: 9; barHeight: 22; minWidth: 50; slant: 4; shadowSize: 1
+                                        onClicked: Network.disconnectWifi()
+                                    }
+                                    ManiaButton {
+                                        visible: !wCard.modelData.active
+                                        text: Network.connectingSsid === wCard.modelData.ssid ? "..." : "JOIN"
+                                        popOut: false; accent: wCard.modelData.saved; quiet: !wCard.modelData.saved
+                                        fontSize: 9; barHeight: 22; minWidth: 50; slant: 4; shadowSize: 1
+                                        onClicked: {
+                                            if (wCard.modelData.saved || !wCard.modelData.security || wCard.modelData.security === "--") {
+                                                Network.connectWifi(wCard.modelData.ssid, "")
+                                            } else {
+                                                win.pwTarget = wCard.askingPw ? "" : wCard.modelData.ssid
+                                            }
+                                        }
+                                    }
+                                    ManiaButton {
+                                        visible: wCard.modelData.saved && !wCard.modelData.active
+                                        text: "✕"
+                                        popOut: false; quiet: true; fontSize: 9; barHeight: 22; minWidth: 28; slant: 4; shadowSize: 1
+                                        onClicked: Network.forgetWifi(wCard.modelData.ssid)
+                                    }
+                                }
+                            }
+
+                            Row {
+                                visible: wCard.askingPw
+                                width: parent.width; spacing: 6
+                                Rectangle {
+                                    width: parent.width - 66; height: 28; color: Theme.ink
+                                    border.color: pwIn.activeFocus ? Theme.gold : Theme.cyan; border.width: 1.5
+                                    TextInput {
+                                        id: pwIn
+                                        anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
+                                        verticalAlignment: Text.AlignVCenter; echoMode: TextInput.Password
+                                        color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 11
+                                        onAccepted: { Network.connectWifi(wCard.modelData.ssid, text); win.pwTarget = "" }
+                                        Text {
+                                            visible: pwIn.text.length === 0; anchors.verticalCenter: parent.verticalCenter
+                                            text: "Password..."; color: Theme.textPlaceholder
+                                            font.family: Theme.uiMonoFamily; font.pixelSize: 10
                                         }
                                     }
                                 }
                                 ManiaButton {
-                                    visible: wRow.modelData.saved && !wRow.modelData.active
-                                    text: "✕"
-                                    popOut: false; quiet: true; fontSize: 8; barHeight: 20; minWidth: 26; slant: 4; shadowSize: 1
-                                    onClicked: Network.forgetWifi(wRow.modelData.ssid)
+                                    text: "OK"
+                                    popOut: false; accent: true; fontSize: 9; barHeight: 26; minWidth: 54; slant: 4; shadowSize: 1
+                                    onClicked: { Network.connectWifi(wCard.modelData.ssid, pwIn.text); win.pwTarget = "" }
                                 }
                             }
                         }
+                    }
+                }
 
-                        // Inline password prompt for new secured network
-                        Row {
-                            visible: wRow.askingPw
-                            width: parent.width; spacing: 6
-                            Rectangle {
-                                width: parent.width - 70; height: 26; color: Theme.ink
-                                border.color: pwInput.activeFocus ? Theme.gold : Theme.blue; border.width: 1
-                                TextInput {
-                                    id: pwInput
-                                    anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
-                                    verticalAlignment: Text.AlignVCenter; echoMode: TextInput.Password
-                                    color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 11
-                                    onAccepted: { Network.connectWifi(wRow.modelData.ssid, text); cc.pwTarget = "" }
+                // Scrollable BLUETOOTH list (Mania slanted cards!)
+                ListView {
+                    id: btList
+                    visible: win.tab === "bluetooth"
+                    anchors.left: parent.left; anchors.right: parent.right
+                    anchors.top: tabRow.bottom; anchors.topMargin: 10; anchors.bottom: parent.bottom
+                    clip: true; spacing: 8
+                    model: Network.btDevices
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    delegate: Slant {
+                        id: bCard
+                        required property var modelData
+                        width: ListView.view.width - 8
+                        height: 46
+                        slant: 7
+                        fill: modelData.connected ? Theme.blue : Theme.surfaceDeep
+                        borderColor: modelData.connected ? Theme.gold : (bm.containsMouse ? Theme.cyan : Theme.ink)
+                        borderWidth: modelData.connected ? 2 : 1.5
+                        shadowVisible: modelData.connected
+                        shadowColor: Theme.crimson
+                        shadowX: 3; shadowY: 3
+                        padLeft: 10; padRight: 8
+
+                        MouseArea { id: bm; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton }
+
+                        Item {
+                            anchors.fill: parent
+                            Row {
+                                anchors.left: parent.left; anchors.right: bBtn.left; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; spacing: 8
+                                PixelIcon { kind: "bluetooth"; size: 18; anchors.verticalCenter: parent.verticalCenter; opacity: bCard.modelData.connected ? 1.0 : 0.7 }
+                                Column {
+                                    anchors.verticalCenter: parent.verticalCenter; width: Math.max(60, parent.width - 26)
+                                    Text {
+                                        width: parent.width; elide: Text.ElideRight
+                                        text: bCard.modelData.name
+                                        color: bCard.modelData.connected ? Theme.gold : Theme.white
+                                        font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true
+                                    }
+                                    Text {
+                                        text: bCard.modelData.connected ? "CONNECTED" : (bCard.modelData.paired ? "PAIRED" : bCard.modelData.mac)
+                                        color: bCard.modelData.connected ? Theme.white : Theme.textSub
+                                        font.family: Theme.uiMonoFamily; font.pixelSize: 8
+                                    }
                                 }
                             }
                             ManiaButton {
-                                text: "OK"
-                                popOut: false; accent: true; fontSize: 9; barHeight: 24; minWidth: 56; slant: 4; shadowSize: 1
-                                onClicked: { Network.connectWifi(wRow.modelData.ssid, pwInput.text); cc.pwTarget = "" }
+                                id: bBtn; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                                text: Network.btBusyMac === bCard.modelData.mac ? "..." : (bCard.modelData.connected ? "DROP" : "LINK")
+                                popOut: false; accent: !bCard.modelData.connected; danger: bCard.modelData.connected
+                                fontSize: 9; barHeight: 24; minWidth: 58; slant: 4; shadowSize: 1
+                                onClicked: Network.toggleBtDevice(bCard.modelData.mac, bCard.modelData.connected)
                             }
                         }
                     }
                 }
-            }
 
-            // BLUETOOTH LIST
-            ListView {
-                visible: cc.tab === "bluetooth"
-                width: parent.width
-                height: Math.max(120, card.height - 295)
-                clip: true
-                spacing: 5
-                model: Network.btDevices
-                boundsBehavior: Flickable.StopAtBounds
-
-                delegate: Rectangle {
-                    id: bRow
-                    required property var modelData
-                    width: ListView.view.width
-                    height: 38
-                    color: modelData.connected ? Qt.alpha(Theme.blue, 0.45) : Theme.surfaceDeep
-                    border.color: modelData.connected ? Theme.gold : Theme.gridLine
-                    border.width: modelData.connected ? 1.5 : 1
-
-                    Item {
-                        anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
-                        Column {
-                            anchors.left: parent.left; anchors.right: btBtn.left; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
-                            Text { width: parent.width; elide: Text.ElideRight; text: bRow.modelData.name; color: bRow.modelData.connected ? Theme.gold : Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: bRow.modelData.connected }
-                            Text { text: bRow.modelData.connected ? "CONNECTED" : (bRow.modelData.paired ? "PAIRED" : bRow.modelData.mac); color: Theme.textSub; font.family: Theme.uiMonoFamily; font.pixelSize: 8 }
-                        }
-                        ManiaButton {
-                            id: btBtn; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                            text: Network.btBusyMac === bRow.modelData.mac ? "..." : (bRow.modelData.connected ? "DROP" : "PAIR")
-                            popOut: false; accent: !bRow.modelData.connected; danger: bRow.modelData.connected
-                            fontSize: 8; barHeight: 22; minWidth: 54; slant: 4; shadowSize: 1
-                            onClicked: Network.toggleBtDevice(bRow.modelData.mac, bRow.modelData.connected)
-                        }
-                    }
-                }
+                ManiaScrollBar { flick: win.tab === "wifi" ? wifiList : btList }
             }
         }
     }
