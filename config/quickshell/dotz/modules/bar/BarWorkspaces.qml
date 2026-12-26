@@ -300,7 +300,7 @@ Item {
                             id: titleTxt
                             anchors.verticalCenter: parent.verticalCenter
                             anchors.left: parent.left
-                            anchors.leftMargin: wsWrap.baseW - 2
+                            anchors.leftMargin: wsWrap.useHalfIcon ? (wsWrap.baseW + 6) : (wsWrap.baseW - 2)
                             anchors.right: parent.right
                             anchors.rightMargin: 14
                             opacity: wsWrap.expandingTitle ? 1.0 : 0.0
@@ -337,7 +337,7 @@ Item {
                     // through it — AND lifts/scales upward locked together with the number!
                     Item {
                         id: halfIconSlice
-                        visible: wsWrap.useHalfIcon && !wsWrap.expandingTitle
+                        visible: wsWrap.useHalfIcon
                         z: 2
                         readonly property real iconSz: 28
                         x: wsNum.x + wsNum.implicitWidth * 0.56
