@@ -28,34 +28,6 @@ Item {
     ListModel { id: wsModel }
     property int _metaTick: 0
 
-    // Proper DesktopEntries icon index (exact same proven lookup as TaskManager.qml!)
-    readonly property var appIconMap: {
-        const map = ({})
-        const list = DesktopEntries.applications ? DesktopEntries.applications.values : []
-        for (let i = 0; i < list.length; i++) {
-            const a = list[i]
-            if (!a || !a.icon) continue
-            const icon = String(a.icon)
-            const idClean = String(a.id || "").toLowerCase().replace(/\.desktop$/, "")
-            const nameLow = String(a.name || "").toLowerCase()
-            if (idClean) {
-                map[idClean] = icon
-                const tail = idClean.split(".").pop()
-                if (tail && tail.length >= 2 && !map[tail]) map[tail] = icon
-            }
-            if (nameLow && !map[nameLow]) map[nameLow] = icon
-            if (a.startupClass) {
-                const sc = String(a.startupClass).toLowerCase()
-                if (!map[sc]) map[sc] = icon
-            }
-            if (a.command && a.command.length > 0) {
-                const bin = String(a.command[0]).split("/").pop().toLowerCase()
-                if (bin && !map[bin]) map[bin] = icon
-            }
-        }
-        return map
-    }
-
     implicitHeight: 46
     implicitWidth: Math.min(root.maxWidth, wsRow.implicitWidth + root.sidePadL + root.sidePadR)
     width: Math.min(root.maxWidth, Math.max(0, wsRow.width + root.sidePadL + root.sidePadR))
@@ -64,34 +36,13 @@ Item {
     clip: false
 
     function _lookupIconForClass(cls) {
-        const raw = String(cls || "").trim()
-        if (!raw) return ""
-        const low = raw.toLowerCase()
-        const m = root.appIconMap
-        let iconName = m[low] || ""
-        if (!iconName) {
-            const base = low.replace(/-(bin|esr|wrapper|gui|app|electron)$/i, "")
-            if (base && m[base]) iconName = m[base]
-        }
-        if (!iconName) {
-            // Try exact dotted suffix (e.g. org.mozilla.firefox -> firefox)
-            const tail = low.split(".").pop()
-            if (tail && m[tail]) iconName = m[tail]
-        }
-        if (!iconName) {
-            // Last resort: check if the raw class itself is a real theme icon (strictly no title fallback!)
-            const direct = Quickshell.iconPath(low, true)
-            return direct || ""
-        }
-        return Quickshell.iconPath(iconName, true) || ""
+        return Workspaces.lookupIconForClass(cls)
     }
 
     function _classForToplevel(t) {
-        if (!t) return ""
-        const ipc = t.lastIpcObject || ({})
-        const c = String(ipc.class || ipc.initialClass || "").trim()
+        const c = Workspaces.classForToplevel(t)
         if (c.length > 0) return c
-        if (t.wayland && t.wayland.appId) return String(t.wayland.appId).trim()
+        if (t && t.wayland && t.wayland.appId) return String(t.wayland.appId).trim()
         return ""
     }
 
