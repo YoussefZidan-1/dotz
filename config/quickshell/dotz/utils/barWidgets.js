@@ -112,3 +112,19 @@ function allIds() {
     for (var k in WIDGETS) out.push(k)
     return out
 }
+
+// Shared workspace display rule used by BarWorkspaces, McShell, and future skins.
+function workspaceFlags(style, iconUrl) {
+    var s = String(style || "halfIcon")
+    var hasIcon = !!(iconUrl && String(iconUrl).length > 0)
+    var showIcon = hasIcon && (s === "icon" || s === "halfIcon" || s === "numberIcon")
+    var showNum = !showIcon || s === "number" || s === "halfIcon" || s === "numberIcon"
+    return { showIcon: showIcon, showNum: showNum }
+}
+
+// Shared click dispatch for the dock/bar Media widget (L=popup, R=Sound Test, M=play/pause).
+function mediaClickAction(isRight, isMiddle) {
+    if (isRight) return "soundTest"
+    if (isMiddle) return "toggle"
+    return "popup"
+}
