@@ -756,6 +756,13 @@ Item {
                                 { l: "Neovim",          ok: !!d.nvimSynced },
                                 { l: "Yazi",            ok: !!d.yaziSynced },
                                 { l: "lazygit",         ok: !!d.lazygitSynced },
+                                { l: "Zsh wired",       ok: !!d.zshWired },
+                                { l: "Alacritty wired", ok: !!d.alacrittyWired },
+                                { l: "Foot wired",      ok: !!d.footWired },
+                                { l: "btop wired",      ok: !!d.btopWired },
+                                { l: "tmux wired",      ok: !!d.tmuxWired },
+                                { l: "Rofi wired",      ok: !!d.rofiWired },
+                                { l: "Browser CSS",     ok: !!d.userChromeWired },
                                 { l: "Snapshot",        ok: !!d.hasSnapshot }
                             ]
                         }

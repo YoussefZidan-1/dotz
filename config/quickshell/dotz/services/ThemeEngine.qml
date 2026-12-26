@@ -40,10 +40,10 @@ Singleton {
     property string accentOverride: ""
     property string cursorTheme: "Adwaita"
     property int cursorSize: 24
-    property string iconTheme: "Colloid-Dark"
-    property string gtkTheme: "Colloid-Dark"
-    property string uiFont: "Cantarell"
-    property string monoFont: "CaskaydiaCove Nerd Font Mono"
+    property string iconTheme: "Adwaita"
+    property string gtkTheme: "Adwaita"
+    property string uiFont: "sans-serif"
+    property string monoFont: "monospace"
     property int fontSize: 10
 
     property int rounding: 0
@@ -169,8 +169,8 @@ Singleton {
         root.loaded = true
     }
 
-    function save() {
-        const obj = {
+    function settingsObj() {
+        return {
             enabled: root.enabled,
             accentOverride: root.accentOverride,
             cursorTheme: root.cursorTheme,
@@ -212,9 +212,12 @@ Singleton {
             wallpaperMoods: root.wallpaperMoods,
             mediaAccentSync: root.mediaAccentSync
         }
+    }
+
+    function save() {
         try {
             root._ignoreSelfWriteUntil = Date.now() + 800
-            cfgFile.setText(JSON.stringify(obj, null, 2))
+            cfgFile.setText(JSON.stringify(root.settingsObj(), null, 2))
         } catch (e) {
             console.warn("dotz: failed saving theme-engine.json:", e)
         }
@@ -230,12 +233,32 @@ Singleton {
         }
     }
 
+    function _launchApply() {
+        if (applyProc.running) {
+            applyDebounce.restart()
+            return
+        }
+        root.applying = true
+        // Pipe settings straight via stdin ("-") — ZERO 40ms FileView flush race!
+        const cmd = [root.binPath, "apply", Theme.activePath, "-"]
+        if (root._mediaAccentOverride.length === 7 && root._mediaAccentOverride.startsWith("#")) {
+            cmd.push("--accent-override", root._mediaAccentOverride)
+        }
+        if (root._applyLightMode) {
+            cmd.push("--light")
+            root._applyLightMode = false
+        }
+        applyProc.pendingSettingsJson = JSON.stringify(root.settingsObj())
+        applyProc.stdinEnabled = true
+        applyProc.command = cmd
+        applyProc.running = true
+    }
+
     function applyNow(notify) {
         root.save()
         root._pendingNotify = !!notify
         applyDebounce.stop()
-        // Wait briefly so FileView flushes settings before C binary reads them
-        applyLaunch.restart()
+        root._launchApply()
     }
 
     property bool _pendingNotify: false
@@ -245,29 +268,7 @@ Singleton {
     Timer {
         id: applyDebounce
         interval: 120
-        onTriggered: applyLaunch.restart()
-    }
-
-    Timer {
-        id: applyLaunch
-        interval: 40
-        onTriggered: {
-            if (applyProc.running) {
-                applyDebounce.restart()
-                return
-            }
-            root.applying = true
-            const cmd = [root.binPath, "apply", Theme.activePath, root.settingsPath]
-            if (root._mediaAccentOverride.length === 7 && root._mediaAccentOverride.startsWith("#")) {
-                cmd.push("--accent-override", root._mediaAccentOverride)
-            }
-            if (root._applyLightMode) {
-                cmd.push("--light")
-                root._applyLightMode = false
-            }
-            applyProc.command = cmd
-            applyProc.running = true
-        }
+        onTriggered: root._launchApply()
     }
 
     Process {
@@ -287,6 +288,15 @@ Singleton {
 
     Process {
         id: applyProc
+        property string pendingSettingsJson: ""
+        stdinEnabled: false
+        onStarted: {
+            if (applyProc.pendingSettingsJson.length > 0) {
+                applyProc.write(applyProc.pendingSettingsJson)
+                applyProc.pendingSettingsJson = ""
+            }
+            applyProc.stdinEnabled = false
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 const raw = (this.text || "").trim()
