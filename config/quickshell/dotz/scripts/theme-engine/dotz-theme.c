@@ -230,24 +230,76 @@ static void json_escape(const char *src, char *dst, size_t dstsz) {
     dst[j] = '\0';
 }
 
-/* ---- Minimal reliable JSON value extractors ---- */
-static const char *find_json_key(const char *json, const char *key) {
+/* Strip control chars / quotes / backslashes for safe single-line Lua/INI/TOML/CSS config values */
+static void cfg_sanitize(const char *src, char *dst, size_t dstsz) {
+    if (!dst || dstsz == 0) return;
+    if (!src) { dst[0] = '\0'; return; }
+    size_t j = 0;
+    for (size_t i = 0; src[i] && j + 1 < dstsz; i++) {
+        unsigned char c = (unsigned char)src[i];
+        if (c < 0x20 || c == '"' || c == '\\' || c == '\'') continue;
+        dst[j++] = (char)c;
+    }
+    dst[j] = '\0';
+}
+
+static bool file_contains(const char *path, const char *needle) {
+    char *buf = read_file(path);
+    if (!buf) return false;
+    bool hit = needle && strstr(buf, needle) != NULL;
+    free(buf);
+    return hit;
+}
+
+/* ---- String- and nesting-aware JSON value lookup (replaces naive strstr!) ---- */
+static const char *skip_ws(const char *p) {
+    while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r') p++;
+    return p;
+}
+
+static const char *skip_json_string(const char *p) {
+    if (*p != '"') return p;
+    p++;
+    while (*p) {
+        if (*p == '\\' && p[1]) { p += 2; continue; }
+        if (*p == '"') return p + 1;
+        p++;
+    }
+    return p;
+}
+
+static const char *find_json_key_in(const char *json, const char *key, int target_depth) {
     if (!json || !key) return NULL;
-    char needle[160];
-    snprintf(needle, sizeof(needle), "\"%s\"", key);
-    size_t nlen = strlen(needle);
+    size_t klen = strlen(key);
+    int depth = 0;
     const char *p = json;
-    while ((p = strstr(p, needle)) != NULL) {
-        const char *after = p + nlen;
-        while (*after == ' ' || *after == '\t' || *after == '\n' || *after == '\r') after++;
-        if (*after == ':') {
-            after++;
-            while (*after == ' ' || *after == '\t' || *after == '\n' || *after == '\r') after++;
-            return after;
+    while (*p) {
+        char c = *p;
+        if (c == '{' || c == '[') { depth++; p++; continue; }
+        if (c == '}' || c == ']') { if (depth > 0) depth--; p++; continue; }
+        if (c == '"') {
+            const char *start = p + 1;
+            const char *end = skip_json_string(p);
+            const char *after = skip_ws(end);
+            if (*after == ':' && (target_depth < 0 || depth == target_depth)) {
+                size_t slen = (end > start && *(end - 1) == '"') ? (size_t)(end - 1 - start) : 0;
+                if (slen == klen && strncmp(start, key, klen) == 0) {
+                    return skip_ws(after + 1);
+                }
+            }
+            p = end;
+            continue;
         }
-        p += nlen;
+        p++;
     }
     return NULL;
+}
+
+static const char *find_json_key(const char *json, const char *key) {
+    /* Prefer top-level match first (avoids nested key collisions), fall back to nested for palette tokens. */
+    const char *top = find_json_key_in(json, key, 1);
+    if (top) return top;
+    return find_json_key_in(json, key, -1);
 }
 
 static bool json_get_str(const char *json, const char *key, char *out, size_t outsz) {
@@ -682,16 +734,48 @@ static void load_palette(const char *json, const Settings *s, Palette *p) {
     ensure_contrast(p->text_sub, p->canvas, 3.8, p->is_dark);
 }
 
+static bool find_first_dir_matching(const char *const dirs[], int ndirs, const char *subfile, char *out, size_t outsz) {
+    for (int i = 0; i < ndirs; i++) {
+        DIR *d = opendir(dirs[i]);
+        if (!d) continue;
+        struct dirent *ent;
+        while ((ent = readdir(d)) != NULL) {
+            if (ent->d_name[0] == '.') continue;
+            char check[MAX_PATH];
+            snprintf(check, sizeof(check), "%s/%s/%s", dirs[i], ent->d_name, subfile);
+            if (file_exists(check) || dir_exists(check)) {
+                size_t dlen = strlen(ent->d_name);
+                if (dlen >= outsz) continue;
+                memcpy(out, ent->d_name, dlen + 1);
+                closedir(d);
+                return true;
+            }
+        }
+        closedir(d);
+    }
+    return false;
+}
+
 static void default_settings(Settings *s) {
     memset(s, 0, sizeof(*s));
     s->enabled = true;
     s->accent_override[0] = '\0';
-    snprintf(s->cursor_theme, sizeof(s->cursor_theme), "Adwaita");
+    char id1[MAX_PATH], id2[MAX_PATH], gd1[MAX_PATH], gd2[MAX_PATH];
+    snprintf(id1, sizeof(id1), "%s/icons", g_data);
+    snprintf(id2, sizeof(id2), "%s/.icons", g_home);
+    snprintf(gd1, sizeof(gd1), "%s/themes", g_data);
+    snprintf(gd2, sizeof(gd2), "%s/.themes", g_home);
+    const char *idirs[3] = { id1, id2, "/usr/share/icons" };
+    const char *gdirs[3] = { gd1, gd2, "/usr/share/themes" };
+    if (!find_first_dir_matching(idirs, 3, "cursors", s->cursor_theme, sizeof(s->cursor_theme)))
+        snprintf(s->cursor_theme, sizeof(s->cursor_theme), "Adwaita");
     s->cursor_size = 24;
-    snprintf(s->icon_theme, sizeof(s->icon_theme), "Colloid-Dark");
-    snprintf(s->gtk_theme, sizeof(s->gtk_theme), "Colloid-Dark");
-    snprintf(s->ui_font, sizeof(s->ui_font), "Cantarell");
-    snprintf(s->mono_font, sizeof(s->mono_font), "CaskaydiaCove Nerd Font Mono");
+    if (!find_first_dir_matching(idirs, 3, "index.theme", s->icon_theme, sizeof(s->icon_theme)))
+        snprintf(s->icon_theme, sizeof(s->icon_theme), "Adwaita");
+    if (!find_first_dir_matching(gdirs, 3, "gtk-3.0", s->gtk_theme, sizeof(s->gtk_theme)))
+        snprintf(s->gtk_theme, sizeof(s->gtk_theme), "Adwaita");
+    snprintf(s->ui_font, sizeof(s->ui_font), "sans-serif");
+    snprintf(s->mono_font, sizeof(s->mono_font), "monospace");
     s->font_size = 10;
 
     s->rounding = 0;
@@ -721,21 +805,41 @@ static void default_settings(Settings *s) {
     s->terminal_opacity = 100;
 }
 
+static char *read_stdin_all(void) {
+    size_t cap = 4096, len = 0;
+    char *buf = (char *)malloc(cap);
+    if (!buf) return NULL;
+    size_t n;
+    while ((n = fread(buf + len, 1, cap - len - 1, stdin)) > 0) {
+        len += n;
+        if (len + 1 >= cap) {
+            if (cap >= MAX_BUF) break;
+            cap *= 2;
+            char *nb = (char *)realloc(buf, cap);
+            if (!nb) break;
+            buf = nb;
+        }
+    }
+    buf[len] = '\0';
+    return buf;
+}
+
 static void load_settings(const char *path, Settings *s) {
     default_settings(s);
-    char *json = read_file(path);
+    char *json = (path && strcmp(path, "-") == 0) ? read_stdin_all() : read_file(path);
     if (!json) return;
 
     s->enabled = json_get_bool(json, "enabled", s->enabled);
     json_get_str(json, "accentOverride", s->accent_override, sizeof(s->accent_override));
-    json_get_str(json, "cursorTheme", s->cursor_theme, sizeof(s->cursor_theme));
+    char clean[256];
+    if (json_get_str(json, "cursorTheme", clean, sizeof(clean))) cfg_sanitize(clean, s->cursor_theme, sizeof(s->cursor_theme));
     s->cursor_size = json_get_int(json, "cursorSize", s->cursor_size);
     if (s->cursor_size < 12) s->cursor_size = 12;
     if (s->cursor_size > 96) s->cursor_size = 96;
-    json_get_str(json, "iconTheme", s->icon_theme, sizeof(s->icon_theme));
-    json_get_str(json, "gtkTheme", s->gtk_theme, sizeof(s->gtk_theme));
-    json_get_str(json, "uiFont", s->ui_font, sizeof(s->ui_font));
-    json_get_str(json, "monoFont", s->mono_font, sizeof(s->mono_font));
+    if (json_get_str(json, "iconTheme", clean, sizeof(clean))) cfg_sanitize(clean, s->icon_theme, sizeof(s->icon_theme));
+    if (json_get_str(json, "gtkTheme", clean, sizeof(clean))) cfg_sanitize(clean, s->gtk_theme, sizeof(s->gtk_theme));
+    if (json_get_str(json, "uiFont", clean, sizeof(clean))) cfg_sanitize(clean, s->ui_font, sizeof(s->ui_font));
+    if (json_get_str(json, "monoFont", clean, sizeof(clean))) cfg_sanitize(clean, s->mono_font, sizeof(s->mono_font));
     s->font_size = json_get_int(json, "fontSize", s->font_size);
     if (s->font_size < 7) s->font_size = 7;
     if (s->font_size > 24) s->font_size = 24;
@@ -2997,6 +3101,62 @@ static void cmd_snapshot(bool restore) {
     printf("{\"ok\":true,\"action\":\"%s\",\"files\":%d}\n", restore ? "rollback" : "snapshot", count);
 }
 
+static bool check_browser_userchrome_in(const char *root_dir) {
+    char ini_path[MAX_PATH];
+    snprintf(ini_path, sizeof(ini_path), "%s/profiles.ini", root_dir);
+    char *ini = read_file(ini_path);
+    if (!ini) return false;
+
+    bool wired = false;
+    char prof_rel[MAX_PATH] = "";
+    int is_rel = 1;
+    const char *cur = ini;
+    while (1) {
+        const char *nl = *cur ? strchr(cur, '\n') : NULL;
+        size_t len = *cur ? (nl ? (size_t)(nl - cur) : strlen(cur)) : 0;
+        char line[1024];
+        if (len >= sizeof(line)) len = sizeof(line) - 1;
+        if (len > 0) memcpy(line, cur, len);
+        line[len] = '\0';
+        if (len > 0 && line[len - 1] == '\r') line[--len] = '\0';
+
+        if (!*cur || line[0] == '[') {
+            if (prof_rel[0]) {
+                char pdir[MAX_PATH], uchrome[MAX_PATH + 64];
+                if (is_rel) snprintf(pdir, sizeof(pdir), "%s/%s", root_dir, prof_rel);
+                else snprintf(pdir, sizeof(pdir), "%s", prof_rel);
+                snprintf(uchrome, sizeof(uchrome), "%s/chrome/userChrome.css", pdir);
+                if (file_contains(uchrome, "dotz-theme.css")) wired = true;
+                prof_rel[0] = '\0';
+                is_rel = 1;
+            }
+            if (!*cur || wired) break;
+        } else if (strncmp(line, "Path=", 5) == 0) {
+            snprintf(prof_rel, sizeof(prof_rel), "%s", line + 5);
+        } else if (strncmp(line, "IsRelative=", 11) == 0) {
+            is_rel = atoi(line + 11);
+        }
+        cur = nl ? nl + 1 : cur + len;
+    }
+    free(ini);
+    return wired;
+}
+
+static bool dir_contains_in_files(const char *dirpath, const char *needle) {
+    DIR *d = opendir(dirpath);
+    if (!d) return false;
+    struct dirent *ent;
+    bool hit = false;
+    while ((ent = readdir(d)) != NULL) {
+        if (ent->d_name[0] == '.') continue;
+        char fp[MAX_PATH];
+        if (snprintf(fp, sizeof(fp), "%s/%s", dirpath, ent->d_name) >= (int)sizeof(fp)) continue;
+        if (file_contains(fp, needle)) { hit = true; break; }
+    }
+    closedir(d);
+    return hit;
+}
+
 static void cmd_doctor(const Settings *s) {
     char p_xcur[MAX_PATH], p_g3[MAX_PATH], p_g4[MAX_PATH], p_q6[MAX_PATH], p_kv[MAX_PATH], p_kvsvg[MAX_PATH];
     char p_zsh[MAX_PATH], p_star[MAX_PATH], p_eza[MAX_PATH], p_bat[MAX_PATH];
@@ -3022,6 +3182,26 @@ static void cmd_doctor(const Settings *s) {
     snprintf(p_coll_l, sizeof(p_coll_l), "%s/Kvantum/Colloid/Colloid.svg", g_cfg);
     bool has_colloid = file_exists(p_coll_d) || file_exists(p_coll_l);
 
+    /* Real wiring checks (not just file_exists!) */
+    char wc_zsh[MAX_PATH], wc_zshd[MAX_PATH], wc_ala[MAX_PATH], wc_foot[MAX_PATH], wc_btop[MAX_PATH], wc_tmux[MAX_PATH], wc_rofi[MAX_PATH];
+    char wc_zen[MAX_PATH], wc_ff[MAX_PATH];
+    snprintf(wc_zsh, sizeof(wc_zsh), "%s/.zshrc", g_home);
+    snprintf(wc_zshd, sizeof(wc_zshd), "%s/zsh/conf.d", g_cfg);
+    snprintf(wc_ala, sizeof(wc_ala), "%s/alacritty/alacritty.toml", g_cfg);
+    snprintf(wc_foot, sizeof(wc_foot), "%s/foot/foot.ini", g_cfg);
+    snprintf(wc_btop, sizeof(wc_btop), "%s/btop/btop.conf", g_cfg);
+    snprintf(wc_tmux, sizeof(wc_tmux), "%s/tmux/tmux.conf", g_cfg);
+    snprintf(wc_rofi, sizeof(wc_rofi), "%s/rofi/config.rasi", g_cfg);
+    snprintf(wc_zen, sizeof(wc_zen), "%s/.zen", g_home);
+    snprintf(wc_ff, sizeof(wc_ff), "%s/.mozilla/firefox", g_home);
+    bool zsh_wired = file_contains(wc_zsh, "dotz-theme.zsh") || dir_contains_in_files(wc_zshd, "dotz-theme.zsh");
+    bool ala_wired = file_contains(wc_ala, "dotz.toml");
+    bool foot_wired = file_contains(wc_foot, "dotz.ini");
+    bool btop_wired = file_contains(wc_btop, "dotz.theme");
+    bool tmux_wired = file_contains(wc_tmux, "dotz.conf");
+    bool rofi_wired = file_contains(wc_rofi, "dotz.rasi");
+    bool browser_wired = check_browser_userchrome_in(wc_zen) || check_browser_userchrome_in(wc_ff);
+
     char esc_cur[256];
     json_escape(s->cursor_theme, esc_cur, sizeof(esc_cur));
     printf("{\"ok\":true,\"cursor\":\"%s\",\"cursorSize\":%d,"
@@ -3029,6 +3209,7 @@ static void cmd_doctor(const Settings *s) {
            "\"qt6Synced\":%s,\"kdeSynced\":%s,\"kvantumSynced\":%s,\"kvantumSvg\":%s,\"kvantumColloid\":%s,"
            "\"zshSynced\":%s,\"starshipSynced\":%s,\"ezaSynced\":%s,\"batSynced\":%s,"
            "\"nvimSynced\":%s,\"yaziSynced\":%s,\"lazygitSynced\":%s,\"hasSnapshot\":%s,"
+           "\"zshWired\":%s,\"alacrittyWired\":%s,\"footWired\":%s,\"btopWired\":%s,\"tmuxWired\":%s,\"rofiWired\":%s,\"userChromeWired\":%s,"
            "\"xsettingsdRunning\":%s,"
            "\"hasGsettings\":%s,\"hasHyprctl\":%s,\"hasXsettingsd\":%s,"
            "\"hasXrdb\":%s,\"hasFlatpak\":%s,\"hasKvantum\":%s}\n",
@@ -3050,6 +3231,13 @@ static void cmd_doctor(const Settings *s) {
            file_exists(p_yazi) ? "true" : "false",
            file_exists(p_lg) ? "true" : "false",
            file_exists(p_snap) ? "true" : "false",
+           zsh_wired ? "true" : "false",
+           ala_wired ? "true" : "false",
+           foot_wired ? "true" : "false",
+           btop_wired ? "true" : "false",
+           tmux_wired ? "true" : "false",
+           rofi_wired ? "true" : "false",
+           browser_wired ? "true" : "false",
            is_proc_running("xsettingsd") ? "true" : "false",
            has_bin("gsettings") ? "true" : "false",
            has_bin("hyprctl") ? "true" : "false",
