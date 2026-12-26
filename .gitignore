@@ -27,3 +27,6 @@ link-previews/
 *~
 .DS_Store
 Thumbs.db
+
+# Dev
+KnownIssues.md
