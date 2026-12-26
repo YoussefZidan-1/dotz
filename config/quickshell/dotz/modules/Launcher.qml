@@ -924,7 +924,7 @@ Item {
                         }
                         CutoutText {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            text: win.mode === "fav" ? "NO FAVORITES YET" : (win.mode === "clipboard" ? "CLIPBOARD EMPTY" : (win.apps.length === 0 ? "LOADING APPS..." : "NO MATCH"))
+                            text: win.mode === "fav" ? "NO FAVORITES YET" : (win.mode === "clipboard" ? "CLIPBOARD EMPTY" : (SpotlightEngine.apps.length === 0 ? "LOADING APPS..." : "NO MATCH"))
                             color: Theme.gold
                             bottomColor: Theme.goldDeep
                             outlineColor: Theme.ink
