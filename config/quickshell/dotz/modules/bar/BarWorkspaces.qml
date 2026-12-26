@@ -218,12 +218,14 @@ Item {
 
             add: Transition {
                 enabled: !Config.reducedMotion
-                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 170; easing.type: Easing.OutCubic }
-                NumberAnimation { property: "scale"; from: 0.88; to: 1.0; duration: 200; easing.type: Easing.OutBack; easing.overshoot: 1.18 }
+                ParallelAnimation {
+                    NumberAnimation { property: "scale"; from: 0.76; to: 1.0; duration: 190; easing.type: Easing.OutBack; easing.overshoot: 1.25 }
+                    NumberAnimation { property: "y"; from: -7; to: 0; duration: 180; easing.type: Easing.OutCubic }
+                }
             }
             move: Transition {
                 enabled: !Config.reducedMotion
-                NumberAnimation { properties: "x"; duration: 210; easing.type: Easing.OutCubic }
+                NumberAnimation { properties: "x"; duration: 190; easing.type: Easing.OutCubic }
             }
 
             Repeater {
@@ -247,9 +249,18 @@ Item {
                     readonly property bool expandingTitle: root.showTitle && active && winTitle.length > 0 && root.titleBudget >= 48
                     readonly property real titleW: expandingTitle ? Math.min(root.titleBudget, titleMeasure.implicitWidth + 14) : 0
                     readonly property real baseW: useNumIcon
-                        ? Math.max(62, wsNum.implicitWidth + 46)
-                        : (useHalfIcon ? Math.max(52, wsNum.implicitWidth + 36) : Math.max(42, Math.min(96, wsNum.implicitWidth + 24)))
+                        ? Math.max(66, wsNum.implicitWidth + 46)
+                        : (useHalfIcon ? Math.max(60, wsNum.implicitWidth + 38) : Math.max(42, Math.min(96, wsNum.implicitWidth + 24)))
 
+                    // Single shared lift/pop animation so number AND icon move upward locked together!
+                    readonly property real emblemScale: wsWrap.elevated ? 1.12 : 1.0
+                    readonly property real emblemLiftY: wsWrap.elevated ? -7 : 0
+                    property real animLiftY: wsWrap.emblemLiftY
+                    property real animScale: wsWrap.emblemScale
+                    Behavior on animLiftY { enabled: !Config.reducedMotion; SpringAnimation { spring: 6.2; damping: 0.34 } }
+                    Behavior on animScale { enabled: !Config.reducedMotion; SpringAnimation { spring: 6.0; damping: 0.32 } }
+
+                    opacity: 1.0
                     width: baseW + titleW
                     height: 46
 
@@ -284,38 +295,6 @@ Item {
                         shadowY: 4
                         lift: wsWrap.elevated ? 2.5 : 0
 
-                        // HALF-ICON mode: app icon peeks cleanly from right half of chip!
-                        Item {
-                            visible: wsWrap.useHalfIcon && !wsWrap.expandingTitle
-                            anchors.right: parent.right
-                            anchors.rightMargin: 10
-                            anchors.top: parent.top
-                            anchors.bottom: parent.bottom
-                            width: 24
-                            clip: true
-
-                            IconImage {
-                                anchors.verticalCenter: parent.verticalCenter
-                                x: 6
-                                source: wsWrap.winIcon
-                                implicitSize: 22
-                                opacity: wsWrap.elevated ? 0.96 : 0.78
-                                Behavior on opacity { NumberAnimation { duration: 150 } }
-                            }
-
-                            Rectangle {
-                                anchors.left: parent.left
-                                anchors.top: parent.top
-                                anchors.bottom: parent.bottom
-                                width: 10
-                                gradient: Gradient {
-                                    orientation: Gradient.Horizontal
-                                    GradientStop { position: 0.0; color: wsWrap.urgent ? Theme.red : (wsWrap.isSpecial ? Theme.blue : Theme.ink) }
-                                    GradientStop { position: 1.0; color: "transparent" }
-                                }
-                            }
-                        }
-
                         // Active window title smoothly revealed when chip grows
                         Text {
                             id: titleTxt
@@ -344,36 +323,63 @@ Item {
                     // Full icon mode (pops cleanly above chip on active/hover!)
                     IconImage {
                         visible: wsWrap.useIconOnly
+                        z: 2
                         x: wsWrap.expandingTitle ? 12 : ((wsWrap.baseW - width) / 2 - wsBar.lift)
-                        y: wsWrap.elevated ? (wsBar.y - 4) : (wsBar.y + 4)
-                        scale: wsWrap.elevated ? 1.15 : 1.0
+                        y: wsBar.y + 4 + wsWrap.animLiftY
+                        scale: wsWrap.animScale
+                        transformOrigin: Item.Bottom
                         source: wsWrap.winIcon
-                        implicitSize: 20
-
-                        Behavior on y { enabled: !Config.reducedMotion; SpringAnimation { spring: 6.2; damping: 0.34 } }
-                        Behavior on scale { enabled: !Config.reducedMotion; SpringAnimation { spring: 6.0; damping: 0.32 } }
+                        implicitSize: 22
                     }
 
-                    // Small icon beside number (numberIcon mode)
+                    // HALF-ICON mode: true ~60% right half of the icon, sliced on its LEFT edge
+                    // right against the 3D cutout number so it looks like the number carved right
+                    // through it — AND lifts/scales upward locked together with the number!
+                    Item {
+                        id: halfIconSlice
+                        visible: wsWrap.useHalfIcon && !wsWrap.expandingTitle
+                        z: 2
+                        readonly property real iconSz: 28
+                        x: wsNum.x + wsNum.implicitWidth * 0.56
+                        y: wsBar.y - iconSz * 0.30 + wsWrap.animLiftY
+                        width: Math.round(iconSz * 0.68)
+                        height: iconSz
+                        clip: true
+                        scale: wsWrap.animScale
+                        transformOrigin: Item.BottomLeft
+                        opacity: wsWrap.elevated ? 1.0 : 0.88
+                        Behavior on opacity { NumberAnimation { duration: 140 } }
+
+                        IconImage {
+                            x: -Math.round(halfIconSlice.iconSz * 0.32)
+                            y: 0
+                            source: wsWrap.winIcon
+                            implicitSize: halfIconSlice.iconSz
+                        }
+                    }
+
+                    // Full icon beside number (numberIcon / BOTH mode) — lifts with the number!
                     IconImage {
                         visible: wsWrap.useNumIcon
+                        z: 2
                         x: wsWrap.baseW - 30 - (wsWrap.elevated ? wsBar.lift : 0)
-                        y: wsBar.y + 5
+                        y: wsBar.y + 3 + wsWrap.animLiftY
+                        scale: wsWrap.animScale
+                        transformOrigin: Item.Bottom
                         source: wsWrap.winIcon
-                        implicitSize: 18
-                        scale: wsWrap.elevated ? 1.08 : 1.0
-                        Behavior on scale { enabled: !Config.reducedMotion; SpringAnimation { spring: 6.0; damping: 0.32 } }
+                        implicitSize: 19
                     }
 
-                    // Popping 3D cutout workspace number (unclipped above the bar!)
+                    // Popping 3D cutout workspace number (z: 3 so it sits crisply OVER the sliced half-icon!)
                     CutoutText {
                         id: wsNum
                         visible: !wsWrap.useIconOnly
+                        z: 3
                         x: (wsWrap.useHalfIcon || wsWrap.useNumIcon || wsWrap.expandingTitle)
-                            ? (13 - wsBar.lift)
+                            ? (11 - wsBar.lift)
                             : ((wsWrap.baseW - implicitWidth) / 2 - wsBar.lift)
-                        y: wsWrap.elevated ? (wsBar.y - implicitHeight * 0.62) : (wsBar.y - implicitHeight * 0.40)
-                        scale: wsWrap.elevated ? 1.12 : 1.0
+                        y: (wsBar.y - implicitHeight * 0.40) + wsWrap.animLiftY
+                        scale: wsWrap.animScale
                         transformOrigin: Item.Bottom
                         text: wsWrap.label
                         color: wsWrap.elevated ? Theme.gold : Theme.white
@@ -386,9 +392,6 @@ Item {
                         shadowSteps: 2
                         font.family: Theme.logoFamily
                         font.pixelSize: 24
-
-                        Behavior on y { enabled: !Config.reducedMotion; SpringAnimation { spring: 6.2; damping: 0.34 } }
-                        Behavior on scale { enabled: !Config.reducedMotion; SpringAnimation { spring: 6.0; damping: 0.32 } }
                     }
 
                     MouseArea {
