@@ -7,7 +7,7 @@
   "description": "Default high-energy slanted 16-bit Sonic Mania desktop shell with top bar & expanding hub.",
   "barPosition": "top",
   "entry": "",
-  "theme": "../../theme/themes/mania-enhanced.json",
+  "theme": "../../../theme/themes/mania-enhanced.json",
   "preview": {
     "bg": "#161D3A",
     "surface": "#111730",
