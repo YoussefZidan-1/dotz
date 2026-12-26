@@ -120,27 +120,59 @@ Singleton {
         if (!scanProc.running) scanProc.running = true
     }
 
-    function setUiPlugin(id) {
-        const target = String(id || "mania")
-        Config.setValue("plugins.ui", target)
-        // If plugin ships its own dedicated color system, switch to it automatically!
-        for (let i = 0; i < uiPlugins.length; i++) {
-            if (uiPlugins[i].id === target && uiPlugins[i].theme) {
-                const fn = uiPlugins[i].theme.split("/").pop().replace(/\.json$/, "")
-                root._applyPluginTheme(uiPlugins[i].theme, fn)
-                break
-            }
+    function _resolveCatalogIdForPath(absPath) {
+        if (!absPath) return ""
+        const target = String(absPath)
+        const cat = Theme.catalog || []
+        for (let i = 0; i < cat.length; i++) {
+            if (cat[i] && cat[i].path && String(cat[i].path) === target) return String(cat[i].id || "")
         }
+        return ""
     }
 
-    function _applyPluginTheme(absPath, fallbackId) {
-        if (absPath && absPath.length > 0) {
-            Config.setValue("theme.active", "_plugin_")
-            Config.setValue("plugins.activeThemePath", absPath)
-        } else {
-            Config.setValue("plugins.activeThemePath", "")
-            if (fallbackId) Config.setValue("theme.active", fallbackId)
+    function setUiPlugin(id) {
+        const target = String(id || "mania")
+        // Close transient overlays from the previous skin so zero state leaks into the new skin!
+        ShellState.panel = ""
+        ShellState.launcherPrefix = ""
+        ShellState.osdVisible = false
+
+        const patch = { "plugins.ui": target, "plugins.activeThemePath": "" }
+        let matched = null
+        for (let i = 0; i < uiPlugins.length; i++) {
+            if (uiPlugins[i].id === target) { matched = uiPlugins[i]; break }
         }
+        if (matched && matched.theme) {
+            const catId = root._resolveCatalogIdForPath(matched.theme)
+            if (catId.length > 0) {
+                // Use real catalog theme ID so Settings -> Themes & ThemeSelector highlight accurately!
+                patch["theme.active"] = catId
+                patch["plugins.activeThemePath"] = ""
+            } else {
+                patch["theme.active"] = "_plugin_"
+                patch["plugins.activeThemePath"] = matched.theme
+            }
+        }
+        Config.setValues(patch)
+        if (ThemeEngine.enabled) ThemeEngine.applyNow(false)
+    }
+
+    function setColorPlugin(id) {
+        const cp = root.findColorPlugin(id)
+        if (!cp || !cp.theme) return
+        const catId = root._resolveCatalogIdForPath(cp.theme)
+        if (catId.length > 0) {
+            Config.setValues({
+                "theme.active": catId,
+                "plugins.activeThemePath": ""
+            })
+        } else {
+            Config.setValues({
+                "theme.active": "_plugin_",
+                "plugins.activeThemePath": cp.theme
+            })
+        }
+        if (ThemeEngine.enabled) ThemeEngine.applyNow(false)
     }
 
     function registerWidgetManifests() {

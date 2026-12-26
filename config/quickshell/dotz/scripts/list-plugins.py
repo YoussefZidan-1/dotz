@@ -28,8 +28,8 @@ def load_manifest(path, kind, folder_id, source):
         return None
     entry_rel = str(d.get("entry") or "").strip()
     theme_rel = str(d.get("theme") or "").strip()
-    entry_abs = os.path.join(base_dir, entry_rel) if entry_rel else ""
-    theme_abs = os.path.join(base_dir, theme_rel) if theme_rel else ""
+    entry_abs = os.path.normpath(os.path.join(base_dir, entry_rel)) if entry_rel else ""
+    theme_abs = os.path.normpath(os.path.join(base_dir, theme_rel)) if theme_rel else ""
     return {
         "id": pid,
         "kind": kind,

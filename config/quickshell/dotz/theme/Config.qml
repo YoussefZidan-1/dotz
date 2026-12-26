@@ -57,17 +57,29 @@ Singleton {
     }
 
     function setValue(path, val) {
+        const patch = ({})
+        patch[path] = val
+        root.setValues(patch)
+    }
+
+    // Atomic multi-key config update: ONE overrides swap, ONE JSON write,
+    // ZERO intermediate frame mixing an old UI skin with a new color theme!
+    function setValues(patch) {
+        if (!patch || typeof patch !== "object") return
         const next = JSON.parse(JSON.stringify(root.overrides || ({})))
-        const keys = path.split(".")
-        let cur = next
-        for (let i = 0; i < keys.length - 1; i++) {
-            const k = keys[i]
-            if (!cur[k] || typeof cur[k] !== "object") cur[k] = ({})
-            cur = cur[k]
+        for (const path in patch) {
+            const val = patch[path]
+            const keys = String(path).split(".")
+            let cur = next
+            for (let i = 0; i < keys.length - 1; i++) {
+                const k = keys[i]
+                if (!cur[k] || typeof cur[k] !== "object") cur[k] = ({})
+                cur = cur[k]
+            }
+            cur[keys[keys.length - 1]] = val
         }
-        cur[keys[keys.length - 1]] = val
-        // Selecting a normal color theme explicitly clears any plugin-bundled theme override
-        if (path === "theme.active" && val !== "_plugin_") {
+        // Selecting any real color theme explicitly clears any stale plugin-bundled theme override
+        if (patch.hasOwnProperty("theme.active") && patch["theme.active"] !== "_plugin_" && !patch.hasOwnProperty("plugins.activeThemePath")) {
             if (!next.plugins || typeof next.plugins !== "object") next.plugins = ({})
             next.plugins.activeThemePath = ""
         }

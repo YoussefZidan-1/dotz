@@ -276,11 +276,8 @@ Item {
                             text: modelData.name
                             popOut: false; quiet: true; fontSize: 10; barHeight: 24; minWidth: 110; slant: 5; shadowSize: 1
                             onClicked: {
-                                if (modelData.theme) {
-                                    Config.setValue("theme.active", "_plugin_")
-                                    Config.setValue("plugins.activeThemePath", modelData.theme)
-                                    tabRoot.host.flashSaved()
-                                }
+                                PluginManager.setColorPlugin(modelData.id)
+                                tabRoot.host.flashSaved()
                             }
                         }
                     }
