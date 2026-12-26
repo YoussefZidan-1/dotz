@@ -57,13 +57,24 @@ Singleton {
         }
     }
 
-    // Pipe copied text to wl-copy via env->stdin so secrets never appear in /proc/<pid>/cmdline.
+    // Pipe copied text directly to wl-copy via Process stdin so secrets never appear
+    // in /proc/<pid>/cmdline or /proc/<pid>/environ and large copies never hit E2BIG.
     Process {
         id: copyProc
         property string pendingText: ""
-        environment: ({ DOTZ_CLIP_TEXT: pendingText })
-        command: ["sh", "-c", "printf '%s' \"$DOTZ_CLIP_TEXT\" | exec wl-copy"]
-        onExited: { copyProc.pendingText = "" }
+        stdinEnabled: false
+        command: ["wl-copy"]
+        onStarted: {
+            if (copyProc.pendingText.length > 0) {
+                copyProc.write(copyProc.pendingText)
+                copyProc.pendingText = ""
+            }
+            copyProc.stdinEnabled = false
+        }
+        onExited: {
+            copyProc.pendingText = ""
+            copyProc.stdinEnabled = false
+        }
     }
 
     Timer {
@@ -247,7 +258,6 @@ Singleton {
         }
         try {
             storeFile.setText(JSON.stringify({ nextId: root.nextId, items: items }, null, 2))
-            Quickshell.execDetached(["chmod", "600", root.storePath])
         } catch (e) {
             console.warn("dotz: failed saving clipboard.json:", e)
         }
@@ -498,6 +508,7 @@ Singleton {
         root.lastText = s
         if (copyProc.running) copyProc.running = false
         copyProc.pendingText = s
+        copyProc.stdinEnabled = true
         copyProc.running = true
         if (isSecret) {
             root._lastSecretCopied = s
