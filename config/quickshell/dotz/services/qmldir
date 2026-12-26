@@ -16,3 +16,4 @@ singleton Depth 1.0 Depth.qml
 singleton ThemeEngine 1.0 ThemeEngine.qml
 singleton Network 1.0 Network.qml
 singleton PluginManager 1.0 PluginManager.qml
+singleton SpotlightEngine 1.0 SpotlightEngine.qml
