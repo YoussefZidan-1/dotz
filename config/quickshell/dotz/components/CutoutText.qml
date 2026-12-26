@@ -36,9 +36,9 @@ Item {
     readonly property real boxW: elided ? Math.max(0, width - pad * 2 - extraX) : face.implicitWidth
     readonly property real boxH: face.implicitHeight
 
-    // 1) Outer outline around the deepest shadow step (only on big headers outline >= 3.0 to save ~40% nodes!)
+    // 1) Outer outline around the deepest shadow step (Mania only!)
     Repeater {
-        model: (root.outlineWidth >= 3.0 && root.shadowSteps > 1 && (root.shadowX !== 0 || root.shadowY !== 0)) ? 4 : 0
+        model: (!Theme.isPixelSkin && root.outlineWidth >= 3.0 && root.shadowSteps > 1 && (root.shadowX !== 0 || root.shadowY !== 0)) ? 4 : 0
         Text {
             required property int index
             readonly property real angle: index * Math.PI / 2 + Math.PI / 4
@@ -56,9 +56,9 @@ Item {
         }
     }
 
-    // 2) Stepped hard 3D shadow extrusion
+    // 2) Stepped hard 3D shadow extrusion (1px classic drop shadow on pixel skin)
     Repeater {
-        model: (root.shadowX !== 0 || root.shadowY !== 0) ? Math.max(1, root.shadowSteps) : 0
+        model: (!Theme.isPixelSkin && (root.shadowX !== 0 || root.shadowY !== 0)) ? Math.max(1, root.shadowSteps) : 0
         Text {
             required property int index
             readonly property real t: (index + 1) / Math.max(1, root.shadowSteps)
@@ -81,7 +81,7 @@ Item {
     //     1-node native Text.Outline on tiny labels < 2.0px — looks identical, ~55% fewer nodes!)
     Repeater {
         id: faceOutline
-        readonly property int nOffsets: root.outlineWidth >= 2.8 ? 8 : (root.outlineWidth >= 2.0 ? 4 : 0)
+        readonly property int nOffsets: Theme.isPixelSkin ? 0 : (root.outlineWidth >= 2.8 ? 8 : (root.outlineWidth >= 2.0 ? 4 : 0))
         model: nOffsets
         Text {
             required property int index
@@ -109,8 +109,8 @@ Item {
         height: root.boxH
         text: root.displayText
         color: root.color
-        style: (root.outlineWidth > 0 && root.outlineWidth < 2.0) ? Text.Outline : Text.Normal
-        styleColor: root.outlineColor
+        style: Theme.isPixelSkin ? Text.Raised : ((root.outlineWidth > 0 && root.outlineWidth < 2.0) ? Text.Outline : Text.Normal)
+        styleColor: Theme.isPixelSkin ? "#3F3F3F" : root.outlineColor
         elide: root.elide
         horizontalAlignment: root.horizontalAlignment
         verticalAlignment: root.verticalAlignment
@@ -119,7 +119,7 @@ Item {
 
     // 5) Optional lower-half orange/warm band (lazy-loaded so untinted labels skip clip + duplicate Text)
     Loader {
-        active: root.hasBottomTint
+        active: root.hasBottomTint && !Theme.isPixelSkin
         x: root.pad
         y: root.pad + root.boxH * 0.56
         width: root.boxW

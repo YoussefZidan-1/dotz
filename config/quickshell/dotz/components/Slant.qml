@@ -24,15 +24,15 @@ Item {
     property real padBottom: 0
     default property alias content: contentItem.data
 
-    readonly property real s: Math.min(slant, Math.max(0, width * 0.45))
+    readonly property real s: Theme.isPixelSkin ? 0 : Math.min(slant, Math.max(0, width * 0.45))
 
     Behavior on lift {
         NumberAnimation { duration: 95; easing.type: Easing.OutCubic }
     }
 
-    // Parallel offset under-bar (e.g. crimson #C80800 tucked under bottom-right/bottom)
+    // Parallel offset under-bar (Mania only — disabled cleanly on pixel/flat skins!)
     Shape {
-        visible: root.shadowVisible
+        visible: root.shadowVisible && !Theme.isPixelSkin
         width: root.width + Math.abs(root.shadowX)
         height: root.height + Math.abs(root.shadowY)
         ShapePath {
@@ -47,8 +47,23 @@ Item {
         }
     }
 
-    // Main right-leaning slanted face (/)
+    // Authentic beveled Minecraft rectangle when pixel skin is active!
+    Rectangle {
+        visible: Theme.isPixelSkin
+        width: root.width
+        height: root.height
+        color: root.fill
+        border.color: "#1E1E1E"
+        border.width: 2
+        Rectangle { x: 2; y: 2; width: Math.max(0, parent.width - 4); height: 2; color: "#FFFFFF"; opacity: 0.75 }
+        Rectangle { x: 2; y: 2; width: 2; height: Math.max(0, parent.height - 4); color: "#FFFFFF"; opacity: 0.75 }
+        Rectangle { x: 2; y: Math.max(2, parent.height - 4); width: Math.max(0, parent.width - 4); height: 2; color: "#555555"; opacity: 0.8 }
+        Rectangle { x: Math.max(2, parent.width - 4); y: 2; width: 2; height: Math.max(0, parent.height - 4); color: "#555555"; opacity: 0.8 }
+    }
+
+    // Main right-leaning slanted face (/) — Mania skin
     Shape {
+        visible: !Theme.isPixelSkin
         x: -root.lift
         y: -root.lift
         width: root.width

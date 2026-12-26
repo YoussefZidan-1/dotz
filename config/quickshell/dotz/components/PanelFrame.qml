@@ -41,9 +41,9 @@ Item {
         NumberAnimation { target: root; property: "ringPulse"; to: 1.0; duration: 300; easing.type: Easing.OutCubic }
     }
 
-    // Hard flat offset shadow (hidden when parent draws its own independent trailing layer)
+    // Hard flat offset shadow (Mania only — hidden on pixel/flat skins!)
     Rectangle {
-        visible: root.showShadow
+        visible: root.showShadow && !Theme.isPixelSkin
         x: root.shadowSize + root.shadowSlideX
         y: root.shadowSize + root.shadowSlideY
         width: root.width
@@ -53,15 +53,21 @@ Item {
         transformOrigin: Item.Center
     }
 
-    // Main canvas with pure GPU vector Mania rings
+    // Main canvas with pure GPU vector Mania rings (or beveled stone panel in pixel skin!)
     Rectangle {
         id: face
         width: root.width
         height: root.height
         color: root.fill
-        border.color: Theme.ink
-        border.width: root.showTopBorder ? root.borderWidth : 0
+        border.color: Theme.isPixelSkin ? "#1E1E1E" : Theme.ink
+        border.width: root.showTopBorder ? (Theme.isPixelSkin ? 2 : root.borderWidth) : 0
         clip: true
+
+        // Authentic Minecraft Classic outer bevel when pixel skin is active!
+        Rectangle { visible: Theme.isPixelSkin; z: 45; x: 2; y: 2; width: Math.max(0, parent.width - 4); height: 2; color: "#FFFFFF" }
+        Rectangle { visible: Theme.isPixelSkin; z: 45; x: 2; y: 2; width: 2; height: Math.max(0, parent.height - 4); color: "#FFFFFF" }
+        Rectangle { visible: Theme.isPixelSkin; z: 45; x: 2; y: Math.max(2, parent.height - 4); width: Math.max(0, parent.width - 4); height: 2; color: "#555555" }
+        Rectangle { visible: Theme.isPixelSkin; z: 45; x: Math.max(2, parent.width - 4); y: 2; width: 2; height: Math.max(0, parent.height - 4); color: "#555555" }
 
         Behavior on color {
             enabled: !Config.reducedMotion
@@ -88,7 +94,7 @@ Item {
         // 1) Rotating outer slate-blue ring with 4 notches & 2 orbiting nodes (pure GPU Rectangles!)
         Item {
             id: outerRing
-            visible: root.showRings && root.animActive
+            visible: root.showRings && root.animActive && !Theme.isPixelSkin
             scale: root.ringPulse
             readonly property real d: Math.max(100, root.minDim * 0.88)
             readonly property real lw: Math.max(10, Math.round(d * 0.026))
@@ -165,7 +171,7 @@ Item {
         // 2) Counter-rotating secondary lower slate-blue ring (pure GPU!)
         Item {
             id: lowerRing
-            visible: root.showRings && root.animActive
+            visible: root.showRings && root.animActive && !Theme.isPixelSkin
             readonly property real d: Math.max(80, root.minDim * 0.46)
             readonly property real lw: Math.max(8, Math.round(d * 0.042))
             width: d
@@ -201,7 +207,7 @@ Item {
         // 3) Counter-rotating inner amber segmented ring (single pure GPU Shape!)
         Item {
             id: innerRing
-            visible: root.showRings && root.animActive
+            visible: root.showRings && root.animActive && !Theme.isPixelSkin
             scale: 2.0 - root.ringPulse
             readonly property real d: Math.max(80, root.minDim * 0.62)
             readonly property real r: d * 0.43
@@ -247,7 +253,7 @@ Item {
 
         // 4) Gently breathing amber-orange accent disc on the right
         Rectangle {
-            visible: root.showRings && root.animActive
+            visible: root.showRings && root.animActive && !Theme.isPixelSkin
             readonly property real d: Math.max(60, root.minDim * 0.30)
             width: d
             height: d

@@ -36,50 +36,53 @@ Item {
     readonly property bool elevated: active || hovered
     readonly property bool showUnderbar: elevated || accent || danger
 
-    readonly property color faceColor: danger ? Theme.red : Theme.ink
+    readonly property bool isPixel: Theme.isPixelSkin
+    readonly property color faceColor: isPixel
+        ? (hovered && !danger ? "#6B74B8" : (danger ? "#A82626" : (active || accent ? "#9E9E9E" : "#C6C6C6")))
+        : (danger ? Theme.red : Theme.ink)
     readonly property color underColor: danger ? Theme.ink : Theme.crimson
-    readonly property color fgColor: (accent && !danger) ? Theme.gold : Theme.white
+    readonly property color fgColor: isPixel
+        ? ((hovered || danger) ? "#FFFFFF" : "#3F3F3F")
+        : ((accent && !danger) ? Theme.gold : Theme.white)
 
     readonly property real effectiveBarH: barHeight
-    implicitWidth: Math.max(minWidth, row.implicitWidth + hPadding * 2 + slant * 1.15)
-    implicitHeight: Math.max(minHeight, effectiveBarH + (popOut ? popRoom : 4))
+    implicitWidth: Math.max(minWidth, row.implicitWidth + hPadding * 2 + (isPixel ? 6 : slant * 1.15))
+    implicitHeight: Math.max(minHeight, effectiveBarH + (popOut && !isPixel ? popRoom : 4))
     opacity: enabled ? 1 : 0.45
     z: elevated ? 5 : 0
 
     readonly property bool isDarkCanvas: Theme.isDark
 
-    // Solid black slanted bar anchored to the bottom so the text breaks out ABOVE it
+    // Solid black slanted bar (or authentic beveled Minecraft button!)
     Slant {
         id: bar
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         height: root.effectiveBarH
-        slant: root.slant
+        slant: root.isPixel ? 0 : root.slant
         fill: root.faceColor
-        borderColor: root.elevated ? Theme.gold : (root.isDarkCanvas ? Qt.alpha(Theme.muted, 0.38) : Theme.ink)
-        borderWidth: (root.isDarkCanvas || root.elevated) ? 1.5 : 0
-        shadowVisible: root.showUnderbar
+        borderColor: root.isPixel ? "#1E1E1E" : (root.elevated ? Theme.gold : (root.isDarkCanvas ? Qt.alpha(Theme.muted, 0.38) : Theme.ink))
+        borderWidth: root.isPixel ? 2 : ((root.isDarkCanvas || root.elevated) ? 1.5 : 0)
+        shadowVisible: root.showUnderbar && !root.isPixel
         shadowColor: root.underColor
         shadowX: root.shadowSize
         shadowY: root.shadowSize
-        lift: root.held ? -2 : (root.elevated ? 3 : 0)
+        lift: root.isPixel ? 0 : (root.held ? -2 : (root.elevated ? 3 : 0))
     }
 
-    // 3D cutout text positioned relative to the bar's top edge!
-    // At rest: ~42% of the letters break outside the top edge.
-    // When selected/hovered: springs noticeably HIGHER (~66% out) + slight scale pop!
+    // 3D cutout text (or crisp flat Minecraft label!)
     Row {
         id: row
-        readonly property real restY: bar.y - (root.popOut ? implicitHeight * 0.42 : (implicitHeight - bar.height) / 2)
-        readonly property real liftY: bar.y - (root.popOut ? implicitHeight * 0.66 : (implicitHeight - bar.height) / 2 + 2)
-        readonly property real targetY: root.held ? (restY + 2) : (root.elevated ? liftY : restY)
+        readonly property real restY: (root.popOut && !root.isPixel) ? (bar.y - implicitHeight * 0.42) : (bar.y + (bar.height - implicitHeight) / 2)
+        readonly property real liftY: (root.popOut && !root.isPixel) ? (bar.y - implicitHeight * 0.66) : (bar.y + (bar.height - implicitHeight) / 2)
+        readonly property real targetY: root.held ? (restY + 1) : (root.elevated ? liftY : restY)
 
         anchors.horizontalCenter: parent.horizontalCenter
-        anchors.horizontalCenterOffset: -bar.lift
+        anchors.horizontalCenterOffset: root.isPixel ? 0 : -bar.lift
         y: targetY
         spacing: 8
-        scale: root.held ? 0.96 : (root.elevated ? 1.07 : 1.0)
+        scale: root.isPixel ? 1.0 : (root.held ? 0.96 : (root.elevated ? 1.07 : 1.0))
         transformOrigin: Item.Bottom
 
         Behavior on y {
