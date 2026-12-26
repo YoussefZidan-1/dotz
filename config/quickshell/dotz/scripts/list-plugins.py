@@ -45,6 +45,7 @@ def load_manifest(path, kind, folder_id, source):
         "preview": d.get("preview") if isinstance(d.get("preview"), dict) else {},
         "capabilities": d.get("capabilities") if isinstance(d.get("capabilities"), dict) else {},
         "inspectorSections": d.get("inspectorSections") if isinstance(d.get("inspectorSections"), list) else [],
+        "settings": d.get("settings") if isinstance(d.get("settings"), list) else [],
     }
 
 

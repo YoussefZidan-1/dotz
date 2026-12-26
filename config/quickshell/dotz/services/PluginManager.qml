@@ -83,6 +83,15 @@ Singleton {
         return null
     }
 
+    // Declarative per-plugin settings stored cleanly under config.json -> plugins.settings.<id>.<key>
+    function getSetting(pluginId, key, fallback) {
+        return Config.get("plugins.settings." + String(pluginId) + "." + String(key), fallback)
+    }
+
+    function setSetting(pluginId, key, value) {
+        Config.setValue("plugins.settings." + String(pluginId) + "." + String(key), value)
+    }
+
     Process {
         id: scanProc
         command: ["python3", root.scanScript, root.builtinRoot, root.userRoot]
