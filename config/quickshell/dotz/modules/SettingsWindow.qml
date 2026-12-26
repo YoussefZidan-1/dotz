@@ -647,6 +647,12 @@ FloatingWindow {
                     Loader {
                         width: contentCol.width
                         visible: active
+                        active: ShellState.settingsSection === "plugins"
+                        sourceComponent: PluginsTab { host: win }
+                    }
+                    Loader {
+                        width: contentCol.width
+                        visible: active
                         active: ShellState.settingsSection === "appearance"
                         sourceComponent: AppearanceTab { host: win }
                     }
