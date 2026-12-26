@@ -1,0 +1,137 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DOTZ_DIR="$(dirname "$SCRIPT_DIR")"
+FAIL=0
+
+step() { printf "\n\033[1;34m==> %s\033[0m\n" "$1"; }
+ok()   { printf "\033[1;32m  ✓ %s\033[0m\n" "$1"; }
+err()  { printf "\033[1;31m  ✗ %s\033[0m\n" "$1"; FAIL=1; }
+
+# 1. Strict C11 builds
+step "C11 strict compile checks"
+if gcc -std=c11 -O2 -Wall -Wextra -Werror -Wpedantic -D_POSIX_C_SOURCE=200809L \
+    -o /tmp/dotz-check-probe "$DOTZ_DIR/scripts/taskmgr-probe/taskmgr-probe.c"; then
+    rm -f /tmp/dotz-check-probe
+    ok "taskmgr-probe.c (-Wall -Wextra -Werror -Wpedantic)"
+else
+    err "taskmgr-probe.c failed strict compile"
+fi
+
+if gcc -std=c11 -O2 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L \
+    -o /tmp/dotz-check-theme "$DOTZ_DIR/scripts/theme-engine/dotz-theme.c" -lm -lpng -ljpeg; then
+    rm -f /tmp/dotz-check-theme
+    ok "dotz-theme.c (-Wall -Wextra -Werror)"
+else
+    err "dotz-theme.c failed strict compile"
+fi
+
+# 2. JSON validation across all manifests & palettes
+step "JSON manifest & theme validation"
+python3 - "$DOTZ_DIR" <<'PY' || FAIL=1
+import glob, json, os, sys
+root = sys.argv[1]
+patterns = [
+    os.path.join(root, "theme", "themes", "*.json"),
+    os.path.join(root, "plugins", "**", "*.json"),
+]
+files = sorted(set(p for pat in patterns for p in glob.glob(pat, recursive=True)))
+for f in files:
+    with open(f, "r", encoding="utf-8") as fh:
+        json.load(fh)
+print(f"  ✓ Validated {len(files)} JSON files")
+PY
+
+# 3. Pure-JS utility unit tests via Node.js
+step "JS utility unit tests"
+if command -v node >/dev/null 2>&1; then
+    node - "$DOTZ_DIR/utils" <<'JS' || FAIL=1
+const assert = require("assert");
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+const utilsDir = process.argv[2];
+
+function loadPragmaLib(file) {
+    const src = fs.readFileSync(path.join(utilsDir, file), "utf8").replace(/^\.pragma library\s*/m, "");
+    const ctx = vm.createContext({ console, Math, Date, Number, String, Array, Object, RegExp, JSON, isFinite, isNaN, parseInt, parseFloat, escape, unescape, encodeURIComponent, decodeURIComponent });
+    vm.runInContext(src, ctx, { filename: file });
+    return ctx;
+}
+
+// math.js
+const m = loadPragmaLib("math.js");
+assert.strictEqual(m.evalMath("2 + 3 * 4"), "14");
+assert.strictEqual(m.evalMath("15% of 240"), "36");
+assert.strictEqual(m.evalMath("sqrt(144)"), "12");
+assert.strictEqual(m.evalMath("0xff"), "255");
+assert.strictEqual(m.evalMath("1 / 0"), null);
+assert.strictEqual(m.looksLikeMath("hello"), false);
+assert.strictEqual(m.looksLikeMath("2*(3+4)"), true);
+
+// fuzzy.js
+const f = loadPragmaLib("fuzzy.js");
+const toks = f.tokenize("firefox web browser");
+assert(f.scoreAll(["ff"], "firefox web browser", toks) > 0 || f.scoreAll(["firefx"], "firefox web browser", toks) > 0);
+assert.strictEqual(f.scoreAll(["zzzzzz"], "firefox", f.tokenize("firefox")), 0);
+
+// crypto.js
+const c = loadPragmaLib("crypto.js");
+assert.strictEqual(c.sha256("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+assert.strictEqual(c.randomSalt(""), ""); // NEVER falls back to Math.random()!
+assert.strictEqual(c.randomSalt("0123456789abcdef0123456789abcdef").length, 32);
+const key = c.stretchKey("pw123", "0123456789abcdef0123456789abcdef", 100);
+const enc = c.encryptText("top secret", key, "abcdef0123456789abcdef0123456789");
+assert.strictEqual(c.decryptText(enc.cipherHex, key, "abcdef0123456789abcdef0123456789", enc.macHex), "top secret");
+assert.strictEqual(c.decryptText(enc.cipherHex, key, "abcdef0123456789abcdef0123456789", "badmac"), null);
+
+// barWidgets.js
+const bw = loadPragmaLib("barWidgets.js");
+assert.strictEqual(bw.mediaClickAction(true, false), "soundTest");
+assert.strictEqual(bw.mediaClickAction(false, true), "toggle");
+assert.strictEqual(bw.mediaClickAction(false, false), "popup");
+assert.strictEqual(JSON.stringify(bw.workspaceFlags("icon", "file:///a.png")), JSON.stringify({ showIcon: true, showNum: false }));
+assert.strictEqual(JSON.stringify(bw.workspaceFlags("halfIcon", "file:///a.png")), JSON.stringify({ showIcon: true, showNum: true }));
+assert.strictEqual(JSON.stringify(bw.workspaceFlags("icon", "")), JSON.stringify({ showIcon: false, showNum: true }));
+
+// chromeContract.js
+const cc = loadPragmaLib("chromeContract.js");
+assert.strictEqual(cc.resolve({ chrome: { style: "pixel", slant: 0 } }).style, "pixel");
+assert.strictEqual(cc.resolve({}).style, "mania");
+
+console.log("  ✓ math.js, fuzzy.js, crypto.js, barWidgets.js, chromeContract.js passed");
+JS
+else
+    echo "  ! node not found — skipping JS unit tests"
+fi
+
+# 4. qmllint sweep
+step "qmllint sweep"
+if command -v qmllint >/dev/null 2>&1; then
+    if qmllint \
+        "$DOTZ_DIR"/services/*.qml \
+        "$DOTZ_DIR"/theme/*.qml \
+        "$DOTZ_DIR"/components/*.qml \
+        "$DOTZ_DIR"/plugins/ui/*/*.qml \
+        "$DOTZ_DIR"/plugins/ui/*/components/*.qml \
+        "$DOTZ_DIR"/modules/Bar.qml \
+        "$DOTZ_DIR"/modules/bar/*.qml \
+        "$DOTZ_DIR"/modules/Launcher.qml \
+        "$DOTZ_DIR"/modules/DepthWallpaper.qml \
+        "$DOTZ_DIR"/modules/settings/*.qml; then
+        ok "qmllint clean (0 warnings/errors)"
+    else
+        err "qmllint reported issues"
+    fi
+else
+    echo "  ! qmllint not found — skipping QML lint"
+fi
+
+printf "\n"
+if [ "$FAIL" -eq 0 ]; then
+    printf "\033[1;32mALL CHECKS PASSED!\033[0m\n"
+else
+    printf "\033[1;31mSOME CHECKS FAILED!\033[0m\n"
+fi
+exit "$FAIL"
