@@ -416,7 +416,7 @@ PanelWindow {
                 sourceSize.width: win.physW
                 sourceSize.height: win.physH
                 asynchronous: true
-                cache: true
+                cache: false
                 smooth: true
                 visible: status === Image.Ready
             }

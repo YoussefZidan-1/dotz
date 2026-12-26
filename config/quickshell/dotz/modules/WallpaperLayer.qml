@@ -4,7 +4,9 @@ import Quickshell.Wayland
 import qs.services
 
 // Lightweight native wallpaper layer used ONLY when 3-layer Depth mode is OFF.
-// Replaces external `awww-daemon` with zero extra daemon overhead and silky crossfade!
+// Replaces external `awww-daemon`, clamps decoded texture to screen resolution
+// (`sourceSize`), disables duplicate image cache, and releases the old crossfade
+// texture immediately once the 480ms transition finishes!
 PanelWindow {
     id: wpLayer
     required property ShellScreen modelData
@@ -16,6 +18,10 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Background
     WlrLayershell.namespace: "dotz-wallpaper"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+    readonly property real dpr: (modelData && modelData.devicePixelRatio > 0) ? modelData.devicePixelRatio : 1.0
+    readonly property int physW: Math.max(1, Math.round(wpLayer.width * wpLayer.dpr))
+    readonly property int physH: Math.max(1, Math.round(wpLayer.height * wpLayer.dpr))
 
     function encodeFilePath(p) {
         if (!p) return ""
@@ -36,9 +42,20 @@ PanelWindow {
         } else if (showA) {
             srcB = targetUrl
             showA = false
+            dropOldTimer.restart()
         } else {
             srcA = targetUrl
             showA = true
+            dropOldTimer.restart()
+        }
+    }
+
+    Timer {
+        id: dropOldTimer
+        interval: 520
+        onTriggered: {
+            if (wpLayer.showA) wpLayer.srcB = ""
+            else wpLayer.srcA = ""
         }
     }
 
@@ -50,9 +67,11 @@ PanelWindow {
     Image {
         anchors.fill: parent
         source: wpLayer.srcA
+        sourceSize.width: wpLayer.physW
+        sourceSize.height: wpLayer.physH
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
-        cache: true
+        cache: false
         opacity: wpLayer.showA ? 1.0 : 0.0
         Behavior on opacity { NumberAnimation { duration: 480; easing.type: Easing.OutCubic } }
     }
@@ -60,9 +79,11 @@ PanelWindow {
     Image {
         anchors.fill: parent
         source: wpLayer.srcB
+        sourceSize.width: wpLayer.physW
+        sourceSize.height: wpLayer.physH
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
-        cache: true
+        cache: false
         opacity: wpLayer.showA ? 0.0 : 1.0
         Behavior on opacity { NumberAnimation { duration: 480; easing.type: Easing.OutCubic } }
     }

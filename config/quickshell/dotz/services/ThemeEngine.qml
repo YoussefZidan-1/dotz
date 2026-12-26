@@ -583,6 +583,12 @@ Singleton {
         }
     }
 
+    function releasePreviewCaches() {
+        root.cursorPreviews = ({})
+        root.iconPreviews = ({})
+        root.cursorStrip = ({})
+    }
+
     function refreshDiscovery() {
         if (!curProc.running) curProc.running = true
         if (!curPrevProc.running) curPrevProc.running = true

@@ -95,25 +95,22 @@ Singleton {
         locked = false
     }
 
-    readonly property string launchScript: Qt.resolvedUrl("../scripts/launch-app.sh").toString().replace(/^file:\/\//, "")
-
     function openSettings(section) {
         if (locked) return
         if (section) settingsSection = String(section)
         panel = ""
-        Quickshell.execDetached([root.launchScript, "settings", settingsSection])
+        settingsOpen = true
     }
 
     function toggleSettings() {
         if (locked) return
-        panel = ""
-        Quickshell.execDetached([root.launchScript, "settings", settingsSection])
+        if (settingsOpen) settingsOpen = false
+        else openSettings(settingsSection)
     }
 
     function toggleTaskManager() {
         if (locked) return
-        panel = ""
-        Quickshell.execDetached([root.launchScript, "taskmanager"])
+        TaskMgr.toggleWindow()
     }
 
     function togglePanel(name) {

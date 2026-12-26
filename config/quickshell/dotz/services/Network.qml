@@ -38,7 +38,7 @@ Singleton {
 
     // ---------- Light periodic status probe (0 heavy scans while idle!) ----------
     Timer {
-        interval: root.activePanel ? 4000 : 10000
+        interval: root.activePanel ? 4000 : 25000
         repeat: true
         running: true
         triggeredOnStart: true
@@ -47,8 +47,10 @@ Singleton {
 
     function refreshStatus() {
         if (!statusProc.running) statusProc.running = true
-        if (!btStatusProc.running) btStatusProc.running = true
-        if (!miscProc.running) miscProc.running = true
+        if (root.activePanel) {
+            if (!btStatusProc.running) btStatusProc.running = true
+            if (!miscProc.running) miscProc.running = true
+        }
     }
 
     function refreshAll() {
@@ -207,13 +209,15 @@ Singleton {
         command: [
             "sh", "-c",
             "command -v bluetoothctl >/dev/null 2>&1 || { echo 'NO_BT'; exit 0; }; " +
-            "bluetoothctl show 2>/dev/null | awk '/Powered:/{print \"PWR:\"$2; exit}'; " +
-            "echo \"CONN:$(bluetoothctl devices Connected 2>/dev/null | wc -l)\""
+            "systemctl is-active -q bluetooth 2>/dev/null || { echo 'BT_DOWN'; exit 0; }; " +
+            "timeout 2 bluetoothctl show 2>/dev/null | awk '/Powered:/{print \"PWR:\"$2; exit}'; " +
+            "echo \"CONN:$(timeout 2 bluetoothctl devices Connected 2>/dev/null | wc -l)\""
         ]
         stdout: StdioCollector {
             onStreamFinished: {
                 const raw = (this.text || "").trim()
-                if (!raw || raw === "NO_BT") { root.btAvailable = false; return }
+                if (!raw || raw === "NO_BT") { root.btAvailable = false; root.btEnabled = false; root.btConnectedCount = 0; return }
+                if (raw === "BT_DOWN") { root.btAvailable = true; root.btEnabled = false; root.btConnectedCount = 0; return }
                 let hasPwr = false, on = false, cc = 0
                 raw.split("\n").forEach(l => {
                     if (l.startsWith("PWR:")) { hasPwr = true; on = (l.substr(4).trim() === "yes") }
@@ -231,9 +235,10 @@ Singleton {
         command: [
             "sh", "-c",
             "command -v bluetoothctl >/dev/null 2>&1 || exit 0; " +
-            "bluetoothctl devices Connected 2>/dev/null | sed 's/^Device /C|/'; " +
-            "bluetoothctl devices Paired 2>/dev/null | sed 's/^Device /P|/'; " +
-            "bluetoothctl devices 2>/dev/null | sed 's/^Device /A|/'"
+            "systemctl is-active -q bluetooth 2>/dev/null || exit 0; " +
+            "timeout 2 bluetoothctl devices Connected 2>/dev/null | sed 's/^Device /C|/'; " +
+            "timeout 2 bluetoothctl devices Paired 2>/dev/null | sed 's/^Device /P|/'; " +
+            "timeout 2 bluetoothctl devices 2>/dev/null | sed 's/^Device /A|/'"
         ]
         stdout: StdioCollector {
             onStreamFinished: {

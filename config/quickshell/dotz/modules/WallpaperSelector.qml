@@ -402,7 +402,7 @@ PanelWindow {
                                 anchors.fill: parent; anchors.margins: 2
                                 source: "file://" + cell.modelData
                                 fillMode: Image.PreserveAspectCrop
-                                asynchronous: true; cache: true
+                                asynchronous: true; cache: false
                                 sourceSize.width: 480; sourceSize.height: 270
                             }
 

@@ -204,7 +204,12 @@ ShellRoot {
     Connections {
         target: ShellState
         function onLockedChanged() { if (!ShellState.locked) idleGcTimer.restart() }
-        function onSettingsOpenChanged() { if (!ShellState.settingsOpen) idleGcTimer.restart() }
+        function onSettingsOpenChanged() {
+            if (!ShellState.settingsOpen) {
+                ThemeEngine.releasePreviewCaches()
+                idleGcTimer.restart()
+            }
+        }
         function onWallpaperPickerOpenChanged() {
             if (ShellState.wallpaperPickerOpen) { wpPickerUnload.stop(); root.holdWallpaperPicker = true }
             else { wpPickerUnload.restart(); idleGcTimer.restart() }
@@ -260,7 +265,17 @@ ShellRoot {
         active: ShellState.locked
         LockScreen {}
     }
-    // Settings & Task Manager run as TRUE standalone processes (0 bytes in main shell!)
+    // Single-process aggressive LazyLoader: 0 QML/GPU memory when closed,
+    // 0 duplicated Qt6/LLVM/Gallium/codec overhead when opened (~150+ MB saved!),
+    // plus preview-cache trim + deferred V4 gc() returning pages to jemalloc.
+    LazyLoader {
+        active: TaskMgr.open
+        TaskManager {}
+    }
+    LazyLoader {
+        active: ShellState.settingsOpen
+        SettingsWindow {}
+    }
     LazyLoader {
         active: ShellState.wallpaperPickerOpen || root.holdWallpaperPicker
         WallpaperSelector { shown: ShellState.wallpaperPickerOpen }
