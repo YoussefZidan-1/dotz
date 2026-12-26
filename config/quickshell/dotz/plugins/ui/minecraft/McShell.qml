@@ -6,6 +6,7 @@ import Quickshell.Widgets
 import qs.theme
 import qs.services
 import qs.components
+import "../../../utils/barWidgets.js" as BarWidgets
 import "components"
 
 // Config-Driven Dock & HUD Renderer for UI Skin Plugins (default: Minecraft Classic).
@@ -55,23 +56,22 @@ Item {
                 exclusionMode: ExclusionMode.Ignore
                 WlrLayershell.layer: WlrLayer.Top
                 WlrLayershell.namespace: "dotz-minecraft-hotbar"
-                mask: Region { item: hotbarHoverSensor }
+                mask: Region { item: autoHideCtrl.revealed ? hotbarPanelArea : edgeTrigger }
 
-                property bool peekOpen: false
-                readonly property bool revealed: !root.autoHide || peekOpen || root.controlOpen || ShellState.panel !== ""
+                // True KDE Plasma Auto-Hide Engine: 220ms edge dwell, thin 4px edge strip,
+                // 420ms hide grace delay, ZERO unwanted pop-open on workspace switches!
+                AutoHideController {
+                    id: autoHideCtrl
+                    enabled: root.autoHide
+                    holdOpen: root.controlOpen || ShellState.panel !== ""
+                    edgeHovered: edgeMouse.containsMouse
+                    panelHovered: panelHover.hovered
+                    revealDelayMs: 220
+                    hideDelayMs: 420
+                    edgeTriggerPx: 4
+                }
 
                 readonly property int activeWsId: Workspaces.activeId
-                onActiveWsIdChanged: {
-                    if (root.autoHide) {
-                        hudWin.peekOpen = true
-                        wsPeekTimer.restart()
-                    }
-                }
-                Timer {
-                    id: wsPeekTimer
-                    interval: 1800
-                    onTriggered: { if (!sensorMouse.containsMouse && !root.controlOpen) hudWin.peekOpen = false }
-                }
 
                 readonly property real xpFraction: {
                     if (root.xpSource === "ram") return Math.max(0, Math.min(1, (SysStats.mem || 0)))
@@ -104,22 +104,30 @@ Item {
                     }
                 }
 
-                // Bottom edge hover sensor (reveals dock when auto-hidden!)
+                // Thin 4px bottom-edge trigger (KDE Plasma style: never steals accidental edge clicks!)
                 Item {
-                    id: hotbarHoverSensor
+                    id: edgeTrigger
                     anchors.bottom: parent.bottom
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: Math.min(hudWin.width, hotbarWrap.width * root.guiScale + 24)
-                    height: hudWin.revealed ? hudWin.height : 8
+                    width: Math.min(hudWin.width, hotbarWrap.width * root.guiScale + 16)
+                    height: autoHideCtrl.edgeTriggerPx
 
                     MouseArea {
-                        id: sensorMouse
+                        id: edgeMouse
                         anchors.fill: parent
                         hoverEnabled: true
                         acceptedButtons: Qt.NoButton
-                        onEntered: { wsPeekTimer.stop(); hudWin.peekOpen = true }
-                        onExited: if (root.autoHide) wsPeekTimer.restart()
                     }
+                }
+
+                // Full panel hit area used only while revealed
+                Item {
+                    id: hotbarPanelArea
+                    anchors.bottom: parent.bottom
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Math.min(hudWin.width, hotbarWrap.width * root.guiScale + 16)
+                    height: Math.min(hudWin.height, hotbarWrap.height * root.guiScale + 16)
+                    HoverHandler { id: panelHover }
                 }
 
                 Column {
@@ -131,10 +139,10 @@ Item {
                     scale: root.guiScale
                     transformOrigin: Item.Bottom
                     transform: Translate {
-                        y: hudWin.revealed ? 0 : (hotbarWrap.height * root.guiScale + 14)
+                        y: autoHideCtrl.revealed ? 0 : (hotbarWrap.height * root.guiScale + 14)
                         Behavior on y {
                             enabled: !Config.reducedMotion
-                            NumberAnimation { duration: 190; easing.type: hudWin.revealed ? Easing.OutCubic : Easing.InCubic }
+                            NumberAnimation { duration: 190; easing.type: autoHideCtrl.revealed ? Easing.OutCubic : Easing.InCubic }
                         }
                     }
 
@@ -193,16 +201,12 @@ Item {
                         }
                     }
 
-                    // Main Config-Driven Dock Panel
+                    // Main Theme-Reactive Config-Driven Dock Panel
                     McPanel {
                         width: Math.min(hudWin.width - 16, barRow.implicitWidth + 24)
                         height: 58
                         pad: 4
                         anchors.horizontalCenter: parent.horizontalCenter
-                        faceColor: PluginManager.skinColor("panelFace", "#C6C6C6")
-                        lightBevel: PluginManager.skinColor("lightBevel", "#FFFFFF")
-                        darkBevel: PluginManager.skinColor("darkBevel", "#555555")
-                        outlineColor: PluginManager.skinColor("outline", "#1E1E1E")
 
                         Row {
                             id: barRow
@@ -224,7 +228,7 @@ Item {
                 // === Declarative Dock Widget Components ===
                 Component {
                     id: wSeparator
-                    Rectangle { width: 2; height: 34; color: PluginManager.skinColor("darkBevel", "#555555") }
+                    Rectangle { width: 2; height: 34; color: Theme.gridLine }
                 }
 
                 Component {
@@ -273,8 +277,9 @@ Item {
                                 required property int index
                                 readonly property int wsId: index + 1
                                 readonly property string iconUrl: Workspaces.appIconFor(wsId)
-                                readonly property bool showIcon: iconUrl.length > 0 && (hudWin.wsStyle === "icon" || hudWin.wsStyle === "halfIcon" || hudWin.wsStyle === "numberIcon")
-                                readonly property bool showNum: !showIcon || hudWin.wsStyle === "number" || hudWin.wsStyle === "halfIcon" || hudWin.wsStyle === "numberIcon"
+                                readonly property var wsFlags: BarWidgets.workspaceFlags(hudWin.wsStyle, iconUrl)
+                                readonly property bool showIcon: wsFlags.showIcon
+                                readonly property bool showNum: wsFlags.showNum
                                 width: 42; height: 42
                                 selected: hudWin.activeWsId === wsId
                                 onClicked: Workspaces.focus(wsId)
@@ -348,12 +353,13 @@ Item {
                             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                             cursorShape: Qt.PointingHandCursor
                             onClicked: (m) => {
-                                if (m.button === Qt.RightButton) {
+                                const act = BarWidgets.mediaClickAction(m.button === Qt.RightButton, m.button === Qt.MiddleButton)
+                                if (act === "soundTest") {
                                     if (ShellState.panel === "dashboard" && ShellState.dashboardTab === "media")
                                         ShellState.closePanel()
                                     else
                                         ShellState.openDashboardTab("media")
-                                } else if (m.button === Qt.MiddleButton) {
+                                } else if (act === "toggle") {
                                     Media.toggle()
                                 } else {
                                     ShellState.togglePanel("mediaPopup")

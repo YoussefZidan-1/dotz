@@ -54,7 +54,22 @@ PanelWindow {
     // NEVER resizes the surface buffer on open/close (eliminates the close flicker
     // 100%!). Use native Wayland input mask so clicks pass right through below the bar!
     mask: Region {
-        item: (win.hubOpen || win.hubKeepOpen) ? fullInputMask : collapsedInputMask
+        item: (win.hubOpen || win.hubKeepOpen)
+            ? fullInputMask
+            : (topAutoHide.revealed ? collapsedInputMask : topEdgeTrigger)
+    }
+
+    // Shared KDE Plasma Auto-Hide Engine for the Mania top bar too!
+    readonly property bool autoHideEnabled: !!Config.get("bar.autoHide", false) || !!PluginManager.getSetting("mania", "autoHide", false)
+    AutoHideController {
+        id: topAutoHide
+        enabled: win.autoHideEnabled
+        holdOpen: win.hubOpen || win.hubKeepOpen || ShellState.panel === "mediaPopup" || ShellState.panel === "trayMenu" || ShellState.panel === "controlCenter" || ShellState.panel === "notifications"
+        edgeHovered: topEdgeMouse.containsMouse
+        panelHovered: topBarHover.hovered
+        revealDelayMs: 220
+        hideDelayMs: 420
+        edgeTriggerPx: 4
     }
 
     // Span FULL monitor edge-to-edge (ZERO horizontal margins!) so the dim
@@ -174,11 +189,25 @@ PanelWindow {
     // (covers the ENTIRE monitor cleanly — just like NotificationCenter & Launcher!)
     Item { id: fullInputMask; anchors.fill: parent }
     Item {
+        id: topEdgeTrigger
+        x: bar.x
+        y: 0
+        width: bar.width
+        height: topAutoHide.edgeTriggerPx
+        MouseArea {
+            id: topEdgeMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            acceptedButtons: Qt.NoButton
+        }
+    }
+    Item {
         id: collapsedInputMask
         x: bar.x
         y: 0
         width: bar.width
         height: Config.barReserveHeight
+        HoverHandler { id: topBarHover }
     }
 
     Rectangle {
@@ -197,6 +226,13 @@ PanelWindow {
         width: win.barWidth
         height: parent.height
         anchors.horizontalCenter: parent.horizontalCenter
+        transform: Translate {
+            y: topAutoHide.revealed ? 0 : -(Config.barReserveHeight + 12)
+            Behavior on y {
+                enabled: !Config.reducedMotion
+                NumberAnimation { duration: 190; easing.type: topAutoHide.revealed ? Easing.OutCubic : Easing.InCubic }
+            }
+        }
 
         // 1) Crisp crimson-red (#C80800) offset backing strictly BELOW face (z: 2)
         Rectangle {
