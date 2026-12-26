@@ -17,3 +17,4 @@ singleton ThemeEngine 1.0 ThemeEngine.qml
 singleton Network 1.0 Network.qml
 singleton PluginManager 1.0 PluginManager.qml
 singleton SpotlightEngine 1.0 SpotlightEngine.qml
+singleton Workspaces 1.0 Workspaces.qml
