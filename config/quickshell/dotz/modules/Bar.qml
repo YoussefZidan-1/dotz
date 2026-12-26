@@ -145,12 +145,12 @@ PanelWindow {
         }
     }
 
-    readonly property bool showMedia: Config.barAlwaysShowMedia
+    readonly property bool showMedia: Config.barAlwaysShowMedia && !!PluginManager.getSetting("mania", "showMediaWidget", true) && PluginManager.hasWidget("media")
+    readonly property bool showMeters: !!PluginManager.getSetting("mania", "showMeters", true)
+    readonly property bool showWorkspaces: PluginManager.hasWidget("workspaces")
+    readonly property bool showClock: PluginManager.hasWidget("clock")
     readonly property bool compactMedia: barWidth < Config.barCompactMediaWidth
-    readonly property var workspaces: {
-        const list = Hyprland.workspaces ? Hyprland.workspaces.values : []
-        return list.filter(w => w.id > 0 && w.name !== "").sort((a, b) => a.id - b.id)
-    }
+    readonly property var workspaces: Workspaces.all
     readonly property var battery: UPower.displayDevice
     readonly property bool hasBattery: battery !== null && battery.percentage > 0
     readonly property bool batteryCharging: hasBattery && (battery.state === 1 || battery.state === 5)
@@ -309,6 +309,7 @@ PanelWindow {
             // ---------------- LEFT (WORKSPACES — STRICTLY CLAMPED LEFT OF CLOCK!) ----------------
             BarWorkspaces {
                 id: leftRow
+                visible: win.showWorkspaces
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
                 maxWidth: Math.max(64, ((face.width - clockBox.naturalW) / 2) - 34)
@@ -331,7 +332,8 @@ PanelWindow {
 
                 // System meters grouped together: CPU, RAM, and Battery/Charger
                 Item {
-                    width: meters.width
+                    visible: win.showMeters
+                    width: visible ? meters.width : 0
                     height: 30
                     anchors.verticalCenter: parent.verticalCenter
 
@@ -456,6 +458,7 @@ PanelWindow {
             // removing workspaces NEVER shifts the clock! Only yields on tiny screens.
             BarClockChip {
                 id: clockBox
+                visible: win.showClock
                 readonly property real minX: leftRow.x + leftRow.width + 12
                 readonly property real maxX: rightRow.x - width - 12
                 readonly property real trueCenterX: (parent.width - width) / 2
