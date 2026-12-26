@@ -75,6 +75,8 @@ ShellRoot {
     property bool holdTrayPopup: false
     property bool holdPower: false
     property bool holdAlarm: false
+    property bool holdWallpaperPicker: false
+    property bool holdThemePicker: false
 
     Timer {
         interval: Config.osdArmDelayMs
@@ -164,6 +166,8 @@ ShellRoot {
     Timer { id: trayPopupUnload; interval: Config.overlayUnloadHoldMs; onTriggered: { if (ShellState.panel !== "trayMenu") root.holdTrayPopup = false } }
     Timer { id: powerUnload; interval: Config.overlayUnloadHoldMs; onTriggered: { if (ShellState.panel !== "power") root.holdPower = false } }
     Timer { id: alarmUnload; interval: Config.overlayUnloadHoldMs; onTriggered: { if (!Alarms.ringing) root.holdAlarm = false } }
+    Timer { id: wpPickerUnload; interval: 260; onTriggered: { if (!ShellState.wallpaperPickerOpen) root.holdWallpaperPicker = false } }
+    Timer { id: thPickerUnload; interval: 260; onTriggered: { if (!ShellState.themePickerOpen) root.holdThemePicker = false } }
 
     // Deferred V4 JS garbage collection strictly AFTER heavy overlays finish
     // unloading (zero animation stutter; flushes dead wrappers back to jemalloc!)
@@ -183,6 +187,14 @@ ShellRoot {
         target: ShellState
         function onLockedChanged() { if (!ShellState.locked) idleGcTimer.restart() }
         function onSettingsOpenChanged() { if (!ShellState.settingsOpen) idleGcTimer.restart() }
+        function onWallpaperPickerOpenChanged() {
+            if (ShellState.wallpaperPickerOpen) { wpPickerUnload.stop(); root.holdWallpaperPicker = true }
+            else { wpPickerUnload.restart(); idleGcTimer.restart() }
+        }
+        function onThemePickerOpenChanged() {
+            if (ShellState.themePickerOpen) { thPickerUnload.stop(); root.holdThemePicker = true }
+            else { thPickerUnload.restart(); idleGcTimer.restart() }
+        }
     }
     Connections {
         target: Depth
@@ -237,12 +249,12 @@ ShellRoot {
         SettingsWindow {}
     }
     LazyLoader {
-        active: ShellState.wallpaperPickerOpen
-        WallpaperSelector {}
+        active: ShellState.wallpaperPickerOpen || root.holdWallpaperPicker
+        WallpaperSelector { shown: ShellState.wallpaperPickerOpen }
     }
     LazyLoader {
-        active: ShellState.themePickerOpen
-        ThemeSelector {}
+        active: ShellState.themePickerOpen || root.holdThemePicker
+        ThemeSelector { shown: ShellState.themePickerOpen }
     }
 
     // Native Hyprland GlobalShortcuts (zero subprocess spawn! Bind in Hyprland as:

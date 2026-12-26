@@ -17,6 +17,7 @@ Item {
 
     property string previewTab: "terminal"   // "terminal" | "ui" | "code"
     property string extractKind: "dark"      // "dark" | "light"
+    property string extractScheme: "tonal"   // "tonal" | "vibrant" | "pastel" | "monochrome" | "fidelity"
     readonly property var themeIds: Theme.catalog.map(t => t.id)
 
     Component.onCompleted: ThemeEngine.refreshDiscovery()
@@ -383,8 +384,29 @@ Item {
                 }
                 Text {
                     width: parent.width; wrapMode: Text.Wrap
-                    text: "Extracts a harmonious palette straight from your active wallpaper in C11 (< 10 ms), enforces WCAG contrast, saves to ~/.config/dotz/themes/, and applies everywhere."
+                    text: "Perceptual Oklch / Material You 3 tone generator in C11 (< 10 ms). Enforces WCAG contrast, saves to ~/.config/dotz/themes/, and applies everywhere."
                     color: Theme.textSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                }
+                Flow {
+                    width: parent.width; spacing: 6
+                    Repeater {
+                        model: [
+                            { id: "tonal",      l: "M3 TONAL" },
+                            { id: "vibrant",    l: "VIBRANT" },
+                            { id: "pastel",     l: "PASTEL" },
+                            { id: "monochrome", l: "MONO" },
+                            { id: "fidelity",   l: "FIDELITY" }
+                        ]
+                        ManiaButton {
+                            required property var modelData
+                            text: modelData.l
+                            popOut: false
+                            accent: tabRoot.extractScheme === modelData.id
+                            quiet: tabRoot.extractScheme !== modelData.id
+                            fontSize: 9; barHeight: 22; minWidth: 66; slant: 5; shadowSize: 1
+                            onClicked: tabRoot.extractScheme = modelData.id
+                        }
+                    }
                 }
                 Row {
                     spacing: 8
@@ -418,10 +440,16 @@ Item {
                         popOut: false; accent: true; fontSize: 10; barHeight: 24; minWidth: 96; slant: 5; shadowSize: 2
                         onClicked: {
                             const wp = Depth.wallpaperPath || ((Quickshell.env("HOME") || "") + "/Wallpapers/lowpoly_street.png")
-                            ThemeEngine.extractFromWallpaper(wp, tabRoot.extractKind, wpNameInput.text.trim() || "Wallpaper Adaptive")
+                            ThemeEngine.extractFromWallpaper(wp, tabRoot.extractKind, wpNameInput.text.trim() || "Wallpaper Adaptive", tabRoot.extractScheme)
                             tabRoot.host.flashSaved()
                         }
                     }
+                }
+                Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
+                SettingRow {
+                    title: "Live Album-Art Accent"
+                    desc: "Subtly tint the OS accent from currently playing MPRIS cover art (reverts when paused)."
+                    TogglePill { checked: ThemeEngine.mediaAccentSync; onToggled: ThemeEngine.setProp("mediaAccentSync", !ThemeEngine.mediaAccentSync, false) }
                 }
             }
 

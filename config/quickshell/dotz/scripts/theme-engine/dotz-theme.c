@@ -1599,6 +1599,11 @@ static void apply_shell_tools(const Palette *p) {
     );
     write_atomic(path, buf);
 
+    if (has_bin("pkill")) {
+        char *btop_sig[] = { "pkill", "-USR2", "-x", "btop", NULL };
+        run_bg(btop_sig);
+    }
+
     /* Starship palette snippet + live managed block inside starship.toml! */
     char star_block[1024];
     snprintf(star_block, sizeof(star_block),
@@ -1753,6 +1758,23 @@ static void apply_editors(const Palette *p) {
             p->is_dark ? "dark" : "light"
         );
         write_atomic(path, buf);
+        /* Live reload any running Neovim RPC servers silently */
+        char rdir[64];
+        snprintf(rdir, sizeof(rdir), "/run/user/%u", (unsigned)getuid());
+        DIR *rd = opendir(rdir);
+        if (rd) {
+            struct dirent *re;
+            while ((re = readdir(rd)) != NULL) {
+                if (strncmp(re->d_name, "nvim.", 5) == 0) {
+                    char sock[MAX_PATH];
+                    snprintf(sock, sizeof(sock), "%s/%s", rdir, re->d_name);
+                    char *nargv[] = { "nvim", "--server", sock, "--remote-expr",
+                        "luaeval(\"pcall(function() package.loaded.dotz_theme=nil require('dotz_theme').apply() end)\")", NULL };
+                    run_bg(nargv);
+                }
+            }
+            closedir(rd);
+        }
     }
 
     /* Yazi */
@@ -2359,7 +2381,72 @@ static RGB *sample_jpeg(const char *path, int *out_n) {
     return samples;
 }
 
-static void cmd_extract(const char *img_path, const char *kind, const char *theme_name, const char *save_path) {
+/* ==== Exact Björn Ottosson Oklab / Oklch perceptual color space ==== */
+typedef struct { double L, C, h; } Oklch;
+
+static double srgb_to_lin(double c) {
+    return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4);
+}
+static double lin_to_srgb(double c) {
+    if (c <= 0.0) return 0.0;
+    if (c >= 1.0) return 1.0;
+    return c <= 0.0031308 ? 12.92 * c : 1.055 * pow(c, 1.0 / 2.4) - 0.055;
+}
+
+static Oklch rgb_to_oklch(RGB rgb) {
+    double r = srgb_to_lin(rgb.r / 255.0);
+    double g = srgb_to_lin(rgb.g / 255.0);
+    double b = srgb_to_lin(rgb.b / 255.0);
+    double l = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+    double m = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    double s = cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    double L = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s;
+    double A = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s;
+    double B = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s;
+    double C = sqrt(A * A + B * B);
+    double h = atan2(B, A) * (180.0 / 3.14159265358979323846);
+    if (h < 0.0) h += 360.0;
+    return (Oklch){ L, C, h };
+}
+
+static bool _oklch_in_gamut(double L, double C, double h_rad, double *rr, double *gg, double *bb) {
+    double A = C * cos(h_rad), B = C * sin(h_rad);
+    double l_ = L + 0.3963377774 * A + 0.2158037573 * B;
+    double m_ = L - 0.1055613458 * A - 0.0638541728 * B;
+    double s_ = L - 0.0894841775 * A - 1.2914855480 * B;
+    double l = l_ * l_ * l_, m = m_ * m_ * m_, s = s_ * s_ * s_;
+    *rr =  4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+    *gg = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+    *bb = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s;
+    return (*rr >= -0.001 && *rr <= 1.001 && *gg >= -0.001 && *gg <= 1.001 && *bb >= -0.001 && *bb <= 1.001);
+}
+
+/* Gamut-mapped Oklch -> sRGB (binary searches max in-gamut chroma — zero hue clipping!) */
+static RGB oklch_to_rgb(double L, double C, double h_deg) {
+    L = fmax(0.0, fmin(1.0, L));
+    double h_rad = h_deg * (3.14159265358979323846 / 180.0);
+    double rr, gg, bb;
+    if (!_oklch_in_gamut(L, C, h_rad, &rr, &gg, &bb)) {
+        double lo = 0.0, hi = C;
+        for (int i = 0; i < 12; i++) {
+            double mid = 0.5 * (lo + hi);
+            if (_oklch_in_gamut(L, mid, h_rad, &rr, &gg, &bb)) lo = mid;
+            else hi = mid;
+        }
+        _oklch_in_gamut(L, lo, h_rad, &rr, &gg, &bb);
+    }
+    return (RGB){
+        (int)round(lin_to_srgb(rr) * 255.0),
+        (int)round(lin_to_srgb(gg) * 255.0),
+        (int)round(lin_to_srgb(bb) * 255.0)
+    };
+}
+
+static void oklch_hex(double L, double C, double h, char *out) {
+    rgb_to_hex(oklch_to_rgb(L, C, h), out);
+}
+
+static void cmd_extract(const char *img_path, const char *kind, const char *theme_name, const char *save_path, const char *scheme) {
     int n = 0;
     RGB *samples = sample_png(img_path, &n);
     if (!samples || n < 8) { free(samples); samples = sample_jpeg(img_path, &n); }
@@ -2399,14 +2486,13 @@ static void cmd_extract(const char *img_path, const char *kind, const char *them
     }
     free(samples);
 
-    /* Score best vivid accent cluster (saturation * sqrt(weight)) */
+    /* Score best perceptual Oklch accent cluster (chroma * sqrt(weight)) */
     int best_acc = 0, second_acc = 1;
     double best_score = -1.0, second_score = -1.0;
     for (int k = 0; k < K; k++) {
-        RGB rgb = { (int)round(c[k].r), (int)round(c[k].g), (int)round(c[k].b) };
-        HSL h = rgb_to_hsl(rgb);
-        double score = h.s * sqrt((double)(c[k].n + 1));
-        if (h.l < 0.14 || h.l > 0.88) score *= 0.25;
+        Oklch ok = rgb_to_oklch((RGB){ (int)round(c[k].r), (int)round(c[k].g), (int)round(c[k].b) });
+        double score = ok.C * sqrt((double)(c[k].n + 1));
+        if (ok.L < 0.22 || ok.L > 0.90) score *= 0.30;
         if (score > best_score) {
             second_score = best_score; second_acc = best_acc;
             best_score = score; best_acc = k;
@@ -2414,54 +2500,73 @@ static void cmd_extract(const char *img_path, const char *kind, const char *them
             second_score = score; second_acc = k;
         }
     }
-    HSL seed = rgb_to_hsl((RGB){ (int)round(c[best_acc].r), (int)round(c[best_acc].g), (int)round(c[best_acc].b) });
-    HSL seed2 = rgb_to_hsl((RGB){ (int)round(c[second_acc].r), (int)round(c[second_acc].g), (int)round(c[second_acc].b) });
+    Oklch seed  = rgb_to_oklch((RGB){ (int)round(c[best_acc].r), (int)round(c[best_acc].g), (int)round(c[best_acc].b) });
+    Oklch seed2 = rgb_to_oklch((RGB){ (int)round(c[second_acc].r), (int)round(c[second_acc].g), (int)round(c[second_acc].b) });
+
     bool is_dark = !(kind && strcasecmp(kind, "light") == 0);
-    if (seed.s < 0.15) seed.s = 0.62;
-    if (seed2.s < 0.15) { seed2.h = fmod(seed.h + 150.0, 360.0); seed2.s = 0.58; }
+    const char *sc = (scheme && scheme[0]) ? scheme : "tonal";
+
+    /* 5 real perceptual Oklch / Material-You-3 tone schemes */
+    double neutral_c = 0.022, accent_c = 0.16, sec_c = 0.12, sec_h = fmod(seed.h + 60.0, 360.0), tert_h = fmod(seed.h + 180.0, 360.0);
+    if (seed.C < 0.04) seed.C = 0.12;
+    if (strcasecmp(sc, "vibrant") == 0) {
+        neutral_c = 0.032; accent_c = 0.22; sec_c = 0.18; sec_h = seed2.C > 0.05 ? seed2.h : fmod(seed.h + 48.0, 360.0);
+    } else if (strcasecmp(sc, "pastel") == 0) {
+        neutral_c = 0.018; accent_c = 0.11; sec_c = 0.09; sec_h = fmod(seed.h + 38.0, 360.0);
+    } else if (strcasecmp(sc, "monochrome") == 0) {
+        neutral_c = 0.006; accent_c = 0.03; sec_c = 0.02; sec_h = seed.h; tert_h = seed.h;
+    } else if (strcasecmp(sc, "fidelity") == 0) {
+        neutral_c = fmin(0.038, seed.C * 0.22); accent_c = fmax(0.08, seed.C); sec_c = fmax(0.06, seed2.C); sec_h = seed2.h;
+    } else {
+        /* tonal (Material You 3): balanced chroma + +60deg tertiary harmony */
+        neutral_c = fmin(0.026, seed.C * 0.16); accent_c = fmax(0.12, fmin(0.19, seed.C * 1.15)); sec_c = accent_c * 0.72;
+    }
 
     char canvas[16], sdark[16], sdeep[16], srow[16], shover[16], grid[16], track[16], ink[16];
     char accent[16], accent_deep[16], gold[16], cyan[16], green[16], red[16], text[16], tsub[16], tdim[16];
+    double bh = seed.h;
 
-    double base_h = seed.h;
-    double base_s = fmin(0.28, seed.s * 0.42);
     if (is_dark) {
-        rgb_to_hex(hsl_to_rgb((HSL){ base_h, base_s, 0.06 }), ink);
-        rgb_to_hex(hsl_to_rgb((HSL){ base_h, base_s, 0.09 }), sdeep);
-        rgb_to_hex(hsl_to_rgb((HSL){ base_h, base_s, 0.12 }), sdark);
-        rgb_to_hex(hsl_to_rgb((HSL){ base_h, base_s, 0.14 }), canvas);
-        rgb_to_hex(hsl_to_rgb((HSL){ base_h, base_s, 0.16 }), srow);
-        rgb_to_hex(hsl_to_rgb((HSL){ base_h, base_s + 0.04, 0.22 }), shover);
-        rgb_to_hex(hsl_to_rgb((HSL){ base_h, base_s + 0.05, 0.27 }), grid);
-        rgb_to_hex(hsl_to_rgb((HSL){ base_h, base_s, 0.19 }), track);
-        rgb_to_hex(hsl_to_rgb((HSL){ seed.h, fmax(0.55, fmin(0.88, seed.s)), 0.58 }), accent);
-        rgb_to_hex(hsl_to_rgb((HSL){ seed.h, fmax(0.55, fmin(0.88, seed.s)), 0.42 }), accent_deep);
-        rgb_to_hex(hsl_to_rgb((HSL){ fmod(seed2.h, 360.0), 0.72, 0.68 }), gold);
-        rgb_to_hex(hsl_to_rgb((HSL){ fmod(seed.h + 180.0, 360.0), 0.72, 0.66 }), cyan);
-        rgb_to_hex(hsl_to_rgb((HSL){ 142.0, 0.58, 0.60 }), green);
-        rgb_to_hex(hsl_to_rgb((HSL){ 354.0, 0.76, 0.64 }), red);
-        rgb_to_hex(hsl_to_rgb((HSL){ base_h, 0.20, 0.91 }), text);
-        rgb_to_hex(hsl_to_rgb((HSL){ base_h, 0.16, 0.74 }), tsub);
-        rgb_to_hex(hsl_to_rgb((HSL){ base_h, 0.14, 0.56 }), tdim);
+        oklch_hex(0.14, neutral_c * 0.85, bh, ink);
+        oklch_hex(0.18, neutral_c * 0.90, bh, sdeep);
+        oklch_hex(0.22, neutral_c * 0.95, bh, sdark);
+        oklch_hex(0.24, neutral_c,        bh, canvas);
+        oklch_hex(0.26, neutral_c,        bh, srow);
+        oklch_hex(0.32, neutral_c * 1.15, bh, shover);
+        oklch_hex(0.38, neutral_c * 1.25, bh, grid);
+        oklch_hex(0.29, neutral_c,        bh, track);
+        oklch_hex(0.70, accent_c, bh, accent);
+        oklch_hex(0.55, accent_c, bh, accent_deep);
+        oklch_hex(0.80, sec_c,    sec_h, gold);
+        oklch_hex(0.76, fmax(0.04, sec_c), tert_h, cyan);
+        oklch_hex(strcasecmp(sc, "monochrome") == 0 ? 0.72 : 0.74, strcasecmp(sc, "monochrome") == 0 ? 0.02 : 0.14, 148.0, green);
+        oklch_hex(strcasecmp(sc, "monochrome") == 0 ? 0.66 : 0.68, strcasecmp(sc, "monochrome") == 0 ? 0.02 : 0.17, 25.0,  red);
+        oklch_hex(0.93, neutral_c * 0.55, bh, text);
+        oklch_hex(0.80, neutral_c * 0.70, bh, tsub);
+        oklch_hex(0.66, neutral_c * 0.75, bh, tdim);
     } else {
-        rgb_to_hex(hsl_to_rgb((HSL){ base_h, 0.12, 0.80 }), ink);
-        rgb_to_hex(hsl_to_rgb((HSL){ base_h, 0.18, 0.98 }), sdeep);
-        rgb_to_hex(hsl_to_rgb((HSL){ base_h, 0.18, 0.91 }), sdark);
-        rgb_to_hex(hsl_to_rgb((HSL){ base_h, 0.20, 0.95 }), canvas);
-        rgb_to_hex(hsl_to_rgb((HSL){ base_h, 0.16, 0.93 }), srow);
-        rgb_to_hex(hsl_to_rgb((HSL){ base_h, 0.20, 0.86 }), shover);
-        rgb_to_hex(hsl_to_rgb((HSL){ base_h, 0.18, 0.80 }), grid);
-        rgb_to_hex(hsl_to_rgb((HSL){ base_h, 0.18, 0.84 }), track);
-        rgb_to_hex(hsl_to_rgb((HSL){ seed.h, fmax(0.55, fmin(0.88, seed.s)), 0.44 }), accent);
-        rgb_to_hex(hsl_to_rgb((HSL){ seed.h, fmax(0.55, fmin(0.88, seed.s)), 0.34 }), accent_deep);
-        rgb_to_hex(hsl_to_rgb((HSL){ fmod(seed2.h, 360.0), 0.75, 0.42 }), gold);
-        rgb_to_hex(hsl_to_rgb((HSL){ fmod(seed.h + 180.0, 360.0), 0.70, 0.38 }), cyan);
-        rgb_to_hex(hsl_to_rgb((HSL){ 140.0, 0.58, 0.36 }), green);
-        rgb_to_hex(hsl_to_rgb((HSL){ 352.0, 0.75, 0.44 }), red);
-        rgb_to_hex(hsl_to_rgb((HSL){ base_h, 0.20, 0.18 }), text);
-        rgb_to_hex(hsl_to_rgb((HSL){ base_h, 0.15, 0.34 }), tsub);
-        rgb_to_hex(hsl_to_rgb((HSL){ base_h, 0.12, 0.46 }), tdim);
+        oklch_hex(0.82, neutral_c * 0.85, bh, ink);
+        oklch_hex(0.985, neutral_c * 0.45, bh, sdeep);
+        oklch_hex(0.92, neutral_c * 0.85, bh, sdark);
+        oklch_hex(0.955, neutral_c * 0.65, bh, canvas);
+        oklch_hex(0.94, neutral_c * 0.70, bh, srow);
+        oklch_hex(0.88, neutral_c * 1.00, bh, shover);
+        oklch_hex(0.81, neutral_c * 1.15, bh, grid);
+        oklch_hex(0.86, neutral_c * 0.90, bh, track);
+        oklch_hex(0.50, accent_c, bh, accent);
+        oklch_hex(0.40, accent_c, bh, accent_deep);
+        oklch_hex(0.56, sec_c,    sec_h, gold);
+        oklch_hex(0.52, fmax(0.04, sec_c), tert_h, cyan);
+        oklch_hex(strcasecmp(sc, "monochrome") == 0 ? 0.44 : 0.52, strcasecmp(sc, "monochrome") == 0 ? 0.02 : 0.14, 148.0, green);
+        oklch_hex(strcasecmp(sc, "monochrome") == 0 ? 0.40 : 0.50, strcasecmp(sc, "monochrome") == 0 ? 0.02 : 0.18, 25.0,  red);
+        oklch_hex(0.24, neutral_c * 0.80, bh, text);
+        oklch_hex(0.40, neutral_c * 0.80, bh, tsub);
+        oklch_hex(0.52, neutral_c * 0.70, bh, tdim);
     }
+
+    ensure_contrast(text, canvas, 7.0, is_dark);
+    ensure_contrast(tsub, canvas, 4.5, is_dark);
+    ensure_contrast(accent, canvas, 3.0, is_dark);
 
     char out[4096];
     const char *nm = (theme_name && theme_name[0]) ? theme_name : "Wallpaper Adaptive";
@@ -2469,47 +2574,116 @@ static void cmd_extract(const char *img_path, const char *kind, const char *them
         "{\n"
         "  \"name\": \"%s\",\n"
         "  \"kind\": \"%s\",\n"
+        "  \"scheme\": \"%s\",\n"
         "  \"version\": 1,\n"
         "  \"colors\": {\n"
-        "    \"ink\": \"%s\",\n"
-        "    \"outline\": \"%s\",\n"
-        "    \"night\": \"%s\",\n"
-        "    \"canvas\": \"%s\",\n"
-        "    \"panel\": \"%s\",\n"
-        "    \"surfaceDark\": \"%s\",\n"
-        "    \"surfaceDeep\": \"%s\",\n"
-        "    \"surfaceNav\": \"%s\",\n"
-        "    \"surfaceRow\": \"%s\",\n"
-        "    \"surfaceHover\": \"%s\",\n"
-        "    \"gridLine\": \"%s\",\n"
-        "    \"track\": \"%s\",\n"
-        "    \"tagFill\": \"%s\",\n"
-        "    \"blue\": \"%s\",\n"
-        "    \"blueDeep\": \"%s\",\n"
-        "    \"gold\": \"%s\",\n"
-        "    \"goldDeep\": \"%s\",\n"
-        "    \"red\": \"%s\",\n"
-        "    \"crimson\": \"%s\",\n"
-        "    \"cyan\": \"%s\",\n"
-        "    \"green\": \"%s\",\n"
-        "    \"white\": \"%s\",\n"
-        "    \"text\": \"%s\",\n"
-        "    \"textSub\": \"%s\",\n"
-        "    \"muted\": \"%s\",\n"
-        "    \"textDim\": \"%s\"\n"
-        "  }\n"
-        "}\n",
-        nm, is_dark ? "dark" : "light",
+        "    \"ink\": \"%s\",\n    \"outline\": \"%s\",\n    \"night\": \"%s\",\n"
+        "    \"canvas\": \"%s\",\n    \"panel\": \"%s\",\n    \"surfaceDark\": \"%s\",\n"
+        "    \"surfaceDeep\": \"%s\",\n    \"surfaceNav\": \"%s\",\n    \"surfaceRow\": \"%s\",\n"
+        "    \"surfaceHover\": \"%s\",\n    \"gridLine\": \"%s\",\n    \"track\": \"%s\",\n"
+        "    \"tagFill\": \"%s\",\n    \"blue\": \"%s\",\n    \"blueDeep\": \"%s\",\n"
+        "    \"gold\": \"%s\",\n    \"goldDeep\": \"%s\",\n    \"red\": \"%s\",\n"
+        "    \"crimson\": \"%s\",\n    \"cyan\": \"%s\",\n    \"green\": \"%s\",\n"
+        "    \"white\": \"%s\",\n    \"text\": \"%s\",\n    \"textSub\": \"%s\",\n"
+        "    \"muted\": \"%s\",\n    \"textDim\": \"%s\"\n"
+        "  }\n}\n",
+        nm, is_dark ? "dark" : "light", sc,
         ink, ink, sdeep, canvas, sdark, sdark, sdeep, sdark, srow, shover, grid, track, shover,
         accent, accent_deep, gold, accent_deep, red, red, cyan, green, text, text, tsub, tsub, tdim
     );
     if (save_path && save_path[0]) {
         write_atomic(save_path, out);
-        printf("{\"ok\":true,\"saved\":\"%s\",\"name\":\"%s\",\"kind\":\"%s\",\"accent\":\"%s\",\"canvas\":\"%s\"}\n",
-               save_path, nm, is_dark ? "dark" : "light", accent, canvas);
+        printf("{\"ok\":true,\"saved\":\"%s\",\"name\":\"%s\",\"kind\":\"%s\",\"scheme\":\"%s\",\"accent\":\"%s\",\"canvas\":\"%s\"}\n",
+               save_path, nm, is_dark ? "dark" : "light", sc, accent, canvas);
     } else {
         fputs(out, stdout);
     }
+}
+
+/* Fast vivid Oklch accent extraction for live MPRIS cover-art sync */
+static void cmd_extract_accent(const char *img_path) {
+    int n = 0;
+    RGB *samples = sample_png(img_path, &n);
+    if (!samples || n < 4) { free(samples); samples = sample_jpeg(img_path, &n); }
+    if (!samples || n < 4) { free(samples); puts("{\"ok\":false}"); return; }
+    double best = -1.0;
+    Oklch pick = { 0.68, 0.16, 250.0 };
+    for (int i = 0; i < n; i++) {
+        Oklch ok = rgb_to_oklch(samples[i]);
+        double s = ok.C;
+        if (ok.L < 0.20 || ok.L > 0.90) s *= 0.25;
+        if (s > best) { best = s; pick = ok; }
+    }
+    free(samples);
+    char hex[16];
+    oklch_hex(fmax(0.58, fmin(0.76, pick.L)), fmax(0.10, fmin(0.20, pick.C)), pick.h, hex);
+    printf("{\"ok\":true,\"accent\":\"%s\"}\n", hex);
+}
+
+/* Fast wallpaper metadata tagger (brightness, warm/cool hue, hasDepth .fg.png!) */
+static bool wall_has_depth_fg(const char *full) {
+    char base[MAX_PATH], probe[MAX_PATH + 16];
+    snprintf(base, sizeof(base), "%s", full);
+    char *dot = strrchr(base, '.');
+    if (dot) *dot = '\0';
+    snprintf(probe, sizeof(probe), "%s.fg.png", base);
+    if (file_exists(probe)) return true;
+    snprintf(probe, sizeof(probe), "%s_fg.png", base);
+    if (file_exists(probe)) return true;
+    snprintf(probe, sizeof(probe), "%s-fg.png", base);
+    return file_exists(probe);
+}
+
+static bool is_wall_ext(const char *fn) {
+    const char *dot = strrchr(fn, '.');
+    if (!dot) return false;
+    if (strstr(fn, ".fg.png") || strstr(fn, "_fg.png") || strstr(fn, "-fg.png")) return false;
+    return strcasecmp(dot, ".png") == 0 || strcasecmp(dot, ".jpg") == 0 ||
+           strcasecmp(dot, ".jpeg") == 0 || strcasecmp(dot, ".webp") == 0;
+}
+
+static void cmd_wall_meta(int ndirs, char **dirs) {
+    putchar('{');
+    bool first = true;
+    for (int di = 0; di < ndirs; di++) {
+        DIR *d = opendir(dirs[di]);
+        if (!d) continue;
+        struct dirent *ent;
+        while ((ent = readdir(d)) != NULL) {
+            if (ent->d_name[0] == '.' || !is_wall_ext(ent->d_name)) continue;
+            char full[MAX_PATH];
+            snprintf(full, sizeof(full), "%s/%s", dirs[di], ent->d_name);
+            int n = 0;
+            RGB *samples = sample_png(full, &n);
+            if (!samples || n < 4) { free(samples); samples = sample_jpeg(full, &n); }
+            double avgL = 0.35, sumX = 0.0, sumY = 0.0, sumC = 0.0;
+            if (samples && n >= 4) {
+                for (int i = 0; i < n; i++) {
+                    Oklch ok = rgb_to_oklch(samples[i]);
+                    avgL += ok.L;
+                    double rad = ok.h * (3.14159265358979323846 / 180.0);
+                    sumX += cos(rad) * ok.C;
+                    sumY += sin(rad) * ok.C;
+                    sumC += ok.C;
+                }
+                avgL /= n;
+                sumC /= n;
+            }
+            free(samples);
+            double hue = atan2(sumY, sumX) * (180.0 / 3.14159265358979323846);
+            if (hue < 0.0) hue += 360.0;
+            const char *temp = sumC < 0.035 ? "neutral" : ((hue >= 140.0 && hue <= 315.0) ? "cool" : "warm");
+            const char *kind = avgL >= 0.56 ? "light" : "dark";
+            bool depth = wall_has_depth_fg(full);
+            char dom[16];
+            oklch_hex(fmax(0.45, fmin(0.75, avgL + 0.15)), fmax(0.06, fmin(0.18, sumC * 1.4)), hue, dom);
+            printf("%s\"%s\":{\"kind\":\"%s\",\"temp\":\"%s\",\"depth\":%s,\"dom\":\"%s\"}",
+                   first ? "" : ",", full, kind, temp, depth ? "true" : "false", dom);
+            first = false;
+        }
+        closedir(d);
+    }
+    puts("}");
 }
 
 /* Snapshot & Rollback helpers (~/.local/state/dotz/theme-snapshot/) */
@@ -2626,7 +2800,16 @@ int main(int argc, char **argv) {
     if (strcmp(cmd, "extract") == 0 && argc >= 3) {
         cmd_extract(argv[2], argc >= 4 ? argv[3] : "dark",
                     argc >= 5 ? argv[4] : "Wallpaper Adaptive",
-                    argc >= 6 ? argv[5] : NULL);
+                    argc >= 6 ? argv[5] : NULL,
+                    argc >= 7 ? argv[6] : "tonal");
+        return 0;
+    }
+    if (strcmp(cmd, "extract-accent") == 0 && argc >= 3) {
+        cmd_extract_accent(argv[2]);
+        return 0;
+    }
+    if (strcmp(cmd, "wall-meta") == 0 && argc >= 3) {
+        cmd_wall_meta(argc - 2, argv + 2);
         return 0;
     }
 

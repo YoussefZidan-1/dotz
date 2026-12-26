@@ -6,13 +6,13 @@ import qs.components
 import qs.services
 
 // Standalone SUPER+SHIFT+T animated Theme Selector Overlay.
-// Zero memory when closed (LazyLoader in shell.qml). Features:
-//   - Live miniature desktop preview cards for every discovered theme
-//   - Dark / Light / All filters + instant live search + Random
-//   - Full keyboard UX (Arrows, Enter apply OS-wide, Ctrl+R random, Esc close)
-//   - Authentic Sonic Mania zone-warp ribbon sweep on theme switch!
+// Features:
+//   - Sick spring OPEN and reverse whip-CLOSE animations (held by shell.qml LazyLoader)
+//   - Authentic Sonic Mania zone-warp ribbon sweep on theme switch
+//   - Real miniature desktop preview cards for every built-in & Oklch-extracted theme
 PanelWindow {
     id: thWin
+    property bool shown: true
     screen: ShellState.overlayScreen()
     anchors { top: true; bottom: true; left: true; right: true }
     color: "transparent"
@@ -20,12 +20,13 @@ PanelWindow {
 
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "dotz-theme-picker"
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+    WlrLayershell.keyboardFocus: shown ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     property string query: ""
     property string filterKind: "all"   // "all" | "dark" | "light"
     property int focusIdx: 0
     property bool entered: false
+    readonly property bool isOpen: thWin.shown && thWin.entered
 
     readonly property string activeId: Config.activeTheme === "" ? "mania" : Config.activeTheme
 
@@ -79,6 +80,13 @@ PanelWindow {
         keyRoot.forceActiveFocus()
     }
 
+    onShownChanged: {
+        if (shown) {
+            enterAnim.restart()
+            keyRoot.forceActiveFocus()
+        }
+    }
+
     Timer {
         id: enterAnim
         interval: 16
@@ -88,28 +96,27 @@ PanelWindow {
     Rectangle {
         anchors.fill: parent
         color: Theme.ink
-        opacity: thWin.entered ? 0.68 : 0.0
-        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-        MouseArea {
-            anchors.fill: parent
-            onClicked: thWin.close()
-        }
+        opacity: thWin.isOpen ? 0.72 : 0.0
+        Behavior on opacity { NumberAnimation { duration: thWin.isOpen ? 200 : 190; easing.type: Easing.OutCubic } }
+        MouseArea { anchors.fill: parent; onClicked: thWin.close() }
     }
 
     Item {
         id: keyRoot
         anchors.centerIn: parent
-        width: Math.min(parent.width - 80, 1080)
-        height: Math.min(parent.height - 96, 650)
-        focus: true
-        scale: thWin.entered ? 1.0 : 0.90
-        opacity: thWin.entered ? 1.0 : 0.0
+        width: Math.min(parent.width - 72, 1120)
+        height: Math.min(parent.height - 84, 660)
+        focus: thWin.shown
+        scale: thWin.isOpen ? 1.0 : 0.85
+        opacity: thWin.isOpen ? 1.0 : 0.0
+        rotation: thWin.isOpen ? 0.0 : (thWin.shown ? 1.8 : -1.6)
         transform: Translate {
-            y: thWin.entered ? 0 : 28
-            Behavior on y { SpringAnimation { spring: 5.5; damping: 0.42 } }
+            y: thWin.isOpen ? 0 : (thWin.shown ? 48 : 34)
+            Behavior on y { NumberAnimation { duration: thWin.isOpen ? 280 : 210; easing.type: thWin.isOpen ? Easing.OutBack : Easing.InCubic; easing.overshoot: 1.15 } }
         }
-        Behavior on scale { SpringAnimation { spring: 5.5; damping: 0.42 } }
-        Behavior on opacity { NumberAnimation { duration: 160 } }
+        Behavior on scale { NumberAnimation { duration: thWin.isOpen ? 280 : 210; easing.type: thWin.isOpen ? Easing.OutBack : Easing.InCubic; easing.overshoot: 1.15 } }
+        Behavior on rotation { NumberAnimation { duration: thWin.isOpen ? 260 : 200; easing.type: thWin.isOpen ? Easing.OutCubic : Easing.InCubic } }
+        Behavior on opacity { NumberAnimation { duration: thWin.isOpen ? 180 : 190; easing.type: Easing.OutCubic } }
 
         Keys.onPressed: (ev) => {
             const cols = Math.max(1, grid.cols)
@@ -154,14 +161,12 @@ PanelWindow {
             showShadow: true
             clip: true
 
-            // Zone-warp ribbon sweep on live theme change!
+            // Zone-warp ribbon sweep on live theme switch!
             Item {
-                anchors.fill: parent
-                z: 99
-                clip: true
+                id: sweep
+                anchors.fill: parent; z: 99; clip: true
                 visible: sweepAnim.running
                 property real prog: 0
-                id: sweep
                 Connections {
                     target: Theme
                     function onTransitionTokenChanged() {
@@ -185,23 +190,16 @@ PanelWindow {
                 anchors.fill: parent
                 spacing: 12
 
-                // Top header bar
                 Item {
-                    width: parent.width
-                    height: 38
+                    width: parent.width; height: 38
                     Row {
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
                         spacing: 10
                         CutoutText {
                             text: "THEMES"
-                            color: Theme.gold
-                            outlineColor: Theme.ink
-                            shadowColor: Theme.ink
-                            outlineWidth: 2.5
-                            shadowX: 2; shadowY: 2.5; shadowSteps: 2
-                            font.family: Theme.titleFamily
-                            font.pixelSize: 28
+                            color: Theme.gold; outlineColor: Theme.ink; shadowColor: Theme.ink
+                            outlineWidth: 2.5; shadowX: 2; shadowY: 2.5; shadowSteps: 2
+                            font.family: Theme.titleFamily; font.pixelSize: 28
                         }
                         Slant {
                             anchors.verticalCenter: parent.verticalCenter
@@ -218,23 +216,19 @@ PanelWindow {
                     }
 
                     Row {
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                         spacing: 6
                         Rectangle {
-                            width: 210; height: 28
-                            color: Theme.surfaceDeep
-                            border.color: searchIn.activeFocus ? Theme.gold : Theme.gridLine
-                            border.width: 1.5
+                            width: 210; height: 28; color: Theme.surfaceDeep
+                            border.color: searchIn.activeFocus ? Theme.gold : Theme.gridLine; border.width: 1.5
                             TextInput {
                                 id: searchIn
                                 anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10
-                                verticalAlignment: Text.AlignVCenter
-                                color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 11
+                                verticalAlignment: Text.AlignVCenter; color: Theme.white
+                                font.family: Theme.uiMonoFamily; font.pixelSize: 11
                                 onTextChanged: thWin.query = text
                                 Text {
-                                    visible: searchIn.text.length === 0
-                                    anchors.verticalCenter: parent.verticalCenter
+                                    visible: searchIn.text.length === 0; anchors.verticalCenter: parent.verticalCenter
                                     text: "Filter themes..."
                                     color: Theme.textPlaceholder; font.family: Theme.uiMonoFamily; font.pixelSize: 11
                                 }
@@ -260,7 +254,6 @@ PanelWindow {
                     }
                 }
 
-                // Miniature live UI card grid
                 GridView {
                     id: grid
                     width: parent.width
@@ -281,7 +274,6 @@ PanelWindow {
                         width: grid.cellWidth
                         height: grid.cellHeight
 
-                        // Theme.catalog compact keys: c=canvas, s=surfaceDark, b=blue, g=gold, a=red, y=cyan, t=text
                         function col(k, fb) {
                             const m = {
                                 canvas: modelData.c,
@@ -300,8 +292,7 @@ PanelWindow {
                         }
 
                         Rectangle {
-                            anchors.fill: parent
-                            anchors.margins: 7
+                            anchors.fill: parent; anchors.margins: 7
                             color: card.col("canvas", "#161D3A")
                             border.color: card.isFocused ? Theme.gold : (card.isCurrent ? Theme.cyan : card.col("ink", "#070A16"))
                             border.width: card.isFocused ? 3 : 2
@@ -315,20 +306,15 @@ PanelWindow {
                                 color: Theme.crimson
                             }
 
-                            // Mini desktop chrome preview
                             Column {
-                                anchors.fill: parent
-                                anchors.margins: 8
-                                spacing: 7
+                                anchors.fill: parent; anchors.margins: 8; spacing: 7
 
-                                // Mini window header + dots
                                 Rectangle {
                                     width: parent.width; height: 22
                                     color: card.col("surfaceDark", "#111730")
                                     border.color: card.col("gridLine", "#283766"); border.width: 1
                                     Row {
-                                        anchors.left: parent.left; anchors.leftMargin: 6; anchors.verticalCenter: parent.verticalCenter
-                                        spacing: 4
+                                        anchors.left: parent.left; anchors.leftMargin: 6; anchors.verticalCenter: parent.verticalCenter; spacing: 4
                                         Rectangle { width: 6; height: 6; radius: 3; color: card.col("red", "#D93E32") }
                                         Rectangle { width: 6; height: 6; radius: 3; color: card.col("gold", "#EBC846") }
                                         Rectangle { width: 6; height: 6; radius: 3; color: card.col("green", "#28AD5C") }
@@ -341,7 +327,6 @@ PanelWindow {
                                     }
                                 }
 
-                                // Mini workspace blocks
                                 Row {
                                     width: parent.width; height: 34; spacing: 5
                                     Rectangle {
@@ -362,7 +347,6 @@ PanelWindow {
                                     }
                                 }
 
-                                // 5-color signature swatch strip
                                 Row {
                                     width: parent.width; height: 12; spacing: 3
                                     Repeater {
@@ -376,34 +360,28 @@ PanelWindow {
                                     }
                                 }
 
-                                // Theme name + dark/light tag
                                 Item {
                                     width: parent.width; height: 18
                                     Text {
                                         anchors.left: parent.left; anchors.right: kindTag.left; anchors.rightMargin: 6
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        elide: Text.ElideRight
+                                        anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight
                                         text: String(card.modelData.name || card.modelData.id).toUpperCase()
                                         color: card.col("text", "#E8EEF8")
-                                        font.family: Theme.uiMonoFamily
-                                        font.pixelSize: 10; font.bold: true
+                                        font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
                                     }
                                     Text {
                                         id: kindTag
                                         anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                                         text: String(card.modelData.kind || "dark").toUpperCase()
                                         color: card.col("gold", "#EBC846")
-                                        font.family: Theme.uiMonoFamily
-                                        font.pixelSize: 8; font.bold: true
+                                        font.family: Theme.uiMonoFamily; font.pixelSize: 8; font.bold: true
                                     }
                                 }
                             }
 
                             MouseArea {
                                 id: tm
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
+                                anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                 onEntered: thWin.focusIdx = card.index
                                 onClicked: {
                                     thWin.focusIdx = card.index
@@ -414,14 +392,10 @@ PanelWindow {
                     }
                 }
 
-                // Bottom shortcut bar
                 Text {
-                    width: parent.width
-                    horizontalAlignment: Text.AlignHCenter
+                    width: parent.width; horizontalAlignment: Text.AlignHCenter
                     text: "ARROWS NAVIGATE  •  ENTER APPLY & CLOSE  •  CLICK LIVE PREVIEW  •  CTRL+R RANDOM  •  ESC CLOSE"
-                    color: Theme.textSub
-                    font.family: Theme.uiMonoFamily
-                    font.pixelSize: 10
+                    color: Theme.textSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10
                 }
             }
         }

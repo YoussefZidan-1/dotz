@@ -79,6 +79,12 @@ Singleton {
     property string dayTheme: "catppuccin-latte"
     property string nightTheme: "mania-enhanced"
 
+    // Smart Moods (per-wallpaper theme pairing) + Live Media Accent Sync
+    property var wallpaperMoods: ({})
+    property bool mediaAccentSync: false
+    property string _savedAccentBeforeMedia: ""
+    property string _lastArtPath: ""
+
     // Live discovered system assets & health diagnostics
     property var cursors: []
     property var cursorPreviews: ({})
@@ -155,6 +161,8 @@ Singleton {
             root.nightStartHour = Math.max(0, Math.min(23, setI("nightStartHour", 19)))
             if (d.dayTheme) root.dayTheme = String(d.dayTheme)
             if (d.nightTheme) root.nightTheme = String(d.nightTheme)
+            if (d.wallpaperMoods && typeof d.wallpaperMoods === "object") root.wallpaperMoods = d.wallpaperMoods
+            root.mediaAccentSync = setB("mediaAccentSync", false)
         } catch (e) {
             console.warn("dotz: failed parsing theme-engine.json:", e)
         }
@@ -200,7 +208,9 @@ Singleton {
             dayStartHour: root.dayStartHour,
             nightStartHour: root.nightStartHour,
             dayTheme: root.dayTheme,
-            nightTheme: root.nightTheme
+            nightTheme: root.nightTheme,
+            wallpaperMoods: root.wallpaperMoods,
+            mediaAccentSync: root.mediaAccentSync
         }
         try {
             root._ignoreSelfWriteUntil = Date.now() + 800
@@ -510,15 +520,67 @@ Singleton {
         snapProc.running = true
     }
 
-    function extractFromWallpaper(imgPath, kind, themeName) {
+    function extractFromWallpaper(imgPath, kind, themeName, scheme) {
         if (extractProc.running || !imgPath) return
         const slug = String(themeName || "wallpaper").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "wallpaper"
         const outPath = root.configDir + "/themes/" + slug + ".json"
         root._extractSlug = slug
         root.extracting = true
-        root.lastStatus = "EXTRACTING PALETTE..."
-        extractProc.command = [root.binPath, "extract", imgPath, kind || "dark", themeName || "Wallpaper Adaptive", outPath]
+        root.lastStatus = "EXTRACTING " + String(scheme || "tonal").toUpperCase() + "..."
+        extractProc.command = [root.binPath, "extract", imgPath, kind || "dark", themeName || "Wallpaper Adaptive", outPath, scheme || "tonal"]
         extractProc.running = true
+    }
+
+    function pairWallpaperMood(wpPath, themeId) {
+        if (!wpPath) return
+        const next = Object.assign({}, root.wallpaperMoods || ({}))
+        if (!themeId) delete next[wpPath]
+        else next[wpPath] = String(themeId)
+        root.wallpaperMoods = next
+        root.save()
+    }
+
+    function moodForWallpaper(wpPath) {
+        return (root.wallpaperMoods && root.wallpaperMoods[wpPath]) ? String(root.wallpaperMoods[wpPath]) : ""
+    }
+
+    Process {
+        id: mediaAccProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const res = JSON.parse((this.text || "{}").trim())
+                    if (res && res.ok && res.accent) {
+                        root.accentOverride = String(res.accent)
+                        if (root.enabled) applyDebounce.restart()
+                    }
+                } catch (e) {}
+            }
+        }
+    }
+
+    Timer {
+        id: mediaArtPoll
+        interval: 2500
+        repeat: true
+        running: root.loaded && root.mediaAccentSync
+        onTriggered: {
+            const url = (typeof Media !== "undefined" && Media.playing && Media.artUrl) ? String(Media.artUrl) : ""
+            if (!url || !url.startsWith("file://")) {
+                if (root._lastArtPath !== "") {
+                    root._lastArtPath = ""
+                    root.accentOverride = root._savedAccentBeforeMedia
+                    if (root.enabled) applyDebounce.restart()
+                }
+                return
+            }
+            const p = url.replace(/^file:\/\//, "")
+            if (p === root._lastArtPath || mediaAccProc.running) return
+            if (root._lastArtPath === "") root._savedAccentBeforeMedia = root.accentOverride
+            root._lastArtPath = p
+            mediaAccProc.command = [root.binPath, "extract-accent", p]
+            mediaAccProc.running = true
+        }
     }
 
     function refreshDiscovery() {
