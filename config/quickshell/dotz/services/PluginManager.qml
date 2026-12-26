@@ -45,7 +45,6 @@ Singleton {
         for (let i = 0; i < uiPlugins.length; i++) {
             if (uiPlugins[i].id === target && uiPlugins[i].theme) {
                 const fn = uiPlugins[i].theme.split("/").pop().replace(/\.json$/, "")
-                // Check if color plugin or built-in theme matches; Theme.qml reads customPluginThemePath!
                 root._applyPluginTheme(uiPlugins[i].theme, fn)
                 break
             }
@@ -54,11 +53,12 @@ Singleton {
 
     function _applyPluginTheme(absPath, fallbackId) {
         if (absPath && absPath.length > 0) {
+            Config.setValue("theme.active", "_plugin_")
             Config.setValue("plugins.activeThemePath", absPath)
         } else {
             Config.setValue("plugins.activeThemePath", "")
+            if (fallbackId) Config.setValue("theme.active", fallbackId)
         }
-        if (fallbackId) Config.setValue("theme.active", fallbackId)
     }
 
     function registerWidgetManifests() {

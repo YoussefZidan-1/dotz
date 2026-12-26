@@ -21,7 +21,9 @@ Singleton {
     readonly property string listScript: Qt.resolvedUrl("../scripts/list-themes.py").toString().replace(/^file:\/\//, "")
 
     property var catalog: []
+    readonly property string pluginThemePath: String(Config.get("plugins.activeThemePath", "") || "")
     readonly property string activePath: {
+        if (root.pluginThemePath.length > 0) return root.pluginThemePath
         for (let i = 0; i < catalog.length; i++) {
             if (catalog[i].id === root.requested && catalog[i].path) return catalog[i].path
         }

@@ -66,6 +66,11 @@ Singleton {
             cur = cur[k]
         }
         cur[keys[keys.length - 1]] = val
+        // Selecting a normal color theme explicitly clears any plugin-bundled theme override
+        if (path === "theme.active" && val !== "_plugin_") {
+            if (!next.plugins || typeof next.plugins !== "object") next.plugins = ({})
+            next.plugins.activeThemePath = ""
+        }
         root.overrides = next
         root.save()
     }
