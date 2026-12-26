@@ -86,23 +86,23 @@ Item {
                         spacing: 6
                         ManiaButton {
                             text: "SNAPSHOT"
-                            quiet: true; fontSize: 9; barHeight: 24; popRoom: 5; minWidth: 74; slant: 5; shadowSize: 1
+                            popOut: false; quiet: true; fontSize: 9; barHeight: 24; minWidth: 74; slant: 5; shadowSize: 1
                             onClicked: { ThemeEngine.takeSnapshot(); tabRoot.host.flashSaved() }
                         }
                         ManiaButton {
                             visible: !!(ThemeEngine.doctor && ThemeEngine.doctor.hasSnapshot)
                             text: "ROLLBACK"
-                            quiet: true; fontSize: 9; barHeight: 24; popRoom: 5; minWidth: 74; slant: 5; shadowSize: 1
+                            popOut: false; quiet: true; fontSize: 9; barHeight: 24; minWidth: 74; slant: 5; shadowSize: 1
                             onClicked: { ThemeEngine.rollbackSnapshot(); tabRoot.host.flashSaved() }
                         }
                         ManiaButton {
                             text: "RESCAN"
-                            quiet: true; fontSize: 9; barHeight: 24; popRoom: 5; minWidth: 64; slant: 5; shadowSize: 1
+                            popOut: false; quiet: true; fontSize: 9; barHeight: 24; minWidth: 64; slant: 5; shadowSize: 1
                             onClicked: ThemeEngine.refreshDiscovery()
                         }
                         ManiaButton {
                             text: "APPLY NOW"
-                            accent: true; fontSize: 9; barHeight: 24; popRoom: 5; minWidth: 84; slant: 5; shadowSize: 2
+                            popOut: false; accent: true; fontSize: 9; barHeight: 24; minWidth: 84; slant: 5; shadowSize: 2
                             onClicked: { ThemeEngine.applyNow(true); tabRoot.host.flashSaved() }
                         }
                     }
@@ -127,9 +127,10 @@ Item {
                             ManiaButton {
                                 required property var modelData
                                 text: modelData.label
+                                popOut: false
                                 accent: tabRoot.previewTab === modelData.id
                                 quiet: tabRoot.previewTab !== modelData.id
-                                fontSize: 9; barHeight: 22; popRoom: 4; minWidth: 70; slant: 5; shadowSize: 1
+                                fontSize: 9; barHeight: 22; minWidth: 70; slant: 5; shadowSize: 1
                                 onClicked: tabRoot.previewTab = modelData.id
                             }
                         }
@@ -402,19 +403,19 @@ Item {
                     }
                     ManiaButton {
                         text: "DARK"
-                        accent: tabRoot.extractKind === "dark"; quiet: tabRoot.extractKind !== "dark"
-                        fontSize: 10; barHeight: 24; popRoom: 5; minWidth: 56; slant: 5; shadowSize: 1
+                        popOut: false; accent: tabRoot.extractKind === "dark"; quiet: tabRoot.extractKind !== "dark"
+                        fontSize: 10; barHeight: 24; minWidth: 56; slant: 5; shadowSize: 1
                         onClicked: tabRoot.extractKind = "dark"
                     }
                     ManiaButton {
                         text: "LIGHT"
-                        accent: tabRoot.extractKind === "light"; quiet: tabRoot.extractKind !== "light"
-                        fontSize: 10; barHeight: 24; popRoom: 5; minWidth: 58; slant: 5; shadowSize: 1
+                        popOut: false; accent: tabRoot.extractKind === "light"; quiet: tabRoot.extractKind !== "light"
+                        fontSize: 10; barHeight: 24; minWidth: 58; slant: 5; shadowSize: 1
                         onClicked: tabRoot.extractKind = "light"
                     }
                     ManiaButton {
                         text: ThemeEngine.extracting ? "EXTRACTING..." : "GENERATE"
-                        accent: true; fontSize: 10; barHeight: 24; popRoom: 5; minWidth: 96; slant: 5; shadowSize: 2
+                        popOut: false; accent: true; fontSize: 10; barHeight: 24; minWidth: 96; slant: 5; shadowSize: 2
                         onClicked: {
                             const wp = Depth.wallpaperPath || ((Quickshell.env("HOME") || "") + "/Wallpapers/lowpoly_street.png")
                             ThemeEngine.extractFromWallpaper(wp, tabRoot.extractKind, wpNameInput.text.trim() || "Wallpaper Adaptive")
@@ -431,8 +432,8 @@ Item {
                     width: parent.width; spacing: 8
                     ManiaButton {
                         text: "THEME DEFAULT"
-                        accent: ThemeEngine.accentOverride === ""; quiet: ThemeEngine.accentOverride !== ""
-                        fontSize: 10; barHeight: 24; popRoom: 5; minWidth: 106; slant: 5; shadowSize: 1
+                        popOut: false; accent: ThemeEngine.accentOverride === ""; quiet: ThemeEngine.accentOverride !== ""
+                        fontSize: 10; barHeight: 24; minWidth: 106; slant: 5; shadowSize: 1
                         onClicked: { ThemeEngine.setProp("accentOverride", ""); accentInput.text = ""; tabRoot.host.flashSaved() }
                     }
                     Repeater {
@@ -662,8 +663,9 @@ Item {
                         ManiaButton {
                             required property var modelData
                             text: (ThemeEngine[modelData.k] ? "✓ " : "✕ ") + modelData.l
+                            popOut: false
                             accent: !!ThemeEngine[modelData.k]; quiet: !ThemeEngine[modelData.k]
-                            fontSize: 9; barHeight: 24; popRoom: 5; minWidth: 92; slant: 5; shadowSize: 1
+                            fontSize: 9; barHeight: 24; minWidth: 92; slant: 5; shadowSize: 1
                             onClicked: { ThemeEngine.setProp(modelData.k, !ThemeEngine[modelData.k], false); tabRoot.host.flashSaved() }
                         }
                     }

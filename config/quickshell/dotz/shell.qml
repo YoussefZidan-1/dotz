@@ -236,6 +236,14 @@ ShellRoot {
         active: ShellState.settingsOpen
         SettingsWindow {}
     }
+    LazyLoader {
+        active: ShellState.wallpaperPickerOpen
+        WallpaperSelector {}
+    }
+    LazyLoader {
+        active: ShellState.themePickerOpen
+        ThemeSelector {}
+    }
 
     // Native Hyprland GlobalShortcuts (zero subprocess spawn! Bind in Hyprland as:
     // bind = ..., global, dotz:toggleLauncher)
@@ -303,6 +311,18 @@ ShellRoot {
         name: "toggleSettings"
         description: "Toggle dotz Settings window"
         onPressed: ShellState.toggleSettings()
+    }
+    GlobalShortcut {
+        appid: "dotz"
+        name: "toggleWallpaperPicker"
+        description: "Toggle animated Wallpaper Selector"
+        onPressed: ShellState.toggleWallpaperPicker()
+    }
+    GlobalShortcut {
+        appid: "dotz"
+        name: "toggleThemePicker"
+        description: "Toggle animated Theme Selector"
+        onPressed: ShellState.toggleThemePicker()
     }
     GlobalShortcut {
         appid: "dotz"

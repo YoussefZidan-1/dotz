@@ -35,9 +35,14 @@ def load_theme(path: str, tid: str, source: str):
         return None
     cols = d.get("colors") if isinstance(d.get("colors"), dict) else {}
     canvas = str(cols.get("canvas", "#161D3A"))
+    surf = str(cols.get("surfaceDark", cols.get("panelTop", canvas)))
+    name_low = str(d.get("name", tid)).lower()
     kind = str(d.get("kind", "")).strip().lower()
     if kind not in ("dark", "light"):
-        kind = "light" if luminance(canvas) >= 0.48 else "dark"
+        if "light" in name_low or "latte" in name_low or "day" in name_low:
+            kind = "light"
+        else:
+            kind = "light" if luminance(surf) >= 0.48 else "dark"
     chrome = d.get("chrome") if isinstance(d.get("chrome"), dict) else {}
     return {
         "id": tid,

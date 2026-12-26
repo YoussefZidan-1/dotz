@@ -13,6 +13,8 @@ Singleton {
     property bool locked: false
     property bool settingsOpen: false
     property string settingsSection: "appearance"
+    property bool wallpaperPickerOpen: false
+    property bool themePickerOpen: false
     property double lastPowerToggleMs: 0
     property var trayMenuHandle: null
     property string trayMenuTitle: ""
@@ -62,7 +64,31 @@ Singleton {
     function lockScreen() {
         panel = ""
         settingsOpen = false
+        wallpaperPickerOpen = false
+        themePickerOpen = false
         locked = true
+    }
+
+    function toggleWallpaperPicker() {
+        if (locked) return
+        if (wallpaperPickerOpen) {
+            wallpaperPickerOpen = false
+        } else {
+            panel = ""
+            themePickerOpen = false
+            wallpaperPickerOpen = true
+        }
+    }
+
+    function toggleThemePicker() {
+        if (locked) return
+        if (themePickerOpen) {
+            themePickerOpen = false
+        } else {
+            panel = ""
+            wallpaperPickerOpen = false
+            themePickerOpen = true
+        }
     }
 
     function unlockScreen() {
