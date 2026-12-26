@@ -67,14 +67,27 @@ Singleton {
     property bool syncShellTools: true
     property bool syncZed: true
     property bool syncFlatpak: false
+    property bool syncKde: true
+    property bool syncEditors: true
+    property bool keepTerminalsDark: false
+    property int terminalOpacity: 100
+
+    // Day / Night auto-scheduler
+    property bool autoSchedule: false
+    property int dayStartHour: 7
+    property int nightStartHour: 19
+    property string dayTheme: "catppuccin-latte"
+    property string nightTheme: "mania-enhanced"
 
     // Live discovered system assets & health diagnostics
     property var cursors: []
     property var cursorPreviews: ({})
+    property var cursorStrip: ({})
     property var icons: []
     property var iconPreviews: ({})
     property var gtkThemes: []
     property var doctor: ({})
+    property bool extracting: false
     property double _ignoreSelfWriteUntil: 0
 
     FileView {
@@ -133,6 +146,15 @@ Singleton {
             root.syncShellTools = setB("syncShellTools", true)
             root.syncZed = setB("syncZed", true)
             root.syncFlatpak = setB("syncFlatpak", false)
+            root.syncKde = setB("syncKde", true)
+            root.syncEditors = setB("syncEditors", true)
+            root.keepTerminalsDark = setB("keepTerminalsDark", false)
+            root.terminalOpacity = Math.max(60, Math.min(100, setI("terminalOpacity", 100)))
+            root.autoSchedule = setB("autoSchedule", false)
+            root.dayStartHour = Math.max(0, Math.min(23, setI("dayStartHour", 7)))
+            root.nightStartHour = Math.max(0, Math.min(23, setI("nightStartHour", 19)))
+            if (d.dayTheme) root.dayTheme = String(d.dayTheme)
+            if (d.nightTheme) root.nightTheme = String(d.nightTheme)
         } catch (e) {
             console.warn("dotz: failed parsing theme-engine.json:", e)
         }
@@ -169,7 +191,16 @@ Singleton {
             syncCursors: root.syncCursors,
             syncShellTools: root.syncShellTools,
             syncZed: root.syncZed,
-            syncFlatpak: root.syncFlatpak
+            syncFlatpak: root.syncFlatpak,
+            syncKde: root.syncKde,
+            syncEditors: root.syncEditors,
+            keepTerminalsDark: root.keepTerminalsDark,
+            terminalOpacity: root.terminalOpacity,
+            autoSchedule: root.autoSchedule,
+            dayStartHour: root.dayStartHour,
+            nightStartHour: root.nightStartHour,
+            dayTheme: root.dayTheme,
+            nightTheme: root.nightTheme
         }
         try {
             root._ignoreSelfWriteUntil = Date.now() + 800
@@ -184,6 +215,7 @@ Singleton {
         if (root[key] === val) return
         root[key] = val
         root.save()
+        if (key === "cursorTheme") root.refreshCursorStrip()
         if (autoApply !== false && root.enabled) {
             applyDebounce.restart()
         }
@@ -361,6 +393,87 @@ Singleton {
     }
 
     Process {
+        id: curStripProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const obj = JSON.parse((this.text || "{}").trim())
+                    if (obj && obj.ok && obj.shapes) root.cursorStrip = obj.shapes
+                } catch (e) {}
+            }
+        }
+    }
+
+    Process {
+        id: snapProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const res = JSON.parse((this.text || "{}").trim())
+                    if (res && res.ok) {
+                        const verb = res.action === "rollback" ? "ROLLED BACK " : "SNAPSHOT SAVED ("
+                        root.lastStatus = res.action === "rollback"
+                            ? (verb + res.files + " FILES)")
+                            : (verb + res.files + " FILES)")
+                        Notifs.pushTest("THEME ENGINE", res.action === "rollback" ? "ROLLED BACK" : "SNAPSHOT SAVED", res.files + " config files", 1)
+                        root.runDoctor()
+                        if (res.action === "rollback") {
+                            cfgFile.reload()
+                            root.refreshPreview()
+                        }
+                    }
+                } catch (e) {}
+            }
+        }
+    }
+
+    property string _extractSlug: "wallpaper"
+    Process {
+        id: extractProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const raw = (this.text || "").trim()
+                if (!raw) return
+                try {
+                    const res = JSON.parse(raw.split("\n").pop())
+                    if (res && res.ok) {
+                        Theme.refreshCatalog()
+                        Config.setValue("theme.active", root._extractSlug)
+                        root.lastStatus = "EXTRACTED " + String(res.accent || "") + " (" + String(res.kind || "dark").toUpperCase() + ")"
+                        Notifs.pushTest("THEME ENGINE", "WALLPAPER THEME CREATED", String(res.name) + " → " + String(res.accent), 1)
+                        if (root.enabled) applyDebounce.restart()
+                        else root.refreshPreview()
+                    } else {
+                        root.lastStatus = "EXTRACT FAILED"
+                    }
+                } catch (e) {
+                    root.lastStatus = "EXTRACT ERROR"
+                }
+            }
+        }
+        onExited: root.extracting = false
+    }
+
+    Timer {
+        id: scheduleTimer
+        interval: 60000
+        repeat: true
+        running: root.loaded && root.autoSchedule
+        triggeredOnStart: true
+        onTriggered: {
+            const h = new Date().getHours()
+            const isDay = (root.dayStartHour < root.nightStartHour)
+                ? (h >= root.dayStartHour && h < root.nightStartHour)
+                : (h >= root.dayStartHour || h < root.nightStartHour)
+            const target = isDay ? root.dayTheme : root.nightTheme
+            const cur = Config.activeTheme === "" ? "mania" : Config.activeTheme
+            if (target && target !== cur) {
+                Config.setValue("theme.active", target)
+            }
+        }
+    }
+
+    Process {
         id: docProc
         command: [root.binPath, "doctor", root.settingsPath]
         stdout: StdioCollector {
@@ -379,12 +492,42 @@ Singleton {
         previewProc.running = true
     }
 
+    function refreshCursorStrip() {
+        if (curStripProc.running || !root.cursorTheme) return
+        curStripProc.command = [root.binPath, "cursor-strip", root.cursorTheme]
+        curStripProc.running = true
+    }
+
+    function takeSnapshot() {
+        if (snapProc.running) return
+        snapProc.command = [root.binPath, "snapshot"]
+        snapProc.running = true
+    }
+
+    function rollbackSnapshot() {
+        if (snapProc.running) return
+        snapProc.command = [root.binPath, "rollback"]
+        snapProc.running = true
+    }
+
+    function extractFromWallpaper(imgPath, kind, themeName) {
+        if (extractProc.running || !imgPath) return
+        const slug = String(themeName || "wallpaper").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "wallpaper"
+        const outPath = root.configDir + "/themes/" + slug + ".json"
+        root._extractSlug = slug
+        root.extracting = true
+        root.lastStatus = "EXTRACTING PALETTE..."
+        extractProc.command = [root.binPath, "extract", imgPath, kind || "dark", themeName || "Wallpaper Adaptive", outPath]
+        extractProc.running = true
+    }
+
     function refreshDiscovery() {
         if (!curProc.running) curProc.running = true
         if (!curPrevProc.running) curPrevProc.running = true
         if (!iconProc.running) iconProc.running = true
         if (!iconPrevProc.running) iconPrevProc.running = true
         if (!gtkProc.running) gtkProc.running = true
+        root.refreshCursorStrip()
         root.runDoctor()
         root.refreshPreview()
     }

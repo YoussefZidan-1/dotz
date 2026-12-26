@@ -38,6 +38,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <jpeglib.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -111,6 +112,10 @@ typedef struct {
     bool sync_shell_tools;
     bool sync_zed;
     bool sync_flatpak;
+    bool sync_kde;
+    bool sync_editors;
+    bool keep_terminals_dark;
+    int terminal_opacity; /* 60..100 */
 } Settings;
 
 static char g_home[MAX_DIR];
@@ -549,6 +554,30 @@ static void build_designer_terminal_palette(const char *json, const Settings *s,
         }
     }
 
+    /* 3) Keep terminals dark override (smart dark companion palette for light themes!) */
+    if (!p->is_dark && s->keep_terminals_dark && !term_json) {
+        HSL bg_h = rgb_to_hsl(hex_to_rgb(p->accent));
+        bg_h.s = fmin(0.28, bg_h.s * 0.45);
+        bg_h.l = 0.09;
+        rgb_to_hex(hsl_to_rgb(bg_h), p->term_bg);
+        snprintf(p->term_fg, sizeof(p->term_fg), "#E6EAF5");
+        shift_lightness(p->term_bg, 0.09, 0.0, p->ansi[0]);
+        shift_lightness(p->term_bg, 0.28, 0.0, p->ansi[8]);
+        for (int i = 1; i <= 6; i++) {
+            HSL ah = rgb_to_hsl(hex_to_rgb(p->ansi[i]));
+            if (ah.l < 0.62) ah.l = 0.68;
+            if (ah.s > 0.85) ah.s = 0.80;
+            rgb_to_hex(hsl_to_rgb(ah), p->ansi[i]);
+            ensure_contrast(p->ansi[i], p->term_bg, 4.5, true);
+            shift_lightness(p->ansi[i], 0.10, 0.04, p->ansi[8 + i]);
+        }
+        snprintf(p->ansi[7], 16, "#C8D0E4");
+        snprintf(p->ansi[15], 16, "#F4F6FC");
+        snprintf(p->term_sel_bg, sizeof(p->term_sel_bg), "%s", p->accent);
+        snprintf(p->term_sel_fg, sizeof(p->term_sel_fg), "%s", contrast_ratio("#FFFFFF", p->accent) >= 4.0 ? "#FFFFFF" : "#0B0D14");
+        snprintf(p->term_cursor, sizeof(p->term_cursor), "%s", p->accent);
+    }
+
     /* True terminal foreground/background WCAG 2.1 contrast ratio for UI badge */
     p->accent_contrast = contrast_ratio(p->term_fg, p->term_bg);
 }
@@ -669,6 +698,10 @@ static void default_settings(Settings *s) {
     s->sync_shell_tools = true;
     s->sync_zed = true;
     s->sync_flatpak = false;
+    s->sync_kde = true;
+    s->sync_editors = true;
+    s->keep_terminals_dark = false;
+    s->terminal_opacity = 100;
 }
 
 static void load_settings(const char *path, Settings *s) {
@@ -723,6 +756,12 @@ static void load_settings(const char *path, Settings *s) {
     s->sync_shell_tools = json_get_bool(json, "syncShellTools", s->sync_shell_tools);
     s->sync_zed = json_get_bool(json, "syncZed", s->sync_zed);
     s->sync_flatpak = json_get_bool(json, "syncFlatpak", s->sync_flatpak);
+    s->sync_kde = json_get_bool(json, "syncKde", s->sync_kde);
+    s->sync_editors = json_get_bool(json, "syncEditors", s->sync_editors);
+    s->keep_terminals_dark = json_get_bool(json, "keepTerminalsDark", s->keep_terminals_dark);
+    s->terminal_opacity = json_get_int(json, "terminalOpacity", s->terminal_opacity);
+    if (s->terminal_opacity < 60) s->terminal_opacity = 60;
+    if (s->terminal_opacity > 100) s->terminal_opacity = 100;
     free(json);
 }
 
@@ -1036,15 +1075,41 @@ static void apply_qt(const Palette *p, const Settings *s) {
     }
 }
 
-static void apply_kvantum(const Palette *p) {
-    char path[MAX_PATH], buf[2048];
+/* Replace #rrggbb tokens in-place (case-insensitive) across a Kvantum SVG template */
+static void tint_svg_colors(char *svg, const char *const from[], const char *const to[], int n) {
+    size_t len = strlen(svg);
+    for (size_t i = 0; i + 7 <= len; i++) {
+        if (svg[i] != '#') continue;
+        bool is_hex = true;
+        for (int k = 1; k <= 6; k++) {
+            if (!isxdigit((unsigned char)svg[i + (size_t)k])) { is_hex = false; break; }
+        }
+        if (!is_hex) continue;
+        for (int m = 0; m < n; m++) {
+            if (strncasecmp(svg + i, from[m], 7) == 0) {
+                memcpy(svg + i, to[m], 7);
+                i += 6;
+                break;
+            }
+        }
+    }
+}
+
+static void apply_kvantum(const Palette *p, const Settings *s) {
+    char path[MAX_PATH], buf[4096];
     snprintf(path, sizeof(path), "%s/Kvantum/dotz/dotz.kvconfig", g_cfg);
+    int r = s->rounding > 12 ? 12 : s->rounding;
     snprintf(buf, sizeof(buf),
         "[%%General]\n"
         "author=dotz-theme\n"
-        "comment=Auto-generated theme (%s)\n"
+        "comment=Auto-generated theme (%s, %s)\n"
         "reduce_window_opacity=0\n"
         "reduce_menu_opacity=0\n"
+        "button_contents_shift=true\n"
+        "draw_default_button_indicator=true\n"
+        "scrollable_menu=true\n"
+        "shadowless_popup=false\n"
+        "x11drag=menubar_and_primary_toolbar\n"
         "\n[GeneralColors]\n"
         "window.color=%s\n"
         "base.color=%s\n"
@@ -1063,27 +1128,171 @@ static void apply_kvantum(const Palette *p) {
         "tooltip.text.color=%s\n"
         "highlight.text.color=%s\n"
         "link.color=%s\n"
-        "link.visited.color=%s\n",
-        p->name,
+        "link.visited.color=%s\n"
+        "\n[PanelButtonCommand]\n"
+        "frame.top=%d\nframe.bottom=%d\nframe.left=%d\nframe.right=%d\n"
+        "\n[LineEdit]\n"
+        "frame.top=%d\nframe.bottom=%d\nframe.left=%d\nframe.right=%d\n",
+        p->name, p->kind,
         p->canvas, p->surface_deep, p->surface_row, p->surface_dark,
         p->surface_hover, p->grid, p->ink, p->track,
         p->accent, p->surface_hover,
         p->text, p->text, p->text, p->text_dim, p->text,
         (luminance(p->accent) > 0.55 ? "#000000" : "#FFFFFF"),
-        p->cyan, p->gold
+        p->cyan, p->gold,
+        r > 0 ? 4 : 2, r > 0 ? 4 : 2, r > 0 ? 4 : 2, r > 0 ? 4 : 2,
+        r > 0 ? 4 : 2, r > 0 ? 4 : 2, r > 0 ? 4 : 2, r > 0 ? 4 : 2
     );
     write_atomic(path, buf);
+
+    /* Dynamically re-tint real full Colloid SVG (dark or light!) for 100% native widgets */
+    char src_svg[MAX_PATH];
+    snprintf(src_svg, sizeof(src_svg), "%s/Kvantum/Colloid/%s", g_cfg,
+             p->is_dark ? "ColloidDark.svg" : "Colloid.svg");
+    char *svg = read_file(src_svg);
+    if (svg) {
+        if (p->is_dark) {
+            const char *from[] = { "#2c2c2c","#242424","#1a1a1a","#31363b","#3c3c3c","#414141","#5b9bf8","#b74aff","#f04a50" };
+            const char *to[]   = { p->canvas, p->surface_dark, p->surface_deep, p->surface_row, p->surface_hover, p->grid, p->accent, p->ansi[5], p->red };
+            tint_svg_colors(svg, from, to, 9);
+        } else {
+            const char *from[] = { "#f2f2f2","#e6e6e6","#dfdfdf","#c1c1c1","#3c84f7","#4285f4","#5b9bf8","#b74aff","#f04a50" };
+            const char *to[]   = { p->canvas, p->surface_dark, p->grid, p->track, p->accent, p->accent_deep, p->accent, p->ansi[5], p->red };
+            tint_svg_colors(svg, from, to, 9);
+        }
+        snprintf(path, sizeof(path), "%s/Kvantum/dotz/dotz.svg", g_cfg);
+        write_atomic(path, svg);
+        free(svg);
+    }
 
     snprintf(path, sizeof(path), "%s/Kvantum/kvantum.kvconfig", g_cfg);
     write_atomic(path, "[General]\ntheme=dotz\n");
 }
 
-static void apply_terminals(const Palette *p) {
+/* Native KDE color scheme (Dolphin, Kate, Okular, Gwenview, Spectacle!) */
+static void apply_kde(const Palette *p, const Settings *s) {
+    RGB bg = hex_to_rgb(p->canvas);
+    RGB sd = hex_to_rgb(p->surface_dark);
+    RGB sdp = hex_to_rgb(p->surface_deep);
+    RGB sr = hex_to_rgb(p->surface_row);
+    RGB sh = hex_to_rgb(p->surface_hover);
+    RGB fg = hex_to_rgb(p->text);
+    RGB fgs = hex_to_rgb(p->text_sub);
+    RGB ac = hex_to_rgb(p->accent);
+    RGB ok = hex_to_rgb(p->green);
+    RGB er = hex_to_rgb(p->red);
+    RGB wn = hex_to_rgb(p->gold);
+    RGB lk = hex_to_rgb(p->cyan);
+    RGB onac = contrast_ratio("#FFFFFF", p->accent) >= 4.0 ? (RGB){255,255,255} : (RGB){12,14,20};
+
+    char scheme[4096], path[MAX_PATH];
+    snprintf(scheme, sizeof(scheme),
+        "[General]\nColorScheme=Dotz\nName=Dotz (%s)\n\n"
+        "[ColorEffects:Disabled]\nColor=56,56,56\nColorAmount=0\nColorEffect=0\nContrastAmount=0.65\nContrastEffect=1\nIntensityAmount=0.1\nIntensityEffect=2\n\n"
+        "[Colors:Window]\n"
+        "BackgroundAlternate=%d,%d,%d\nBackgroundNormal=%d,%d,%d\n"
+        "DecorationFocus=%d,%d,%d\nDecorationHover=%d,%d,%d\n"
+        "ForegroundActive=%d,%d,%d\nForegroundInactive=%d,%d,%d\nForegroundLink=%d,%d,%d\n"
+        "ForegroundNegative=%d,%d,%d\nForegroundNeutral=%d,%d,%d\nForegroundNormal=%d,%d,%d\n"
+        "ForegroundPositive=%d,%d,%d\nForegroundVisited=%d,%d,%d\n\n"
+        "[Colors:View]\n"
+        "BackgroundAlternate=%d,%d,%d\nBackgroundNormal=%d,%d,%d\n"
+        "DecorationFocus=%d,%d,%d\nDecorationHover=%d,%d,%d\n"
+        "ForegroundActive=%d,%d,%d\nForegroundInactive=%d,%d,%d\nForegroundLink=%d,%d,%d\n"
+        "ForegroundNegative=%d,%d,%d\nForegroundNeutral=%d,%d,%d\nForegroundNormal=%d,%d,%d\n"
+        "ForegroundPositive=%d,%d,%d\nForegroundVisited=%d,%d,%d\n\n"
+        "[Colors:Button]\n"
+        "BackgroundAlternate=%d,%d,%d\nBackgroundNormal=%d,%d,%d\n"
+        "DecorationFocus=%d,%d,%d\nDecorationHover=%d,%d,%d\n"
+        "ForegroundNormal=%d,%d,%d\nForegroundInactive=%d,%d,%d\n\n"
+        "[Colors:Selection]\n"
+        "BackgroundAlternate=%d,%d,%d\nBackgroundNormal=%d,%d,%d\n"
+        "ForegroundNormal=%d,%d,%d\nForegroundInactive=%d,%d,%d\n\n"
+        "[Colors:Tooltip]\n"
+        "BackgroundNormal=%d,%d,%d\nForegroundNormal=%d,%d,%d\n\n"
+        "[WM]\n"
+        "activeBackground=%d,%d,%d\nactiveForeground=%d,%d,%d\n"
+        "inactiveBackground=%d,%d,%d\ninactiveForeground=%d,%d,%d\n",
+        p->name,
+        sr.r,sr.g,sr.b, bg.r,bg.g,bg.b, ac.r,ac.g,ac.b, sh.r,sh.g,sh.b,
+        ac.r,ac.g,ac.b, fgs.r,fgs.g,fgs.b, lk.r,lk.g,lk.b,
+        er.r,er.g,er.b, wn.r,wn.g,wn.b, fg.r,fg.g,fg.b, ok.r,ok.g,ok.b, wn.r,wn.g,wn.b,
+        sr.r,sr.g,sr.b, sdp.r,sdp.g,sdp.b, ac.r,ac.g,ac.b, sh.r,sh.g,sh.b,
+        ac.r,ac.g,ac.b, fgs.r,fgs.g,fgs.b, lk.r,lk.g,lk.b,
+        er.r,er.g,er.b, wn.r,wn.g,wn.b, fg.r,fg.g,fg.b, ok.r,ok.g,ok.b, wn.r,wn.g,wn.b,
+        sh.r,sh.g,sh.b, sd.r,sd.g,sd.b, ac.r,ac.g,ac.b, sh.r,sh.g,sh.b,
+        fg.r,fg.g,fg.b, fgs.r,fgs.g,fgs.b,
+        ac.r,ac.g,ac.b, ac.r,ac.g,ac.b, onac.r,onac.g,onac.b, onac.r,onac.g,onac.b,
+        sd.r,sd.g,sd.b, fg.r,fg.g,fg.b,
+        sd.r,sd.g,sd.b, fg.r,fg.g,fg.b, bg.r,bg.g,bg.b, fgs.r,fgs.g,fgs.b
+    );
+    snprintf(path, sizeof(path), "%s/color-schemes/Dotz.colors", g_data);
+    write_atomic(path, scheme);
+
+    /* Non-destructively attach dotz block to kdeglobals */
+    char kg[MAX_PATH];
+    snprintf(kg, sizeof(kg), "%s/kdeglobals", g_cfg);
+    char full[4608];
+    snprintf(full, sizeof(full),
+        "[Icons]\nTheme=%s\n\n%s\n[KDE]\nwidgetStyle=%s\n",
+        s->icon_theme, scheme, s->sync_kvantum ? "kvantum" : "Breeze"
+    );
+    write_atomic(kg, full);
+}
+
+/* Real named hybrid GTK theme wrapper (~/.local/share/themes/dotz-gtk/) */
+static void apply_gtk_wrapper(const Palette *p, const Settings *s) {
+    char path[MAX_PATH], buf[2048];
+    const char *base_theme = s->gtk_theme[0] ? s->gtk_theme : (p->is_dark ? "Colloid-Dark" : "Colloid");
+    snprintf(path, sizeof(path), "%s/themes/dotz-gtk/index.theme", g_data);
+    snprintf(buf, sizeof(buf),
+        "[Desktop Entry]\nType=X-GNOME-Metatheme\nName=dotz-gtk\nComment=Auto-generated by dotz-theme (%s)\nEncoding=UTF-8\n\n"
+        "[X-GNOME-Metatheme]\nGtkTheme=dotz-gtk\nIconTheme=%s\nCursorTheme=%s\n",
+        p->name, s->icon_theme, s->cursor_theme
+    );
+    write_atomic(path, buf);
+
+    const char *on_acc = contrast_ratio("#FFFFFF", p->accent) >= 4.0 ? "#FFFFFF" : "#0B0D14";
+    int r = s->rounding;
+    snprintf(buf, sizeof(buf),
+        "/* Auto-generated dotz-gtk wrapper (%s) */\n"
+        "@define-color accent_color %s;\n"
+        "@define-color accent_bg_color %s;\n"
+        "@define-color accent_fg_color %s;\n"
+        "@define-color window_bg_color %s;\n"
+        "@define-color window_fg_color %s;\n"
+        "@define-color view_bg_color %s;\n"
+        "@define-color view_fg_color %s;\n"
+        "@define-color headerbar_bg_color %s;\n"
+        "@define-color headerbar_fg_color %s;\n"
+        "@define-color card_bg_color %s;\n"
+        "@define-color card_fg_color %s;\n"
+        "@define-color popover_bg_color %s;\n"
+        "@define-color popover_fg_color %s;\n"
+        "@define-color sidebar_bg_color %s;\n"
+        "@define-color sidebar_fg_color %s;\n"
+        "@define-color borders %s;\n"
+        "button, entry, card, popover > contents { border-radius: %dpx; }\n"
+        "/* Base: %s */\n",
+        p->name, p->accent, p->accent, on_acc,
+        p->canvas, p->text, p->surface_deep, p->text,
+        p->surface_dark, p->text, p->surface_dark, p->text,
+        p->surface_dark, p->text, p->surface_deep, p->text, p->grid, r, base_theme
+    );
+    snprintf(path, sizeof(path), "%s/themes/dotz-gtk/gtk-3.0/gtk.css", g_data);
+    write_atomic(path, buf);
+    snprintf(path, sizeof(path), "%s/themes/dotz-gtk/gtk-4.0/gtk.css", g_data);
+    write_atomic(path, buf);
+}
+
+static void apply_terminals(const Palette *p, const Settings *s) {
     char path[MAX_PATH], buf[4096];
-    /* Kitty (true designer 16-color palette + live USR1 reload!) */
+    double op = (double)s->terminal_opacity / 100.0;
+    /* Kitty (true designer 16-color palette + opacity + live USR1 reload!) */
     snprintf(path, sizeof(path), "%s/kitty/theme.conf", g_cfg);
     snprintf(buf, sizeof(buf),
         "# Auto-generated by dotz-theme (%s)\n"
+        "background_opacity    %.2f\n"
         "foreground            %s\n"
         "background            %s\n"
         "selection_foreground  %s\n"
@@ -1106,7 +1315,7 @@ static void apply_terminals(const Palette *p) {
         "color5  %s\ncolor13 %s\n"
         "color6  %s\ncolor14 %s\n"
         "color7  %s\ncolor15 %s\n",
-        p->name,
+        p->name, op,
         p->term_fg, p->term_bg, p->term_sel_fg, p->term_sel_bg,
         p->term_cursor, p->term_bg, p->ansi[6], p->accent, p->grid,
         (contrast_ratio("#FFFFFF", p->accent) >= 4.0 ? "#FFFFFF" : "#0B0D14"), p->accent,
@@ -1126,17 +1335,18 @@ static void apply_terminals(const Palette *p) {
         run_bg(argv);
     }
 
-    /* Foot (full 16 colors) */
+    /* Foot (full 16 colors + alpha) */
     snprintf(path, sizeof(path), "%s/foot/dotz.ini", g_cfg);
     snprintf(buf, sizeof(buf),
         "# Auto-generated by dotz-theme (%s)\n"
         "[colors]\n"
+        "alpha=%.2f\n"
         "foreground=%s\nbackground=%s\n"
         "regular0=%s\nregular1=%s\nregular2=%s\nregular3=%s\n"
         "regular4=%s\nregular5=%s\nregular6=%s\nregular7=%s\n"
         "bright0=%s\nbright1=%s\nbright2=%s\nbright3=%s\n"
         "bright4=%s\nbright5=%s\nbright6=%s\nbright7=%s\n",
-        p->name,
+        p->name, op,
         strip_hash(p->term_fg), strip_hash(p->term_bg),
         strip_hash(p->ansi[0]), strip_hash(p->ansi[1]), strip_hash(p->ansi[2]), strip_hash(p->ansi[3]),
         strip_hash(p->ansi[4]), strip_hash(p->ansi[5]), strip_hash(p->ansi[6]), strip_hash(p->ansi[7]),
@@ -1145,10 +1355,12 @@ static void apply_terminals(const Palette *p) {
     );
     write_atomic(path, buf);
 
-    /* Alacritty (full 16 colors) */
+    /* Alacritty (full 16 colors + opacity) */
     snprintf(path, sizeof(path), "%s/alacritty/dotz.toml", g_cfg);
     snprintf(buf, sizeof(buf),
         "# Auto-generated by dotz-theme (%s)\n"
+        "[window]\n"
+        "opacity = %.2f\n"
         "[colors.primary]\n"
         "background = \"%s\"\nforeground = \"%s\"\n"
         "[colors.normal]\n"
@@ -1157,7 +1369,7 @@ static void apply_terminals(const Palette *p) {
         "[colors.bright]\n"
         "black = \"%s\"\nred = \"%s\"\ngreen = \"%s\"\nyellow = \"%s\"\n"
         "blue = \"%s\"\nmagenta = \"%s\"\ncyan = \"%s\"\nwhite = \"%s\"\n",
-        p->name, p->term_bg, p->term_fg,
+        p->name, op, p->term_bg, p->term_fg,
         p->ansi[0], p->ansi[1], p->ansi[2], p->ansi[3],
         p->ansi[4], p->ansi[5], p->ansi[6], p->ansi[7],
         p->ansi[8], p->ansi[9], p->ansi[10], p->ansi[11],
@@ -1491,6 +1703,123 @@ static void apply_shell_tools(const Palette *p) {
         }
         char *bargv[] = { "bat", "cache", "--build", NULL };
         run_bg(bargv);
+    }
+}
+
+static void apply_editors(const Palette *p) {
+    char path[MAX_PATH], buf[4096];
+
+    /* Neovim colorscheme module: require("dotz_theme").apply() */
+    if (has_bin("nvim")) {
+        snprintf(path, sizeof(path), "%s/nvim/lua/dotz_theme.lua", g_cfg);
+        snprintf(buf, sizeof(buf),
+            "-- Auto-generated by dotz-theme (%s)\n"
+            "local M = {}\n"
+            "M.palette = {\n"
+            "  name = \"%s\", kind = \"%s\",\n"
+            "  bg = \"%s\", fg = \"%s\", surface = \"%s\", panel = \"%s\",\n"
+            "  border = \"%s\", accent = \"%s\", gold = \"%s\", muted = \"%s\",\n"
+            "  red = \"%s\", green = \"%s\", yellow = \"%s\", blue = \"%s\",\n"
+            "  magenta = \"%s\", cyan = \"%s\",\n"
+            "}\n"
+            "function M.apply()\n"
+            "  vim.o.background = \"%s\"\n"
+            "  vim.cmd(\"hi clear\")\n"
+            "  local hl = vim.api.nvim_set_hl\n"
+            "  local c = M.palette\n"
+            "  hl(0, \"Normal\", { fg = c.fg, bg = c.bg })\n"
+            "  hl(0, \"NormalFloat\", { fg = c.fg, bg = c.panel })\n"
+            "  hl(0, \"Comment\", { fg = c.muted, italic = true })\n"
+            "  hl(0, \"String\", { fg = c.green })\n"
+            "  hl(0, \"Number\", { fg = c.yellow })\n"
+            "  hl(0, \"Keyword\", { fg = c.magenta, bold = true })\n"
+            "  hl(0, \"Function\", { fg = c.blue })\n"
+            "  hl(0, \"Type\", { fg = c.cyan })\n"
+            "  hl(0, \"Visual\", { bg = c.surface })\n"
+            "  hl(0, \"LineNr\", { fg = c.muted })\n"
+            "  hl(0, \"CursorLineNr\", { fg = c.gold, bold = true })\n"
+            "  hl(0, \"Search\", { fg = c.bg, bg = c.gold })\n"
+            "  hl(0, \"DiagnosticError\", { fg = c.red })\n"
+            "  hl(0, \"DiagnosticWarn\", { fg = c.yellow })\n"
+            "  hl(0, \"DiagnosticInfo\", { fg = c.cyan })\n"
+            "  hl(0, \"DiagnosticHint\", { fg = c.muted })\n"
+            "end\n"
+            "return M\n",
+            p->name, p->name, p->kind,
+            p->term_bg, p->term_fg, p->surface_hover, p->surface_dark,
+            p->grid, p->accent, p->gold, p->ansi[8],
+            p->ansi[1], p->ansi[2], p->ansi[3], p->ansi[4],
+            p->ansi[5], p->ansi[6],
+            p->is_dark ? "dark" : "light"
+        );
+        write_atomic(path, buf);
+    }
+
+    /* Yazi */
+    if (has_bin("yazi")) {
+        snprintf(path, sizeof(path), "%s/yazi/theme.toml", g_cfg);
+        snprintf(buf, sizeof(buf),
+            "# Auto-generated by dotz-theme (%s)\n"
+            "[manager]\n"
+            "cwd = { fg = \"%s\", bold = true }\n"
+            "hovered = { fg = \"%s\", bg = \"%s\", bold = true }\n"
+            "preview_hovered = { underline = true }\n"
+            "find_keyword = { fg = \"%s\", bold = true }\n"
+            "border_style = { fg = \"%s\" }\n"
+            "[status]\n"
+            "separator_style = { fg = \"%s\", bg = \"%s\" }\n"
+            "mode_normal = { fg = \"%s\", bg = \"%s\", bold = true }\n"
+            "mode_select = { fg = \"%s\", bg = \"%s\", bold = true }\n",
+            p->name, p->ansi[6], p->term_fg, p->surface_hover, p->gold, p->grid,
+            p->grid, p->surface_dark, p->term_bg, p->accent, p->term_bg, p->green
+        );
+        write_atomic(path, buf);
+    }
+
+    /* lazygit */
+    if (has_bin("lazygit")) {
+        snprintf(path, sizeof(path), "%s/lazygit/dotz-theme.yml", g_cfg);
+        snprintf(buf, sizeof(buf),
+            "# Auto-generated by dotz-theme (%s)\n"
+            "gui:\n"
+            "  theme:\n"
+            "    activeBorderColor: [\"%s\", bold]\n"
+            "    inactiveBorderColor: [\"%s\"]\n"
+            "    selectedLineBgColor: [\"%s\"]\n"
+            "    optionsTextColor: [\"%s\"]\n"
+            "    cherryPickedCommitFgColor: [\"%s\"]\n"
+            "    unstagedChangesColor: [\"%s\"]\n"
+            "    defaultFgColor: [\"%s\"]\n",
+            p->name, p->accent, p->grid, p->surface_hover, p->ansi[4], p->ansi[5], p->ansi[1], p->term_fg
+        );
+        write_atomic(path, buf);
+    }
+
+    /* tmux */
+    if (has_bin("tmux")) {
+        snprintf(path, sizeof(path), "%s/tmux/dotz-theme.conf", g_cfg);
+        snprintf(buf, sizeof(buf),
+            "# Auto-generated by dotz-theme (%s)\n"
+            "set -g status-style \"bg=%s,fg=%s\"\n"
+            "set -g pane-border-style \"fg=%s\"\n"
+            "set -g pane-active-border-style \"fg=%s\"\n"
+            "set -g window-status-current-style \"bg=%s,fg=#FFFFFF,bold\"\n",
+            p->name, p->surface_dark, p->term_fg, p->grid, p->accent, p->accent
+        );
+        write_atomic(path, buf);
+    }
+
+    /* rofi */
+    if (has_bin("rofi")) {
+        snprintf(path, sizeof(path), "%s/rofi/dotz-theme.rasi", g_cfg);
+        snprintf(buf, sizeof(buf),
+            "/* Auto-generated by dotz-theme (%s) */\n"
+            "* {\n"
+            "  bg: %s;\n  surface: %s;\n  fg: %s;\n  accent: %s;\n  gold: %s;\n  border: %s;\n"
+            "}\n",
+            p->name, p->canvas, p->surface_dark, p->text, p->accent, p->gold, p->grid
+        );
+        write_atomic(path, buf);
     }
 }
 
@@ -1890,23 +2219,365 @@ static bool is_proc_running(const char *name) {
     return false;
 }
 
+/* Multi-shape cursor preview strip: arrow, pointer, text, wait */
+static void cmd_cursor_strip(const char *name) {
+    char d1[MAX_PATH], d2[MAX_PATH];
+    snprintf(d1, sizeof(d1), "%s/icons", g_data);
+    snprintf(d2, sizeof(d2), "%s/.icons", g_home);
+    const char *dirs[3] = { d1, d2, "/usr/share/icons" };
+
+    typedef struct { const char *slot; const char *x[4]; const char *h[3]; } ShapeSpec;
+    static const ShapeSpec shapes[] = {
+        { "arrow",   { "left_ptr", "default", "arrow", NULL }, { "default.hlc", "left_ptr.hlc", NULL } },
+        { "pointer", { "pointer", "hand2", "hand1", NULL },    { "pointer.hlc", "hand2.hlc", NULL } },
+        { "text",    { "xterm", "text", "ibeam", NULL },       { "text.hlc", "xterm.hlc", NULL } },
+        { "wait",    { "watch", "wait", "left_ptr_watch", NULL }, { "wait.hlc", "watch.hlc", NULL } },
+    };
+
+    printf("{\"ok\":true,\"theme\":\"%s\",\"shapes\":{", name);
+    bool first = true;
+    for (int s = 0; s < 4; s++) {
+        char cpng[MAX_PATH], csvg[MAX_PATH];
+        snprintf(cpng, sizeof(cpng), "%s/dotz/cursor-previews/%s-%s.png", g_cache, name, shapes[s].slot);
+        snprintf(csvg, sizeof(csvg), "%s/dotz/cursor-previews/%s-%s.svg", g_cache, name, shapes[s].slot);
+        const char *found = NULL;
+        if (file_exists(cpng)) found = cpng;
+        else if (file_exists(csvg)) found = csvg;
+        else {
+            for (int i = 0; i < 3 && !found; i++) {
+                for (int j = 0; shapes[s].x[j] && !found; j++) {
+                    char xp[MAX_PATH];
+                    snprintf(xp, sizeof(xp), "%s/%s/cursors/%s", dirs[i], name, shapes[s].x[j]);
+                    if (file_exists(xp) && render_xcursor_to_png(xp, cpng)) found = cpng;
+                }
+            }
+            for (int i = 0; i < 3 && !found; i++) {
+                for (int j = 0; shapes[s].h[j] && !found; j++) {
+                    char hp[MAX_PATH];
+                    snprintf(hp, sizeof(hp), "%s/%s/hyprcursors/%s", dirs[i], name, shapes[s].h[j]);
+                    if (file_exists(hp) && extract_hlc_svg(hp, csvg)) found = csvg;
+                }
+            }
+        }
+        if (found) {
+            printf("%s\"%s\":\"file://%s\"", first ? "" : ",", shapes[s].slot, found);
+            first = false;
+        }
+    }
+    puts("}}");
+}
+
+/* Native C11 PNG + JPEG sampler + k-means (k=8) wallpaper palette generator! */
+typedef struct { double r, g, b; int n; } Cluster;
+
+static RGB *sample_png(const char *path, int *out_n) {
+    FILE *fp = fopen(path, "rb");
+    if (!fp) return NULL;
+    unsigned char sig[8];
+    if (fread(sig, 1, 8, fp) != 8 || png_sig_cmp(sig, 0, 8)) { fclose(fp); return NULL; }
+    png_structp png = png_create_read_struct(PNG_LIBPNG_VER_STRING, NULL, NULL, NULL);
+    if (!png) { fclose(fp); return NULL; }
+    png_infop info = png_create_info_struct(png);
+    if (!info || setjmp(png_jmpbuf(png))) {
+        png_destroy_read_struct(&png, info ? &info : NULL, NULL);
+        fclose(fp);
+        return NULL;
+    }
+    png_init_io(png, fp);
+    png_set_sig_bytes(png, 8);
+    png_read_info(png, info);
+    png_uint_32 w = png_get_image_width(png, info);
+    png_uint_32 h = png_get_image_height(png, info);
+    png_byte ct = png_get_color_type(png, info);
+    png_byte bd = png_get_bit_depth(png, info);
+    if (bd == 16) png_set_strip_16(png);
+    if (ct == PNG_COLOR_TYPE_PALETTE) png_set_palette_to_rgb(png);
+    if (ct == PNG_COLOR_TYPE_GRAY && bd < 8) png_set_expand_gray_1_2_4_to_8(png);
+    if (ct == PNG_COLOR_TYPE_GRAY || ct == PNG_COLOR_TYPE_GRAY_ALPHA) png_set_gray_to_rgb(png);
+    if (ct & PNG_COLOR_MASK_ALPHA) png_set_strip_alpha(png);
+    if (png_get_valid(png, info, PNG_INFO_tRNS)) png_set_tRNS_to_alpha(png), png_set_strip_alpha(png);
+    png_read_update_info(png, info);
+
+    size_t rb = png_get_rowbytes(png, info);
+    unsigned char *row = (unsigned char *)malloc(rb);
+    if (!row) { png_destroy_read_struct(&png, &info, NULL); fclose(fp); return NULL; }
+
+    int cap = 4096, cnt = 0;
+    RGB *samples = (RGB *)malloc(sizeof(RGB) * (size_t)cap);
+    int step_y = (int)h > 64 ? (int)h / 64 : 1;
+    int step_x = (int)w > 64 ? (int)w / 64 : 1;
+    for (png_uint_32 y = 0; y < h; y++) {
+        png_read_row(png, row, NULL);
+        if ((int)y % step_y != 0) continue;
+        for (png_uint_32 x = 0; x < w && cnt < cap; x += (png_uint_32)step_x) {
+            samples[cnt++] = (RGB){ row[x * 3], row[x * 3 + 1], row[x * 3 + 2] };
+        }
+    }
+    free(row);
+    png_destroy_read_struct(&png, &info, NULL);
+    fclose(fp);
+    *out_n = cnt;
+    return samples;
+}
+
+static RGB *sample_jpeg(const char *path, int *out_n) {
+    FILE *fp = fopen(path, "rb");
+    if (!fp) return NULL;
+    struct jpeg_decompress_struct cinfo;
+    struct jpeg_error_mgr jerr;
+    cinfo.err = jpeg_std_error(&jerr);
+    jpeg_create_decompress(&cinfo);
+    jpeg_stdio_src(&cinfo, fp);
+    if (jpeg_read_header(&cinfo, TRUE) != JPEG_HEADER_OK) {
+        jpeg_destroy_decompress(&cinfo);
+        fclose(fp);
+        return NULL;
+    }
+    cinfo.scale_num = 1;
+    cinfo.scale_denom = 8;
+    cinfo.out_color_space = JCS_RGB;
+    jpeg_start_decompress(&cinfo);
+
+    int cap = 4096, cnt = 0;
+    RGB *samples = (RGB *)malloc(sizeof(RGB) * (size_t)cap);
+    int w = (int)cinfo.output_width, h = (int)cinfo.output_height;
+    int step_y = h > 64 ? h / 64 : 1;
+    int step_x = w > 64 ? w / 64 : 1;
+    JSAMPARRAY buf = (*cinfo.mem->alloc_sarray)((j_common_ptr)&cinfo, JPOOL_IMAGE, (JDIMENSION)(w * 3), 1);
+    while (cinfo.output_scanline < cinfo.output_height) {
+        int y = (int)cinfo.output_scanline;
+        jpeg_read_scanlines(&cinfo, buf, 1);
+        if (y % step_y != 0) continue;
+        for (int x = 0; x < w && cnt < cap; x += step_x) {
+            samples[cnt++] = (RGB){ buf[0][x * 3], buf[0][x * 3 + 1], buf[0][x * 3 + 2] };
+        }
+    }
+    jpeg_finish_decompress(&cinfo);
+    jpeg_destroy_decompress(&cinfo);
+    fclose(fp);
+    *out_n = cnt;
+    return samples;
+}
+
+static void cmd_extract(const char *img_path, const char *kind, const char *theme_name, const char *save_path) {
+    int n = 0;
+    RGB *samples = sample_png(img_path, &n);
+    if (!samples || n < 8) { free(samples); samples = sample_jpeg(img_path, &n); }
+    if (!samples || n < 8) {
+        free(samples);
+        fprintf(stderr, "{\"ok\":false,\"error\":\"unsupported_or_unreadable_image\"}\n");
+        exit(2);
+    }
+
+    const int K = 8;
+    Cluster c[8];
+    for (int k = 0; k < K; k++) {
+        int idx = (k * n) / K;
+        c[k] = (Cluster){ samples[idx].r, samples[idx].g, samples[idx].b, 0 };
+    }
+    for (int it = 0; it < 12; it++) {
+        Cluster sum[8];
+        memset(sum, 0, sizeof(sum));
+        for (int i = 0; i < n; i++) {
+            int best = 0;
+            double bd = 1e18;
+            for (int k = 0; k < K; k++) {
+                double dr = samples[i].r - c[k].r, dg = samples[i].g - c[k].g, db = samples[i].b - c[k].b;
+                double d = dr * dr + dg * dg + db * db;
+                if (d < bd) { bd = d; best = k; }
+            }
+            sum[best].r += samples[i].r; sum[best].g += samples[i].g; sum[best].b += samples[i].b; sum[best].n++;
+        }
+        for (int k = 0; k < K; k++) {
+            if (sum[k].n > 0) {
+                c[k].r = sum[k].r / sum[k].n;
+                c[k].g = sum[k].g / sum[k].n;
+                c[k].b = sum[k].b / sum[k].n;
+                c[k].n = sum[k].n;
+            }
+        }
+    }
+    free(samples);
+
+    /* Score best vivid accent cluster (saturation * sqrt(weight)) */
+    int best_acc = 0, second_acc = 1;
+    double best_score = -1.0, second_score = -1.0;
+    for (int k = 0; k < K; k++) {
+        RGB rgb = { (int)round(c[k].r), (int)round(c[k].g), (int)round(c[k].b) };
+        HSL h = rgb_to_hsl(rgb);
+        double score = h.s * sqrt((double)(c[k].n + 1));
+        if (h.l < 0.14 || h.l > 0.88) score *= 0.25;
+        if (score > best_score) {
+            second_score = best_score; second_acc = best_acc;
+            best_score = score; best_acc = k;
+        } else if (score > second_score && k != best_acc) {
+            second_score = score; second_acc = k;
+        }
+    }
+    HSL seed = rgb_to_hsl((RGB){ (int)round(c[best_acc].r), (int)round(c[best_acc].g), (int)round(c[best_acc].b) });
+    HSL seed2 = rgb_to_hsl((RGB){ (int)round(c[second_acc].r), (int)round(c[second_acc].g), (int)round(c[second_acc].b) });
+    bool is_dark = !(kind && strcasecmp(kind, "light") == 0);
+    if (seed.s < 0.15) seed.s = 0.62;
+    if (seed2.s < 0.15) { seed2.h = fmod(seed.h + 150.0, 360.0); seed2.s = 0.58; }
+
+    char canvas[16], sdark[16], sdeep[16], srow[16], shover[16], grid[16], track[16], ink[16];
+    char accent[16], accent_deep[16], gold[16], cyan[16], green[16], red[16], text[16], tsub[16], tdim[16];
+
+    double base_h = seed.h;
+    double base_s = fmin(0.28, seed.s * 0.42);
+    if (is_dark) {
+        rgb_to_hex(hsl_to_rgb((HSL){ base_h, base_s, 0.06 }), ink);
+        rgb_to_hex(hsl_to_rgb((HSL){ base_h, base_s, 0.09 }), sdeep);
+        rgb_to_hex(hsl_to_rgb((HSL){ base_h, base_s, 0.12 }), sdark);
+        rgb_to_hex(hsl_to_rgb((HSL){ base_h, base_s, 0.14 }), canvas);
+        rgb_to_hex(hsl_to_rgb((HSL){ base_h, base_s, 0.16 }), srow);
+        rgb_to_hex(hsl_to_rgb((HSL){ base_h, base_s + 0.04, 0.22 }), shover);
+        rgb_to_hex(hsl_to_rgb((HSL){ base_h, base_s + 0.05, 0.27 }), grid);
+        rgb_to_hex(hsl_to_rgb((HSL){ base_h, base_s, 0.19 }), track);
+        rgb_to_hex(hsl_to_rgb((HSL){ seed.h, fmax(0.55, fmin(0.88, seed.s)), 0.58 }), accent);
+        rgb_to_hex(hsl_to_rgb((HSL){ seed.h, fmax(0.55, fmin(0.88, seed.s)), 0.42 }), accent_deep);
+        rgb_to_hex(hsl_to_rgb((HSL){ fmod(seed2.h, 360.0), 0.72, 0.68 }), gold);
+        rgb_to_hex(hsl_to_rgb((HSL){ fmod(seed.h + 180.0, 360.0), 0.72, 0.66 }), cyan);
+        rgb_to_hex(hsl_to_rgb((HSL){ 142.0, 0.58, 0.60 }), green);
+        rgb_to_hex(hsl_to_rgb((HSL){ 354.0, 0.76, 0.64 }), red);
+        rgb_to_hex(hsl_to_rgb((HSL){ base_h, 0.20, 0.91 }), text);
+        rgb_to_hex(hsl_to_rgb((HSL){ base_h, 0.16, 0.74 }), tsub);
+        rgb_to_hex(hsl_to_rgb((HSL){ base_h, 0.14, 0.56 }), tdim);
+    } else {
+        rgb_to_hex(hsl_to_rgb((HSL){ base_h, 0.12, 0.80 }), ink);
+        rgb_to_hex(hsl_to_rgb((HSL){ base_h, 0.18, 0.98 }), sdeep);
+        rgb_to_hex(hsl_to_rgb((HSL){ base_h, 0.18, 0.91 }), sdark);
+        rgb_to_hex(hsl_to_rgb((HSL){ base_h, 0.20, 0.95 }), canvas);
+        rgb_to_hex(hsl_to_rgb((HSL){ base_h, 0.16, 0.93 }), srow);
+        rgb_to_hex(hsl_to_rgb((HSL){ base_h, 0.20, 0.86 }), shover);
+        rgb_to_hex(hsl_to_rgb((HSL){ base_h, 0.18, 0.80 }), grid);
+        rgb_to_hex(hsl_to_rgb((HSL){ base_h, 0.18, 0.84 }), track);
+        rgb_to_hex(hsl_to_rgb((HSL){ seed.h, fmax(0.55, fmin(0.88, seed.s)), 0.44 }), accent);
+        rgb_to_hex(hsl_to_rgb((HSL){ seed.h, fmax(0.55, fmin(0.88, seed.s)), 0.34 }), accent_deep);
+        rgb_to_hex(hsl_to_rgb((HSL){ fmod(seed2.h, 360.0), 0.75, 0.42 }), gold);
+        rgb_to_hex(hsl_to_rgb((HSL){ fmod(seed.h + 180.0, 360.0), 0.70, 0.38 }), cyan);
+        rgb_to_hex(hsl_to_rgb((HSL){ 140.0, 0.58, 0.36 }), green);
+        rgb_to_hex(hsl_to_rgb((HSL){ 352.0, 0.75, 0.44 }), red);
+        rgb_to_hex(hsl_to_rgb((HSL){ base_h, 0.20, 0.18 }), text);
+        rgb_to_hex(hsl_to_rgb((HSL){ base_h, 0.15, 0.34 }), tsub);
+        rgb_to_hex(hsl_to_rgb((HSL){ base_h, 0.12, 0.46 }), tdim);
+    }
+
+    char out[4096];
+    const char *nm = (theme_name && theme_name[0]) ? theme_name : "Wallpaper Adaptive";
+    snprintf(out, sizeof(out),
+        "{\n"
+        "  \"name\": \"%s\",\n"
+        "  \"kind\": \"%s\",\n"
+        "  \"version\": 1,\n"
+        "  \"colors\": {\n"
+        "    \"ink\": \"%s\",\n"
+        "    \"outline\": \"%s\",\n"
+        "    \"night\": \"%s\",\n"
+        "    \"canvas\": \"%s\",\n"
+        "    \"panel\": \"%s\",\n"
+        "    \"surfaceDark\": \"%s\",\n"
+        "    \"surfaceDeep\": \"%s\",\n"
+        "    \"surfaceNav\": \"%s\",\n"
+        "    \"surfaceRow\": \"%s\",\n"
+        "    \"surfaceHover\": \"%s\",\n"
+        "    \"gridLine\": \"%s\",\n"
+        "    \"track\": \"%s\",\n"
+        "    \"tagFill\": \"%s\",\n"
+        "    \"blue\": \"%s\",\n"
+        "    \"blueDeep\": \"%s\",\n"
+        "    \"gold\": \"%s\",\n"
+        "    \"goldDeep\": \"%s\",\n"
+        "    \"red\": \"%s\",\n"
+        "    \"crimson\": \"%s\",\n"
+        "    \"cyan\": \"%s\",\n"
+        "    \"green\": \"%s\",\n"
+        "    \"white\": \"%s\",\n"
+        "    \"text\": \"%s\",\n"
+        "    \"textSub\": \"%s\",\n"
+        "    \"muted\": \"%s\",\n"
+        "    \"textDim\": \"%s\"\n"
+        "  }\n"
+        "}\n",
+        nm, is_dark ? "dark" : "light",
+        ink, ink, sdeep, canvas, sdark, sdark, sdeep, sdark, srow, shover, grid, track, shover,
+        accent, accent_deep, gold, accent_deep, red, red, cyan, green, text, text, tsub, tsub, tdim
+    );
+    if (save_path && save_path[0]) {
+        write_atomic(save_path, out);
+        printf("{\"ok\":true,\"saved\":\"%s\",\"name\":\"%s\",\"kind\":\"%s\",\"accent\":\"%s\",\"canvas\":\"%s\"}\n",
+               save_path, nm, is_dark ? "dark" : "light", accent, canvas);
+    } else {
+        fputs(out, stdout);
+    }
+}
+
+/* Snapshot & Rollback helpers (~/.local/state/dotz/theme-snapshot/) */
+static void copy_file_simple(const char *src, const char *dst) {
+    char *buf = read_file(src);
+    if (!buf) return;
+    write_atomic(dst, buf);
+    free(buf);
+}
+
+static void cmd_snapshot(bool restore) {
+    const char *state = getenv("XDG_STATE_HOME");
+    char sdir[MAX_DIR];
+    if (state && state[0]) snprintf(sdir, sizeof(sdir), "%.450s/dotz/theme-snapshot", state);
+    else snprintf(sdir, sizeof(sdir), "%.450s/.local/state/dotz/theme-snapshot", g_home);
+
+    const char *rels[] = {
+        "dotz/theme-engine.json",
+        "dotz/config.json",
+        "hypr/theme.lua",
+        "gtk-3.0/gtk.css",
+        "gtk-4.0/gtk.css",
+        "kitty/theme.conf",
+        "Kvantum/dotz/dotz.kvconfig",
+        "kdeglobals",
+        NULL
+    };
+    int count = 0;
+    for (int i = 0; rels[i]; i++) {
+        char a[MAX_PATH], b[MAX_PATH];
+        snprintf(a, sizeof(a), "%s/%s", g_cfg, rels[i]);
+        snprintf(b, sizeof(b), "%s/%s", sdir, rels[i]);
+        if (!restore) { if (file_exists(a)) { copy_file_simple(a, b); count++; } }
+        else          { if (file_exists(b)) { copy_file_simple(b, a); count++; } }
+    }
+    if (restore && has_bin("pkill")) {
+        char *kv[] = { "pkill", "-USR1", "-x", "kitty", NULL };
+        run_bg(kv);
+    }
+    printf("{\"ok\":true,\"action\":\"%s\",\"files\":%d}\n", restore ? "rollback" : "snapshot", count);
+}
+
 static void cmd_doctor(const Settings *s) {
-    char p_xcur[MAX_PATH], p_g3[MAX_PATH], p_g4[MAX_PATH], p_q6[MAX_PATH], p_kv[MAX_PATH];
+    char p_xcur[MAX_PATH], p_g3[MAX_PATH], p_g4[MAX_PATH], p_q6[MAX_PATH], p_kv[MAX_PATH], p_kvsvg[MAX_PATH];
     char p_zsh[MAX_PATH], p_star[MAX_PATH], p_eza[MAX_PATH], p_bat[MAX_PATH];
+    char p_kde[MAX_PATH], p_gtkw[MAX_PATH], p_nvim[MAX_PATH], p_yazi[MAX_PATH], p_lg[MAX_PATH], p_snap[MAX_PATH];
     snprintf(p_xcur, sizeof(p_xcur), "%s/.icons/default/index.theme", g_home);
     snprintf(p_g3, sizeof(p_g3), "%s/gtk-3.0/gtk.css", g_cfg);
     snprintf(p_g4, sizeof(p_g4), "%s/gtk-4.0/gtk.css", g_cfg);
     snprintf(p_q6, sizeof(p_q6), "%s/qt6ct/colors/dotz.conf", g_cfg);
     snprintf(p_kv, sizeof(p_kv), "%s/Kvantum/dotz/dotz.kvconfig", g_cfg);
+    snprintf(p_kvsvg, sizeof(p_kvsvg), "%s/Kvantum/dotz/dotz.svg", g_cfg);
     snprintf(p_zsh, sizeof(p_zsh), "%s/zsh/dotz-theme.zsh", g_cfg);
     snprintf(p_star, sizeof(p_star), "%s/starship/dotz-palette.toml", g_cfg);
     snprintf(p_eza, sizeof(p_eza), "%s/eza/theme.yml", g_cfg);
     snprintf(p_bat, sizeof(p_bat), "%s/bat/themes/dotz.tmTheme", g_cfg);
+    snprintf(p_kde, sizeof(p_kde), "%s/color-schemes/Dotz.colors", g_data);
+    snprintf(p_gtkw, sizeof(p_gtkw), "%s/themes/dotz-gtk/index.theme", g_data);
+    snprintf(p_nvim, sizeof(p_nvim), "%s/nvim/lua/dotz_theme.lua", g_cfg);
+    snprintf(p_yazi, sizeof(p_yazi), "%s/yazi/theme.toml", g_cfg);
+    snprintf(p_lg, sizeof(p_lg), "%s/lazygit/dotz-theme.yml", g_cfg);
+    snprintf(p_snap, sizeof(p_snap), "%s/.local/state/dotz/theme-snapshot/dotz/theme-engine.json", g_home);
 
     printf("{\"ok\":true,\"cursor\":\"%s\",\"cursorSize\":%d,"
-           "\"xcursorSynced\":%s,\"gtk3Synced\":%s,\"gtk4Synced\":%s,"
-           "\"qt6Synced\":%s,\"kvantumSynced\":%s,\"zshSynced\":%s,"
-           "\"starshipSynced\":%s,\"ezaSynced\":%s,\"batSynced\":%s,"
+           "\"xcursorSynced\":%s,\"gtk3Synced\":%s,\"gtk4Synced\":%s,\"gtkWrapper\":%s,"
+           "\"qt6Synced\":%s,\"kdeSynced\":%s,\"kvantumSynced\":%s,\"kvantumSvg\":%s,"
+           "\"zshSynced\":%s,\"starshipSynced\":%s,\"ezaSynced\":%s,\"batSynced\":%s,"
+           "\"nvimSynced\":%s,\"yaziSynced\":%s,\"lazygitSynced\":%s,\"hasSnapshot\":%s,"
            "\"xsettingsdRunning\":%s,"
            "\"hasGsettings\":%s,\"hasHyprctl\":%s,\"hasXsettingsd\":%s,"
            "\"hasXrdb\":%s,\"hasFlatpak\":%s,\"hasKvantum\":%s}\n",
@@ -1914,12 +2585,19 @@ static void cmd_doctor(const Settings *s) {
            file_exists(p_xcur) ? "true" : "false",
            file_exists(p_g3) ? "true" : "false",
            file_exists(p_g4) ? "true" : "false",
+           file_exists(p_gtkw) ? "true" : "false",
            file_exists(p_q6) ? "true" : "false",
+           file_exists(p_kde) ? "true" : "false",
            file_exists(p_kv) ? "true" : "false",
+           file_exists(p_kvsvg) ? "true" : "false",
            file_exists(p_zsh) ? "true" : "false",
            file_exists(p_star) ? "true" : "false",
            file_exists(p_eza) ? "true" : "false",
            file_exists(p_bat) ? "true" : "false",
+           file_exists(p_nvim) ? "true" : "false",
+           file_exists(p_yazi) ? "true" : "false",
+           file_exists(p_lg) ? "true" : "false",
+           file_exists(p_snap) ? "true" : "false",
            is_proc_running("xsettingsd") ? "true" : "false",
            has_bin("gsettings") ? "true" : "false",
            has_bin("hyprctl") ? "true" : "false",
@@ -1932,16 +2610,25 @@ static void cmd_doctor(const Settings *s) {
 int main(int argc, char **argv) {
     init_dirs();
     if (argc < 2) {
-        fprintf(stderr, "Usage: dotz-theme <apply|preview|list-cursors|cursor-previews|list-icons|icon-previews|list-gtk|doctor> [args]\n");
+        fprintf(stderr, "Usage: dotz-theme <apply|preview|extract|snapshot|rollback|cursor-strip|list-cursors|cursor-previews|list-icons|icon-previews|list-gtk|doctor> [args]\n");
         return 1;
     }
 
     const char *cmd = argv[1];
     if (strcmp(cmd, "list-cursors") == 0)    { scan_icon_kind(true); return 0; }
     if (strcmp(cmd, "cursor-previews") == 0) { scan_cursor_previews(); return 0; }
+    if (strcmp(cmd, "cursor-strip") == 0 && argc >= 3) { cmd_cursor_strip(argv[2]); return 0; }
     if (strcmp(cmd, "list-icons") == 0)      { scan_icon_kind(false); return 0; }
     if (strcmp(cmd, "icon-previews") == 0)   { scan_icon_previews(); return 0; }
     if (strcmp(cmd, "list-gtk") == 0)        { scan_gtk_themes(); return 0; }
+    if (strcmp(cmd, "snapshot") == 0)        { cmd_snapshot(false); return 0; }
+    if (strcmp(cmd, "rollback") == 0)        { cmd_snapshot(true); return 0; }
+    if (strcmp(cmd, "extract") == 0 && argc >= 3) {
+        cmd_extract(argv[2], argc >= 4 ? argv[3] : "dark",
+                    argc >= 5 ? argv[4] : "Wallpaper Adaptive",
+                    argc >= 6 ? argv[5] : NULL);
+        return 0;
+    }
 
     char default_settings_path[MAX_PATH];
     snprintf(default_settings_path, sizeof(default_settings_path), "%s/dotz/theme-engine.json", g_cfg);
@@ -1997,14 +2684,16 @@ int main(int argc, char **argv) {
         int applied = 0;
         if (s.sync_hyprland)    { apply_hyprland(&p, &s); applied++; }
         if (s.sync_cursors)     { apply_cursors(&s); applied++; }
-        if (s.sync_gtk)         { apply_gtk(&p, &s); applied++; }
-        if (s.sync_kvantum)     { apply_kvantum(&p); applied++; }
+        if (s.sync_gtk)         { apply_gtk(&p, &s); apply_gtk_wrapper(&p, &s); applied++; }
+        if (s.sync_kvantum)     { apply_kvantum(&p, &s); applied++; }
         if (s.sync_qt)          { apply_qt(&p, &s); applied++; }
-        if (s.sync_terminals)   { apply_terminals(&p); applied++; }
+        if (s.sync_kde)         { apply_kde(&p, &s); applied++; }
+        if (s.sync_terminals)   { apply_terminals(&p, &s); applied++; }
         if (s.sync_electron)    { apply_electron(&p); applied++; }
         if (s.sync_browsers)    { apply_browsers(&p); applied++; }
         if (s.sync_zed)         { apply_zed(&p); applied++; }
         if (s.sync_shell_tools) { apply_shell_tools(&p); applied++; }
+        if (s.sync_editors)     { apply_editors(&p); applied++; }
         if (s.sync_flatpak)     { apply_flatpak(&s); applied++; }
 
         double elapsed = now_ms() - t0;
