@@ -239,6 +239,8 @@ Singleton {
     }
 
     property bool _pendingNotify: false
+    property string _mediaAccentOverride: ""
+    property bool _applyLightMode: false
 
     Timer {
         id: applyDebounce
@@ -255,7 +257,15 @@ Singleton {
                 return
             }
             root.applying = true
-            applyProc.command = [root.binPath, "apply", Theme.activePath, root.settingsPath]
+            const cmd = [root.binPath, "apply", Theme.activePath, root.settingsPath]
+            if (root._mediaAccentOverride.length === 7 && root._mediaAccentOverride.startsWith("#")) {
+                cmd.push("--accent-override", root._mediaAccentOverride)
+            }
+            if (root._applyLightMode) {
+                cmd.push("--light")
+                root._applyLightMode = false
+            }
+            applyProc.command = cmd
             applyProc.running = true
         }
     }
@@ -263,12 +273,14 @@ Singleton {
     Process {
         id: buildProc
         command: ["make", "-C", root.engineDir]
+        stderr: StdioCollector { id: buildStderr }
         onExited: (code) => {
             root.building = false
             if (code === 0) {
                 root.refreshDiscovery()
             } else {
-                root.lastStatus = "BUILD FAILED"
+                const firstErr = (buildStderr.text || "").trim().split("\n")[0]
+                root.lastStatus = firstErr ? ("BUILD FAILED: " + firstErr.slice(0, 80)) : "BUILD FAILED"
             }
         }
     }
@@ -550,7 +562,9 @@ Singleton {
                 try {
                     const res = JSON.parse((this.text || "{}").trim())
                     if (res && res.ok && res.accent) {
-                        root.accentOverride = String(res.accent)
+                        // Transient override via CLI flag — never clobbers user's saved accentOverride!
+                        root._mediaAccentOverride = String(res.accent)
+                        root._applyLightMode = true
                         if (root.enabled) applyDebounce.restart()
                     }
                 } catch (e) {}
@@ -568,14 +582,14 @@ Singleton {
             if (!url || !url.startsWith("file://")) {
                 if (root._lastArtPath !== "") {
                     root._lastArtPath = ""
-                    root.accentOverride = root._savedAccentBeforeMedia
+                    root._mediaAccentOverride = ""
+                    root._applyLightMode = true
                     if (root.enabled) applyDebounce.restart()
                 }
                 return
             }
             const p = url.replace(/^file:\/\//, "")
             if (p === root._lastArtPath || mediaAccProc.running) return
-            if (root._lastArtPath === "") root._savedAccentBeforeMedia = root.accentOverride
             root._lastArtPath = p
             mediaAccProc.command = [root.binPath, "extract-accent", p]
             mediaAccProc.running = true
