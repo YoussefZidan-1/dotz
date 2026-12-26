@@ -56,19 +56,22 @@ Item {
                 exclusionMode: ExclusionMode.Ignore
                 WlrLayershell.layer: WlrLayer.Top
                 WlrLayershell.namespace: "dotz-minecraft-hotbar"
-                mask: Region { item: autoHideCtrl.revealed ? hotbarPanelArea : edgeTrigger }
+                mask: autoHideCtrl.revealed ? revealedMask : hiddenMask
 
-                // True KDE Plasma Auto-Hide Engine: 220ms edge dwell, thin 4px edge strip,
+                Region { id: hiddenMask; item: edgeTrigger }
+                Region { id: revealedMask; item: hotbarPanelArea }
+
+                // True KDE Plasma Auto-Hide Engine: 220ms edge dwell, full-width 6px edge strip,
                 // 420ms hide grace delay, ZERO unwanted pop-open on workspace switches!
                 AutoHideController {
                     id: autoHideCtrl
                     enabled: root.autoHide
                     holdOpen: root.controlOpen || ShellState.panel !== ""
-                    edgeHovered: edgeMouse.containsMouse
+                    edgeHovered: edgeHover.hovered
                     panelHovered: panelHover.hovered
                     revealDelayMs: 220
                     hideDelayMs: 420
-                    edgeTriggerPx: 4
+                    edgeTriggerPx: 6
                 }
 
                 readonly property int activeWsId: Workspaces.activeId
@@ -104,19 +107,24 @@ Item {
                     }
                 }
 
-                // Thin 4px bottom-edge trigger (KDE Plasma style: never steals accidental edge clicks!)
+                // Full-width thin 6px bottom-edge trigger (KDE Plasma style: reliable at fractional DPI!)
                 Item {
                     id: edgeTrigger
                     anchors.bottom: parent.bottom
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: Math.min(hudWin.width, hotbarWrap.width * root.guiScale + 16)
+                    anchors.left: parent.left
+                    anchors.right: parent.right
                     height: autoHideCtrl.edgeTriggerPx
+                    HoverHandler { id: edgeHover }
 
-                    MouseArea {
-                        id: edgeMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        acceptedButtons: Qt.NoButton
+                    // Subtle charging indicator while dwelling at the bottom edge
+                    Rectangle {
+                        anchors.bottom: parent.bottom
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 180
+                        height: 2
+                        color: Theme.gold
+                        opacity: (root.autoHide && !autoHideCtrl.revealed && edgeHover.hovered) ? 0.85 : 0.0
+                        Behavior on opacity { NumberAnimation { duration: 160 } }
                     }
                 }
 
@@ -125,8 +133,8 @@ Item {
                     id: hotbarPanelArea
                     anchors.bottom: parent.bottom
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: Math.min(hudWin.width, hotbarWrap.width * root.guiScale + 16)
-                    height: Math.min(hudWin.height, hotbarWrap.height * root.guiScale + 16)
+                    width: Math.min(hudWin.width, Math.max(320, hotbarWrap.width * root.guiScale + 24))
+                    height: hudWin.implicitHeight
                     HoverHandler { id: panelHover }
                 }
 
@@ -139,7 +147,7 @@ Item {
                     scale: root.guiScale
                     transformOrigin: Item.Bottom
                     transform: Translate {
-                        y: autoHideCtrl.revealed ? 0 : (hotbarWrap.height * root.guiScale + 14)
+                        y: autoHideCtrl.revealed ? 0 : (hudWin.implicitHeight + 12)
                         Behavior on y {
                             enabled: !Config.reducedMotion
                             NumberAnimation { duration: 190; easing.type: autoHideCtrl.revealed ? Easing.OutCubic : Easing.InCubic }

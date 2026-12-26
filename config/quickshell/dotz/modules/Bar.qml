@@ -53,11 +53,13 @@ PanelWindow {
     // CRITICAL: Keep PanelWindow at a FIXED full-screen height so Wayland/Hyprland
     // NEVER resizes the surface buffer on open/close (eliminates the close flicker
     // 100%!). Use native Wayland input mask so clicks pass right through below the bar!
-    mask: Region {
-        item: (win.hubOpen || win.hubKeepOpen)
-            ? fullInputMask
-            : (topAutoHide.revealed ? collapsedInputMask : topEdgeTrigger)
-    }
+    mask: (win.hubOpen || win.hubKeepOpen)
+        ? fullMask
+        : (topAutoHide.revealed ? revealedBarMask : hiddenBarMask)
+
+    Region { id: fullMask; item: fullInputMask }
+    Region { id: revealedBarMask; item: collapsedInputMask }
+    Region { id: hiddenBarMask; item: topEdgeTrigger }
 
     // Shared KDE Plasma Auto-Hide Engine for the Mania top bar too!
     readonly property bool autoHideEnabled: !!Config.get("bar.autoHide", false) || !!PluginManager.getSetting("mania", "autoHide", false)
@@ -65,11 +67,11 @@ PanelWindow {
         id: topAutoHide
         enabled: win.autoHideEnabled
         holdOpen: win.hubOpen || win.hubKeepOpen || ShellState.panel === "mediaPopup" || ShellState.panel === "trayMenu" || ShellState.panel === "controlCenter" || ShellState.panel === "notifications"
-        edgeHovered: topEdgeMouse.containsMouse
+        edgeHovered: topEdgeHover.hovered
         panelHovered: topBarHover.hovered
         revealDelayMs: 220
         hideDelayMs: 420
-        edgeTriggerPx: 4
+        edgeTriggerPx: 6
     }
 
     // Span FULL monitor edge-to-edge (ZERO horizontal margins!) so the dim
@@ -190,15 +192,20 @@ PanelWindow {
     Item { id: fullInputMask; anchors.fill: parent }
     Item {
         id: topEdgeTrigger
-        x: bar.x
+        x: 0
         y: 0
-        width: bar.width
+        width: win.width
         height: topAutoHide.edgeTriggerPx
-        MouseArea {
-            id: topEdgeMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            acceptedButtons: Qt.NoButton
+        HoverHandler { id: topEdgeHover }
+
+        Rectangle {
+            anchors.top: parent.top
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: 180
+            height: 2
+            color: Theme.gold
+            opacity: (win.autoHideEnabled && !topAutoHide.revealed && topEdgeHover.hovered) ? 0.85 : 0.0
+            Behavior on opacity { NumberAnimation { duration: 160 } }
         }
     }
     Item {
