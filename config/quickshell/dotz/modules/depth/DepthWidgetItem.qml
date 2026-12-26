@@ -3,11 +3,14 @@ import qs.theme
 import qs.components
 import qs.services
 import "../../utils/depthPresets.js" as Presets
+import "../../utils/widgetRegistry.js" as WidgetRegistry
 
 // Unified Layer 2 Depth Widget renderer dispatching cleanly across:
 //   - Clock widgets (7 styles)
 //   - CAVA audio visualizers (6 styles — crisp unlimited direct canvas resize!)
 //   - Music players (4 styles — smooth unlimited free WxH or locked-ratio resize!)
+//   - Text label & Sticker/Image built-ins (`text_*`, `image_*`)
+//   - Drop-in widget plugins registered via WidgetRegistry with an `entry` QML path!
 // Supports window-style unlimited resizing via `customWidth` / `customHeight` for ALL plugins!
 Item {
     id: item
@@ -17,9 +20,14 @@ Item {
     property bool previewMode: false
 
     readonly property string wType: widget ? (widget.type || "full") : "full"
-    readonly property bool isCava: Presets.isCavaType(wType)
-    readonly property bool isMusic: Presets.isMusicType(wType)
-    readonly property bool isClock: !isCava && !isMusic
+    readonly property var wMeta: WidgetRegistry.metaFor(wType)
+    readonly property string pluginEntry: (wMeta && wMeta.entry) ? String(wMeta.entry) : ""
+    readonly property bool isPlugin: pluginEntry.length > 0
+    readonly property bool isText: !isPlugin && wType.indexOf("text_") === 0
+    readonly property bool isImage: !isPlugin && wType.indexOf("image_") === 0
+    readonly property bool isCava: !isPlugin && !isText && !isImage && Presets.isCavaType(wType)
+    readonly property bool isMusic: !isPlugin && !isText && !isImage && Presets.isMusicType(wType)
+    readonly property bool isClock: !isPlugin && !isText && !isImage && !isCava && !isMusic
     readonly property bool hideStopped: isMusic && !previewMode && !Depth.editMode && !!(widget && widget.hideWhenStopped) && !Media.hasPlayer
 
     readonly property string fontFamily: {
@@ -60,8 +68,14 @@ Item {
 
     readonly property real bgPad: widget && widget.bgEnabled ? (Number(widget.bgPadding) || 18) : 0
     readonly property real bgSlantVal: widget ? (Number(widget.bgSlant) || 0) : 0
-    readonly property real bodyW: isCava ? cavaBody.implicitWidth : (isMusic ? musicBody.implicitWidth : clockBox.implicitWidth)
-    readonly property real bodyH: isCava ? cavaBody.implicitHeight : (isMusic ? musicBody.implicitHeight : clockBox.implicitHeight)
+    readonly property real bodyW: isPlugin ? Math.max(80, pluginLoader.implicitWidth)
+        : (isText ? Math.max(40, textBody.implicitWidth)
+        : (isImage ? Math.max(40, imageBody.width)
+        : (isCava ? cavaBody.implicitWidth : (isMusic ? musicBody.implicitWidth : clockBox.implicitWidth))))
+    readonly property real bodyH: isPlugin ? Math.max(40, pluginLoader.implicitHeight)
+        : (isText ? Math.max(24, textBody.implicitHeight)
+        : (isImage ? Math.max(40, imageBody.height)
+        : (isCava ? cavaBody.implicitHeight : (isMusic ? musicBody.implicitHeight : clockBox.implicitHeight))))
 
     // Natural unscaled dimensions (exposed so DepthWallpaper border resize matches pixel-for-pixel!)
     readonly property real naturalWidth: bodyW + bgPad * 2 + bgSlantVal
@@ -241,5 +255,47 @@ Item {
         widget: item.isMusic ? item.widget : Presets.defaultWidget({ type: "music_card" })
         uiScale: item.uiScale
         previewMode: item.previewMode
+    }
+
+    // ================= BUILT-IN TEXT LABEL WIDGET =================
+    Text {
+        id: textBody
+        visible: item.isText
+        anchors.centerIn: parent
+        text: (item.widget && item.widget.text) ? String(item.widget.text) : "dotz"
+        textFormat: Text.PlainText
+        color: item.mainColor
+        font.family: item.fontFamily
+        font.pixelSize: Math.round((item.widget && Number(item.widget.fontSize) > 0 ? Number(item.widget.fontSize) : 44) * item.uiScale)
+        font.bold: true
+    }
+
+    // ================= BUILT-IN STICKER / IMAGE WIDGET =================
+    Image {
+        id: imageBody
+        visible: item.isImage
+        anchors.centerIn: parent
+        width: Math.round((item.widget && Number(item.widget.imageSize) > 0 ? Number(item.widget.imageSize) : 160) * item.uiScale)
+        height: width
+        source: (item.isImage && item.widget && item.widget.imagePath) ? ("file://" + String(item.widget.imagePath)) : ""
+        sourceSize.width: Math.max(1, width * 2)
+        sourceSize.height: Math.max(1, height * 2)
+        fillMode: Image.PreserveAspectFit
+        asynchronous: true
+        cache: false
+    }
+
+    // ================= DROP-IN THIRD-PARTY WIDGET PLUGIN =================
+    Loader {
+        id: pluginLoader
+        active: item.isPlugin
+        anchors.centerIn: parent
+        source: item.isPlugin ? ("file://" + item.pluginEntry) : ""
+        onLoaded: {
+            if (!pluginLoader.item) return
+            if (pluginLoader.item.hasOwnProperty("widget")) pluginLoader.item.widget = item.widget
+            if (pluginLoader.item.hasOwnProperty("uiScale")) pluginLoader.item.uiScale = item.uiScale
+            if (pluginLoader.item.hasOwnProperty("previewMode")) pluginLoader.item.previewMode = item.previewMode
+        }
     }
 }
