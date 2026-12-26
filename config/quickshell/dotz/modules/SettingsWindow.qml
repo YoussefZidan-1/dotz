@@ -28,8 +28,14 @@ FloatingWindow {
         if (visible) {
             win.pageToken++
             win.scanWallpapers()
-            if (!win.navItems.some(n => n.id === ShellState.settingsSection))
+            const savedSec = String(Config.get("settings.lastSection", ""))
+            if (savedSec && win.navItems.some(n => n.id === savedSec))
+                ShellState.settingsSection = savedSec
+            else if (!win.navItems.some(n => n.id === ShellState.settingsSection))
                 ShellState.settingsSection = "themes"
+            const savedFilt = String(Config.get("settings.themeFilter", "all"))
+            if (savedFilt === "all" || savedFilt === "dark" || savedFilt === "light")
+                win.themeFilter = savedFilt
         } else if (ShellState.settingsOpen) {
             ShellState.settingsOpen = false
         }
@@ -38,6 +44,7 @@ FloatingWindow {
     property int pageToken: 0
     property var wallpaperList: []
     property string themeFilter: "all"       // "all" | "dark" | "light"
+    onThemeFilterChanged: if (win.visible) Config.setValue("settings.themeFilter", win.themeFilter)
     property string searchQuery: ""
     property bool savedFlash: false
 
@@ -115,6 +122,7 @@ FloatingWindow {
             return
         }
         ShellState.settingsSection = id
+        Config.setValue("settings.lastSection", id)
         flick.contentY = 0
         win.pageToken++
         if (id === "depth") win.scanWallpapers()
@@ -124,6 +132,15 @@ FloatingWindow {
     function scanWallpapers() {
         if (wallScan.running) return
         wallScan.running = true
+    }
+
+    Component.onCompleted: {
+        const savedSec = String(Config.get("settings.lastSection", ""))
+        if (savedSec && win.navItems.some(n => n.id === savedSec))
+            ShellState.settingsSection = savedSec
+        const savedFilt = String(Config.get("settings.themeFilter", "all"))
+        if (savedFilt === "all" || savedFilt === "dark" || savedFilt === "light")
+            win.themeFilter = savedFilt
     }
 
     Timer {

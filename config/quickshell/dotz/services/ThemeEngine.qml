@@ -70,16 +70,24 @@ Singleton {
 
     // Live discovered system assets & health diagnostics
     property var cursors: []
+    property var cursorPreviews: ({})
     property var icons: []
     property var iconPreviews: ({})
     property var gtkThemes: []
     property var doctor: ({})
+    property double _ignoreSelfWriteUntil: 0
 
     FileView {
         id: cfgFile
         path: root.settingsPath
+        blockLoading: true
+        watchChanges: true
         printErrors: false
         onLoaded: root.loadFromDisk()
+        onFileChanged: {
+            if (Date.now() < root._ignoreSelfWriteUntil) return
+            reload()
+        }
         onLoadFailed: {
             root.loaded = true
             Quickshell.execDetached(["mkdir", "-p", root.configDir])
@@ -87,10 +95,11 @@ Singleton {
     }
 
     function loadFromDisk() {
-        if (root.loaded) return
-        root.loaded = true
         const raw = cfgFile.text()
-        if (!raw || raw.trim().length === 0) return
+        if (!raw || raw.trim().length === 0) {
+            root.loaded = true
+            return
+        }
         try {
             const d = JSON.parse(raw)
             const setB = (k, def) => (typeof d[k] === "boolean") ? d[k] : def
@@ -127,6 +136,7 @@ Singleton {
         } catch (e) {
             console.warn("dotz: failed parsing theme-engine.json:", e)
         }
+        root.loaded = true
     }
 
     function save() {
@@ -162,6 +172,7 @@ Singleton {
             syncFlatpak: root.syncFlatpak
         }
         try {
+            root._ignoreSelfWriteUntil = Date.now() + 800
             cfgFile.setText(JSON.stringify(obj, null, 2))
             Quickshell.execDetached(["chmod", "600", root.settingsPath])
         } catch (e) {
@@ -276,6 +287,19 @@ Singleton {
     }
 
     Process {
+        id: curPrevProc
+        command: [root.binPath, "cursor-previews"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const obj = JSON.parse((this.text || "{}").trim())
+                    if (obj && typeof obj === "object") root.cursorPreviews = obj
+                } catch (e) {}
+            }
+        }
+    }
+
+    Process {
         id: iconProc
         command: [root.binPath, "list-icons"]
         stdout: StdioCollector {
@@ -357,6 +381,7 @@ Singleton {
 
     function refreshDiscovery() {
         if (!curProc.running) curProc.running = true
+        if (!curPrevProc.running) curPrevProc.running = true
         if (!iconProc.running) iconProc.running = true
         if (!iconPrevProc.running) iconPrevProc.running = true
         if (!gtkProc.running) gtkProc.running = true

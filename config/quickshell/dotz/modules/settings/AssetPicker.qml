@@ -114,14 +114,25 @@ Column {
                     font.pixelSize: 14
                 }
 
-                // Cursor hover badge
+                // Real decoded Xcursor PNG / HyprCursor SVG preview on neutral slate tile
                 Rectangle {
                     visible: picker.previewMode === "cursor"
                     anchors.fill: parent
-                    color: Theme.surfaceRow
+                    color: "#2C354A"
                     border.color: Theme.cyan
                     border.width: 1
+                    Image {
+                        visible: !!(picker.previewMap && picker.previewMap[picker.selected])
+                        anchors.centerIn: parent
+                        width: 18; height: 18
+                        sourceSize.width: 36; sourceSize.height: 36
+                        fillMode: Image.PreserveAspectFit
+                        smooth: true
+                        source: (picker.previewMode === "cursor" && picker.previewMap && picker.previewMap[picker.selected])
+                            ? picker.previewMap[picker.selected] : ""
+                    }
                     Text {
+                        visible: !(picker.previewMap && picker.previewMap[picker.selected])
                         anchors.centerIn: parent
                         text: "↖"
                         color: Theme.gold
@@ -321,13 +332,31 @@ Column {
                                 ? picker.previewMap[modelData] : ""
                         }
 
-                        Text {
+                        Rectangle {
                             visible: picker.previewMode === "cursor"
-                            anchors.centerIn: parent
-                            text: "↖"
-                            color: isCurrent ? Theme.gold : Theme.cyan
-                            font.pixelSize: 12
-                            font.bold: true
+                            anchors.fill: parent
+                            color: "#2C354A"
+                            border.color: isCurrent ? Theme.gold : Theme.gridLine
+                            border.width: 1
+                            Image {
+                                visible: !!(picker.previewMap && picker.previewMap[modelData])
+                                anchors.centerIn: parent
+                                width: 15; height: 15
+                                sourceSize.width: 30; sourceSize.height: 30
+                                fillMode: Image.PreserveAspectFit
+                                smooth: true
+                                asynchronous: true
+                                source: (picker.previewMode === "cursor" && picker.previewMap && picker.previewMap[modelData])
+                                    ? picker.previewMap[modelData] : ""
+                            }
+                            Text {
+                                visible: !(picker.previewMap && picker.previewMap[modelData])
+                                anchors.centerIn: parent
+                                text: "↖"
+                                color: isCurrent ? Theme.gold : Theme.cyan
+                                font.pixelSize: 12
+                                font.bold: true
+                            }
                         }
 
                         Rectangle {

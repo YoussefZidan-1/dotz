@@ -354,10 +354,11 @@ Item {
                 }
                 AssetPicker {
                     label: "Cursor Theme"
-                    hint: "Syncs HyprCursor, XCursor, GTK 2/3/4, Qt 5/6, default/index.theme, .Xresources, xsettingsd & Flatpak."
+                    hint: "Real decoded Xcursor/HyprCursor previews. Syncs Hyprland, XCursor, GTK 2/3/4, Qt 5/6, .Xresources, xsettingsd & Flatpak."
                     selected: ThemeEngine.cursorTheme
                     items: ThemeEngine.cursors
                     previewMode: "cursor"
+                    previewMap: ThemeEngine.cursorPreviews
                     accentColor: ThemeEngine.lastAccent || Theme.blue
                     onPicked: (v) => { ThemeEngine.setProp("cursorTheme", v); tabRoot.host.flashSaved() }
                 }
@@ -426,9 +427,17 @@ Item {
                     title: "Window Blur & Shadows"
                     desc: "Toggle compositor blur and Mania hard offset shadows."
                     Row {
-                        spacing: 8
-                        TogglePill { checked: ThemeEngine.blurEnabled; onToggled: ThemeEngine.setProp("blurEnabled", !ThemeEngine.blurEnabled) }
-                        TogglePill { checked: ThemeEngine.shadowEnabled; onToggled: ThemeEngine.setProp("shadowEnabled", !ThemeEngine.shadowEnabled) }
+                        spacing: 12
+                        Row {
+                            spacing: 6
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: "BLUR"; color: Theme.textSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                            TogglePill { checked: ThemeEngine.blurEnabled; onToggled: ThemeEngine.setProp("blurEnabled", !ThemeEngine.blurEnabled) }
+                        }
+                        Row {
+                            spacing: 6
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: "SHADOW"; color: Theme.textSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                            TogglePill { checked: ThemeEngine.shadowEnabled; onToggled: ThemeEngine.setProp("shadowEnabled", !ThemeEngine.shadowEnabled) }
+                        }
                     }
                 }
                 Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
@@ -461,8 +470,8 @@ Item {
                             { k: "syncElectron",   l: "ELECTRON / VESKTOP" },
                             { k: "syncBrowsers",   l: "BROWSERS (ZEN/FF)" },
                             { k: "syncZed",        l: "ZED EDITOR" },
-                            { k: "syncShellTools", l: "BTOP / STARSHIP" },
-                            { k: "syncFlatpak",    l: "FLATPAK" }
+                            { k: "syncShellTools", l: "STARSHIP / BAT / EZA / BTOP" },
+                            { k: "syncFlatpak",    l: "FLATPAK (NATIVE)" }
                         ]
                         ManiaButton {
                             required property var modelData
@@ -496,16 +505,20 @@ Item {
                             return [
                                 { l: "gsettings",   ok: !!d.hasGsettings },
                                 { l: "hyprctl",     ok: !!d.hasHyprctl },
-                                { l: "xsettingsd",  ok: !!d.hasXsettingsd },
-                                { l: "xrdb",        ok: !!d.hasXrdb },
-                                { l: "kvantum",     ok: !!d.hasKvantum },
-                                { l: "flatpak",     ok: !!d.hasFlatpak },
-                                { l: "XCursor cfg", ok: !!d.xcursorSynced },
-                                { l: "GTK3 css",    ok: !!d.gtk3Synced },
-                                { l: "GTK4 css",    ok: !!d.gtk4Synced },
-                                { l: "Qt6 palette", ok: !!d.qt6Synced },
-                                { l: "Kvantum cfg", ok: !!d.kvantumSynced },
-                                { l: "Zsh theme",   ok: !!d.zshSynced }
+                                { l: "xsettingsd",     ok: !!d.hasXsettingsd },
+                                { l: "xsettingsd live", ok: !!d.xsettingsdRunning },
+                                { l: "xrdb",           ok: !!d.hasXrdb },
+                                { l: "kvantum",        ok: !!d.hasKvantum },
+                                { l: "flatpak",        ok: !!d.hasFlatpak },
+                                { l: "XCursor cfg",    ok: !!d.xcursorSynced },
+                                { l: "GTK3 css",       ok: !!d.gtk3Synced },
+                                { l: "GTK4 css",       ok: !!d.gtk4Synced },
+                                { l: "Qt6 palette",    ok: !!d.qt6Synced },
+                                { l: "Kvantum cfg",    ok: !!d.kvantumSynced },
+                                { l: "Zsh theme",      ok: !!d.zshSynced },
+                                { l: "Starship",       ok: !!d.starshipSynced },
+                                { l: "eza YAML",       ok: !!d.ezaSynced },
+                                { l: "bat tmTheme",    ok: !!d.batSynced }
                             ]
                         }
                         Slant {
