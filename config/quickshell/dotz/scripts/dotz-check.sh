@@ -149,19 +149,71 @@ assert.strictEqual(def.toggleStyle, "pill");
 assert.strictEqual(cc.resolve({ chrome: { style: "glass" } }).surfaceStyle, "glass");
 assert.strictEqual(cc.resolve({ chrome: { style: "flat" } }).surfaceStyle, "flat");
 
-// widgetRegistry.js
+// widgetRegistry.js (v2 schema engine)
 const wr = loadPragmaLib("widgetRegistry.js");
 assert.strictEqual(wr.isKind("cava_bars", "cava"), true);
 assert.strictEqual(wr.isKind("music_card", "music"), true);
+assert.strictEqual(wr.isKind("full", "clock"), true);
+assert.strictEqual(wr.rendererFor("cava_wave"), "builtin:cava");
+assert.strictEqual(wr.rendererFor("music_vinyl"), "builtin:music");
+assert.strictEqual(wr.rendererFor("text_label"), "builtin:text");
+assert.strictEqual(wr.rendererFor("image_sticker"), "builtin:image");
+assert.strictEqual(wr.hasCapability("cava_bars", "directResize"), true);
+assert.strictEqual(wr.hasCapability("full", "directResize"), false);
+assert.strictEqual(wr.hasCapability("music_card", "interactive"), true);
+assert.strictEqual(wr.hitZFor("music_card"), 5);
+assert.strictEqual(wr.hitZFor("full"), 100);
+// Minimal per-type defaults (NO cross-type field pollution!)
+const clkDef = wr.defaultsFor("full");
+assert.strictEqual(clkDef.showDate, true);
+assert.strictEqual(clkDef.barCount, undefined);
+assert.strictEqual(clkDef.showArt, undefined);
+const cavDef = wr.defaultsFor("cava_bars");
+assert.strictEqual(cavDef.barCount, 24);
+assert.strictEqual(cavDef.showDate, undefined);
+// Type-specific overrides (cava_radial)
+assert.strictEqual(JSON.stringify(wr.defaultSizeFor("cava_radial")), JSON.stringify({ width: 260, height: 260 }));
+assert.strictEqual(JSON.stringify(wr.defaultSizeFor("cava_bars")), JSON.stringify({ width: 560, height: 132 }));
+assert.strictEqual(wr.previewScaleFor("cava_radial"), 0.25);
+assert.strictEqual(wr.previewScaleFor("music_card"), 0.42);
+// Manifest validation catches bad schemas cleanly
+assert.strictEqual(wr.validate({ id: "bad!" }).ok, false);
+assert.strictEqual(wr.validate({ id: "noentry", renderer: "plugin" }).ok, false);
+assert.strictEqual(wr.validate({ id: "badslider", schema: [{ key: "x", type: "slider", min: 10, max: 5 }] }).ok, false);
+assert.strictEqual(wr.validate({ id: "badchoice", schema: [{ key: "c", type: "choice", choices: [] }] }).ok, false);
+// Plugin registration + normalize + clamping + visibleWhen + sparse diff + unregister
 assert.strictEqual(wr.registerWidget({
     id: "weather",
     prefix: "weather_",
-    capabilities: { needsCava: false },
-    schema: [{ key: "unit", type: "choice", default: "c", choices: ["c", "f"] }]
+    label: "Weather",
+    entry: "/tmp/Weather.qml",
+    capabilities: { needsCava: false, defaultWidth: 300, defaultHeight: 110, previewScale: 0.4 },
+    schema: [
+        { key: "unit", type: "choice", default: "c", choices: ["c", "f"] },
+        { key: "refreshMin", type: "slider", min: 5, max: 120, step: 5, default: 15 },
+        { key: "showWind", type: "toggle", default: false },
+        { key: "windColor", type: "color", default: "#4CD8FF", visibleWhen: { showWind: true } },
+        { key: "city", type: "text", default: "Cairo" }
+    ]
 }), true);
 assert.strictEqual(wr.isKind("weather_mini", "weather"), true);
-assert.strictEqual(JSON.stringify(wr.defaultsFor("weather_mini")), JSON.stringify({ unit: "c" }));
-assert.strictEqual(wr.schemaFor("weather_mini").length, 1);
+assert.strictEqual(wr.rendererFor("weather_mini"), "plugin");
+assert.strictEqual(wr.knobTitleFor("weather_mini"), "WEATHER KNOB");
+assert.strictEqual(wr.defaultsFor("weather_mini").city, "Cairo");
+const norm = wr.normalize({ id: "w1", type: "weather_mini", unit: "kelvin", refreshMin: 999, showWind: 1, windColor: "nothex" });
+assert.strictEqual(norm.unit, "c");
+assert.strictEqual(norm.refreshMin, 120);
+assert.strictEqual(norm.showWind, true);
+assert.strictEqual(norm.windColor, "#4CD8FF");
+assert.strictEqual(wr.evalCondition({ showWind: true }, { showWind: false }), false);
+assert.strictEqual(wr.evalCondition({ showWind: true }, { showWind: true }), true);
+assert.strictEqual(wr.evalCondition({ mode: ["a", "b"] }, { mode: "b" }), true);
+assert.strictEqual(wr.evalCondition({ mode: { neq: "off" }, val: { gt: 2 } }, { mode: "on", val: 5 }), true);
+const diff = wr.diffFromDefaults(norm);
+assert.strictEqual(diff.refreshMin, 120);
+assert.strictEqual(diff.city, undefined); // default omitted in sparse diff!
+assert.strictEqual(wr.unregisterWidget("weather"), true);
+assert.strictEqual(wr.pluginManifests().length, 0);
 
 console.log("  ✓ math.js, fuzzy.js, crypto.js, barWidgets.js, chromeContract.js, widgetRegistry.js passed");
 JS

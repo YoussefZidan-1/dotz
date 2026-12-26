@@ -1,7 +1,10 @@
 .pragma library
+.import "widgetRegistry.js" as WidgetRegistry
 
-// Built-in Depth Layer 2 widget preset plugins (Clocks, CAVA visualizers & Music players)
-// plus color shading helpers. Keeps Depth.qml and UI components clean and extensible.
+// Built-in Depth Layer 2 widget preset catalog (Clocks, CAVA visualizers & Music players)
+// plus color shading helpers.
+// ALL widget metadata, capabilities, and per-type defaults now live strictly in
+// `utils/widgetRegistry.js` — zero duplicate registries or 100-field flat objects!
 
 function clamp(v, lo, hi) {
     const n = Number(v)
@@ -77,139 +80,44 @@ function autoShadowHex(hex) {
     return hsvToHex(hsv.h, Math.min(1, hsv.s * 0.85), Math.max(0.05, hsv.v * 0.18))
 }
 
-const CAVA_TYPES = ["cava_bars", "cava_mirror", "cava_radial", "cava_wave", "cava_horizon", "cava_blocks"]
-const MUSIC_TYPES = ["music_card", "music_vinyl", "music_minimal", "music_deck"]
-
 function isCavaType(type) {
-    return CAVA_TYPES.indexOf(String(type || "")) !== -1
+    return WidgetRegistry.hasCapability(type, "needsCava")
 }
 
 function isMusicType(type) {
-    return MUSIC_TYPES.indexOf(String(type || "")) !== -1
+    return WidgetRegistry.hasCapability(type, "needsMedia")
 }
 
 function widgetCategory(w) {
-    const t = w ? String(w.type || "full") : "full"
-    if (isCavaType(t)) return "cava"
-    if (isMusicType(t)) return "music"
-    return "clocks"
+    return WidgetRegistry.categoryFor(w ? w.type : "full")
 }
 
 function widgetNeedsCava(w) {
     if (!w || !w.enabled) return false
-    if (isCavaType(w.type)) return true
-    if (isMusicType(w.type) && !!w.showMiniEq) return true
+    if (WidgetRegistry.hasCapability(w.type, "needsCava")) return true
+    if (WidgetRegistry.hasCapability(w.type, "needsMedia") && !!w.showMiniEq) return true
     return false
 }
 
 function defaultWidget(overrides) {
-    const base = {
-        id: "w_" + Date.now() + "_" + Math.floor(Math.random() * 10000),
-        name: "Full Clock",
-        category: "clocks",
-        type: "full",          // clocks: full/time/hour/stacked/arcade/badge/outline
-                               // cava: cava_bars/cava_mirror/cava_radial/cava_wave/cava_horizon/cava_blocks
-                               // music: music_card/music_vinyl/music_minimal/music_deck
-        enabled: true,
-        x: 0.50,
-        y: 0.23,
-        scale: 1.0,
-        customWidth: 0,        // 0 = auto natural width; >0 = unlimited window-style resize width!
-        customHeight: 0,       // 0 = auto natural height; >0 = unlimited window-style resize height!
-        lockAspect: true,      // lock proportions on border drag (toggle via lock badge!)
-        opacity: 0.96,
-        fontSlot: "title",     // "title", "display", "logo", "mono", "zone"
-        color: "#FFFFFF",
-        secondaryColor: "#28D8FF",
-        autoShade: true,
-        shadeSteps: 2,
-        shadeX: 2,
-        shadeY: 3,
-        letterSpacing: 3,
-        rotation: 0,
-        outlineColor: "#000000",
-        outlineWidth: 3.0,
-        shadowEnabled: true,
-        shadowColor: "#000000",
-        shadowBlur: 10,
-        shadowOffsetX: 3,
-        shadowOffsetY: 5,
-        bgEnabled: false,
-        bgColor: "#000000",
-        bgOpacity: 0.55,
-        bgRadius: 12,
-        bgBlur: 0,
-        bgPadding: 18,
-        bgSlant: 0,
-        showDate: true,
-        morphDigits: true,
-
-        // CAVA Visualizer settings
-        barCount: 24,
-        segments: 12,
-        barGap: 4,
-        segGap: 2,
-        vizWidth: 520,
-        vizHeight: 140,
-        cavaColorMode: "mania",   // "mania", "rainbow", "dual", "solid"
-        showPeaks: true,
-        mirrorY: false,
-        roundedBars: false,
-        glowBars: false,
-        sensitivity: 1.0,
-        innerRadius: 48,          // used by cava_radial
-        radialArt: false,         // show album art inside cava_radial core
-        waveFill: true,           // filled area under cava_wave
-
-        // Per-widget CAVA DSP & engine config (each widget acts independently!)
-        cavaSmooth: 0.35,         // 0.0 (snappy) .. 0.92 (silky liquid)
-        cavaGravity: 0.032,       // falloff speed per frame
-        cavaNoiseGate: 0.0,       // 0.0 .. 0.30 silence cutoff
-        cavaLowCut: 0.0,          // 0.0 .. 0.45 start of freq spectrum
-        cavaHighCut: 1.0,         // 0.55 .. 1.0 end of freq spectrum
-        cavaReverse: false,       // flip low/high frequencies left<->right
-        cavaMirrorX: false,       // symmetric center-bass horizontal mirror
-        cavaMonstercat: false,    // neighbor-smoothing envelope curve
-        cavaChannels: "stereo",   // "stereo" or "mono"
-        cavaFramerate: 60,        // target fps hint (also pushes to shared engine)
-        cavaAutosens: true,       // shared cava engine autosens
-        cavaEngineSens: 100,      // shared cava engine sensitivity %
-        cavaEngineIntegral: 48,   // shared cava engine smoothing integral
-        cavaEngineGravity: 140,   // shared cava engine gravity
-        cavaNoiseReduction: 60,   // shared cava engine noise_reduction %
-        cavaSource: "auto",       // shared cava pulse/pipewire source
-
-        // Music Player settings
-        showArt: true,
-        showTitle: true,
-        showArtist: true,
-        showProgress: true,
-        showControls: true,
-        showMiniEq: true,
-        spinArt: true,
-        artShape: "square",       // "square", "circle", "vinyl"
-        artSize: 78,
-        hideWhenStopped: false
-    }
-    if (overrides && typeof overrides === "object") {
-        const keys = Object.keys(overrides)
-        for (let i = 0; i < keys.length; i++) base[keys[i]] = overrides[keys[i]]
-    }
-    base.category = widgetCategory(base)
-    return base
+    const raw = (overrides && typeof overrides === "object") ? overrides : {}
+    const w = WidgetRegistry.normalize(raw)
+    if (!w.id) w.id = "w_" + Date.now() + "_" + Math.floor(Math.random() * 10000)
+    return w
 }
 
 function cloneWidget(w, extra) {
-    const out = defaultWidget({})
+    const merged = {}
     if (w && typeof w === "object") {
         const keys = Object.keys(w)
-        for (let i = 0; i < keys.length; i++) out[keys[i]] = w[keys[i]]
+        for (let i = 0; i < keys.length; i++) merged[keys[i]] = w[keys[i]]
     }
     if (extra && typeof extra === "object") {
         const ek = Object.keys(extra)
-        for (let j = 0; j < ek.length; j++) out[ek[j]] = extra[ek[j]]
+        for (let j = 0; j < ek.length; j++) merged[ek[j]] = extra[ek[j]]
     }
-    out.category = widgetCategory(out)
+    const out = WidgetRegistry.normalize(merged)
+    if (!out.id) out.id = "w_" + Date.now() + "_" + Math.floor(Math.random() * 10000)
     return out
 }
 
