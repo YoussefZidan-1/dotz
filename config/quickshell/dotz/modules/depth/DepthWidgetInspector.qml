@@ -29,13 +29,23 @@ Item {
         const _v = Depth.widgetsVersion
         return Depth.selectedWidget()
     }
-    readonly property var wMeta: WidgetRegistry.metaFor(w ? w.type : "clock")
-    readonly property string wCat: w ? Presets.widgetCategory(w) : "clocks"
-    readonly property bool isCava: WidgetRegistry.hasCapability(w ? w.type : "clock", "needsCava")
-    readonly property bool isMusic: WidgetRegistry.hasCapability(w ? w.type : "clock", "needsMedia")
-    readonly property bool isClock: WidgetRegistry.isKind(w ? w.type : "clock", "clock")
-    readonly property bool hasEq: isCava || (isMusic && !!(w && w.showMiniEq))
-    readonly property var pluginSchema: WidgetRegistry.schemaFor(w ? w.type : "clock")
+    readonly property string wType: w ? String(w.type || "full") : "full"
+    readonly property var wMeta: WidgetRegistry.metaFor(wType)
+    readonly property string wCat: WidgetRegistry.categoryFor(wType)
+    readonly property var wSections: WidgetRegistry.inspectorSections(wType)
+    readonly property bool hasEq: WidgetRegistry.hasCapability(wType, "needsCava") || (WidgetRegistry.hasCapability(wType, "needsMedia") && !!(w && w.showMiniEq))
+    readonly property var pluginSchema: WidgetRegistry.schemaFor(wType)
+    readonly property bool hasCustomSchema: WidgetRegistry.rendererFor(wType) === "plugin" || WidgetRegistry.isKind(wType, "text") || WidgetRegistry.isKind(wType, "image")
+    readonly property color accentColor: {
+        const tok = WidgetRegistry.accentTokenFor(wType)
+        if (tok === "cyan") return Theme.cyan
+        if (tok === "green") return Theme.green
+        if (tok === "blue") return Theme.blue
+        if (tok === "red") return Theme.red
+        return Theme.gold
+    }
+    function cap(name) { return WidgetRegistry.hasCapability(insp.wType, name) }
+    function hasSec(id) { return insp.wSections.indexOf(id) >= 0 }
 
     width: 476
     height: Math.min(720, parent ? parent.height - 208 : 620)
@@ -329,7 +339,7 @@ Item {
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - 48
-                    text: insp.isCava ? "CAVA KNOB" : (insp.isMusic ? "MUSIC KNOB" : "CLOCK KNOB")
+                    text: WidgetRegistry.knobTitleFor(insp.wType)
                     fontSize: 22
                     ribbonHeight: 34
                     pointSize: 18
@@ -354,7 +364,7 @@ Item {
                 height: 26
                 slant: 6
                 fill: Theme.surfaceDeep
-                borderColor: insp.isCava ? Theme.cyan : (insp.isMusic ? Theme.green : Theme.gold)
+                borderColor: insp.accentColor
                 borderWidth: 1.5
                 shadowVisible: false
                 padLeft: 12; padRight: 12
@@ -369,7 +379,7 @@ Item {
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: insp.w ? (insp.w.name.toUpperCase() + "   •   " + insp.wCat.toUpperCase()) : ""
-                        color: insp.isCava ? Theme.cyan : (insp.isMusic ? Theme.green : Theme.gold)
+                        color: insp.accentColor
                         font.family: Theme.uiMonoFamily
                         font.pixelSize: 10
                         font.bold: true
@@ -522,30 +532,32 @@ Item {
                         }
                     }
 
-                    // -------- 3) COLORS --------
+                    // -------- 3) COLORS (capability-driven!) --------
                     ManiaSection {
-                        SecTitle { text: insp.isClock ? "COLORS & AUTO 3D SHADE" : "COLORS" }
+                        visible: insp.hasSec("colors")
+                        SecTitle { text: insp.cap("hasAutoShade") ? "COLORS & AUTO 3D SHADE" : "COLORS" }
                         ColorControl {
-                            label: insp.isClock ? "DIGITS" : "PRIMARY"
+                            label: insp.cap("hasAutoShade") ? "DIGITS" : "PRIMARY"
                             value: insp.w ? String(insp.w.color) : "#FFFFFF"
                             extraSwatches: ["#FFFFFF", "#F8E000"]
                             onPicked: (hx) => insp.patch({ color: hx })
                         }
                         ColorControl {
-                            visible: insp.isCava || insp.isMusic
+                            visible: insp.cap("hasSecondaryColor")
                             label: "ACCENT 2"
                             value: insp.w ? String(insp.w.secondaryColor || "#28D8FF") : "#28D8FF"
                             extraSwatches: ["#28D8FF", "#D81800"]
                             onPicked: (hx) => insp.patch({ secondaryColor: hx })
                         }
                         ColorControl {
+                            visible: insp.cap("hasOutline")
                             label: "OUTLINE"
                             value: insp.w ? String(insp.w.outlineColor) : "#000000"
                             extraSwatches: ["#000000", "#FFFFFF"]
                             onPicked: (hx) => insp.patch({ outlineColor: hx })
                         }
                         Flow {
-                            visible: insp.isClock
+                            visible: insp.hasSec("clock")
                             width: parent.width
                             spacing: 8
                             MiniToggle {
@@ -565,7 +577,7 @@ Item {
                             }
                         }
                         ManiaSlider {
-                            visible: insp.isClock && !!(insp.w && insp.w.autoShade)
+                            visible: insp.cap("hasAutoShade") && !!(insp.w && insp.w.autoShade)
                             width: parent.width; wheelEnabled: false
                             text: "3D DEPTH"; accent: Theme.gold; accentDeep: Theme.goldDeep
                             value: insp.w ? ((Number(insp.w.shadeSteps) - 1) / 4) : 0.25
@@ -573,7 +585,7 @@ Item {
                             onMoved: (v) => insp.patch({ shadeSteps: Math.max(1, Math.min(5, Math.round(1 + v * 4))) })
                         }
                         ManiaSlider {
-                            visible: insp.isClock && !!(insp.w && insp.w.autoShade)
+                            visible: insp.cap("hasAutoShade") && !!(insp.w && insp.w.autoShade)
                             width: parent.width; wheelEnabled: false
                             text: "3D ANGLE X"; accent: Theme.cyan; accentDeep: Theme.cyanDeep
                             value: insp.w ? ((Number(insp.w.shadeX) + 8) / 16) : 0.625
@@ -581,7 +593,7 @@ Item {
                             onMoved: (v) => insp.patch({ shadeX: Math.round(-8 + v * 16) })
                         }
                         ManiaSlider {
-                            visible: insp.isClock && !!(insp.w && insp.w.autoShade)
+                            visible: insp.cap("hasAutoShade") && !!(insp.w && insp.w.autoShade)
                             width: parent.width; wheelEnabled: false
                             text: "3D ANGLE Y"; accent: Theme.cyan; accentDeep: Theme.cyanDeep
                             value: insp.w ? ((Number(insp.w.shadeY) + 8) / 16) : 0.687
@@ -593,7 +605,7 @@ Item {
                     // -------- 4) MUSIC PLAYER CONTROLS (lazy-loaded!) --------
                     Loader {
                         width: form.width
-                        active: insp.isMusic
+                        active: insp.cap("needsMedia")
                         visible: active
                         sourceComponent: InspectorMusicSection { insp: insp }
                     }
@@ -609,20 +621,21 @@ Item {
                     // -------- 5C) SCHEMA-DRIVEN PLUGIN WIDGET CONTROLS (lazy-loaded!) --------
                     Loader {
                         width: form.width
-                        active: insp.pluginSchema.length > 0
+                        active: insp.hasCustomSchema && insp.pluginSchema.length > 0
                         visible: active
                         sourceComponent: InspectorSchemaSection {
                             insp: insp
                             title: String((insp.wMeta && insp.wMeta.label) || "PLUGIN OPTIONS").toUpperCase()
+                            accentColor: insp.accentColor
                             schema: insp.pluginSchema
                         }
                     }
 
-                    // -------- 6) FONT & TRANSFORM (UNLIMITED BORDER RESIZE + LOCK!) --------
+                    // -------- 6) FONT & TRANSFORM (capability-driven!) --------
                     ManiaSection {
-                        SecTitle { text: insp.isCava ? "SIZE & TRANSFORM" : "FONT, SIZE & TRANSFORM" }
+                        SecTitle { text: insp.cap("hasFont") ? "FONT, SIZE & TRANSFORM" : "SIZE & TRANSFORM" }
                         Flow {
-                            visible: !insp.isCava
+                            visible: insp.cap("hasFont")
                             width: parent.width
                             spacing: 6
                             Repeater {
@@ -726,7 +739,7 @@ Item {
                             onMoved: (v) => insp.patch({ rotation: Math.round(-45 + v * 90) })
                         }
                         ManiaSlider {
-                            visible: insp.isClock
+                            visible: insp.hasSec("clock")
                             width: parent.width; wheelEnabled: false
                             text: "SPACING"; accent: Theme.cyan; accentDeep: Theme.blue
                             value: insp.w ? ((Number(insp.w.letterSpacing !== undefined ? insp.w.letterSpacing : 3) + 8) / 32) : 0.34
@@ -734,6 +747,7 @@ Item {
                             onMoved: (v) => insp.patch({ letterSpacing: Math.round(-8 + v * 32) })
                         }
                         ManiaSlider {
+                            visible: insp.cap("hasOutline")
                             width: parent.width; wheelEnabled: false
                             text: "OUTLINE"; accent: Theme.gold; accentDeep: Theme.goldDeep
                             value: insp.w ? (Number(insp.w.outlineWidth) / 8.0) : 0.375
@@ -744,7 +758,7 @@ Item {
 
                     // -------- 7) SMOOTH GAUSSIAN DROP SHADOW --------
                     ManiaSection {
-                        visible: insp.isClock
+                        visible: insp.hasSec("shadow") && insp.hasSec("clock")
                         SecTitle { text: "SMOOTH DROP SHADOW" }
                         MiniToggle {
                             text: "SHADOW"

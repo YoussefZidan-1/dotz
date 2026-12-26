@@ -3,6 +3,7 @@ import qs.theme
 import qs.components
 import qs.services
 import "../../utils/depthPresets.js" as Presets
+import "../../utils/widgetRegistry.js" as WidgetRegistry
 
 // Rich spring-animated WIDGET STUDIO with Sonic Mania category tabs:
 //   ALL | CLOCKS | CAVA | MUSIC | SAVED
@@ -20,19 +21,38 @@ Slant {
     property real hdStartX: 0
     property real hdStartY: 0
 
+    readonly property var pluginPresets: {
+        const list = PluginManager.widgetPlugins || []
+        const out = []
+        for (let i = 0; i < list.length; i++) {
+            const w = list[i]
+            if (!w || !w.id) continue
+            const defs = WidgetRegistry.defaultsFor(w.id)
+            out.push(Object.assign({}, defs, {
+                id: "plugin_" + w.id,
+                category: "plugins",
+                name: String(w.name || w.id),
+                desc: String(w.description || "Drop-in widget plugin"),
+                type: String(w.id)
+            }))
+        }
+        return out
+    }
+    readonly property var allBuiltins: Presets.BUILTIN_PRESETS.concat(menu.pluginPresets)
     readonly property var filteredBuiltins: {
         if (activeTab === "saved") return []
-        if (activeTab === "all") return Presets.BUILTIN_PRESETS
-        return Presets.BUILTIN_PRESETS.filter(p => p.category === activeTab)
+        if (activeTab === "all") return menu.allBuiltins
+        return menu.allBuiltins.filter(p => p.category === activeTab)
     }
     readonly property var filteredSaved: {
         const _v = Depth.presetsVersion
-        if (activeTab === "clocks" || activeTab === "cava" || activeTab === "music") return []
+        if (activeTab !== "all" && activeTab !== "saved") return []
         return Depth.customPresets
     }
     readonly property int countClocks: Presets.BUILTIN_PRESETS.filter(p => p.category === "clocks").length
     readonly property int countCava: Presets.BUILTIN_PRESETS.filter(p => p.category === "cava").length
     readonly property int countMusic: Presets.BUILTIN_PRESETS.filter(p => p.category === "music").length
+    readonly property int countPlugins: menu.pluginPresets.length
 
     width: 468
     height: 600
@@ -67,18 +87,13 @@ Slant {
         const t = p ? String(p.type || "full") : "full"
         if (t === "stacked") return 0.19
         if (t === "hour") return 0.17
-        if (t === "cava_radial") return 0.25
-        if (t === "cava_bars" || t === "cava_mirror" || t === "cava_wave" || t === "cava_horizon" || t === "cava_blocks") return 0.26
-        if (t === "music_deck") return 0.34
-        if (t === "music_card") return 0.42
-        if (t === "music_vinyl") return 0.40
-        if (t === "music_minimal") return 0.32
-        return 0.23
+        return WidgetRegistry.previewScaleFor(t)
     }
 
     function categoryColor(cat) {
         if (cat === "cava") return Theme.cyan
         if (cat === "music") return Theme.green
+        if (cat === "plugins") return Theme.blue
         return Theme.gold
     }
 
@@ -161,11 +176,12 @@ Slant {
 
             Repeater {
                 model: [
-                    { id: "all",    label: "ALL (" + Presets.BUILTIN_PRESETS.length + ")" },
-                    { id: "clocks", label: "CLOCKS (" + menu.countClocks + ")" },
-                    { id: "cava",   label: "CAVA (" + menu.countCava + ")" },
-                    { id: "music",  label: "MUSIC (" + menu.countMusic + ")" },
-                    { id: "saved",  label: "SAVED (" + Depth.customPresets.length + ")" }
+                    { id: "all",     label: "ALL (" + menu.allBuiltins.length + ")" },
+                    { id: "clocks",  label: "CLOCKS (" + menu.countClocks + ")" },
+                    { id: "cava",    label: "CAVA (" + menu.countCava + ")" },
+                    { id: "music",   label: "MUSIC (" + menu.countMusic + ")" },
+                    { id: "plugins", label: "PLUGINS (" + menu.countPlugins + ")" },
+                    { id: "saved",   label: "SAVED (" + Depth.customPresets.length + ")" }
                 ]
                 ManiaButton {
                     required property var modelData
@@ -222,7 +238,7 @@ Slant {
                             required property var modelData
                             readonly property bool sel: Depth.selectedWidgetId === modelData.id
                             readonly property bool on: !!modelData.enabled
-                            readonly property string cat: Presets.widgetCategory(modelData)
+                            readonly property string cat: WidgetRegistry.categoryFor(modelData ? modelData.type : "full")
                             width: parent.width
                             height: 36
                             slant: 7

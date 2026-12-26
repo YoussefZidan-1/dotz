@@ -515,9 +515,10 @@ Singleton {
     function originalAspectFor(w) {
         if (!w) return 2.0
         const t = String(w.type || "")
-        if (t.indexOf("cava_") === 0) {
-            const bw = Number(w.vizWidth) > 0 ? Number(w.vizWidth) : (t === "cava_radial" ? 260 : 560)
-            const bh = Number(w.vizHeight) > 0 ? Number(w.vizHeight) : (t === "cava_radial" ? 260 : 132)
+        if (WidgetRegistry.hasCapability(t, "directResize")) {
+            const defSz = WidgetRegistry.defaultSizeFor(t)
+            const bw = Number(w.vizWidth) > 0 ? Number(w.vizWidth) : defSz.width
+            const bh = Number(w.vizHeight) > 0 ? Number(w.vizHeight) : defSz.height
             return Math.max(0.05, bw / Math.max(1, bh))
         }
         const saved = Number(root.originalAspects[w.id])

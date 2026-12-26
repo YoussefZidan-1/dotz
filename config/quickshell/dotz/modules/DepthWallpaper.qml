@@ -5,6 +5,7 @@ import qs.theme
 import qs.components
 import qs.services
 import "depth"
+import "../utils/widgetRegistry.js" as WidgetRegistry
 
 // 3-layer Multi-Widget Depth Effect desktop wallpaper with KDE Plasma 6–inspired
 // Edit Mode UX styled authentically in Sonic Mania:
@@ -169,14 +170,15 @@ PanelWindow {
     function visualSizeFor(w) {
         const _sv = win.sizesVersion
         const sz = win.widgetSizes[w.id]
-        const isCava = String(w.type || "").indexOf("cava_") === 0
-        const natW = sz ? sz.w : 260
-        const natH = sz ? sz.h : 120
+        const direct = WidgetRegistry.hasCapability(w.type, "directResize")
+        const defSz = WidgetRegistry.defaultSizeFor(w.type)
+        const natW = sz ? sz.w : defSz.width
+        const natH = sz ? sz.h : defSz.height
         const cw = Number(w.customWidth) > 0 ? Number(w.customWidth) : 0
         const ch = Number(w.customHeight) > 0 ? Number(w.customHeight) : 0
         const sc = Number(w.scale) || 1.0
-        const bw = cw > 0 ? cw : (isCava ? natW : natW * sc)
-        const bh = ch > 0 ? ch : (isCava ? natH : natH * sc)
+        const bw = cw > 0 ? cw : (direct ? natW : natW * sc)
+        const bh = ch > 0 ? ch : (direct ? natH : natH * sc)
         return { w: Math.max(24, bw), h: Math.max(24, bh) }
     }
 
@@ -263,11 +265,7 @@ PanelWindow {
     Item { id: fullMask; anchors.fill: parent }
     Item { id: emptyMask; x: 0; y: 0; width: 0; height: 0 }
 
-    // Dynamic per-widget hit slots outside Edit Mode (supports ANY number of widgets + music controls,
-    // strictly click-through everywhere else on the desktop — zero 6-widget cap!).
-    function _isMusicWidget(w) {
-        return !!w && String(w.type || "").indexOf("music_") === 0
-    }
+    // Dynamic per-widget hit slots outside Edit Mode — z-order & interactivity driven strictly by WidgetRegistry!
     Repeater {
         id: hitRepeater
         model: win.activeWidgets
@@ -278,10 +276,11 @@ PanelWindow {
             id: hitSlot
             required property var modelData
             readonly property var bx: win.boxForWidget(modelData)
+            readonly property bool isInteractive: WidgetRegistry.hasCapability(modelData ? modelData.type : "", "interactive")
             x: bx.x; y: bx.y; width: bx.w; height: bx.h
-            z: win._isMusicWidget(modelData) ? 5 : 100
+            z: WidgetRegistry.hitZFor(modelData ? modelData.type : "")
             MouseArea {
-                visible: !Depth.editMode && !win._isMusicWidget(hitSlot.modelData)
+                visible: !Depth.editMode && !hitSlot.isInteractive
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
                 onClicked: win.registerTap(hitSlot.modelData ? hitSlot.modelData.id : "")
