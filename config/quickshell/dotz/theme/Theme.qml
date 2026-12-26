@@ -18,6 +18,7 @@ Singleton {
     readonly property string requested: Config.activeTheme || Quickshell.env("DOTZ_THEME") || "mania"
     readonly property string dir: Qt.resolvedUrl("themes/").toString().replace(/^file:\/\//, "")
     readonly property string userDir: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/dotz/themes/"
+    readonly property string pluginsDir: Qt.resolvedUrl("../plugins").toString().replace(/^file:\/\//, "")
     readonly property string listScript: Qt.resolvedUrl("../scripts/list-themes.py").toString().replace(/^file:\/\//, "")
 
     property var catalog: []
@@ -36,7 +37,7 @@ Singleton {
 
     Process {
         id: catalogProc
-        command: ["python3", root.listScript, root.dir, root.userDir]
+        command: ["python3", root.listScript, root.dir, root.userDir, root.pluginsDir]
         stdout: StdioCollector {
             onStreamFinished: {
                 const raw = (this.text || "").trim()
@@ -57,7 +58,7 @@ Singleton {
         blockLoading: true
         watchChanges: true
         onFileChanged: reload()
-        onLoadFailed: console.warn("dotz: could not load theme '" + root.requested + "', using Mania defaults")
+        onLoadFailed: { if (root.catalog.length > 0) console.warn("dotz: could not load theme '" + root.requested + "', using Mania defaults") }
     }
 
     readonly property var raw: {
