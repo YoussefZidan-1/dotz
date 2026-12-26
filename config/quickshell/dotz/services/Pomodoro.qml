@@ -34,6 +34,7 @@ Singleton {
     FileView {
         id: storeFile
         path: root.storePath
+        blockLoading: true
         printErrors: false
         onLoaded: root.loadFromDisk()
         onLoadFailed: {
@@ -68,7 +69,6 @@ Singleton {
                 longMinutes: root.longMinutes,
                 completedSessions: root.completedSessions
             }, null, 2))
-            Quickshell.execDetached(["chmod", "600", root.storePath])
         } catch (e) {}
     }
 
