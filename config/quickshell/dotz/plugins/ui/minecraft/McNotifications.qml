@@ -75,16 +75,26 @@ PanelWindow {
                         Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: Theme.isDark ? "#525252" : "#FFFFFF" }
 
                         Column {
-                            anchors.left: parent.left; anchors.leftMargin: 8; anchors.right: rmBtn.left; anchors.rightMargin: 6
+                            anchors.left: parent.left; anchors.leftMargin: 8; anchors.right: actRow.left; anchors.rightMargin: 6
                             anchors.verticalCenter: parent.verticalCenter; spacing: 2
                             Text { width: parent.width; elide: Text.ElideRight; text: appName + "  [" + timestamp + "]"; color: "#FFFF55"; font.family: Theme.uiMonoFamily; font.pixelSize: 9; font.bold: true }
                             Text { width: parent.width; elide: Text.ElideRight; text: summary; color: "#FFFFFF"; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
                             Text { width: parent.width; elide: Text.ElideRight; text: body; color: "#E0E0E0"; font.family: Theme.uiMonoFamily; font.pixelSize: 9 }
                         }
-                        McButton {
-                            id: rmBtn; anchors.right: parent.right; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter
-                            text: "×"; minWidth: 22; barHeight: 22; fontSize: 10
-                            onClicked: Notifs.removeHistoryAt(index)
+                        Row {
+                            id: actRow
+                            anchors.right: parent.right; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter
+                            spacing: 4
+                            McButton {
+                                text: Notifs.isAppMuted(appName) ? "Muted" : "Mute"
+                                minWidth: 40; barHeight: 22; fontSize: 9
+                                darkMode: Notifs.isAppMuted(appName)
+                                onClicked: Notifs.toggleMuteApp(appName)
+                            }
+                            McButton {
+                                text: "×"; minWidth: 22; barHeight: 22; fontSize: 10
+                                onClicked: Notifs.removeHistoryAt(index)
+                            }
                         }
                     }
                 }

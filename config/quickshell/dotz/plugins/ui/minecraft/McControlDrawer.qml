@@ -19,6 +19,7 @@ PanelWindow {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
     signal closeRequested()
+    property string optTab: "general" // "general" | "audio" | "capture"
 
     Component.onCompleted: {
         Network.activePanel = true
@@ -93,37 +94,115 @@ PanelWindow {
 
                     Rectangle { width: 2; height: parent.height; color: Theme.gridLine }
 
-                    // Right authentic toggles & sliders
+                    // Right authentic tabbed options: General | Audio | Capture
                     Column {
-                        width: parent.width - 194; spacing: 9
+                        width: parent.width - 194; height: parent.height; spacing: 8
 
-                        Text { text: "Volume: " + Math.round(Audio.volume * 100) + "%"; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
-                        McSlider { width: parent.width; value: Audio.volume; onMoved: (v) => Audio.setVolume(v) }
-
-                        Text { visible: Brightness.available; text: "Brightness: " + Math.round(Brightness.percent * 100) + "%"; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
-                        McSlider { visible: Brightness.available; width: parent.width; value: Brightness.percent; onMoved: (v) => Brightness.setPercent(Math.max(0.05, v)) }
-
-                        Rectangle { width: parent.width; height: 2; color: Theme.gridLine }
-
-                        Item {
-                            width: parent.width; height: 26
-                            Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "Wi-Fi (" + (Network.connectedSsid || "Off") + ")"; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
-                            McToggle { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; checked: Network.wifiEnabled; onToggled: Network.toggleWifi() }
+                        Row {
+                            width: parent.width; spacing: 4
+                            McButton { width: (parent.width - 8) / 3; barHeight: 22; fontSize: 10; darkMode: win.optTab === "general"; text: "General"; onClicked: win.optTab = "general" }
+                            McButton { width: (parent.width - 8) / 3; barHeight: 22; fontSize: 10; darkMode: win.optTab === "audio"; text: "Audio"; onClicked: win.optTab = "audio" }
+                            McButton { width: (parent.width - 8) / 3; barHeight: 22; fontSize: 10; darkMode: win.optTab === "capture"; text: Screenshot.recording ? "● Rec" : "Capture"; onClicked: win.optTab = "capture" }
                         }
-                        Item {
-                            width: parent.width; height: 26
-                            Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "Bluetooth"; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
-                            McToggle { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; checked: Network.btEnabled; onToggled: Network.toggleBt() }
+
+                        // GENERAL tab
+                        Column {
+                            visible: win.optTab === "general"
+                            width: parent.width; spacing: 8
+
+                            Text { text: "Volume: " + Math.round(Audio.volume * 100) + "%"; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
+                            McSlider { width: parent.width; value: Math.min(1.0, Audio.volume / Audio.maxVolume); onMoved: (v) => Audio.setVolume(v * Audio.maxVolume) }
+
+                            Text { visible: Brightness.available; text: "Brightness: " + Math.round(Brightness.percent * 100) + "%"; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
+                            McSlider { visible: Brightness.available; width: parent.width; value: Brightness.percent; onMoved: (v) => Brightness.setPercent(Math.max(0.05, v)) }
+
+                            Rectangle { width: parent.width; height: 2; color: Theme.gridLine }
+
+                            Item {
+                                width: parent.width; height: 24
+                                Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "Wi-Fi (" + (Network.connectedSsid || "Off") + ")"; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                                McToggle { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; checked: Network.wifiEnabled; onToggled: Network.toggleWifi() }
+                            }
+                            Item {
+                                width: parent.width; height: 24
+                                Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "Bluetooth"; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                                McToggle { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; checked: Network.btEnabled; onToggled: Network.toggleBt() }
+                            }
+                            Item {
+                                width: parent.width; height: 24
+                                Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "Night Light"; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                                McToggle { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; checked: Network.nightLightOn; onToggled: Network.toggleNightLight() }
+                            }
+                            Item {
+                                width: parent.width; height: 24
+                                Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "Do Not Disturb"; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                                McToggle { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; checked: Notifs.dnd; onToggled: Notifs.toggleDnd() }
+                            }
                         }
-                        Item {
-                            width: parent.width; height: 26
-                            Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "Night Light"; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
-                            McToggle { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; checked: Network.nightLightOn; onToggled: Network.toggleNightLight() }
+
+                        // AUDIO tab (150% Boost + Mic + Sinks/Sources + Per-App Mixer!)
+                        Flickable {
+                            visible: win.optTab === "audio"
+                            width: parent.width; height: parent.height - 30
+                            contentHeight: mcAudCol.implicitHeight + 10
+                            clip: true
+                            Column {
+                                id: mcAudCol; width: parent.width; spacing: 7
+                                Item {
+                                    width: parent.width; height: 24
+                                    Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "150% Boost"; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                                    McToggle { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; checked: Audio.boostEnabled; onToggled: Audio.setBoostEnabled(!Audio.boostEnabled) }
+                                }
+                                Text { visible: Audio.micAvailable; text: "Mic: " + (Audio.micMuted ? "Muted" : Math.round(Audio.micVolume * 100) + "%"); color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                                McSlider { visible: Audio.micAvailable; width: parent.width; value: Audio.micMuted ? 0 : Audio.micVolume; onMoved: (v) => Audio.setMicVolume(v) }
+                                McButton { visible: Audio.micAvailable; width: parent.width; barHeight: 22; fontSize: 10; darkMode: Audio.micMuted; text: Audio.micMuted ? "Unmute Mic" : "Mute Mic"; onClicked: Audio.toggleMicMute() }
+                                Text { visible: Audio.sinks.length > 0; text: "Outputs:"; color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 9; font.bold: true }
+                                Repeater {
+                                    model: Audio.sinks
+                                    McButton {
+                                        required property var modelData
+                                        width: parent.width; barHeight: 22; fontSize: 9; darkMode: Audio.sink === modelData
+                                        text: Audio.nodeLabel(modelData)
+                                        onClicked: Audio.setDefaultSink(modelData)
+                                    }
+                                }
+                                Text { visible: Audio.sources.length > 0; text: "Inputs (Mic):"; color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 9; font.bold: true }
+                                Repeater {
+                                    model: Audio.sources
+                                    McButton {
+                                        required property var modelData
+                                        width: parent.width; barHeight: 22; fontSize: 9; darkMode: Audio.source === modelData
+                                        text: Audio.nodeLabel(modelData)
+                                        onClicked: Audio.setDefaultSource(modelData)
+                                    }
+                                }
+                                Text { visible: Audio.appStreams.length > 0; text: "App Mixer:"; color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 9; font.bold: true }
+                                Repeater {
+                                    model: Audio.appStreams
+                                    Column {
+                                        required property var modelData
+                                        width: parent.width; spacing: 3
+                                        Item {
+                                            width: parent.width; height: 18
+                                            Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: Audio.nodeLabel(parent.modelData); color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 9; font.bold: true }
+                                            McButton { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; minWidth: 44; barHeight: 16; fontSize: 8; darkMode: !!(parent.modelData.audio && parent.modelData.audio.muted); text: (parent.modelData.audio && parent.modelData.audio.muted) ? "Unm" : "Mute"; onClicked: Audio.toggleAppMute(parent.modelData) }
+                                        }
+                                        McSlider { width: parent.width; value: (parent.modelData.audio && !parent.modelData.audio.muted) ? Math.min(1.0, parent.modelData.audio.volume / Audio.maxVolume) : 0; onMoved: (v) => Audio.setAppVolume(parent.modelData, v * Audio.maxVolume) }
+                                    }
+                                }
+                            }
                         }
-                        Item {
-                            width: parent.width; height: 26
-                            Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "Do Not Disturb"; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
-                            McToggle { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; checked: Notifs.dnd; onToggled: Notifs.toggleDnd() }
+
+                        // CAPTURE tab (Screenshot Region/Screen/Window + 60fps Recorder!)
+                        Column {
+                            visible: win.optTab === "capture"
+                            width: parent.width; spacing: 8
+                            Text { text: "Screenshots (PNG):"; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                            McButton { width: parent.width; barHeight: 28; fontSize: 10; text: "Capture Region"; onClicked: { win.closeRequested(); Screenshot.captureRegion() } }
+                            McButton { width: parent.width; barHeight: 28; fontSize: 10; text: "Capture Full Screen"; onClicked: { win.closeRequested(); Screenshot.captureScreen() } }
+                            McButton { width: parent.width; barHeight: 28; fontSize: 10; text: "Capture Active Window"; onClicked: { win.closeRequested(); Screenshot.captureWindow() } }
+                            Rectangle { width: parent.width; height: 2; color: Theme.gridLine }
+                            McButton { width: parent.width; barHeight: 30; fontSize: 10; darkMode: Screenshot.recording; text: Screenshot.recording ? "■ Stop Recording" : "● Record Screen (60 fps)"; onClicked: { win.closeRequested(); Screenshot.toggleRecording() } }
                         }
                     }
                 }

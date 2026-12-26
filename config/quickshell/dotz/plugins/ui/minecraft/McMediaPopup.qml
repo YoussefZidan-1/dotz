@@ -132,14 +132,17 @@ PanelWindow {
                     }
                 }
 
-                // Controls row
+                // Controls row (+ Shuffle / Loop / Multi-Player Switcher!)
                 Row {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: 8
-                    McButton { text: "⏮"; minWidth: 46; barHeight: 30; fontSize: 12; onClicked: Media.previous() }
-                    McButton { text: Media.playing ? "⏸ Pause" : "▶ Play"; minWidth: 112; barHeight: 30; fontSize: 11; darkMode: true; onClicked: Media.toggle() }
-                    McButton { text: "⏭"; minWidth: 46; barHeight: 30; fontSize: 12; onClicked: Media.next() }
-                    McButton { text: "Sound Test"; minWidth: 106; barHeight: 30; fontSize: 10; onClicked: ShellState.openDashboardTab("media") }
+                    spacing: 5
+                    McButton { text: "⏮"; minWidth: 34; barHeight: 28; fontSize: 11; onClicked: Media.previous() }
+                    McButton { text: Media.playing ? "⏸" : "▶"; minWidth: 46; barHeight: 28; fontSize: 11; darkMode: true; onClicked: Media.toggle() }
+                    McButton { text: "⏭"; minWidth: 34; barHeight: 28; fontSize: 11; onClicked: Media.next() }
+                    McButton { visible: Media.shuffleSupported; text: "SHF"; minWidth: 38; barHeight: 28; fontSize: 9; darkMode: Media.shuffle; onClicked: Media.toggleShuffle() }
+                    McButton { visible: Media.loopSupported; text: Media.loopLabel; minWidth: 38; barHeight: 28; fontSize: 9; darkMode: Media.loopState !== 0; onClicked: Media.cycleLoop() }
+                    McButton { visible: Media.playerCount > 1; text: "⇄" + Media.playerCount; minWidth: 36; barHeight: 28; fontSize: 9; onClicked: Media.nextPlayer() }
+                    McButton { text: "Test"; minWidth: 52; barHeight: 28; fontSize: 10; onClicked: ShellState.openDashboardTab("media") }
                 }
             }
         }
