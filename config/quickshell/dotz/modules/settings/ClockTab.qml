@@ -60,6 +60,20 @@ Item {
                     }
                 }
                 SettingRow {
+                    title: "Auto-Hide Bar / Hotbar"
+                    desc: "Slide the bar or hotbar away when idle and reveal on edge hover or workspace change."
+                    TogglePill {
+                        checked: !!Config.get("bar.autoHide", false)
+                        onToggled: {
+                            const next = !Config.get("bar.autoHide", false)
+                            Config.setValue("bar.autoHide", next)
+                            PluginManager.setSetting("minecraft", "autoHide", next)
+                            tabRoot.host.flashSaved()
+                        }
+                    }
+                }
+                Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
+                SettingRow {
                     title: "24-Hour Format"
                     desc: "Synced live across Bar, Hub Clock, and Depth Wallpaper."
                     TogglePill { checked: Time.use24h; onToggled: { Time.toggle24h(); tabRoot.host.flashSaved() } }
