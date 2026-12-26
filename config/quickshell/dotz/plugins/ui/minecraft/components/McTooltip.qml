@@ -7,7 +7,9 @@ Rectangle {
     id: root
     property string text: ""
     property string subText: ""
-    color: "#F0100010"
+    property color bgColor: "#F0100010"
+    property color borderColor: "#5000FF"
+    color: root.bgColor
     border.color: "#100010"
     border.width: 2
     width: Math.max(tCol.implicitWidth + 16, 48)
@@ -19,7 +21,7 @@ Rectangle {
         anchors.margins: 2
         color: "transparent"
         border.width: 2
-        border.color: "#5000FF"
+        border.color: root.borderColor
         Rectangle {
             anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
             height: 2; color: "#28007F"
