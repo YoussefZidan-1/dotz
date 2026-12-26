@@ -152,7 +152,7 @@ Item {
                 Text {
                     visible: tabRoot.host.wallpaperList.length === 0
                     text: "No images found in wallpapers/ or ~/Wallpapers/."
-                    color: Theme.textSub; font.family: Theme.uiMonoFamily; font.pixelSize: 11
+                    color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 11
                 }
                 Repeater {
                     model: tabRoot.host.wallpaperList

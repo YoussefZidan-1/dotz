@@ -106,7 +106,7 @@ Item {
                                         color: Theme.tagFill; border.color: Theme.gridLine; border.width: 1
                                         Text { id: posTxt; anchors.centerIn: parent; text: String(pCard.modelData.barPosition || "top").toUpperCase() + " BAR"; color: Theme.cyan; font.family: Theme.uiMonoFamily; font.pixelSize: 8; font.bold: true }
                                     }
-                                    Text { text: "v" + pCard.modelData.version; color: Theme.textDim; font.family: Theme.uiMonoFamily; font.pixelSize: 9; anchors.verticalCenter: parent.verticalCenter }
+                                    Text { text: "v" + pCard.modelData.version; color: Theme.uiTextDim; font.family: Theme.uiMonoFamily; font.pixelSize: 9; anchors.verticalCenter: parent.verticalCenter }
                                 }
                                 Text {
                                     width: parent.width; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight

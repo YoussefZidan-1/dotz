@@ -73,7 +73,7 @@ Item {
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: modelData.lbl
-                                color: Theme.textSub
+                                color: Theme.uiTextSub
                                 font.family: Theme.monoFamily
                                 font.pixelSize: 10
                             }

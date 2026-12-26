@@ -55,7 +55,7 @@ Item {
                             visible: Time.showSec || Time.ampm.length > 0
                             anchors.verticalCenter: parent.verticalCenter
                             text: (Time.showSec && Time.ampm.length > 0) ? (Time.seconds + " " + Time.ampm) : (Time.showSec ? Time.seconds : Time.ampm)
-                            color: Theme.white; font.family: Theme.logoFamily; font.pixelSize: 16
+                            color: Theme.uiText; font.family: Theme.logoFamily; font.pixelSize: 16
                         }
                     }
                 }

@@ -96,7 +96,7 @@ Item {
                 visible: tabRoot.host.filteredThemes.length === 0
                 Text {
                     text: "No themes match \"" + tabRoot.host.searchQuery + "\"."
-                    color: Theme.textSub
+                    color: Theme.uiTextSub
                     font.family: Theme.uiMonoFamily
                     font.pixelSize: 12
                 }
@@ -255,7 +255,7 @@ Item {
                     width: parent.width
                     wrapMode: Text.Wrap
                     text: "Want your own palette? Copy any file in theme/themes/ (e.g. tokyo-night.json) to <name>.json and launch with DOTZ_THEME=<name>. All 50 color tokens hot-reload live."
-                    color: Theme.textSub
+                    color: Theme.uiTextSub
                     font.family: Theme.uiMonoFamily
                     font.pixelSize: 11
                 }

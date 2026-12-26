@@ -385,7 +385,7 @@ Item {
                 Text {
                     width: parent.width; wrapMode: Text.Wrap
                     text: "Perceptual Oklch / Material You 3 tone generator in C11 (< 10 ms). Enforces WCAG contrast, saves to ~/.config/dotz/themes/, and applies everywhere."
-                    color: Theme.textSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                    color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10
                 }
                 Flow {
                     width: parent.width; spacing: 6
@@ -603,12 +603,12 @@ Item {
                         spacing: 12
                         Row {
                             spacing: 6
-                            Text { anchors.verticalCenter: parent.verticalCenter; text: "BLUR"; color: Theme.textSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: "BLUR"; color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
                             TogglePill { checked: ThemeEngine.blurEnabled; onToggled: ThemeEngine.setProp("blurEnabled", !ThemeEngine.blurEnabled) }
                         }
                         Row {
                             spacing: 6
-                            Text { anchors.verticalCenter: parent.verticalCenter; text: "SHADOW"; color: Theme.textSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: "SHADOW"; color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
                             TogglePill { checked: ThemeEngine.shadowEnabled; onToggled: ThemeEngine.setProp("shadowEnabled", !ThemeEngine.shadowEnabled) }
                         }
                     }

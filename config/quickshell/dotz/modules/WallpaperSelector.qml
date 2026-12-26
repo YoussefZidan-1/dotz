@@ -477,7 +477,7 @@ PanelWindow {
                 Text {
                     width: parent.width; horizontalAlignment: Text.AlignHCenter
                     text: "ARROWS NAVIGATE  •  ENTER APPLY  •  CTRL+P PAIR MOOD  •  CTRL+E EXTRACT OKLCH  •  CTRL+R RANDOM  •  ESC CLOSE"
-                    color: Theme.textSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                    color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10
                 }
             }
         }
