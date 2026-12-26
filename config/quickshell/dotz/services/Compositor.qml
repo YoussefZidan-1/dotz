@@ -40,6 +40,17 @@ Singleton {
         Quickshell.execDetached(["hyprctl", "dispatch", "pin", "title:" + titleRegex])
     }
 
+    function setNightLight(enabled, tempK) {
+        const temp = Math.max(1500, Math.min(6500, Math.round(Number(tempK) || 4200)))
+        if (enabled) {
+            Quickshell.execDetached(["sh", "-c", "command -v hyprsunset >/dev/null && ! pgrep -x hyprsunset >/dev/null && setsid -f hyprsunset -t \"$1\" >/dev/null 2>&1", "sh", String(temp)])
+        } else {
+            Quickshell.execDetached(["pkill", "-x", "hyprsunset"])
+        }
+    }
+
+    readonly property string nightLightCheckCmd: "pgrep -x hyprsunset >/dev/null 2>&1 && echo 'NIGHT:1' || echo 'NIGHT:0'; "
+
     function queryKeyboardState() {
         if (!kbProc.running) kbProc.running = true
     }

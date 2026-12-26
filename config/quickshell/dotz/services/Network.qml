@@ -309,12 +309,12 @@ Singleton {
         btActProc.running = true
     }
 
-    // ---------- Airplane mode & Night Light ----------
+    // ---------- Airplane mode & Night Light (night light delegated to Compositor!) ----------
     Process {
         id: miscProc
         command: [
             "sh", "-c",
-            "pgrep -x hyprsunset >/dev/null 2>&1 && echo 'NIGHT:1' || echo 'NIGHT:0'; " +
+            Compositor.nightLightCheckCmd +
             "if command -v rfkill >/dev/null 2>&1; then rfkill list 2>/dev/null | grep -q 'Soft blocked: yes' && echo 'AIR:1' || echo 'AIR:0'; else echo 'AIR:0'; fi"
         ]
         stdout: StdioCollector {
@@ -338,7 +338,7 @@ Singleton {
     function toggleNightLight() {
         const next = !root.nightLightOn
         root.nightLightOn = next
-        Quickshell.execDetached(["sh", "-c", next ? "command -v hyprsunset >/dev/null && ! pgrep -x hyprsunset >/dev/null && setsid -f hyprsunset -t 4200 >/dev/null 2>&1" : "pkill -x hyprsunset >/dev/null 2>&1"])
+        Compositor.setNightLight(next, 4200)
         delayedRefresh.restart()
     }
 
