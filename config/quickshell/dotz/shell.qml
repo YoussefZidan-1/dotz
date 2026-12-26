@@ -39,7 +39,7 @@ ShellRoot {
             implicitHeight: Config.barReserveHeight
             color: "transparent"
             mask: Region {}
-            exclusiveZone: Config.barReserveHeight
+            exclusiveZone: (PluginManager.usingCustomShell && PluginManager.getSetting(PluginManager.activeUiId, "autoHide", false)) ? 0 : Config.barReserveHeight
             WlrLayershell.layer: WlrLayer.Bottom
             WlrLayershell.namespace: "dotz-bar-reserve"
         }
@@ -271,8 +271,10 @@ ShellRoot {
 
     // Caelestia-style single Drawers overlay surface + end-4 LazyLoader:
     // 0 overlay GPU buffers when idle, 1 surface max even with multiple overlays open!
+    // Mania-only Drawers surface: completely unloaded when a custom UI Shell Plugin is active
+    // so ZERO Mania shapes, animations, OSD, or alerts ever leak into another shell!
     LazyLoader {
-        active: root.anyDrawerActive
+        active: !PluginManager.usingCustomShell && root.anyDrawerActive
         Drawers {
             showLauncher: ShellState.panel === "launcher" || root.holdLauncher
             showOsd: ShellState.osdVisible || root.holdOsd
