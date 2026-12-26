@@ -14,17 +14,17 @@ import qs.theme
 import qs.services
 import qs.modules
 
-// dotz shell for Hyprland — theme "Mania".
-// Start:     qs -c dotz -d
-// Dashboard: qs -c dotz ipc call dotz toggleDashboard
-// Launcher:  qs -c dotz ipc call dotz toggleLauncher
+// dotz Core Desktop Shell Host (skin-agnostic renderer!).
+// Owns ONLY shared desktop infrastructure: edge reserve, wallpaper/depth layer,
+// active UI shell plugin Loader, lock screen, Settings, Task Manager, pickers,
+// OSD/Cava triggers, GlobalShortcuts, and IPC.
+// ALL visual shells (Sonic Mania, Minecraft Classic, user drop-in UIs) are
+// equal plugins loaded dynamically via `PluginManager.activeUiEntry`!
 ShellRoot {
     id: root
 
-    // Dedicated top-edge-only reserve surface per screen so Hyprland ALWAYS
-    // reserves space for the bar (wlr-layer-shell ignores exclusiveZone on
-    // 4-edge anchored full-screen surfaces like Bar.qml). 100% click-through.
-    // Edge reserve surface adapts cleanly to the active UI plugin's barPosition ("top" | "bottom")!
+    // Edge reserve surface adapts cleanly to the active UI plugin's barPosition ("top" | "bottom")
+    // and autoHide setting (shared `bar.autoHide` or plugin-local `autoHide`).
     Variants {
         model: Quickshell.screens
         PanelWindow {
@@ -39,7 +39,7 @@ ShellRoot {
             implicitHeight: Config.barReserveHeight
             color: "transparent"
             mask: Region {}
-            exclusiveZone: (!!Config.get("bar.autoHide", false) || (PluginManager.usingCustomShell && !!PluginManager.getSetting(PluginManager.activeUiId, "autoHide", false))) ? 0 : Config.barReserveHeight
+            exclusiveZone: (!!Config.get("bar.autoHide", false) || !!PluginManager.getSetting(PluginManager.activeUiId, "autoHide", false)) ? 0 : Config.barReserveHeight
             WlrLayershell.layer: WlrLayer.Bottom
             WlrLayershell.namespace: "dotz-bar-reserve"
         }
@@ -72,46 +72,22 @@ ShellRoot {
         }
     }
 
-    // Built-in Sonic Mania bar (unloaded completely when a custom UI shell plugin is active!)
-    Variants {
-        model: Quickshell.screens
-        delegate: Component {
-            LazyLoader {
-                id: maniaBarLoader
-                required property ShellScreen modelData
-                active: !PluginManager.usingCustomShell
-                Bar { modelData: maniaBarLoader.modelData }
+    // Dynamic UI Shell Plugin Host — Mania, Minecraft Classic, and every user
+    // drop-in UI plugin load through this ONE single slot!
+    Loader {
+        id: uiPluginLoader
+        active: PluginManager.activeUiEntry.length > 0
+        source: PluginManager.activeUiEntry.length > 0 ? ("file://" + PluginManager.activeUiEntry) : ""
+        onStatusChanged: {
+            if (status === Loader.Error && PluginManager.activeUiId !== "mania") {
+                console.warn("dotz: UI plugin failed to load, falling back to mania:", source)
+                PluginManager.setUiPlugin("mania")
             }
         }
     }
 
-    // Dynamic swappable UI Shell Plugin loader (0 bytes when using default Mania!)
-    LazyLoader {
-        active: PluginManager.usingCustomShell
-        Loader {
-            source: PluginManager.usingCustomShell ? ("file://" + PluginManager.activeUi.entry) : ""
-            onStatusChanged: {
-                if (status === Loader.Error) {
-                    console.warn("dotz: UI plugin failed to load, falling back to mania:", source)
-                    PluginManager.setUiPlugin("mania")
-                }
-            }
-        }
-    }
-
-    // Keep overlays lazy-loaded so idle RAM/VRAM stays tiny: only the Bar
-    // lives permanently. Hold timers (~460ms) let every exit animation finish
-    // smoothly before destroying the PanelWindow and its GPU buffers.
+    // Core hardware OSD trigger arming + Cava demand sync (shared across ALL plugins!)
     property bool osdArmed: false
-    property bool holdLauncher: false
-    property bool holdOsd: false
-    property bool holdNotifs: false
-    property bool holdNotifCenter: false
-    property bool holdMediaPopup: false
-    property bool holdTrayPopup: false
-    property bool holdPower: false
-    property bool holdAlarm: false
-    property bool holdControlCenter: false
     property bool holdWallpaperPicker: false
     property bool holdThemePicker: false
 
@@ -146,79 +122,23 @@ ShellRoot {
             || (ShellState.panel === "dashboard" && ShellState.dashboardTab === "media")
     }
 
-    function updatePanelHolds() {
-        const p = ShellState.panel
-        if (p === "launcher") { launcherUnload.stop(); root.holdLauncher = true }
-        else if (root.holdLauncher) { launcherUnload.restart() }
-
-        if (p === "notifications") { notifCenterUnload.stop(); root.holdNotifCenter = true }
-        else if (root.holdNotifCenter) { notifCenterUnload.restart() }
-
-        if (p === "mediaPopup") { mediaPopupUnload.stop(); root.holdMediaPopup = true }
-        else if (root.holdMediaPopup) { mediaPopupUnload.restart() }
-
-        if (p === "trayMenu") { trayPopupUnload.stop(); root.holdTrayPopup = true }
-        else if (root.holdTrayPopup) { trayPopupUnload.restart() }
-
-        if (p === "power") { powerUnload.stop(); root.holdPower = true }
-        else if (root.holdPower) { powerUnload.restart() }
-
-        if (p === "controlCenter") { ccUnload.stop(); root.holdControlCenter = true }
-        else if (root.holdControlCenter) { ccUnload.restart() }
-
-        root.syncCava()
-    }
-
     Connections {
         target: ShellState
         function onPanelChanged() {
-            root.updatePanelHolds()
-            if (ShellState.panel === "" && !root.anyDrawerActive) idleGcTimer.restart()
+            root.syncCava()
+            if (ShellState.panel === "") idleGcTimer.restart()
         }
         function onDashboardTabChanged() { root.syncCava() }
-        function onOsdVisibleChanged() {
-            if (ShellState.osdVisible) { osdUnload.stop(); root.holdOsd = true }
-            else if (root.holdOsd) { osdUnload.restart() }
-        }
     }
 
-    Connections {
-        target: Alarms
-        function onRingingChanged() {
-            if (Alarms.ringing) { alarmUnload.stop(); root.holdAlarm = true }
-            else if (root.holdAlarm) { alarmUnload.restart() }
-        }
-    }
-
-    Connections {
-        target: Notifs.activeModel
-        function onCountChanged() {
-            if (Notifs.activeModel.count > 0) { notifsUnload.stop(); root.holdNotifs = true }
-            else if (root.holdNotifs) { notifsUnload.restart() }
-        }
-    }
-
-    Timer { id: launcherUnload; interval: Config.overlayUnloadHoldMs; onTriggered: { if (ShellState.panel !== "launcher") root.holdLauncher = false } }
-    Timer { id: osdUnload; interval: Config.overlayUnloadHoldMs; onTriggered: { if (!ShellState.osdVisible) root.holdOsd = false } }
-    Timer { id: notifsUnload; interval: Config.toastUnloadHoldMs; onTriggered: { if (Notifs.activeModel.count === 0) root.holdNotifs = false } }
-    Timer { id: notifCenterUnload; interval: Config.overlayUnloadHoldMs; onTriggered: { if (ShellState.panel !== "notifications") root.holdNotifCenter = false } }
-    Timer { id: mediaPopupUnload; interval: Config.overlayUnloadHoldMs; onTriggered: { if (ShellState.panel !== "mediaPopup") root.holdMediaPopup = false } }
-    Timer { id: trayPopupUnload; interval: Config.overlayUnloadHoldMs; onTriggered: { if (ShellState.panel !== "trayMenu") root.holdTrayPopup = false } }
-    Timer { id: powerUnload; interval: Config.overlayUnloadHoldMs; onTriggered: { if (ShellState.panel !== "power") root.holdPower = false } }
-    Timer { id: alarmUnload; interval: Config.overlayUnloadHoldMs; onTriggered: { if (!Alarms.ringing) root.holdAlarm = false } }
-    Timer { id: ccUnload; interval: Config.overlayUnloadHoldMs; onTriggered: { if (ShellState.panel !== "controlCenter") root.holdControlCenter = false } }
     Timer { id: wpPickerUnload; interval: 260; onTriggered: { if (!ShellState.wallpaperPickerOpen) root.holdWallpaperPicker = false } }
     Timer { id: thPickerUnload; interval: 260; onTriggered: { if (!ShellState.themePickerOpen) root.holdThemePicker = false } }
 
-    // Deferred V4 JS garbage collection strictly AFTER heavy overlays finish
-    // unloading (zero animation stutter; flushes dead wrappers back to jemalloc!)
+    // Deferred V4 JS garbage collection strictly AFTER heavy overlays close
     Timer {
         id: idleGcTimer
         interval: Config.idleGcDelayMs
         onTriggered: gc()
-    }
-    onAnyDrawerActiveChanged: {
-        if (!anyDrawerActive) idleGcTimer.restart()
     }
     Connections {
         target: TaskMgr
@@ -248,44 +168,11 @@ ShellRoot {
     }
 
     Component.onCompleted: {
-        // Boot Clipboard watcher & ThemeEngine listener immediately at login.
         void Clipboard.loaded
         void ThemeEngine.loaded
         void PluginManager.loaded
-        if (ShellState.panel !== "") root.updatePanelHolds()
-        if (ShellState.osdVisible) root.holdOsd = true
-        if (Notifs.activeModel.count > 0) root.holdNotifs = true
-        if (Alarms.ringing) root.holdAlarm = true
+        void Workspaces.all
         root.syncCava()
-    }
-
-    readonly property bool anyDrawerActive: (ShellState.panel === "launcher" || root.holdLauncher)
-        || (ShellState.osdVisible || root.holdOsd)
-        || (Notifs.activeModel.count > 0 || root.holdNotifs)
-        || (ShellState.panel === "notifications" || root.holdNotifCenter)
-        || (ShellState.panel === "mediaPopup" || root.holdMediaPopup)
-        || (ShellState.panel === "trayMenu" || root.holdTrayPopup)
-        || (ShellState.panel === "power" || root.holdPower)
-        || (ShellState.panel === "controlCenter" || root.holdControlCenter)
-        || (Alarms.ringing || root.holdAlarm)
-
-    // Caelestia-style single Drawers overlay surface + end-4 LazyLoader:
-    // 0 overlay GPU buffers when idle, 1 surface max even with multiple overlays open!
-    // Mania-only Drawers surface: completely unloaded when a custom UI Shell Plugin is active
-    // so ZERO Mania shapes, animations, OSD, or alerts ever leak into another shell!
-    LazyLoader {
-        active: !PluginManager.usingCustomShell && root.anyDrawerActive
-        Drawers {
-            showLauncher: ShellState.panel === "launcher" || root.holdLauncher
-            showOsd: ShellState.osdVisible || root.holdOsd
-            showNotifs: Notifs.activeModel.count > 0 || root.holdNotifs
-            showNotifCenter: ShellState.panel === "notifications" || root.holdNotifCenter
-            showMediaPopup: ShellState.panel === "mediaPopup" || root.holdMediaPopup
-            showTrayPopup: ShellState.panel === "trayMenu" || root.holdTrayPopup
-            showPower: ShellState.panel === "power" || root.holdPower
-            showControlCenter: ShellState.panel === "controlCenter" || root.holdControlCenter
-            showAlarm: Alarms.ringing || root.holdAlarm
-        }
     }
     LazyLoader {
         active: ShellState.locked

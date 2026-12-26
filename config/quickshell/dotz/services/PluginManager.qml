@@ -30,10 +30,21 @@ Singleton {
         for (let i = 0; i < uiPlugins.length; i++) {
             if (uiPlugins[i].id === root.activeUiId) return uiPlugins[i]
         }
-        return uiPlugins.length > 0 ? uiPlugins[0] : ({ id: "mania", name: "Sonic Mania", barPosition: "top", entry: "", theme: "" })
+        return uiPlugins.length > 0 ? uiPlugins[0] : ({
+            id: root.activeUiId,
+            name: root.activeUiId,
+            barPosition: "top",
+            entry: root.builtinRoot + "/ui/mania/ManiaShell.qml",
+            theme: ""
+        })
     }
-    readonly property bool usingCustomShell: activeUiId !== "mania" && String(activeUi.entry || "").length > 0
-    readonly property string activeBarPosition: String(activeUi.barPosition || "top")
+    readonly property string activeUiEntry: {
+        const e = String((root.activeUi && root.activeUi.entry) || "")
+        if (e.length > 0) return e
+        return root.builtinRoot + "/ui/mania/ManiaShell.qml"
+    }
+    readonly property bool usingCustomShell: activeUiId !== "mania" && String((root.activeUi && root.activeUi.entry) || "").length > 0
+    readonly property string activeBarPosition: String((root.activeUi && root.activeUi.barPosition) || "top")
 
     // Declarative Skin Config resolved from active UI plugin's manifest.json
     // with user overrides from config.json -> plugins.settings.<uiId>.layout
@@ -56,6 +67,43 @@ Singleton {
         const next = Object.assign({}, root.activeLayout)
         next[String(section)] = items
         Config.setValue("plugins.settings." + root.activeUiId + ".layout", next)
+    }
+
+    function hasWidget(widgetId) {
+        const id = String(widgetId || "")
+        const l = root.activeLayout
+        const sections = [l.left || [], l.center || [], l.right || []]
+        for (let s = 0; s < sections.length; s++) {
+            if (sections[s].indexOf(id) >= 0) return true
+        }
+        return false
+    }
+
+    function toggleWidget(widgetId, defaultSection) {
+        const id = String(widgetId || "")
+        const l = root.activeLayout
+        const next = {
+            left: (l.left || []).slice(),
+            center: (l.center || []).slice(),
+            right: (l.right || []).slice()
+        }
+        let removed = false
+        for (const k of ["left", "center", "right"]) {
+            const idx = next[k].indexOf(id)
+            if (idx >= 0) {
+                next[k].splice(idx, 1)
+                removed = true
+            }
+        }
+        if (!removed) {
+            const target = (defaultSection === "left" || defaultSection === "center" || defaultSection === "right") ? defaultSection : "right"
+            next[target].push(id)
+        }
+        Config.setValue("plugins.settings." + root.activeUiId + ".layout", next)
+    }
+
+    function resetLayout() {
+        Config.setValue("plugins.settings." + root.activeUiId + ".layout", null)
     }
 
     function skinColor(key, fallback) {
