@@ -229,20 +229,54 @@ PanelWindow {
                             }
                         }
 
-                        // Live per-app mixer streams
+                        // Input device switcher when >1 source exists
+                        Column {
+                            visible: Audio.sources.length > 1
+                            width: parent.width; spacing: 4
+                            Text { text: "Inputs (Mic)"; color: Theme.uiTextSub; font.family: Theme.bodyFamily; font.pixelSize: 10; font.weight: Font.DemiBold }
+                            Repeater {
+                                model: Audio.sources
+                                Rectangle {
+                                    required property var modelData
+                                    readonly property bool isCur: Audio.source === modelData
+                                    width: parent.width; height: 26; radius: 8
+                                    color: isCur ? Qt.alpha(Theme.green, 0.22) : "transparent"
+                                    border.color: isCur ? Theme.green : "transparent"; border.width: 1
+                                    Text {
+                                        anchors.left: parent.left; anchors.leftMargin: 8; anchors.right: parent.right; anchors.rightMargin: 8
+                                        anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight
+                                        text: (isCur ? "● " : "○ ") + Audio.nodeLabel(modelData)
+                                        color: isCur ? Theme.green : Theme.uiText; font.family: Theme.bodyFamily; font.pixelSize: 11
+                                    }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Audio.setDefaultSource(modelData) }
+                                }
+                            }
+                        }
+
+                        // Live per-app mixer streams (with per-app Mute toggle!)
                         Column {
                             visible: Audio.appStreams.length > 0
                             width: parent.width; spacing: 6
                             Text { text: "App Mixer"; color: Theme.uiTextSub; font.family: Theme.bodyFamily; font.pixelSize: 10; font.weight: Font.DemiBold }
                             Repeater {
                                 model: Audio.appStreams
-                                CapsuleSlider {
+                                Row {
                                     required property var modelData
-                                    label: Audio.nodeLabel(modelData)
-                                    value: (modelData.audio && !modelData.audio.muted) ? modelData.audio.volume : 0
-                                    maxValue: Audio.maxVolume
-                                    fillColor: Theme.cyan
-                                    onMoved: (v) => Audio.setAppVolume(modelData, v)
+                                    width: parent.width; spacing: 6
+                                    CapsuleSlider {
+                                        width: parent.width - 34
+                                        label: Audio.nodeLabel(parent.modelData)
+                                        value: (parent.modelData.audio && !parent.modelData.audio.muted) ? parent.modelData.audio.volume : 0
+                                        maxValue: Audio.maxVolume
+                                        fillColor: (parent.modelData.audio && parent.modelData.audio.muted) ? Theme.red : Theme.cyan
+                                        onMoved: (v) => Audio.setAppVolume(parent.modelData, v)
+                                    }
+                                    Rectangle {
+                                        width: 28; height: 24; radius: 8; anchors.bottom: parent.bottom
+                                        color: (parent.modelData.audio && parent.modelData.audio.muted) ? Theme.red : Qt.alpha(Theme.panel, 0.7)
+                                        Text { anchors.centerIn: parent; text: (parent.modelData.audio && parent.modelData.audio.muted) ? "✕" : "♪"; color: (parent.modelData.audio && parent.modelData.audio.muted) ? Theme.white : Theme.uiText; font.pixelSize: 10 }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Audio.toggleAppMute(parent.modelData) }
+                                    }
                                 }
                             }
                         }
