@@ -54,9 +54,10 @@ Singleton {
     }
 
     function hasWindows(wsId) {
-        const list = Hyprland.workspaces ? Hyprland.workspaces.values : []
-        for (let i = 0; i < list.length; i++) {
-            if (list[i].id === wsId) return true
+        const tls = Hyprland.toplevels ? Hyprland.toplevels.values : []
+        for (let i = 0; i < tls.length; i++) {
+            const t = tls[i]
+            if (t && t.workspace && t.workspace.id === wsId) return true
         }
         return false
     }
