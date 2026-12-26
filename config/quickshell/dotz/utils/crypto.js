@@ -38,17 +38,6 @@ function hexToBytes(hex) {
     return out
 }
 
-function fallbackEntropyHex(byteLen) {
-    const n = Math.max(16, byteLen || 16)
-    let seed = Date.now() ^ Math.floor(Math.random() * 0xffffffff)
-    let out = ""
-    for (let i = 0; out.length < n * 2; i++) {
-        seed = (seed + 0x9e3779b9 + i) | 0
-        out += sha256(seed + ":" + Math.random() + ":" + Date.now() + ":" + i)
-    }
-    return out.slice(0, n * 2)
-}
-
 /**
  * Derive a stretched hex digest using iterated SHA-256 (default 2000 rounds).
  * Fast enough for interactive unlock in V4 JS while meaningfully slowing brute force.
@@ -167,13 +156,13 @@ function sha256(str) {
 }
 
 /**
- * Generate a 128-bit random hexadecimal salt string.
- * Uses optional CSPRNG entropy (e.g. from /dev/urandom) when supplied.
- * @param {string=} entropyHex Optional hex entropy from CSPRNG.
- * @returns {string} 32-character hex salt.
+ * Generate a 128-bit random hexadecimal salt string strictly from CSPRNG entropy.
+ * Returns "" if sufficient /dev/urandom entropy was not supplied (never falls back to Math.random).
+ * @param {string} entropyHex Hex entropy from CSPRNG (>= 32 hex chars).
+ * @returns {string} 32-character hex salt, or "" if unavailable.
  */
 function randomSalt(entropyHex) {
     const clean = String(entropyHex || "").replace(/[^0-9a-f]/gi, "").toLowerCase()
     if (clean.length >= 32) return clean.slice(0, 32)
-    return fallbackEntropyHex(16)
+    return ""
 }

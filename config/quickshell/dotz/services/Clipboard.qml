@@ -292,6 +292,10 @@ Singleton {
         const plain = r.locked ? (root.unlockedTexts[String(id)] || String(r.legacyText || "")) : String(r.text || "")
         const salt = root.randomSalt()
         const nonce = root.randomSalt()
+        if (!salt || !nonce) {
+            Notifs.pushTest("VAULT", "SEEDING ENTROPY", "Please try locking again in a moment.", 1)
+            return false
+        }
         const keyHex = root.stretchKey(pw, salt)
         const enc = Crypto.encryptText(plain, keyHex, nonce)
         const verifier = root.sha256("verify:" + keyHex)
@@ -349,20 +353,22 @@ Singleton {
             plain = dec
         } else {
             plain = String(r.legacyText || r.text || "")
-            // Transparently upgrade legacy plaintext vault entry to encrypted format!
+            // Transparently upgrade legacy plaintext vault entry to encrypted format when CSPRNG is ready!
             const salt = root.randomSalt()
             const nonce = root.randomSalt()
-            const keyHex = root.stretchKey(password, salt)
-            const enc = Crypto.encryptText(plain, keyHex, nonce)
-            clipModel.setProperty(idx, "text", "")
-            clipModel.setProperty(idx, "legacyText", "")
-            clipModel.setProperty(idx, "cipherHex", enc.cipherHex)
-            clipModel.setProperty(idx, "cipherNonce", nonce)
-            clipModel.setProperty(idx, "cipherMac", enc.macHex)
-            clipModel.setProperty(idx, "kdfRounds", 2000)
-            clipModel.setProperty(idx, "lockSalt", salt)
-            clipModel.setProperty(idx, "lockHash", root.sha256("verify:" + keyHex))
-            root.persist()
+            if (salt && nonce) {
+                const keyHex = root.stretchKey(password, salt)
+                const enc = Crypto.encryptText(plain, keyHex, nonce)
+                clipModel.setProperty(idx, "text", "")
+                clipModel.setProperty(idx, "legacyText", "")
+                clipModel.setProperty(idx, "cipherHex", enc.cipherHex)
+                clipModel.setProperty(idx, "cipherNonce", nonce)
+                clipModel.setProperty(idx, "cipherMac", enc.macHex)
+                clipModel.setProperty(idx, "kdfRounds", 2000)
+                clipModel.setProperty(idx, "lockSalt", salt)
+                clipModel.setProperty(idx, "lockHash", root.sha256("verify:" + keyHex))
+                root.persist()
+            }
         }
         const nextMap = Object.assign({}, root.unlockedIds)
         const nextTxt = Object.assign({}, root.unlockedTexts)
