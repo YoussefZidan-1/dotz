@@ -56,8 +56,6 @@ FloatingWindow {
             TaskMgr.open = false
         }
     }
-    Component.onCompleted: armSizeTimer.restart()
-
     Connections {
         target: TaskMgr
         function onAlwaysOnTopChanged() {
@@ -458,7 +456,10 @@ FloatingWindow {
     }
 
     onDisplayProcRowsChanged: win.syncProcModel()
-    Component.onCompleted: win.syncProcModel()
+    Component.onCompleted: {
+        armSizeTimer.restart()
+        win.syncProcModel()
+    }
 
     readonly property var filteredServices: {
         const q = win.searchQuery.trim().toLowerCase()
