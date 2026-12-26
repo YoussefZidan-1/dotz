@@ -141,8 +141,7 @@ Singleton {
         stdout: StdioCollector {
             onStreamFinished: {
                 const s = (this.text || "").trim()
-                if (s.indexOf("Error:") !== -1) root.wifiError = s
-                else root.wifiError = ""
+                if (s.indexOf("Error:") !== -1) root.wifiError = s.replace(/^Error:\s*/, "")
             }
         }
         stderr: StdioCollector {
@@ -152,43 +151,60 @@ Singleton {
             }
         }
         onExited: (code) => {
+            wifiActWatchdog.stop()
             root.connectingSsid = ""
             if (code === 0) root.wifiError = ""
             root.refreshStatus()
             root.scanWifi(false)
+            delayedRefresh.restart()
         }
+    }
+
+    Timer {
+        id: wifiActWatchdog
+        interval: 22000
+        onTriggered: {
+            if (wifiActProc.running) {
+                wifiActProc.running = false
+                root.connectingSsid = ""
+                root.wifiError = "Network command timed out"
+            }
+        }
+    }
+
+    function _runWifiAction(cmd, connectingLabel) {
+        if (wifiActProc.running) {
+            wifiActProc.running = false
+        }
+        root.wifiError = ""
+        root.connectingSsid = connectingLabel || ""
+        wifiActProc.command = cmd
+        wifiActProc.running = true
+        wifiActWatchdog.restart()
     }
 
     function toggleWifi() {
-        if (wifiActProc.running) return
         const next = root.wifiEnabled ? "off" : "on"
         root.wifiEnabled = !root.wifiEnabled
-        wifiActProc.command = ["nmcli", "radio", "wifi", next]
-        wifiActProc.running = true
+        root._runWifiAction(["nmcli", "radio", "wifi", next], "")
     }
 
     function connectWifi(ssid, password) {
-        if (!ssid || wifiActProc.running) return
-        root.wifiError = ""
-        root.connectingSsid = ssid
+        if (!ssid) return
         if (password && password.length > 0) {
-            wifiActProc.command = ["nmcli", "dev", "wifi", "connect", ssid, "password", password]
+            root._runWifiAction(["nmcli", "dev", "wifi", "connect", ssid, "password", password], ssid)
         } else {
-            wifiActProc.command = ["sh", root.ctlScript, "wifi-connect", ssid]
+            root._runWifiAction(["sh", root.ctlScript, "wifi-connect", ssid], ssid)
         }
-        wifiActProc.running = true
     }
 
     function disconnectWifi() {
-        if (wifiActProc.running) return
-        wifiActProc.command = ["sh", root.ctlScript, "wifi-disconnect"]
-        wifiActProc.running = true
+        root._runWifiAction(["sh", root.ctlScript, "wifi-disconnect"], "")
     }
 
     function forgetWifi(ssid) {
-        if (!ssid || wifiActProc.running) return
-        wifiActProc.command = ["nmcli", "con", "delete", ssid]
-        wifiActProc.running = true
+        if (!ssid) return
+        root._runWifiAction(["nmcli", "con", "delete", ssid], "")
     }
 
     // ---------- Bluetooth (BlueZ via bluetoothctl) ----------

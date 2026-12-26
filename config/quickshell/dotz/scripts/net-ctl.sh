@@ -24,12 +24,33 @@ case "$cmd" in
         ;;
     wifi-connect)
         ssid="${1:-}"
-        [ -n "$ssid" ] || exit 2
-        nmcli con up "$ssid" 2>/dev/null || nmcli dev wifi connect "$ssid"
+        [ -n "$ssid" ] || { echo "Error: Missing SSID" >&2; exit 2; }
+        # First match ANY saved profile whose 802-11-wireless.ssid equals $ssid
+        # (handles auto-suffixed profiles like "mz3 1" for SSID "mz3"!).
+        matched=""
+        while IFS= read -r cname; do
+            [ -n "$cname" ] || continue
+            cssid=$(nmcli -g 802-11-wireless.ssid con show "$cname" 2>/dev/null || true)
+            if [ "$cssid" = "$ssid" ]; then
+                matched="$cname"
+                break
+            fi
+        done <<EOF
+$(nmcli -t -f NAME,TYPE con show 2>/dev/null | awk -F: '$2=="802-11-wireless"{print $1}')
+EOF
+        if [ -n "$matched" ]; then
+            timeout 20 nmcli con up "$matched"
+        else
+            timeout 20 nmcli dev wifi connect "$ssid"
+        fi
         ;;
     wifi-disconnect)
-        dev=$(nmcli -t -f DEVICE,TYPE dev status 2>/dev/null | awk -F: '$2=="wifi"{print $1; exit}')
-        [ -n "$dev" ] && nmcli dev disconnect "$dev"
+        dev=$(nmcli -t -f DEVICE,TYPE,STATE dev status 2>/dev/null | awk -F: '$2=="wifi" && $3~/^connected/{print $1; exit}')
+        if [ -z "$dev" ]; then
+            dev=$(nmcli -t -f DEVICE,TYPE dev status 2>/dev/null | awk -F: '$2=="wifi"{print $1; exit}')
+        fi
+        [ -n "$dev" ] || { echo "Error: No Wi-Fi device found" >&2; exit 1; }
+        timeout 10 nmcli dev disconnect "$dev"
         ;;
     bt-status)
         command -v bluetoothctl >/dev/null 2>&1 || { echo 'NO_BT'; exit 0; }
