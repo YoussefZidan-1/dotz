@@ -25,9 +25,7 @@ FloatingWindow {
     onVisibleChanged: {
         if (visible) {
             win.pageToken++
-            if (TaskMgr.alwaysOnTop) {
-                Quickshell.execDetached(["hyprctl", "dispatch", "pin", "title:^Task Manager$"])
-            }
+            if (TaskMgr.alwaysOnTop) Compositor.pinWindowByTitle("^Task Manager$")
         } else if (TaskMgr.open) {
             TaskMgr.open = false
         }
@@ -36,7 +34,7 @@ FloatingWindow {
         target: TaskMgr
         function onAlwaysOnTopChanged() {
             if (!win.visible) return
-            Quickshell.execDetached(["hyprctl", "dispatch", "pin", "title:^Task Manager$"])
+            Compositor.pinWindowByTitle("^Task Manager$")
         }
     }
 

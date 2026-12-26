@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Shapes
 import Quickshell
-import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.Pam
 import Quickshell.Services.UPower
@@ -37,8 +36,8 @@ Item {
     property bool entered: false
     property string statusText: "ENTER PASSWORD"
     property bool statusError: false
-    property bool capsLockOn: false
-    property string kbLayout: ""
+    readonly property bool capsLockOn: Compositor.capsLockOn
+    readonly property string kbLayout: Compositor.kbLayout
     property string pamConfig: "hyprlock"
     property bool pamPromptPending: false
     property int glyphCounter: 0
@@ -74,34 +73,10 @@ Item {
         }
     }
 
-    Process {
-        id: kbStateProc
-        command: ["hyprctl", "-j", "devices"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const raw = (this.text || "").trim()
-                if (!raw) return
-                try {
-                    const d = JSON.parse(raw)
-                    const kbs = Array.isArray(d.keyboards) ? d.keyboards : []
-                    const mainKb = kbs.find(k => k.main) || kbs[0]
-                    if (mainKb) {
-                        win.capsLockOn = !!mainKb.capsLock
-                        const lay = String(mainKb.active_keymap || "")
-                        win.kbLayout = lay.length > 0 ? lay.split(" ")[0].slice(0, 3).toUpperCase() : ""
-                    }
-                } catch (e) {}
-            }
-        }
-    }
-
-    Timer {
-        id: kbPollTimer
-        interval: 600
-        repeat: true
-        running: win.isLocked
-        triggeredOnStart: true
-        onTriggered: { if (!kbStateProc.running) kbStateProc.running = true }
+    Binding {
+        target: Compositor
+        property: "pollKeyboard"
+        value: win.isLocked
     }
 
     Component.onCompleted: {
@@ -401,7 +376,7 @@ Item {
 
                 Keys.onPressed: (ev) => {
                     if (ev.key === Qt.Key_CapsLock) {
-                        if (!kbStateProc.running) kbStateProc.running = true
+                        Compositor.queryKeyboardState()
                         ev.accepted = true
                         return
                     }

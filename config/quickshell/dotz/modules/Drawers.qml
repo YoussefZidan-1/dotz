@@ -1,6 +1,5 @@
 import QtQuick
 import Quickshell
-import Quickshell.Hyprland
 import Quickshell.Wayland
 import qs.services
 import qs.theme
@@ -28,11 +27,7 @@ PanelWindow {
             || p === "trayMenu" || p === "power"
     }
 
-    readonly property ShellScreen _stableScreen: {
-        const name = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
-        const list = Quickshell.screens
-        return list.find(s => s.name === name) ?? list[0] ?? null
-    }
+    readonly property ShellScreen _stableScreen: Compositor.focusedScreen()
     property ShellScreen _pinnedScreen: null
 
     onModalOpenChanged: {

@@ -57,6 +57,10 @@ PanelWindow {
         const _v = Depth.widgetsVersion
         return Depth.widgets.filter(w => !!w.enabled)
     }
+    readonly property var activeCavaWidgets: {
+        const _v = Depth.widgetsVersion
+        return activeWidgets.filter(w => String(w.type || "").indexOf("cava_") === 0)
+    }
     readonly property bool hasVisibleWidget: activeWidgets.length > 0
     readonly property var selWidget: {
         const _v = Depth.widgetsVersion
@@ -387,8 +391,11 @@ PanelWindow {
                         id: wItem
                         required property int index
                         readonly property var modelData: index < win.activeWidgets.length ? win.activeWidgets[index] : null
+                        readonly property bool isCavaW: !!modelData && String(modelData.type || "").indexOf("cava_") === 0
                         readonly property string activeEditId: win.draggingId !== "" ? win.draggingId : win.resizingId
-                        visible: !!modelData
+                        // Outside Edit Mode, live CAVA widgets render inside tight DepthCavaWindow surfaces
+                        // so the full-screen 1080p background surface stays static (0 swaps/s)!
+                        visible: !!modelData && (!isCavaW || Depth.editMode)
                         widget: modelData
                         uiScale: win.uiScale
                         opacity: (activeEditId !== "" && modelData && modelData.id !== activeEditId) ? 0.65 : 1.0
@@ -412,7 +419,7 @@ PanelWindow {
                 sourceSize.width: win.physW
                 sourceSize.height: win.physH
                 asynchronous: true
-                cache: false
+                cache: true
                 smooth: true
                 visible: status === Image.Ready
             }

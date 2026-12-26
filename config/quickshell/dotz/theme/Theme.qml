@@ -16,10 +16,41 @@ Singleton {
 
     readonly property string requested: Config.activeTheme || Quickshell.env("DOTZ_THEME") || "mania"
     readonly property string dir: Qt.resolvedUrl("themes/").toString().replace(/^file:\/\//, "")
+    readonly property string userDir: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/dotz/themes/"
+    readonly property string listScript: Qt.resolvedUrl("../scripts/list-themes.py").toString().replace(/^file:\/\//, "")
+
+    property var catalog: []
+    readonly property string activePath: {
+        for (let i = 0; i < catalog.length; i++) {
+            if (catalog[i].id === root.requested && catalog[i].path) return catalog[i].path
+        }
+        return root.dir + root.requested + ".json"
+    }
+
+    function refreshCatalog() {
+        if (!catalogProc.running) catalogProc.running = true
+    }
+
+    Process {
+        id: catalogProc
+        command: ["python3", root.listScript, root.dir, root.userDir]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const raw = (this.text || "").trim()
+                if (!raw) return
+                try {
+                    const arr = JSON.parse(raw)
+                    if (Array.isArray(arr)) root.catalog = arr
+                } catch (e) {
+                    console.warn("dotz: failed parsing theme catalog:", e)
+                }
+            }
+        }
+    }
 
     FileView {
         id: fileView
-        path: root.dir + root.requested + ".json"
+        path: root.activePath
         blockLoading: true
         watchChanges: true
         onFileChanged: reload()
@@ -49,6 +80,7 @@ Singleton {
 
     Component.onCompleted: {
         root._ready = true
+        root.refreshCatalog()
     }
 
     function get(path, fallback) {
@@ -61,9 +93,17 @@ Singleton {
         return cur
     }
 
-    // ---- identity ----
+    // ---- identity & Chrome Contract (future multi-style themes read these) ----
     readonly property string name: get("name", "Mania")
     readonly property string version: String(get("version", 3))
+    readonly property string description: get("description", get("desc", ""))
+    readonly property string chromeStyle: get("chrome.style", "mania")
+    readonly property bool isDark: (canvas.r * 0.299 + canvas.g * 0.587 + canvas.b * 0.114) < 0.48
+    readonly property string kind: {
+        const k = String(get("kind", "")).toLowerCase()
+        if (k === "dark" || k === "light") return k
+        return isDark ? "dark" : "light"
+    }
 
     // ---- color tokens (instant atomic update — GPU animates major faces!) ----
     readonly property color ink: get("colors.ink", "#000000")

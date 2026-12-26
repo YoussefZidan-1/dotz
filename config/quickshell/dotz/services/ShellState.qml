@@ -1,7 +1,7 @@
 pragma Singleton
 import QtQuick
 import Quickshell
-import Quickshell.Hyprland
+import qs.services
 
 // Shared state of the dotz shell: which panel is open and what the OSD shows.
 Singleton {
@@ -25,9 +25,7 @@ Singleton {
     property int osdToken: 0
 
     function overlayScreen() {
-        const name = Hyprland.focusedMonitor?.name
-        const list = Quickshell.screens
-        return list.find(s => s.name === name) ?? list[0] ?? null
+        return Compositor.focusedScreen()
     }
 
     function openPanel(name) {
@@ -132,17 +130,17 @@ Singleton {
         onTriggered: root.osdVisible = false
     }
 
-    // Hyprland Lua IPC dispatch API (hl.dispatch(...))
+    // Compositor IPC delegates (single backend lives in services/Compositor.qml)
     function dispatch(luaExpr) {
-        Hyprland.dispatch(luaExpr)
+        Compositor.dispatch(luaExpr)
     }
 
     function focusWorkspace(id) {
-        Hyprland.dispatch("hl.dsp.focus({ workspace = " + id + " })")
+        Compositor.focusWorkspace(id)
     }
 
     function exitSession() {
-        Hyprland.dispatch("hl.dsp.exit()")
+        Compositor.exitSession()
     }
 
     function run(args) {

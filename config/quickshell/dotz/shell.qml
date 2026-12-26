@@ -13,6 +13,7 @@ import Quickshell.Wayland
 import qs.theme
 import qs.services
 import qs.modules
+import "modules/depth"
 
 // dotz shell for Hyprland — theme "Mania".
 // Start:     qs -c dotz -d
@@ -53,6 +54,55 @@ ShellRoot {
                 required property ShellScreen modelData
                 active: Depth.enabled
                 DepthWallpaper { modelData: depthLoader.modelData }
+            }
+        }
+    }
+
+    // Isolated tight PanelWindows for live 60 FPS Depth CAVA widgets outside Edit Mode
+    // so the full-screen 1080p wallpaper surface stays static (0 swaps/s)!
+    readonly property var _depthCavaWidgets: {
+        const _v = Depth.widgetsVersion
+        if (!Depth.enabled || Depth.editMode) return []
+        return Depth.widgets.filter(w => !!w.enabled && String(w.type || "").indexOf("cava_") === 0)
+    }
+    Variants {
+        model: Quickshell.screens
+        delegate: Component {
+            Scope {
+                id: cavaScreenHost
+                required property ShellScreen modelData
+                readonly property real dpr: (modelData && modelData.devicePixelRatio > 0) ? modelData.devicePixelRatio : 1.0
+                readonly property real uiScale: Math.max(0.65, Math.min(1.45, Math.min(modelData.width / 1920, modelData.height / 1080) * 1.15))
+                readonly property string fgUrl: Depth.fgPath.length > 0
+                    ? ("file://" + String(Depth.fgPath).split("/").map(seg => encodeURIComponent(seg)).join("/"))
+                    : ""
+                Variants {
+                    model: root._depthCavaWidgets
+                    delegate: Component {
+                        DepthCavaWindow {
+                            required property var modelData
+                            readonly property real cw: Number(modelData.customWidth) > 0
+                                ? Number(modelData.customWidth)
+                                : ((Number(modelData.vizWidth) > 0 ? Number(modelData.vizWidth) : (modelData.type === "cava_radial" ? 260 : 560)) * (Number(modelData.scale) || 1.0))
+                            readonly property real ch: Number(modelData.customHeight) > 0
+                                ? Number(modelData.customHeight)
+                                : ((Number(modelData.vizHeight) > 0 ? Number(modelData.vizHeight) : (modelData.type === "cava_radial" ? 260 : 132)) * (Number(modelData.scale) || 1.0))
+                            readonly property real pad: 24
+                            targetScreen: cavaScreenHost.modelData
+                            widget: modelData
+                            fgUrl: cavaScreenHost.fgUrl
+                            stageW: cavaScreenHost.modelData.width
+                            stageH: cavaScreenHost.modelData.height
+                            physW: Math.max(1, Math.round(cavaScreenHost.modelData.width * cavaScreenHost.dpr))
+                            physH: Math.max(1, Math.round(cavaScreenHost.modelData.height * cavaScreenHost.dpr))
+                            uiScale: cavaScreenHost.uiScale
+                            boxW: Math.max(24, cw + pad * 2)
+                            boxH: Math.max(24, ch + pad * 2)
+                            boxX: cavaScreenHost.modelData.width * (Number(modelData.x) || 0.5) - boxW / 2
+                            boxY: cavaScreenHost.modelData.height * (Number(modelData.y) || 0.5) - boxH / 2
+                        }
+                    }
+                }
             }
         }
     }

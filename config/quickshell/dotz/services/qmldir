@@ -1,4 +1,5 @@
 singleton ShellState 1.0 ShellState.qml
+singleton Compositor 1.0 Compositor.qml
 singleton Audio 1.0 Audio.qml
 singleton Media 1.0 Media.qml
 singleton Brightness 1.0 Brightness.qml

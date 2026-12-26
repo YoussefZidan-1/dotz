@@ -46,7 +46,7 @@ Item {
     opacity: enabled ? 1 : 0.45
     z: elevated ? 5 : 0
 
-    readonly property bool isDarkCanvas: (Theme.canvas.r * 0.299 + Theme.canvas.g * 0.587 + Theme.canvas.b * 0.114) < 0.45
+    readonly property bool isDarkCanvas: Theme.isDark
 
     // Solid black slanted bar anchored to the bottom so the text breaks out ABOVE it
     Slant {

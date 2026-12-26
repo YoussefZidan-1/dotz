@@ -1,0 +1,75 @@
+pragma Singleton
+import QtQuick
+import Quickshell
+import Quickshell.Hyprland
+import Quickshell.Io
+
+// Thin compositor adapter isolating Hyprland-specific APIs from the rest of dotz.
+// Future backends (Sway, Niri, River) can swap this single file without touching
+// ShellState, LockScreen, Drawers, TaskManager, or plugins.
+Singleton {
+    id: root
+
+    readonly property string backend: "hyprland"
+    readonly property string focusedMonitorName: Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
+
+    property bool capsLockOn: false
+    property string kbLayout: ""
+    property bool pollKeyboard: false
+
+    function focusedScreen() {
+        const name = root.focusedMonitorName
+        const list = Quickshell.screens
+        return list.find(s => s.name === name) ?? list[0] ?? null
+    }
+
+    function dispatch(luaExpr) {
+        Hyprland.dispatch(luaExpr)
+    }
+
+    function focusWorkspace(id) {
+        Hyprland.dispatch("hl.dsp.focus({ workspace = " + id + " })")
+    }
+
+    function exitSession() {
+        Hyprland.dispatch("hl.dsp.exit()")
+    }
+
+    function pinWindowByTitle(titleRegex) {
+        if (!titleRegex) return
+        Quickshell.execDetached(["hyprctl", "dispatch", "pin", "title:" + titleRegex])
+    }
+
+    function queryKeyboardState() {
+        if (!kbProc.running) kbProc.running = true
+    }
+
+    Process {
+        id: kbProc
+        command: ["hyprctl", "-j", "devices"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const raw = (this.text || "").trim()
+                if (!raw) return
+                try {
+                    const d = JSON.parse(raw)
+                    const kbs = Array.isArray(d.keyboards) ? d.keyboards : []
+                    const mainKb = kbs.find(k => k.main) || kbs[0]
+                    if (mainKb) {
+                        root.capsLockOn = !!mainKb.capsLock
+                        const lay = String(mainKb.active_keymap || "")
+                        root.kbLayout = lay.length > 0 ? lay.split(" ")[0].slice(0, 3).toUpperCase() : ""
+                    }
+                } catch (e) {}
+            }
+        }
+    }
+
+    Timer {
+        interval: 600
+        repeat: true
+        running: root.pollKeyboard
+        triggeredOnStart: true
+        onTriggered: root.queryKeyboardState()
+    }
+}
