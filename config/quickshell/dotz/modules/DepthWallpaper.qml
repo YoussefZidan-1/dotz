@@ -29,13 +29,31 @@ PanelWindow {
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
     mask: Region {
+        id: dynamicMask
         item: win.isEditingThisScreen ? fullMask : emptyMask
-        Region { item: (!Depth.editMode && win.activeWidgets.length > 0) ? hitSlot0 : emptyMask }
-        Region { item: (!Depth.editMode && win.activeWidgets.length > 1) ? hitSlot1 : emptyMask }
-        Region { item: (!Depth.editMode && win.activeWidgets.length > 2) ? hitSlot2 : emptyMask }
-        Region { item: (!Depth.editMode && win.activeWidgets.length > 3) ? hitSlot3 : emptyMask }
-        Region { item: (!Depth.editMode && win.activeWidgets.length > 4) ? hitSlot4 : emptyMask }
-        Region { item: (!Depth.editMode && win.activeWidgets.length > 5) ? hitSlot5 : emptyMask }
+    }
+    Component { id: hitRegionComp; Region {} }
+    property var _hitRegions: []
+    function _syncHitRegions() {
+        const old = win._hitRegions
+        for (let i = 0; i < old.length; i++) {
+            if (old[i] && old[i].destroy) old[i].destroy()
+        }
+        const next = []
+        if (!Depth.editMode) {
+            for (let j = 0; j < hitRepeater.count; j++) {
+                const it = hitRepeater.itemAt(j)
+                if (!it) continue
+                const r = hitRegionComp.createObject(dynamicMask, { item: it })
+                if (r) next.push(r)
+            }
+        }
+        win._hitRegions = next
+        dynamicMask.regions = next
+    }
+    Connections {
+        target: Depth
+        function onEditModeChanged() { Qt.callLater(win._syncHitRegions) }
     }
     WlrLayershell.layer: win.isEditingThisScreen ? WlrLayer.Overlay : WlrLayer.Background
     WlrLayershell.namespace: "dotz-depth-wallpaper"
@@ -245,59 +263,30 @@ PanelWindow {
     Item { id: fullMask; anchors.fill: parent }
     Item { id: emptyMask; x: 0; y: 0; width: 0; height: 0 }
 
-    // Per-widget hit slots outside Edit Mode (supports up to 6 independent widgets + music controls,
-    // strictly click-through everywhere else on the desktop!).
-    function _hitBox(idx) {
-        if (idx < 0 || idx >= win.activeWidgets.length) return { x: 0, y: 0, w: 0, h: 0 }
-        return win.boxForWidget(win.activeWidgets[idx])
-    }
-    function _hitWidget(idx) {
-        return (idx >= 0 && idx < win.activeWidgets.length) ? win.activeWidgets[idx] : null
-    }
+    // Dynamic per-widget hit slots outside Edit Mode (supports ANY number of widgets + music controls,
+    // strictly click-through everywhere else on the desktop — zero 6-widget cap!).
     function _isMusicWidget(w) {
         return !!w && String(w.type || "").indexOf("music_") === 0
     }
-    Item {
-        id: hitSlot0
-        readonly property var ww: win._hitWidget(0)
-        readonly property var bx: win._hitBox(0)
-        x: bx.x; y: bx.y; width: bx.w; height: bx.h; z: win._isMusicWidget(ww) ? 5 : 100
-        MouseArea { visible: !Depth.editMode && !!hitSlot0.ww && !win._isMusicWidget(hitSlot0.ww); anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.registerTap(hitSlot0.ww ? hitSlot0.ww.id : "") }
-    }
-    Item {
-        id: hitSlot1
-        readonly property var ww: win._hitWidget(1)
-        readonly property var bx: win._hitBox(1)
-        x: bx.x; y: bx.y; width: bx.w; height: bx.h; z: win._isMusicWidget(ww) ? 5 : 100
-        MouseArea { visible: !Depth.editMode && !!hitSlot1.ww && !win._isMusicWidget(hitSlot1.ww); anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.registerTap(hitSlot1.ww ? hitSlot1.ww.id : "") }
-    }
-    Item {
-        id: hitSlot2
-        readonly property var ww: win._hitWidget(2)
-        readonly property var bx: win._hitBox(2)
-        x: bx.x; y: bx.y; width: bx.w; height: bx.h; z: win._isMusicWidget(ww) ? 5 : 100
-        MouseArea { visible: !Depth.editMode && !!hitSlot2.ww && !win._isMusicWidget(hitSlot2.ww); anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.registerTap(hitSlot2.ww ? hitSlot2.ww.id : "") }
-    }
-    Item {
-        id: hitSlot3
-        readonly property var ww: win._hitWidget(3)
-        readonly property var bx: win._hitBox(3)
-        x: bx.x; y: bx.y; width: bx.w; height: bx.h; z: win._isMusicWidget(ww) ? 5 : 100
-        MouseArea { visible: !Depth.editMode && !!hitSlot3.ww && !win._isMusicWidget(hitSlot3.ww); anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.registerTap(hitSlot3.ww ? hitSlot3.ww.id : "") }
-    }
-    Item {
-        id: hitSlot4
-        readonly property var ww: win._hitWidget(4)
-        readonly property var bx: win._hitBox(4)
-        x: bx.x; y: bx.y; width: bx.w; height: bx.h; z: win._isMusicWidget(ww) ? 5 : 100
-        MouseArea { visible: !Depth.editMode && !!hitSlot4.ww && !win._isMusicWidget(hitSlot4.ww); anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.registerTap(hitSlot4.ww ? hitSlot4.ww.id : "") }
-    }
-    Item {
-        id: hitSlot5
-        readonly property var ww: win._hitWidget(5)
-        readonly property var bx: win._hitBox(5)
-        x: bx.x; y: bx.y; width: bx.w; height: bx.h; z: win._isMusicWidget(ww) ? 5 : 100
-        MouseArea { visible: !Depth.editMode && !!hitSlot5.ww && !win._isMusicWidget(hitSlot5.ww); anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.registerTap(hitSlot5.ww ? hitSlot5.ww.id : "") }
+    Repeater {
+        id: hitRepeater
+        model: win.activeWidgets
+        onCountChanged: Qt.callLater(win._syncHitRegions)
+        onItemAdded: Qt.callLater(win._syncHitRegions)
+        onItemRemoved: Qt.callLater(win._syncHitRegions)
+        delegate: Item {
+            id: hitSlot
+            required property var modelData
+            readonly property var bx: win.boxForWidget(modelData)
+            x: bx.x; y: bx.y; width: bx.w; height: bx.h
+            z: win._isMusicWidget(modelData) ? 5 : 100
+            MouseArea {
+                visible: !Depth.editMode && !win._isMusicWidget(hitSlot.modelData)
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: win.registerTap(hitSlot.modelData ? hitSlot.modelData.id : "")
+            }
+        }
     }
 
     // Outer dark Plasma-style workspace canvas visible strictly during Edit Mode!
