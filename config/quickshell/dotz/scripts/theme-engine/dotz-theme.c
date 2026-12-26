@@ -2903,11 +2903,36 @@ static void cmd_snapshot(bool restore) {
         "dotz/theme-engine.json",
         "dotz/config.json",
         "hypr/theme.lua",
+        "hypr/cursor.lua",
+        "gtk-3.0/settings.ini",
         "gtk-3.0/gtk.css",
+        "gtk-4.0/settings.ini",
         "gtk-4.0/gtk.css",
-        "kitty/theme.conf",
+        "qt5ct/qt5ct.conf",
+        "qt5ct/colors/dotz.conf",
+        "qt6ct/qt6ct.conf",
+        "qt6ct/colors/dotz.conf",
+        "Kvantum/kvantum.kvconfig",
         "Kvantum/dotz/dotz.kvconfig",
+        "Kvantum/dotz/dotz.svg",
         "kdeglobals",
+        "xsettingsd/xsettingsd.conf",
+        "kitty/theme.conf",
+        "foot/dotz.ini",
+        "alacritty/dotz.toml",
+        "electron-flags.conf",
+        "vesktop/themes/dotz.theme.css",
+        "zed/themes/dotz.json",
+        "btop/themes/dotz.theme",
+        "starship/dotz-palette.toml",
+        "zsh/dotz-theme.zsh",
+        "eza/theme.yml",
+        "bat/themes/dotz.tmTheme",
+        "nvim/lua/dotz_theme.lua",
+        "yazi/theme.toml",
+        "lazygit/dotz-theme.yml",
+        "tmux/dotz.conf",
+        "rofi/dotz.rasi",
         NULL
     };
     int count = 0;
@@ -2918,9 +2943,19 @@ static void cmd_snapshot(bool restore) {
         if (!restore) { if (file_exists(a)) { copy_file_simple(a, b); count++; } }
         else          { if (file_exists(b)) { copy_file_simple(b, a); count++; } }
     }
-    if (restore && has_bin("pkill")) {
-        char *kv[] = { "pkill", "-USR1", "-x", "kitty", NULL };
-        run_bg(kv);
+    if (restore) {
+        if (has_bin("pkill")) {
+            char *kv[] = { "pkill", "-USR1", "-x", "kitty", NULL };
+            run_bg(kv);
+            char *bv[] = { "pkill", "-USR2", "-x", "btop", NULL };
+            run_bg(bv);
+            char *xv[] = { "pkill", "-HUP", "-x", "xsettingsd", NULL };
+            run_bg(xv);
+        }
+        if (has_bin("hyprctl")) {
+            char *hv[] = { "hyprctl", "reload", NULL };
+            run_bg(hv);
+        }
     }
     printf("{\"ok\":true,\"action\":\"%s\",\"files\":%d}\n", restore ? "rollback" : "snapshot", count);
 }
