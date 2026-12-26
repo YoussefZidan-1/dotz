@@ -15,3 +15,4 @@ singleton TaskMgr 1.0 TaskMgr.qml
 singleton Depth 1.0 Depth.qml
 singleton ThemeEngine 1.0 ThemeEngine.qml
 singleton Network 1.0 Network.qml
+singleton PluginManager 1.0 PluginManager.qml
