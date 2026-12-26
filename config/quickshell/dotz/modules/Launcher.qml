@@ -77,32 +77,13 @@ Item {
 
     function submitPwModal(pwArg) {
         const pw = pwArg !== undefined ? String(pwArg) : pwBarWrap.passwordText
-        if (pw.length === 0) {
-            win.pwError = "ENTER A PASSWORD"
-            pwShakeAnim.restart()
-            return
-        }
-        if (win.pwModalKind === "set") {
-            Clipboard.lockWithPassword(win.pwModalTargetId, pw)
-            Notifs.pushTest("VAULT", "ITEM LOCKED", "Saved forever in Favorites behind your password.", 1)
+        const res = SpotlightEngine.submitVaultPassword(win.pwModalKind, win.pwModalTargetId, pw)
+        if (res.ok) {
             win.closePwModal()
-        } else if (win.pwModalKind === "unlock") {
-            if (Clipboard.unlockForSession(win.pwModalTargetId, pw)) {
-                win.closePwModal()
-            } else {
-                win.pwError = "WRONG PASSWORD!"
-                pwBarWrap.clear()
-                pwShakeAnim.restart()
-            }
-        } else if (win.pwModalKind === "removelock") {
-            if (Clipboard.removeLock(win.pwModalTargetId, pw)) {
-                Notifs.pushTest("VAULT", "LOCK REMOVED", "Password protection removed.", 1)
-                win.closePwModal()
-            } else {
-                win.pwError = "WRONG PASSWORD!"
-                pwBarWrap.clear()
-                pwShakeAnim.restart()
-            }
+        } else {
+            win.pwError = res.error
+            if (pw.length > 0) pwBarWrap.clear()
+            pwShakeAnim.restart()
         }
     }
 

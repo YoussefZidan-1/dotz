@@ -410,4 +410,28 @@ Singleton {
         }
         return false
     }
+
+    // Shared Vault password handler used by ALL UI skins (zero duplicate auth branches!).
+    // Returns { ok: bool, error: string, toastTitle: string, toastBody: string }
+    function submitVaultPassword(kind, id, password) {
+        const pw = String(password || "")
+        if (pw.length === 0) return { ok: false, error: "ENTER A PASSWORD" }
+        if (kind === "set") {
+            Clipboard.lockWithPassword(id, pw)
+            Notifs.pushTest("VAULT", "ITEM LOCKED", "Saved forever in Favorites behind your password.", 1)
+            return { ok: true, error: "" }
+        }
+        if (kind === "unlock") {
+            if (Clipboard.unlockForSession(id, pw)) return { ok: true, error: "" }
+            return { ok: false, error: "WRONG PASSWORD!" }
+        }
+        if (kind === "removelock") {
+            if (Clipboard.removeLock(id, pw)) {
+                Notifs.pushTest("VAULT", "LOCK REMOVED", "Password protection removed.", 1)
+                return { ok: true, error: "" }
+            }
+            return { ok: false, error: "WRONG PASSWORD!" }
+        }
+        return { ok: false, error: "UNKNOWN ACTION" }
+    }
 }
