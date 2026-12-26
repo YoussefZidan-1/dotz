@@ -1,27 +1,22 @@
 pragma Singleton
 import QtQuick
 import Quickshell
-import Quickshell.Hyprland
 import qs.services
 
 // Unified Workspace & App-Icon Resolver shared by ALL dotz UI skin plugins.
-// Eliminates duplicate Hyprland + DesktopEntries lookup loops across Bar,
-// Minecraft hotbar, and every future drop-in UI skin!
+// Routes compositor reads through Compositor.qml (zero direct Hyprland coupling!).
 Singleton {
     id: root
 
     readonly property var all: {
-        const list = Hyprland.workspaces ? Hyprland.workspaces.values : []
+        const list = Compositor.workspaces || []
         return list.filter(w => w.id > 0 && w.name !== "").sort((a, b) => a.id - b.id)
     }
 
-    readonly property int activeId: {
-        const m = Hyprland.focusedMonitor
-        return (m && m.activeWorkspace) ? m.activeWorkspace.id : 1
-    }
+    readonly property int activeId: Compositor.activeWorkspaceId
 
     readonly property string activeTitle: {
-        const t = Hyprland.activeToplevel
+        const t = Compositor.activeToplevel
         return (t && t.title) ? String(t.title) : ""
     }
 
@@ -54,7 +49,7 @@ Singleton {
     }
 
     function hasWindows(wsId) {
-        const tls = Hyprland.toplevels ? Hyprland.toplevels.values : []
+        const tls = Compositor.toplevels || []
         for (let i = 0; i < tls.length; i++) {
             const t = tls[i]
             if (t && t.workspace && t.workspace.id === wsId) return true
@@ -93,7 +88,7 @@ Singleton {
     }
 
     function appIconFor(wsId) {
-        const tls = Hyprland.toplevels ? Hyprland.toplevels.values : []
+        const tls = Compositor.toplevels || []
         for (let i = 0; i < tls.length; i++) {
             const t = tls[i]
             if (t && t.workspace && t.workspace.id === wsId) {

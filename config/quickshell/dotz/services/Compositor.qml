@@ -12,6 +12,22 @@ Singleton {
 
     readonly property string backend: "hyprland"
     readonly property string focusedMonitorName: Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
+    readonly property var workspaces: Hyprland.workspaces ? Hyprland.workspaces.values : []
+    readonly property var toplevels: Hyprland.toplevels ? Hyprland.toplevels.values : []
+    readonly property var activeToplevel: Hyprland.activeToplevel || null
+    readonly property int activeWorkspaceId: {
+        const m = Hyprland.focusedMonitor
+        return (m && m.activeWorkspace) ? m.activeWorkspace.id : 1
+    }
+
+    signal rawEvent(string name)
+
+    Connections {
+        target: Hyprland
+        function onRawEvent(ev) {
+            if (ev && ev.name) root.rawEvent(String(ev.name))
+        }
+    }
 
     property bool capsLockOn: false
     property string kbLayout: ""

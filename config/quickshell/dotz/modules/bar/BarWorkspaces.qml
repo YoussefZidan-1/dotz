@@ -1,6 +1,5 @@
 import QtQuick
 import Quickshell
-import Quickshell.Hyprland
 import Quickshell.Widgets
 import qs.theme
 import qs.components
@@ -48,7 +47,7 @@ Item {
 
     function _infoForWorkspace(wsId) {
         const _t = root._metaTick
-        const tops = Hyprland.toplevels ? Hyprland.toplevels.values : []
+        const tops = Compositor.toplevels || []
         let fallback = null
         for (let i = 0; i < tops.length; i++) {
             const t = tops[i]
@@ -121,10 +120,8 @@ Item {
     Component.onCompleted: syncModel()
 
     Connections {
-        target: Hyprland
-        function onRawEvent(ev) {
-            if (!ev) return
-            const n = String(ev.name || "")
+        target: Compositor
+        function onRawEvent(n) {
             if (n.indexOf("window") >= 0 || n.indexOf("workspace") >= 0 || n === "closewindow" || n === "openwindow") {
                 wsSyncDebounce.restart()
             }
