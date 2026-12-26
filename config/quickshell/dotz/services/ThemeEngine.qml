@@ -555,6 +555,24 @@ Singleton {
         return (root.wallpaperMoods && root.wallpaperMoods[wpPath]) ? String(root.wallpaperMoods[wpPath]) : ""
     }
 
+    // Prune stale deleted/moved wallpaper paths from persisted `wallpaperMoods`.
+    function pruneMissingMoods(existingPaths) {
+        if (!Array.isArray(existingPaths) || !root.wallpaperMoods) return 0
+        const alive = ({})
+        for (let i = 0; i < existingPaths.length; i++) alive[String(existingPaths[i])] = true
+        const next = ({})
+        let removed = 0
+        for (const k in root.wallpaperMoods) {
+            if (alive[k]) next[k] = root.wallpaperMoods[k]
+            else removed++
+        }
+        if (removed > 0) {
+            root.wallpaperMoods = next
+            root.save()
+        }
+        return removed
+    }
+
     Process {
         id: mediaAccProc
         stdout: StdioCollector {

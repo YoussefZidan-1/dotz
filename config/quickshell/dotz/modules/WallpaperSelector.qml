@@ -140,6 +140,7 @@ PanelWindow {
             onStreamFinished: {
                 const list = (this.text || "").split("\n").map(s => s.trim()).filter(s => s.length > 0)
                 wpWin.allWallpapers = list
+                ThemeEngine.pruneMissingMoods(list)
                 const cur = Depth.wallpaperPath || ""
                 const hit = list.indexOf(cur)
                 if (hit >= 0) {
