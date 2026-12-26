@@ -27,6 +27,7 @@ Singleton {
     readonly property string storeDir: (Quickshell.env("XDG_DATA_HOME") || (Quickshell.env("HOME") + "/.local/share")) + "/dotz"
     readonly property string settingsPath: storeDir + "/taskmgr.json"
     readonly property string probeScript: Qt.resolvedUrl("../scripts/taskmgr-probe.py").toString().replace(/^file:\/\//, "")
+    readonly property string probeBin: Qt.resolvedUrl("../scripts/taskmgr-probe/taskmgr-probe").toString().replace(/^file:\/\//, "")
 
     // Live hardware telemetry
     property real cpuPct: 0
@@ -172,7 +173,7 @@ Singleton {
     Process {
         id: watchProc
         running: root.open && root.updateSpeed !== "paused"
-        command: ["python3", root.probeScript, "--watch", (root.pollMs / 1000.0).toFixed(2)]
+        command: [root.probeBin, "--watch", (root.pollMs / 1000.0).toFixed(2)]
         stdout: SplitParser {
             splitMarker: "\n"
             onRead: (line) => {

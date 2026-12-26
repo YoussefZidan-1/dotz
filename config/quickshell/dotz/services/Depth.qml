@@ -5,6 +5,7 @@ import Quickshell.Io
 import qs.services
 import qs.theme
 import "../utils/depthPresets.js" as Presets
+import "../utils/widgetRegistry.js" as WidgetRegistry
 
 // 3-layer Multi-Widget Depth Wallpaper state & persistence service.
 //   Layer 1 (z: 0)  -> Background wallpaper image
@@ -183,11 +184,7 @@ Singleton {
     readonly property bool needsCava: {
         const _v = root.widgetsVersion
         if (!root.enabled) return false
-        const arr = root.widgets || []
-        for (let i = 0; i < arr.length; i++) {
-            if (Presets.widgetNeedsCava(arr[i])) return true
-        }
-        return false
+        return WidgetRegistry.anyNeedsCapability(root.widgets || [], "needsCava")
     }
 
     readonly property string storeDir: (Quickshell.env("XDG_DATA_HOME") || (Quickshell.env("HOME") + "/.local/share")) + "/dotz"

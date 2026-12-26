@@ -241,11 +241,14 @@ Item {
         }
     }
 
-    // Full-panel click-catcher while dropdown is open
+    // Dynamic window-bounds click-catcher while dropdown is open (no hardcoded 4000x2000!)
     MouseArea {
         visible: root.dropdownOpen
-        x: -2000; y: -200
-        width: 4000; height: 2000
+        readonly property Item _host: root.parent ? root.parent : root
+        x: _host ? root.mapFromItem(_host, 0, 0).x : 0
+        y: _host ? root.mapFromItem(_host, 0, 0).y : 0
+        width: _host ? Math.max(root.width, _host.width) : root.width
+        height: _host ? Math.max(root.height, _host.height) : root.height
         z: 1
         onClicked: root.dropdownOpen = false
     }

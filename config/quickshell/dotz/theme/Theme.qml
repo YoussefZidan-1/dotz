@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "../utils/chromeContract.js" as ChromeContract
 
 // Theme token loader for dotz.
 // A theme is a JSON file in theme/themes/<name>.json.
@@ -93,11 +94,17 @@ Singleton {
         return cur
     }
 
-    // ---- identity & Chrome Contract (future multi-style themes read these) ----
+    // ---- identity & Chrome Contract (future multi-style UI plugins read these!) ----
     readonly property string name: get("name", "Mania")
     readonly property string version: String(get("version", 3))
     readonly property string description: get("description", get("desc", ""))
-    readonly property string chromeStyle: get("chrome.style", "mania")
+    readonly property var chrome: ChromeContract.resolve(root.raw)
+    readonly property string chromeStyle: root.chrome.style
+    readonly property string chromeShadowMode: root.chrome.shadowMode
+    readonly property string chromeButtonStyle: root.chrome.buttonStyle
+    readonly property string chromeHeaderStyle: root.chrome.headerStyle
+    readonly property bool chromeUsePixelIcons: root.chrome.usePixelIcons
+    readonly property bool chromeUseCutoutText: root.chrome.useCutoutText
     readonly property bool isDark: (canvas.r * 0.299 + canvas.g * 0.587 + canvas.b * 0.114) < 0.48
     readonly property string kind: {
         const k = String(get("kind", "")).toLowerCase()

@@ -261,6 +261,7 @@ def find_rembg_python():
     """Return a python executable that has `rembg` installed (fast find_spec check —
     avoids 15s+ numba/onnxruntime double-import timeouts!)."""
     candidates = [
+        os.path.expanduser("~/.local/share/dotz-venv/bin/python"),
         os.path.expanduser("~/.local/share/dotz/depth-venv/bin/python"),
         sys.executable,
         shutil.which("python3") or "",
