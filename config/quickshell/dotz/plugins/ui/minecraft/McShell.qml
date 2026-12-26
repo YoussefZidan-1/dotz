@@ -96,11 +96,11 @@ Item {
                 }
 
                 readonly property real xpFraction: {
-                    if (root.xpSource === "ram") return Math.max(0, Math.min(1, (SysStats.memPct || 0)))
-                    if (root.xpSource === "cpu") return Math.max(0, Math.min(1, (SysStats.cpuPct || 0)))
+                    if (root.xpSource === "ram") return Math.max(0, Math.min(1, (SysStats.mem || 0)))
+                    if (root.xpSource === "cpu") return Math.max(0, Math.min(1, (SysStats.cpu || 0)))
                     const bat = UPower.displayDevice
                     if (bat && bat.isPresent && bat.percentage >= 0) return Math.max(0, Math.min(1, bat.percentage))
-                    return Math.max(0, Math.min(1, 1.0 - (SysStats.memPct || 0)))
+                    return Math.max(0, Math.min(1, 1.0 - (SysStats.mem || 0)))
                 }
                 readonly property int xpLevel: Math.round(xpFraction * 100)
                 readonly property string wsStyle: String(Config.get("bar.workspaceStyle", "halfIcon"))
@@ -215,6 +215,19 @@ Item {
 
                             McSlot {
                                 width: 42; height: 42
+                                selected: ShellState.panel === "dashboard"
+                                onClicked: ShellState.togglePanel("dashboard")
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "☰"
+                                    color: ShellState.panel === "dashboard" ? "#FFFF55" : "#FFFFFF"
+                                    style: Text.Outline; styleColor: "#1E1E1E"
+                                    font.family: Theme.uiMonoFamily; font.pixelSize: 18; font.bold: true
+                                }
+                            }
+                            McSlot {
+                                width: 42; height: 42
+                                selected: ShellState.panel === "launcher"
                                 onClicked: ShellState.togglePanel("launcher")
                                 PixelIcon { anchors.centerIn: parent; kind: "star"; size: 22 }
                             }
@@ -316,6 +329,7 @@ Item {
     // 100% Minecraft-native Overlays (ZERO Mania Drawers loaded!)
     LazyLoader { active: ShellState.osdVisible; McOsd {} }
     LazyLoader { active: root.advancementToasts && Notifs.activeModel.count > 0; McToasts {} }
+    LazyLoader { active: ShellState.panel === "dashboard"; McHub {} }
     LazyLoader { active: ShellState.panel === "launcher"; McLauncher {} }
     LazyLoader { active: ShellState.panel === "notifications"; McNotifications {} }
     LazyLoader { active: ShellState.panel === "power"; McPowerMenu {} }
