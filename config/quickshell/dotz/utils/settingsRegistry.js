@@ -6,6 +6,7 @@
 function navItems() {
     return [
         { id: "themes",      label: "THEMES",      icon: "star" },
+        { id: "themeengine", label: "OS THEME",    icon: "gear" },
         { id: "appearance",  label: "APPEARANCE",  icon: "gear" },
         { id: "clock",       label: "CLOCK & BAR", icon: "bell" },
         { id: "depth",       label: "DEPTH WALL",  icon: "moon" },
@@ -18,6 +19,8 @@ function navItems() {
 function searchIndex(themeCount) {
     return [
         { section: "themes",      title: "Color Themes Gallery",     desc: "Browse " + themeCount + " color-only palettes (Mania Enhanced, Tokyo Night, Catppuccin, Gruvbox...)" },
+        { section: "themeengine", title: "System Theme Engine",      desc: "Native C engine syncing Hyprland, GTK, Qt, Kvantum, cursors, terminals, browsers & Electron." },
+        { section: "themeengine", title: "Cursor Theme & Size",      desc: "Sync HyprCursor, XCursor, GTK, Qt, xsettingsd, .Xresources & Flatpak." },
         { section: "appearance",  title: "Reduced Motion",           desc: "Pause ambient spinning rings, twinkling stars, header bob & pulsing dots." },
         { section: "appearance",  title: "Always Show Media Chip",   desc: "Keep Sound Test bar chip visible even when no player is running." },
         { section: "appearance",  title: "Bar Reserve Height",       desc: "Top-edge exclusive zone reserved for tiled windows (px)." },

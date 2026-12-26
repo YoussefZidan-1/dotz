@@ -597,6 +597,12 @@ FloatingWindow {
                     Loader {
                         width: contentCol.width
                         visible: active
+                        active: ShellState.settingsSection === "themeengine"
+                        sourceComponent: ThemeEngineTab { host: win }
+                    }
+                    Loader {
+                        width: contentCol.width
+                        visible: active
                         active: ShellState.settingsSection === "appearance"
                         sourceComponent: AppearanceTab { host: win }
                     }
