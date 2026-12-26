@@ -103,6 +103,11 @@ assert.strictEqual(m.evalMath("0xff"), "255");
 assert.strictEqual(m.evalMath("1 / 0"), null);
 assert.strictEqual(m.looksLikeMath("hello"), false);
 assert.strictEqual(m.looksLikeMath("2*(3+4)"), true);
+assert.strictEqual(m.evalMath("100 km to mi"), "62.1371192237 mi");
+assert.strictEqual(m.evalMath("0 c to f"), "32 °F");
+assert.strictEqual(m.evalMath("212 f to c"), "100 °C");
+assert.strictEqual(m.evalMath("5 gb in mb"), "5120 mb");
+assert.strictEqual(m.looksLikeMath("100 km to mi"), true);
 
 // fuzzy.js
 const f = loadPragmaLib("fuzzy.js");

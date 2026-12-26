@@ -65,7 +65,11 @@ Singleton {
         { id: "clocks",      name: "Clocks & Alarms",     sub: "Custom clock, alarms & stopwatch",     icon: "bell",   act: () => ShellState.openDashboardTab("clock") },
         { id: "alerts",      name: "Notification Center", sub: "View saved alerts history",            icon: "bell",   act: () => ShellState.openPanel("notifications") },
         { id: "clearclip",   name: "Clear History",       sub: "Clears non-favorite clipboard items",  icon: "ring",   act: () => { Clipboard.clearAll(); Notifs.pushTest("CLIPBOARD", "CLEANED", "Favorites & locked items kept safe.", 1); ShellState.closePanel() } },
-        { id: "clearnotifs", name: "Clear Notifications", sub: "Delete all saved notifications",       icon: "bell",   act: () => { Notifs.clearHistory(); ShellState.closePanel() } }
+        { id: "clearnotifs", name: "Clear Notifications", sub: "Delete all saved notifications",       icon: "bell",   act: () => { Notifs.clearHistory(); ShellState.closePanel() } },
+        { id: "shotregion",  name: "Screenshot Region",   sub: "Select area (PNG -> clipboard & file)",icon: "star",   act: () => { ShellState.closePanel(); Screenshot.captureRegion() } },
+        { id: "shotscreen",  name: "Screenshot Screen",   sub: "Full screen (PNG -> clipboard & file)",icon: "star",   act: () => { ShellState.closePanel(); Screenshot.captureScreen() } },
+        { id: "shotwindow",  name: "Screenshot Window",   sub: "Active window (PNG -> clipboard)",     icon: "star",   act: () => { ShellState.closePanel(); Screenshot.captureWindow() } },
+        { id: "rectoggle",   name: "Toggle Screen Record",sub: "Start / stop 60fps recording",         icon: "ring",   act: () => { ShellState.closePanel(); Screenshot.toggleRecording() } }
     ]
 
     function prepareList(arr) {
