@@ -71,7 +71,9 @@ def main() -> int:
     )
 
     found = {}
-    for source, folder in (("builtin", builtin_dir), ("user", user_dir)):
+    plugins_root = os.path.join(os.path.dirname(os.path.dirname(builtin_dir.rstrip("/"))), "plugins") if builtin_dir else ""
+    sources = [("builtin", builtin_dir), ("user", user_dir)]
+    for source, folder in sources:
         if not folder or not os.path.isdir(folder):
             continue
         for fn in sorted(os.listdir(folder)):
@@ -81,6 +83,39 @@ def main() -> int:
             entry = load_theme(os.path.join(folder, fn), tid, source)
             if entry:
                 found[tid] = entry
+
+    # Also auto-discover color plugins AND UI plugin bundled themes!
+    user_plugins_root = os.path.join(os.path.dirname(user_dir.rstrip("/")), "plugins")
+    for source, proot in (("plugin", plugins_root), ("user-plugin", user_plugins_root)):
+        if not proot or not os.path.isdir(proot):
+            continue
+        for sub in ("colors", "ui"):
+            sdir = os.path.join(proot, sub)
+            if not os.path.isdir(sdir):
+                continue
+            for pid in sorted(os.listdir(sdir)):
+                pdir = os.path.join(sdir, pid)
+                mpath = os.path.join(pdir, "manifest.json")
+                if not os.path.isdir(pdir) or not os.path.isfile(mpath):
+                    continue
+                try:
+                    with open(mpath, "r", encoding="utf-8") as mf:
+                        md = json.load(mf)
+                except Exception:
+                    continue
+                trel = str(md.get("theme") or "").strip()
+                if not trel:
+                    continue
+                tabs = os.path.normpath(os.path.join(pdir, trel))
+                if not os.path.isfile(tabs):
+                    continue
+                # Skip duplicate Mania built-in
+                if pid == "mania" and "mania-enhanced" in found:
+                    continue
+                tid = str(md.get("id") or pid)
+                entry = load_theme(tabs, tid, source)
+                if entry:
+                    found[tid] = entry
 
     priority = {"mania": 0, "mania-enhanced": 1, "mania-night": 2}
     items = sorted(
