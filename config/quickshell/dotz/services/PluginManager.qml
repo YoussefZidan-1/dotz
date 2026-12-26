@@ -184,13 +184,28 @@ Singleton {
     function registerWidgetManifests() {
         for (let i = 0; i < widgetPlugins.length; i++) {
             const w = widgetPlugins[i]
+            const v = WidgetRegistry.validate({
+                id: w.id,
+                renderer: "plugin",
+                entry: w.entry || "",
+                schema: Array.isArray(w.schema) ? w.schema : []
+            })
+            if (!v.ok) {
+                console.warn("dotz: skipping invalid widget plugin '" + w.id + "':", v.errors.join("; "))
+                continue
+            }
+            if (v.warnings.length > 0) {
+                console.warn("dotz: widget plugin '" + w.id + "' warnings:", v.warnings.join("; "))
+            }
             WidgetRegistry.registerWidget({
                 id: w.id,
-                prefix: w.id + "_",
-                category: "plugin",
+                prefix: w.prefix || (w.id + "_"),
+                category: "plugins",
                 label: w.name,
+                shortLabel: w.shortLabel || w.name,
+                accentToken: w.accentToken || "cyan",
                 capabilities: w.capabilities || ({}),
-                inspectorSections: (w.inspectorSections && w.inspectorSections.length > 0) ? w.inspectorSections : ["transform", "schema", "depth"],
+                inspectorSections: (w.inspectorSections && w.inspectorSections.length > 0) ? w.inspectorSections : ["transform", "schema", "bg"],
                 schema: Array.isArray(w.schema) ? w.schema : [],
                 defaults: (w.defaults && typeof w.defaults === "object") ? w.defaults : ({}),
                 entry: w.entry || ""

@@ -215,6 +215,21 @@ assert.strictEqual(diff.city, undefined); // default omitted in sparse diff!
 assert.strictEqual(wr.unregisterWidget("weather"), true);
 assert.strictEqual(wr.pluginManifests().length, 0);
 
+// Validate every real drop-in widget manifest in plugins/widgets/*/manifest.json
+const wDir = path.join(path.dirname(utilsDir), "plugins", "widgets");
+if (fs.existsSync(wDir)) {
+    for (const name of fs.readdirSync(wDir)) {
+        const mf = path.join(wDir, name, "manifest.json");
+        if (!fs.existsSync(mf)) continue;
+        const raw = JSON.parse(fs.readFileSync(mf, "utf8"));
+        raw.entry = raw.entry ? path.join(wDir, name, raw.entry) : "";
+        const res = wr.validate(raw);
+        assert.strictEqual(res.ok, true, "Invalid widget plugin " + name + ": " + res.errors.join("; "));
+        assert.strictEqual(wr.registerWidget(raw), true);
+        assert.strictEqual(wr.rendererFor(raw.id), "plugin");
+    }
+}
+
 console.log("  ✓ math.js, fuzzy.js, crypto.js, barWidgets.js, chromeContract.js, widgetRegistry.js passed");
 JS
 else
@@ -230,6 +245,7 @@ if command -v qmllint >/dev/null 2>&1; then
         "$DOTZ_DIR"/components/*.qml \
         "$DOTZ_DIR"/plugins/ui/*/*.qml \
         "$DOTZ_DIR"/plugins/ui/*/components/*.qml \
+        "$DOTZ_DIR"/plugins/widgets/*/*.qml \
         "$DOTZ_DIR"/modules/Bar.qml \
         "$DOTZ_DIR"/modules/bar/*.qml \
         "$DOTZ_DIR"/modules/Launcher.qml \

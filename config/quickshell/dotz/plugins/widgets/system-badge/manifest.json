@@ -1,0 +1,69 @@
+{
+  "id": "system-badge",
+  "kind": "widgets",
+  "name": "System Badge",
+  "shortLabel": "SYS",
+  "version": "1.0.0",
+  "author": "dotz",
+  "description": "Reference schema-driven drop-in widget showing live CPU / RAM / Host status with auto-generated Inspector controls.",
+  "accentToken": "cyan",
+  "entry": "SystemBadgeWidget.qml",
+  "capabilities": {
+    "needsCava": false,
+    "needsMedia": false,
+    "lockAspect": true,
+    "directResize": false,
+    "interactive": false,
+    "hasFont": false,
+    "hasSecondaryColor": false,
+    "hasOutline": false,
+    "hasAutoShade": false,
+    "hasShadow": false,
+    "hasBg": true,
+    "defaultWidth": 260,
+    "defaultHeight": 86,
+    "previewScale": 0.44
+  },
+  "inspectorSections": ["transform", "schema", "bg"],
+  "defaults": {
+    "name": "System Badge",
+    "x": 0.16,
+    "y": 0.16
+  },
+  "schema": [
+    {
+      "key": "metric",
+      "type": "choice",
+      "label": "Primary Metric",
+      "default": "both",
+      "choices": [
+        { "id": "both", "label": "CPU + RAM" },
+        { "id": "cpu", "label": "CPU" },
+        { "id": "ram", "label": "RAM" }
+      ]
+    },
+    { "key": "showLabel", "type": "toggle", "label": "Show Label", "default": true },
+    {
+      "key": "labelText",
+      "type": "text",
+      "label": "Custom Label",
+      "default": "DOTZ SYSTEM",
+      "placeholder": "Header text...",
+      "visibleWhen": { "showLabel": true }
+    },
+    { "type": "divider" },
+    { "key": "showBar", "type": "toggle", "label": "Show Progress Bar", "default": true },
+    {
+      "key": "barHeight",
+      "type": "slider",
+      "label": "Bar Thickness",
+      "min": 4,
+      "max": 18,
+      "step": 2,
+      "suffix": "px",
+      "default": 8,
+      "visibleWhen": { "showBar": true }
+    },
+    { "key": "accentColor", "type": "color", "label": "Accent Color", "default": "#28D8FF" }
+  ]
+}
