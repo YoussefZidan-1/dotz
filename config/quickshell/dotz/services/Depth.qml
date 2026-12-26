@@ -190,7 +190,9 @@ Singleton {
     readonly property string storeDir: (Quickshell.env("XDG_DATA_HOME") || (Quickshell.env("HOME") + "/.local/share")) + "/dotz"
     readonly property string storePath: storeDir + "/depth.json"
     readonly property string genScript: Qt.resolvedUrl("../scripts/gen-depth-mask.py").toString().replace(/^file:\/\//, "")
+    readonly property string palBin: Qt.resolvedUrl("../scripts/extract-palette/dotz-palette").toString().replace(/^file:\/\//, "")
     readonly property string palScript: Qt.resolvedUrl("../scripts/extract-palette.py").toString().replace(/^file:\/\//, "")
+    property bool _palFallback: false
 
     FileView {
         id: storeFile
@@ -314,6 +316,12 @@ Singleton {
     // ---- Wallpaper accent palette, optimal placement & smart suggestions (< 0.1s) ----
     Process {
         id: palProc
+        onExited: (code) => {
+            if (code === 127 && !root._palFallback) {
+                root._palFallback = true
+                root.extractPalette()
+            }
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 const raw = (this.text || "").trim()
@@ -343,7 +351,9 @@ Singleton {
 
     function extractPalette() {
         if (!root.wallpaperPath || palProc.running) return
-        const cmd = ["python3", root.palScript, root.wallpaperPath]
+        const cmd = root._palFallback
+            ? ["python3", root.palScript, root.wallpaperPath]
+            : [root.palBin, root.wallpaperPath]
         if (root.fgPath && root.fgPath.length > 0) cmd.push(root.fgPath)
         palProc.command = cmd
         palProc.running = true
