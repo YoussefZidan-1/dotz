@@ -215,7 +215,6 @@ Singleton {
         try {
             root._ignoreSelfWriteUntil = Date.now() + 800
             cfgFile.setText(JSON.stringify(obj, null, 2))
-            Quickshell.execDetached(["chmod", "600", root.settingsPath])
         } catch (e) {
             console.warn("dotz: failed saving theme-engine.json:", e)
         }
@@ -423,7 +422,7 @@ Singleton {
                     if (res && res.ok) {
                         const verb = res.action === "rollback" ? "ROLLED BACK " : "SNAPSHOT SAVED ("
                         root.lastStatus = res.action === "rollback"
-                            ? (verb + res.files + " FILES)")
+                            ? (verb + res.files + " FILES")
                             : (verb + res.files + " FILES)")
                         Notifs.pushTest("THEME ENGINE", res.action === "rollback" ? "ROLLED BACK" : "SNAPSHOT SAVED", res.files + " config files", 1)
                         root.runDoctor()
