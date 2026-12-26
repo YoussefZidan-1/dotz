@@ -634,22 +634,30 @@ Item {
                 }
             }
 
-            // 7) DAY / NIGHT AUTO-SCHEDULER
+            // 7) DAY / NIGHT AUTO-SCHEDULER (collapsible!)
             SettingCard {
-                Text { text: "DAY / NIGHT AUTO-SCHEDULER"; color: Theme.cyan; font.family: Theme.displayFamily; font.pixelSize: 13 }
+                id: schedCard
+                property bool open: false
+                Item {
+                    width: parent.width; height: 22
+                    Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: (schedCard.open ? "▾ " : "▸ ") + "DAY / NIGHT AUTO-SCHEDULER"; color: Theme.cyan; font.family: Theme.displayFamily; font.pixelSize: 13 }
+                    Text { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: ThemeEngine.autoSchedule ? "ON" : "OFF"; color: ThemeEngine.autoSchedule ? Theme.green : Theme.uiTextDim; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: schedCard.open = !schedCard.open }
+                }
                 SettingRow {
+                    visible: schedCard.open
                     title: "Automatic Switching"
                     desc: "Switch between your favorite light and dark themes automatically by hour."
                     TogglePill { checked: ThemeEngine.autoSchedule; onToggled: ThemeEngine.setProp("autoSchedule", !ThemeEngine.autoSchedule, false) }
                 }
                 Row {
-                    visible: ThemeEngine.autoSchedule
+                    visible: schedCard.open && ThemeEngine.autoSchedule
                     width: parent.width; spacing: 12
                     Stepper { value: ThemeEngine.dayStartHour; step: 1; minVal: 0; maxVal: 23; suffix: ":00 Day"; onStepped: (v) => ThemeEngine.setProp("dayStartHour", Math.round(v), false) }
                     Stepper { value: ThemeEngine.nightStartHour; step: 1; minVal: 0; maxVal: 23; suffix: ":00 Night"; onStepped: (v) => ThemeEngine.setProp("nightStartHour", Math.round(v), false) }
                 }
                 AssetPicker {
-                    visible: ThemeEngine.autoSchedule
+                    visible: schedCard.open && ThemeEngine.autoSchedule
                     label: "Day Theme"
                     selected: ThemeEngine.dayTheme
                     items: tabRoot.themeIds
@@ -658,7 +666,7 @@ Item {
                     onPicked: (v) => { ThemeEngine.setProp("dayTheme", v, false); tabRoot.host.flashSaved() }
                 }
                 AssetPicker {
-                    visible: ThemeEngine.autoSchedule
+                    visible: schedCard.open && ThemeEngine.autoSchedule
                     label: "Night Theme"
                     selected: ThemeEngine.nightTheme
                     items: tabRoot.themeIds
@@ -668,10 +676,18 @@ Item {
                 }
             }
 
-            // 8) PER-TARGET SYNC TOGGLES
+            // 8) PER-TARGET SYNC TOGGLES (collapsible!)
             SettingCard {
-                Text { text: "TARGET APPS"; color: Theme.green; font.family: Theme.displayFamily; font.pixelSize: 13 }
+                id: targetsCard
+                property bool open: false
+                Item {
+                    width: parent.width; height: 22
+                    Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: (targetsCard.open ? "▾ " : "▸ ") + "TARGET APPS"; color: Theme.green; font.family: Theme.displayFamily; font.pixelSize: 13 }
+                    Text { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: targetsCard.open ? "HIDE" : "CONFIGURE"; color: Theme.uiTextDim; font.family: Theme.uiMonoFamily; font.pixelSize: 9; font.bold: true }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: targetsCard.open = !targetsCard.open }
+                }
                 Flow {
+                    visible: targetsCard.open
                     width: parent.width; spacing: 8
                     Repeater {
                         model: [
@@ -701,10 +717,18 @@ Item {
                 }
             }
 
-            // 9) SYSTEM DOCTOR
+            // 9) SYSTEM DOCTOR (collapsible!)
             SettingCard {
-                Text { text: "SYSTEM DOCTOR"; color: Theme.cyan; font.family: Theme.displayFamily; font.pixelSize: 13 }
+                id: doctorCard
+                property bool open: false
+                Item {
+                    width: parent.width; height: 22
+                    Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: (doctorCard.open ? "▾ " : "▸ ") + "SYSTEM DOCTOR"; color: Theme.cyan; font.family: Theme.displayFamily; font.pixelSize: 13 }
+                    Text { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: doctorCard.open ? "HIDE" : "DIAGNOSTICS"; color: Theme.uiTextDim; font.family: Theme.uiMonoFamily; font.pixelSize: 9; font.bold: true }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: doctorCard.open = !doctorCard.open }
+                }
                 Flow {
+                    visible: doctorCard.open
                     width: parent.width; spacing: 8
                     Repeater {
                         model: {
@@ -743,7 +767,7 @@ Item {
                             Text {
                                 id: docTxt; anchors.centerIn: parent
                                 text: (modelData.ok ? "● " : "○ ") + modelData.l
-                                color: modelData.ok ? (Theme.isPixelSkin ? "#265918" : Theme.green) : Theme.uiText
+                                color: modelData.ok ? (Theme.isDark ? Theme.green : Theme.uiText) : Theme.uiText
                                 font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
                             }
                         }
