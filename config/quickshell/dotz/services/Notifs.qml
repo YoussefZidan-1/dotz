@@ -17,6 +17,11 @@ Singleton {
     property var liveMap: ({})     // uid -> real Notification QObject
     property var mockActions: ({}) // uid -> array of { text, idx }
     property bool loaded: false
+    property bool dnd: false
+
+    function toggleDnd() {
+        root.dnd = !root.dnd
+    }
 
     readonly property string storeDir: (Quickshell.env("XDG_DATA_HOME") || (Quickshell.env("HOME") + "/.local/share")) + "/dotz"
     readonly property string storePath: storeDir + "/notifications.json"
@@ -151,7 +156,7 @@ Singleton {
 
             n.closed.connect(() => root.removeActiveByUid(uid))
 
-            activeModel.append(rec)
+            if (!root.dnd) activeModel.append(rec)
             root.saveHistory(rec)
         }
     }

@@ -43,6 +43,19 @@ ShellRoot {
         }
     }
 
+    // Native wallpaper layer (replaces external awww-daemon when 3-layer Depth mode is OFF!)
+    Variants {
+        model: Quickshell.screens
+        delegate: Component {
+            LazyLoader {
+                id: wpBaseLoader
+                required property ShellScreen modelData
+                active: !Depth.enabled
+                WallpaperLayer { modelData: wpBaseLoader.modelData }
+            }
+        }
+    }
+
     // 3-layer Depth Wallpaper (Layer 1: BG -> Layer 2: Clock/Widgets/CAVA -> Layer 3: FG cutout)
     // Lazy-loaded per screen: 0 bytes of RAM/VRAM when Depth.enabled is false!
     Variants {
@@ -75,6 +88,7 @@ ShellRoot {
     property bool holdTrayPopup: false
     property bool holdPower: false
     property bool holdAlarm: false
+    property bool holdControlCenter: false
     property bool holdWallpaperPicker: false
     property bool holdThemePicker: false
 
@@ -126,6 +140,9 @@ ShellRoot {
         if (p === "power") { powerUnload.stop(); root.holdPower = true }
         else if (root.holdPower) { powerUnload.restart() }
 
+        if (p === "controlCenter") { ccUnload.stop(); root.holdControlCenter = true }
+        else if (root.holdControlCenter) { ccUnload.restart() }
+
         root.syncCava()
     }
 
@@ -166,6 +183,7 @@ ShellRoot {
     Timer { id: trayPopupUnload; interval: Config.overlayUnloadHoldMs; onTriggered: { if (ShellState.panel !== "trayMenu") root.holdTrayPopup = false } }
     Timer { id: powerUnload; interval: Config.overlayUnloadHoldMs; onTriggered: { if (ShellState.panel !== "power") root.holdPower = false } }
     Timer { id: alarmUnload; interval: Config.overlayUnloadHoldMs; onTriggered: { if (!Alarms.ringing) root.holdAlarm = false } }
+    Timer { id: ccUnload; interval: Config.overlayUnloadHoldMs; onTriggered: { if (ShellState.panel !== "controlCenter") root.holdControlCenter = false } }
     Timer { id: wpPickerUnload; interval: 260; onTriggered: { if (!ShellState.wallpaperPickerOpen) root.holdWallpaperPicker = false } }
     Timer { id: thPickerUnload; interval: 260; onTriggered: { if (!ShellState.themePickerOpen) root.holdThemePicker = false } }
 
@@ -219,6 +237,7 @@ ShellRoot {
         || (ShellState.panel === "mediaPopup" || root.holdMediaPopup)
         || (ShellState.panel === "trayMenu" || root.holdTrayPopup)
         || (ShellState.panel === "power" || root.holdPower)
+        || (ShellState.panel === "controlCenter" || root.holdControlCenter)
         || (Alarms.ringing || root.holdAlarm)
 
     // Caelestia-style single Drawers overlay surface + end-4 LazyLoader:
@@ -233,6 +252,7 @@ ShellRoot {
             showMediaPopup: ShellState.panel === "mediaPopup" || root.holdMediaPopup
             showTrayPopup: ShellState.panel === "trayMenu" || root.holdTrayPopup
             showPower: ShellState.panel === "power" || root.holdPower
+            showControlCenter: ShellState.panel === "controlCenter" || root.holdControlCenter
             showAlarm: Alarms.ringing || root.holdAlarm
         }
     }
@@ -240,14 +260,7 @@ ShellRoot {
         active: ShellState.locked
         LockScreen {}
     }
-    LazyLoader {
-        active: TaskMgr.open
-        TaskManager {}
-    }
-    LazyLoader {
-        active: ShellState.settingsOpen
-        SettingsWindow {}
-    }
+    // Settings & Task Manager run as TRUE standalone processes (0 bytes in main shell!)
     LazyLoader {
         active: ShellState.wallpaperPickerOpen || root.holdWallpaperPicker
         WallpaperSelector { shown: ShellState.wallpaperPickerOpen }
@@ -292,8 +305,14 @@ ShellRoot {
     GlobalShortcut {
         appid: "dotz"
         name: "toggleTaskManager"
-        description: "Toggle Task Manager"
-        onPressed: TaskMgr.toggleWindow()
+        description: "Toggle standalone Task Manager"
+        onPressed: ShellState.toggleTaskManager()
+    }
+    GlobalShortcut {
+        appid: "dotz"
+        name: "toggleControlCenter"
+        description: "Toggle Wi-Fi / Bluetooth Control Center"
+        onPressed: ShellState.togglePanel("controlCenter")
     }
     GlobalShortcut {
         appid: "dotz"

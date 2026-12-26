@@ -66,7 +66,6 @@ PanelWindow {
     function applyPath(p) {
         if (!p) return
         Depth.setWallpaper(p)
-        Quickshell.execDetached(["sh", "-c", "command -v awww >/dev/null && awww img \"$1\" --transition-type grow --transition-pos center --transition-fps 60 --transition-duration 0.7", "sh", p])
         const mood = ThemeEngine.moodForWallpaper(p)
         if (mood) {
             Config.setValue("theme.active", mood)

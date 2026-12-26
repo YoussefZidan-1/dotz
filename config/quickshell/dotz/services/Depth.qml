@@ -387,7 +387,7 @@ Singleton {
             "sh", "-c",
             "p=''; " +
             "if command -v swww >/dev/null 2>&1; then p=$(swww query 2>/dev/null | sed -n 's/.*image: //p' | head -n1); fi; " +
-            "if [ -z \"$p\" ] && command -v awww >/dev/null 2>&1; then p=$(awww query 2>/dev/null | sed -n 's/.*image: //p' | head -n1); fi; " +
+            "if [ -z \"$p\" ] && [ -f \"$HOME/Wallpapers/lowpoly_street.png\" ]; then p=\"$HOME/Wallpapers/lowpoly_street.png\"; fi; " +
             "if [ -z \"$p\" ] && command -v hyprctl >/dev/null 2>&1; then p=$(hyprctl hyprpaper listloaded 2>/dev/null | head -n1); fi; " +
             "if [ -z \"$p\" ] && [ -f \"$HOME/Wallpapers/wallpaper.jpg\" ]; then p=\"$HOME/Wallpapers/wallpaper.jpg\"; fi; " +
             "printf '%s' \"$p\""

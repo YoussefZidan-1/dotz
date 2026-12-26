@@ -16,6 +16,8 @@ TaskManager 1.0 TaskManager.qml
 SettingsWindow 1.0 SettingsWindow.qml
 WallpaperSelector 1.0 WallpaperSelector.qml
 ThemeSelector 1.0 ThemeSelector.qml
+WallpaperLayer 1.0 WallpaperLayer.qml
+ControlCenter 1.0 ControlCenter.qml
 CalendarView 1.0 CalendarView.qml
 NotesView 1.0 NotesView.qml
 PomodoroView 1.0 PomodoroView.qml

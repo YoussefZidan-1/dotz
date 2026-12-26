@@ -106,6 +106,54 @@ Slant {
             anchors.verticalCenter: parent.verticalCenter
         }
 
+        // Crisp native Wi-Fi / Ethernet / Bluetooth quick toggle (opens Control Center!)
+        Item {
+            id: netWrap
+            width: 28
+            height: 26
+            anchors.verticalCenter: parent.verticalCenter
+
+            Text {
+                anchors.centerIn: parent
+                anchors.verticalCenterOffset: (netMouse.containsMouse || ShellState.panel === "controlCenter") ? -2 : 0
+                scale: netMouse.containsMouse ? 1.15 : 1.0
+                text: Network.ethernetConnected ? "󰈀"
+                    : (!Network.wifiEnabled ? "󰤭"
+                    : (Network.connectedSsid.length === 0 ? "󰤯"
+                    : (Network.signal >= 75 ? "󰤨" : (Network.signal >= 45 ? "󰤥" : "󰤢"))))
+                color: !Network.online ? Theme.textSub : (ShellState.panel === "controlCenter" ? Theme.gold : Theme.cyan)
+                font.family: Theme.uiMonoFamily
+                font.pixelSize: 15
+                Behavior on anchors.verticalCenterOffset { SpringAnimation { spring: 6.0; damping: 0.34 } }
+                Behavior on scale { SpringAnimation { spring: 6.0; damping: 0.32 } }
+            }
+
+            Rectangle {
+                visible: Network.btConnectedCount > 0
+                anchors.right: parent.right; anchors.top: parent.top
+                anchors.rightMargin: -1; anchors.topMargin: 1
+                width: 6; height: 6; radius: 3
+                color: Theme.gold; border.color: Theme.ink; border.width: 1
+            }
+
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom; anchors.bottomMargin: -1
+                width: (netMouse.containsMouse || ShellState.panel === "controlCenter") ? 16 : 0
+                height: 2.5
+                color: Theme.gold
+                Behavior on width { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+            }
+
+            MouseArea {
+                id: netMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: ShellState.togglePanel("controlCenter")
+            }
+        }
+
         // Crisp pixel speaker / mute icon (click = mute, wheel = volume)
         Item {
             id: volWrap

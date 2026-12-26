@@ -20,11 +20,12 @@ PanelWindow {
     required property bool showTrayPopup
     required property bool showPower
     required property bool showAlarm
+    required property bool showControlCenter
 
     readonly property bool modalOpen: {
         const p = ShellState.panel
         return p === "launcher" || p === "notifications" || p === "mediaPopup"
-            || p === "trayMenu" || p === "power"
+            || p === "trayMenu" || p === "power" || p === "controlCenter"
     }
 
     readonly property ShellScreen _stableScreen: Compositor.focusedScreen()
@@ -152,6 +153,14 @@ PanelWindow {
             anchors.fill: parent
             active: drawersWin.showPower
             sourceComponent: PowerMenu {}
+        }
+
+        Loader {
+            id: controlCenterLoader
+            z: 55
+            anchors.fill: parent
+            active: drawersWin.showControlCenter
+            sourceComponent: ControlCenter {}
         }
     }
 }

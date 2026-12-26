@@ -14,10 +14,8 @@ for p in $(pgrep -x wl-paste 2>/dev/null || true); do
     fi
 done
 
-# Optional Wi-Fi tray applet (set DOTZ_NO_NM_APPLET=1 to save ~38 MB RSS)
-if [ "${DOTZ_NO_NM_APPLET:-0}" != "1" ] && command -v nm-applet >/dev/null 2>&1 && ! pgrep -x nm-applet >/dev/null 2>&1; then
-    nohup nm-applet --indicator >/dev/null 2>&1 &
-fi
+# Native Wi-Fi & Bluetooth Control Center replaces nm-applet (saves ~47 MB RSS!)
+# Native WallpaperLayer / DepthWallpaper replaces awww-daemon!
 
 # jemalloc: return freed 4 KB pages immediately, never pin 2 MB THP hugepages,
 # cap arenas (default is 4x cores!) & trim per-thread tcache (default 32 KB/thread)
