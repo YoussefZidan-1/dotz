@@ -5,13 +5,11 @@ import qs.services
 import "../../utils/depthPresets.js" as Presets
 import "../../utils/widgetRegistry.js" as WidgetRegistry
 
-// Unified Layer 2 Depth Widget renderer dispatching cleanly across:
-//   - Clock widgets (7 styles)
-//   - CAVA audio visualizers (6 styles — crisp unlimited direct canvas resize!)
-//   - Music players (4 styles — smooth unlimited free WxH or locked-ratio resize!)
-//   - Text label & Sticker/Image built-ins (`text_*`, `image_*`)
-//   - Drop-in widget plugins registered via WidgetRegistry with an `entry` QML path!
-// Supports window-style unlimited resizing via `customWidth` / `customHeight` for ALL plugins!
+// Unified Lazy Layer-2 Depth Widget host dispatched strictly via `WidgetRegistry.rendererFor(type)`:
+//   - "builtin:clock" | "builtin:cava" | "builtin:music" | "builtin:text" | "builtin:image" | "plugin"
+//
+// Only the ACTIVE renderer component is instantiated (zero hidden Clock/CAVA/Music trees in RAM/QSG!),
+// and plugin widgets receive live reactive updates whenever Inspector schema controls change!
 Item {
     id: item
 
@@ -19,16 +17,14 @@ Item {
     property real uiScale: 1.0
     property bool previewMode: false
 
-    readonly property string wType: widget ? (widget.type || "full") : "full"
+    readonly property string wType: widget ? String(widget.type || "full") : "full"
     readonly property var wMeta: WidgetRegistry.metaFor(wType)
+    readonly property string renderer: WidgetRegistry.rendererFor(wType)
     readonly property string pluginEntry: (wMeta && wMeta.entry) ? String(wMeta.entry) : ""
-    readonly property bool isPlugin: pluginEntry.length > 0
-    readonly property bool isText: !isPlugin && wType.indexOf("text_") === 0
-    readonly property bool isImage: !isPlugin && wType.indexOf("image_") === 0
-    readonly property bool isCava: !isPlugin && !isText && !isImage && Presets.isCavaType(wType)
-    readonly property bool isMusic: !isPlugin && !isText && !isImage && Presets.isMusicType(wType)
-    readonly property bool isClock: !isPlugin && !isText && !isImage && !isCava && !isMusic
-    readonly property bool hideStopped: isMusic && !previewMode && !Depth.editMode && !!(widget && widget.hideWhenStopped) && !Media.hasPlayer
+    readonly property bool isPlugin: renderer === "plugin" && pluginEntry.length > 0
+    readonly property bool directResize: WidgetRegistry.hasCapability(wType, "directResize")
+    readonly property bool hideStopped: WidgetRegistry.hasCapability(wType, "needsMedia")
+        && !previewMode && !Depth.editMode && !!(widget && widget.hideWhenStopped) && !Media.hasPlayer
 
     readonly property string fontFamily: {
         const s = widget ? widget.fontSlot : "title"
@@ -68,23 +64,13 @@ Item {
 
     readonly property real bgPad: widget && widget.bgEnabled ? (Number(widget.bgPadding) || 18) : 0
     readonly property real bgSlantVal: widget ? (Number(widget.bgSlant) || 0) : 0
-    readonly property real bodyW: isPlugin ? Math.max(80, pluginLoader.implicitWidth)
-        : (isText ? Math.max(40, textBody.implicitWidth)
-        : (isImage ? Math.max(40, imageBody.width)
-        : (isCava ? cavaBody.implicitWidth : (isMusic ? musicBody.implicitWidth : clockBox.implicitWidth))))
-    readonly property real bodyH: isPlugin ? Math.max(40, pluginLoader.implicitHeight)
-        : (isText ? Math.max(24, textBody.implicitHeight)
-        : (isImage ? Math.max(40, imageBody.height)
-        : (isCava ? cavaBody.implicitHeight : (isMusic ? musicBody.implicitHeight : clockBox.implicitHeight))))
+    readonly property var _defSz: WidgetRegistry.defaultSizeFor(wType)
+    readonly property real bodyW: bodyLoader.item ? Math.max(24, bodyLoader.item.implicitWidth || bodyLoader.item.width || item._defSz.width) : item._defSz.width
+    readonly property real bodyH: bodyLoader.item ? Math.max(24, bodyLoader.item.implicitHeight || bodyLoader.item.height || item._defSz.height) : item._defSz.height
 
-    // Natural unscaled dimensions (exposed so DepthWallpaper border resize matches pixel-for-pixel!)
     readonly property real naturalWidth: bodyW + bgPad * 2 + bgSlantVal
     readonly property real naturalHeight: bodyH + (widget && widget.bgEnabled ? Math.max(12, bgPad * 1.2) : 0)
 
-    // Free unlimited X/Y resize factors:
-    //   - CAVA widgets resize their canvas directly (1:1 razor crisp at any size!)
-    //   - When lockAspect is ON (default), use ONE uniform scale so proportional
-    //     clock digits changing width (e.g. "11:11" -> "20:58") NEVER skew/stretch!
     readonly property real customW: (!previewMode && widget && Number(widget.customWidth) > 0) ? Number(widget.customWidth) : 0
     readonly property real customH: (!previewMode && widget && Number(widget.customHeight) > 0) ? Number(widget.customHeight) : 0
     readonly property real baseScale: previewMode ? 1.0 : (widget ? (Number(widget.scale) || 1.0) : 1.0)
@@ -92,8 +78,8 @@ Item {
     readonly property real _fitScale: (customW > 0 && customH > 0 && naturalWidth > 0 && naturalHeight > 0)
         ? Math.min(customW / naturalWidth, customH / naturalHeight)
         : (customW > 0 && naturalWidth > 0 ? customW / naturalWidth : (customH > 0 && naturalHeight > 0 ? customH / naturalHeight : baseScale))
-    readonly property real effScaleX: isCava ? (customW > 0 ? 1.0 : baseScale) : (customW <= 0 && customH <= 0 ? baseScale : (keepAspect ? _fitScale : (customW > 0 && naturalWidth > 0 ? customW / naturalWidth : baseScale)))
-    readonly property real effScaleY: isCava ? (customH > 0 ? 1.0 : baseScale) : (customW <= 0 && customH <= 0 ? baseScale : (keepAspect ? _fitScale : (customH > 0 && naturalHeight > 0 ? customH / naturalHeight : baseScale)))
+    readonly property real effScaleX: directResize ? (customW > 0 ? 1.0 : baseScale) : (customW <= 0 && customH <= 0 ? baseScale : (keepAspect ? _fitScale : (customW > 0 && naturalWidth > 0 ? customW / naturalWidth : baseScale)))
+    readonly property real effScaleY: directResize ? (customH > 0 ? 1.0 : baseScale) : (customW <= 0 && customH <= 0 ? baseScale : (keepAspect ? _fitScale : (customH > 0 && naturalHeight > 0 ? customH / naturalHeight : baseScale)))
 
     implicitWidth: naturalWidth
     implicitHeight: naturalHeight
@@ -103,6 +89,16 @@ Item {
     rotation: previewMode ? 0 : (widget ? (Number(widget.rotation) || 0) : 0)
     opacity: (previewMode ? 1.0 : (widget ? Number(widget.opacity) || 0.96 : 0.96)) * item.popOpacity
 
+    function _syncPluginProps() {
+        if (!item.isPlugin || !bodyLoader.item) return
+        if (bodyLoader.item.hasOwnProperty("widget")) bodyLoader.item.widget = item.widget
+        if (bodyLoader.item.hasOwnProperty("uiScale")) bodyLoader.item.uiScale = item.uiScale
+        if (bodyLoader.item.hasOwnProperty("previewMode")) bodyLoader.item.previewMode = item.previewMode
+    }
+    onWidgetChanged: item._syncPluginProps()
+    onUiScaleChanged: item._syncPluginProps()
+    onPreviewModeChanged: item._syncPluginProps()
+
     transform: Scale {
         origin.x: item.width / 2
         origin.y: item.height / 2
@@ -110,7 +106,7 @@ Item {
         yScale: item.effScaleY * item.popScale
     }
 
-    // Optional soft outer blur/glow behind the widget background card
+    // Optional soft outer blur/glow behind background card
     Repeater {
         model: (widget && widget.bgEnabled && Number(widget.bgBlur) > 0) ? Math.min(4, Math.ceil(Number(widget.bgBlur) / 5)) : 0
         Rectangle {
@@ -124,7 +120,7 @@ Item {
         }
     }
 
-    // Optional customizable background card (flat/rounded OR Mania slanted!)
+    // Optional customizable background card (flat/rounded OR slanted)
     Rectangle {
         visible: !!(widget && widget.bgEnabled) && item.bgSlantVal <= 0
         anchors.fill: parent
@@ -146,156 +142,153 @@ Item {
         shadowY: 5
     }
 
-    // ================= CLOCK BODY =================
-    Column {
-        id: clockBox
-        visible: item.isClock
+    // SINGLE lazy Loader dispatching strictly on WidgetRegistry.rendererFor(type)!
+    Loader {
+        id: bodyLoader
         anchors.centerIn: parent
-        spacing: Math.round((item.wType === "stacked" ? -10 : 8) * item.uiScale)
-
-        MorphingClockText {
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: (item.wType === "hour" || item.wType === "stacked") ? item.hourStr : Time.time
-            fontFamily: item.fontFamily
-            fontSize: Math.round(item.baseSize * item.uiScale)
-            letterSpacing: Math.round((widget && widget.letterSpacing !== undefined ? Number(widget.letterSpacing) : (item.wType === "arcade" ? 6 : 3)) * item.uiScale)
-            color: item.mainColor
-            autoShade: !!(widget && widget.autoShade)
-            bottomColor: item.shadeColor
-            outlineColor: item.outColor
-            outlineWidth: widget ? (Number(widget.outlineWidth) || 0) : 3
-            shadeSteps: widget ? (Number(widget.shadeSteps) || 2) : 2
-            shadeX: widget ? (Number(widget.shadeX) || 2) : 2
-            shadeY: widget ? (Number(widget.shadeY) || 3) : 3
-            shadowEnabled: !item.previewMode && !!(widget && widget.shadowEnabled)
-            shadowColor: item.shColor
-            shadowBlur: widget ? (Number(widget.shadowBlur) || 0) : 0
-            shadowOffsetX: widget ? (Number(widget.shadowOffsetX) || 0) : 0
-            shadowOffsetY: widget ? (Number(widget.shadowOffsetY) || 0) : 0
-            hollow: item.wType === "outline"
-            morphEnabled: !previewMode && !!(widget && widget.morphDigits)
+        source: item.isPlugin ? ("file://" + item.pluginEntry) : ""
+        sourceComponent: {
+            if (item.isPlugin) return null
+            if (item.renderer === "builtin:cava") return cavaComp
+            if (item.renderer === "builtin:music") return musicComp
+            if (item.renderer === "builtin:text") return textComp
+            if (item.renderer === "builtin:image") return imageComp
+            return clockComp
         }
+        onLoaded: item._syncPluginProps()
+    }
 
-        MorphingClockText {
-            visible: item.wType === "stacked"
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: item.minStr
-            fontFamily: item.fontFamily
-            fontSize: Math.round(item.baseSize * item.uiScale)
-            letterSpacing: Math.round(3 * item.uiScale)
-            color: item.mainColor
-            autoShade: !!(widget && widget.autoShade)
-            bottomColor: item.shadeColor
-            outlineColor: item.outColor
-            outlineWidth: widget ? (Number(widget.outlineWidth) || 0) : 3
-            shadowEnabled: !item.previewMode && !!(widget && widget.shadowEnabled)
-            shadowColor: item.shColor
-            shadowBlur: widget ? (Number(widget.shadowBlur) || 0) : 0
-            shadowOffsetX: widget ? (Number(widget.shadowOffsetX) || 0) : 0
-            shadowOffsetY: widget ? (Number(widget.shadowOffsetY) || 0) : 0
-            hollow: false
-            morphEnabled: !previewMode && !!(widget && widget.morphDigits)
-        }
+    Component {
+        id: clockComp
+        Column {
+            spacing: Math.round((item.wType === "stacked" ? -10 : 8) * item.uiScale)
 
-        Slant {
-            visible: !!(widget && widget.showDate) && item.wType !== "stacked" && item.wType !== "hour" && item.wType !== "badge"
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: dateTxt.implicitWidth + Math.round(34 * item.uiScale)
-            height: Math.round(28 * item.uiScale)
-            slant: item.wType === "arcade" ? 0 : 9
-            fill: Qt.alpha(Theme.ink, 0.72)
-            borderColor: item.mainColor
-            borderWidth: 2
-            shadowVisible: !previewMode
-            shadowColor: Theme.crimson
-            shadowX: 3
-            shadowY: 3
+            MorphingClockText {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: (item.wType === "hour" || item.wType === "stacked") ? item.hourStr : Time.time
+                fontFamily: item.fontFamily
+                fontSize: Math.round(item.baseSize * item.uiScale)
+                letterSpacing: Math.round((item.widget && item.widget.letterSpacing !== undefined ? Number(item.widget.letterSpacing) : (item.wType === "arcade" ? 6 : 3)) * item.uiScale)
+                color: item.mainColor
+                autoShade: !!(item.widget && item.widget.autoShade)
+                bottomColor: item.shadeColor
+                outlineColor: item.outColor
+                outlineWidth: item.widget ? (Number(item.widget.outlineWidth) || 0) : 3
+                shadeSteps: item.widget ? (Number(item.widget.shadeSteps) || 2) : 2
+                shadeX: item.widget ? (Number(item.widget.shadeX) || 2) : 2
+                shadeY: item.widget ? (Number(item.widget.shadeY) || 3) : 3
+                shadowEnabled: !item.previewMode && !!(item.widget && item.widget.shadowEnabled)
+                shadowColor: item.shColor
+                shadowBlur: item.widget ? (Number(item.widget.shadowBlur) || 0) : 0
+                shadowOffsetX: item.widget ? (Number(item.widget.shadowOffsetX) || 0) : 0
+                shadowOffsetY: item.widget ? (Number(item.widget.shadowOffsetY) || 0) : 0
+                hollow: item.wType === "outline"
+                morphEnabled: !item.previewMode && !!(item.widget && item.widget.morphDigits)
+            }
+
+            MorphingClockText {
+                visible: item.wType === "stacked"
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: item.minStr
+                fontFamily: item.fontFamily
+                fontSize: Math.round(item.baseSize * item.uiScale)
+                letterSpacing: Math.round(3 * item.uiScale)
+                color: item.mainColor
+                autoShade: !!(item.widget && item.widget.autoShade)
+                bottomColor: item.shadeColor
+                outlineColor: item.outColor
+                outlineWidth: item.widget ? (Number(item.widget.outlineWidth) || 0) : 3
+                shadowEnabled: !item.previewMode && !!(item.widget && item.widget.shadowEnabled)
+                shadowColor: item.shColor
+                shadowBlur: item.widget ? (Number(item.widget.shadowBlur) || 0) : 0
+                shadowOffsetX: item.widget ? (Number(item.widget.shadowOffsetX) || 0) : 0
+                shadowOffsetY: item.widget ? (Number(item.widget.shadowOffsetY) || 0) : 0
+                hollow: false
+                morphEnabled: !item.previewMode && !!(item.widget && item.widget.morphDigits)
+            }
+
+            Slant {
+                visible: !!(item.widget && item.widget.showDate) && item.wType !== "stacked" && item.wType !== "hour" && item.wType !== "badge"
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: dateTxt.implicitWidth + Math.round(34 * item.uiScale)
+                height: Math.round(28 * item.uiScale)
+                slant: item.wType === "arcade" ? 0 : 9
+                fill: Qt.alpha(Theme.ink, 0.72)
+                borderColor: item.mainColor
+                borderWidth: 2
+                shadowVisible: !item.previewMode
+                shadowColor: Theme.crimson
+                shadowX: 3
+                shadowY: 3
+
+                Text {
+                    id: dateTxt
+                    anchors.centerIn: parent
+                    text: item.dateStr
+                    font.family: Theme.displayFamily
+                    font.pixelSize: Math.round(14 * item.uiScale)
+                    font.letterSpacing: 1.4
+                    color: Theme.gold
+                    textFormat: Text.PlainText
+                }
+            }
 
             Text {
-                id: dateTxt
-                anchors.centerIn: parent
+                visible: !!(item.widget && item.widget.showDate) && item.wType === "badge"
+                anchors.horizontalCenter: parent.horizontalCenter
                 text: item.dateStr
-                font.family: Theme.displayFamily
-                font.pixelSize: Math.round(14 * item.uiScale)
-                font.letterSpacing: 1.4
-                color: Theme.gold
+                font.family: Theme.uiMonoFamily
+                font.pixelSize: Math.round(13 * item.uiScale)
+                font.bold: true
+                font.letterSpacing: 1.2
+                color: item.mainColor
+                opacity: 0.88
                 textFormat: Text.PlainText
             }
         }
+    }
 
-        Text {
-            visible: !!(widget && widget.showDate) && item.wType === "badge"
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: item.dateStr
-            font.family: Theme.uiMonoFamily
-            font.pixelSize: Math.round(13 * item.uiScale)
-            font.bold: true
-            font.letterSpacing: 1.2
-            color: item.mainColor
-            opacity: 0.88
-            textFormat: Text.PlainText
+    Component {
+        id: cavaComp
+        DepthCavaWidget {
+            widget: item.widget
+            uiScale: item.uiScale
+            previewMode: item.previewMode
         }
     }
 
-    // ================= CAVA VISUALIZER BODY =================
-    DepthCavaWidget {
-        id: cavaBody
-        visible: item.isCava
-        anchors.centerIn: parent
-        widget: item.isCava ? item.widget : Presets.defaultWidget({ type: "cava_bars" })
-        uiScale: item.uiScale
-        previewMode: item.previewMode
+    Component {
+        id: musicComp
+        DepthMusicWidget {
+            widget: item.widget
+            uiScale: item.uiScale
+            previewMode: item.previewMode
+        }
     }
 
-    // ================= MUSIC PLAYER BODY =================
-    DepthMusicWidget {
-        id: musicBody
-        visible: item.isMusic
-        anchors.centerIn: parent
-        widget: item.isMusic ? item.widget : Presets.defaultWidget({ type: "music_card" })
-        uiScale: item.uiScale
-        previewMode: item.previewMode
+    Component {
+        id: textComp
+        Text {
+            text: (item.widget && item.widget.text) ? String(item.widget.text) : "dotz"
+            textFormat: Text.PlainText
+            color: item.mainColor
+            font.family: item.fontFamily
+            font.pixelSize: Math.round((item.widget && Number(item.widget.fontSize) > 0 ? Number(item.widget.fontSize) : 44) * item.uiScale)
+            font.bold: true
+        }
     }
 
-    // ================= BUILT-IN TEXT LABEL WIDGET =================
-    Text {
-        id: textBody
-        visible: item.isText
-        anchors.centerIn: parent
-        text: (item.widget && item.widget.text) ? String(item.widget.text) : "dotz"
-        textFormat: Text.PlainText
-        color: item.mainColor
-        font.family: item.fontFamily
-        font.pixelSize: Math.round((item.widget && Number(item.widget.fontSize) > 0 ? Number(item.widget.fontSize) : 44) * item.uiScale)
-        font.bold: true
-    }
-
-    // ================= BUILT-IN STICKER / IMAGE WIDGET =================
-    Image {
-        id: imageBody
-        visible: item.isImage
-        anchors.centerIn: parent
-        width: Math.round((item.widget && Number(item.widget.imageSize) > 0 ? Number(item.widget.imageSize) : 160) * item.uiScale)
-        height: width
-        source: (item.isImage && item.widget && item.widget.imagePath) ? ("file://" + String(item.widget.imagePath)) : ""
-        sourceSize.width: Math.max(1, width * 2)
-        sourceSize.height: Math.max(1, height * 2)
-        fillMode: Image.PreserveAspectFit
-        asynchronous: true
-        cache: false
-    }
-
-    // ================= DROP-IN THIRD-PARTY WIDGET PLUGIN =================
-    Loader {
-        id: pluginLoader
-        active: item.isPlugin
-        anchors.centerIn: parent
-        source: item.isPlugin ? ("file://" + item.pluginEntry) : ""
-        onLoaded: {
-            if (!pluginLoader.item) return
-            if (pluginLoader.item.hasOwnProperty("widget")) pluginLoader.item.widget = item.widget
-            if (pluginLoader.item.hasOwnProperty("uiScale")) pluginLoader.item.uiScale = item.uiScale
-            if (pluginLoader.item.hasOwnProperty("previewMode")) pluginLoader.item.previewMode = item.previewMode
+    Component {
+        id: imageComp
+        Image {
+            width: Math.round((item.widget && Number(item.widget.imageSize) > 0 ? Number(item.widget.imageSize) : 160) * item.uiScale)
+            height: width
+            source: (item.widget && item.widget.imagePath) ? ("file://" + String(item.widget.imagePath)) : ""
+            sourceSize.width: Math.max(1, width * 2)
+            sourceSize.height: Math.max(1, height * 2)
+            fillMode: Image.PreserveAspectFit
+            asynchronous: true
+            cache: false
         }
     }
 }

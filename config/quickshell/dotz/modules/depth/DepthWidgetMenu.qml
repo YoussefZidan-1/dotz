@@ -335,7 +335,7 @@ Slant {
                     spacing: 10
 
                     Repeater {
-                        model: Presets.BUILTIN_PRESETS
+                        model: menu.allBuiltins
                         Rectangle {
                             id: card
                             required property var modelData
