@@ -132,7 +132,6 @@ Singleton {
                 minimizeOnUse: root.minimizeOnUse,
                 alwaysOnTop: root.alwaysOnTop
             }, null, 2))
-            Quickshell.execDetached(["chmod", "600", root.settingsPath])
         } catch (e) {
             console.warn("dotz: failed saving taskmgr.json:", e)
         }
@@ -170,10 +169,20 @@ Singleton {
         return v.toFixed(0) + " KB/s"
     }
 
+    property bool usePyFallback: false
+
     Process {
         id: watchProc
         running: root.open && root.updateSpeed !== "paused"
-        command: [root.probeBin, "--watch", (root.pollMs / 1000.0).toFixed(2)]
+        command: root.usePyFallback
+            ? ["python3", root.probeScript, "--watch", (root.pollMs / 1000.0).toFixed(2)]
+            : [root.probeBin, "--watch", (root.pollMs / 1000.0).toFixed(2)]
+        onExited: (code) => {
+            if (code === 127 && !root.usePyFallback) {
+                console.warn("dotz: taskmgr-probe binary missing, falling back to Python probe")
+                root.usePyFallback = true
+            }
+        }
         stdout: SplitParser {
             splitMarker: "\n"
             onRead: (line) => {
