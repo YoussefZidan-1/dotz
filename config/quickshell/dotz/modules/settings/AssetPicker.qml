@@ -247,7 +247,7 @@ Column {
                 anchors.right: clearBtn.left; anchors.rightMargin: 6
                 anchors.top: parent.top; anchors.bottom: parent.bottom
                 verticalAlignment: Text.AlignVCenter
-                color: Theme.white
+                color: Theme.uiText
                 font.family: Theme.uiMonoFamily
                 font.pixelSize: 11
                 text: picker.query

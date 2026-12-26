@@ -26,17 +26,17 @@ Row {
     Slant {
         width: Math.max(68, valTxt.implicitWidth + 20)
         height: 24
-        slant: 5
-        fill: Theme.ink
-        borderColor: Theme.gold
-        borderWidth: 1.5
+        slant: Theme.isPixelSkin ? 0 : 5
+        fill: Theme.isPixelSkin ? "#404040" : Theme.ink
+        borderColor: Theme.isPixelSkin ? "#1E1E1E" : Theme.gold
+        borderWidth: Theme.isPixelSkin ? 2 : 1.5
         shadowVisible: false
         anchors.verticalCenter: parent.verticalCenter
         Text {
             id: valTxt
             anchors.centerIn: parent
             text: (Number.isInteger(st.step) ? Math.round(st.value) : st.value.toFixed(2)) + st.suffix
-            color: Theme.gold
+            color: Theme.isPixelSkin ? "#FFFFFF" : Theme.gold
             font.family: Theme.uiMonoFamily
             font.pixelSize: 11
             font.bold: true

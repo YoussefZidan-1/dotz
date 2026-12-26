@@ -327,13 +327,13 @@ FloatingWindow {
                                     anchors.verticalCenter: parent.verticalCenter
                                     kind: navBtn.modelData.icon
                                     size: 18
-                                    color: navBtn.active ? Theme.gold : Theme.white
+                                    color: navBtn.active ? Theme.gold : Theme.uiText
                                     accentColor: navBtn.active ? Theme.goldDeep : Theme.cyanDeep
                                 }
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: navBtn.modelData.label
-                                    color: navBtn.active ? Theme.gold : Theme.white
+                                    color: navBtn.active ? Theme.gold : Theme.uiText
                                     font.family: Theme.displayFamily
                                     font.pixelSize: 13
                                 }
@@ -432,7 +432,7 @@ FloatingWindow {
                         width: parent.width
                         horizontalAlignment: Text.AlignHCenter
                         text: "SUPER + SHIFT + E  •  CTRL+F"
-                        color: Theme.textSub
+                        color: Theme.uiTextSub
                         font.family: Theme.uiMonoFamily
                         font.pixelSize: 10
                     }
@@ -477,7 +477,7 @@ FloatingWindow {
                             id: searchInput
                             anchors.fill: parent
                             verticalAlignment: Text.AlignVCenter
-                            color: Theme.white
+                            color: Theme.uiText
                             selectionColor: Theme.blue
                             selectedTextColor: Theme.gold
                             font.family: Theme.uiMonoFamily
@@ -531,7 +531,7 @@ FloatingWindow {
                         id: svTxt
                         anchors.centerIn: parent
                         text: win.savedFlash ? "SAVED!" : "AUTO-SAVE"
-                        color: win.savedFlash ? Theme.white : Theme.textSub
+                        color: win.savedFlash ? Theme.white : Theme.uiTextSub
                         font.family: Theme.uiMonoFamily
                         font.pixelSize: 10
                         font.bold: true

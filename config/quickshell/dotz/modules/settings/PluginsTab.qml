@@ -53,7 +53,7 @@ Item {
                 Text {
                     width: parent.width; wrapMode: Text.Wrap
                     text: "Swap the entire desktop shell layout, bar position, bevel components, and bundled color system live. Drop user plugins into ~/.config/dotz/plugins/ui/<id>/."
-                    color: Theme.textSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                    color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10
                 }
 
                 Repeater {
@@ -100,7 +100,7 @@ Item {
                                 spacing: 3
                                 Row {
                                     spacing: 8
-                                    Text { text: pCard.modelData.name; color: pCard.isActive ? Theme.gold : Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 13; font.bold: true }
+                                    Text { text: pCard.modelData.name; color: pCard.isActive ? Theme.gold : Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 13; font.bold: true }
                                     Rectangle {
                                         width: posTxt.implicitWidth + 10; height: 16; anchors.verticalCenter: parent.verticalCenter
                                         color: Theme.tagFill; border.color: Theme.gridLine; border.width: 1
@@ -111,7 +111,7 @@ Item {
                                 Text {
                                     width: parent.width; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
                                     text: pCard.modelData.description
-                                    color: Theme.textSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                                    color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10
                                 }
                             }
                         }
@@ -144,7 +144,7 @@ Item {
                 Text {
                     width: parent.width; wrapMode: Text.Wrap
                     text: "Generated automatically from this plugin's manifest.json — saved to config.json."
-                    color: Theme.textSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                    color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10
                 }
 
                 Repeater {
@@ -216,7 +216,7 @@ Item {
                 Text {
                     visible: PluginManager.colorPlugins.length === 0
                     text: "Drop color plugins into ~/.config/dotz/plugins/colors/<id>/manifest.json"
-                    color: Theme.textSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                    color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10
                 }
                 Flow {
                     width: parent.width; spacing: 8
@@ -245,7 +245,7 @@ Item {
                     visible: PluginManager.widgetPlugins.length === 0
                     text: "Ready for drop-in desktop widgets inside ~/.config/dotz/plugins/widgets/<id>/manifest.json (auto-registered into WidgetRegistry)."
                     width: parent.width; wrapMode: Text.Wrap
-                    color: Theme.textSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                    color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10
                 }
                 Flow {
                     width: parent.width; spacing: 8
@@ -255,7 +255,7 @@ Item {
                             required property var modelData
                             width: wtTxt.implicitWidth + 18; height: 24; slant: 5
                             fill: Qt.alpha(Theme.green, 0.2); borderColor: Theme.green; borderWidth: 1; shadowVisible: false
-                            Text { id: wtTxt; anchors.centerIn: parent; text: modelData.name; color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                            Text { id: wtTxt; anchors.centerIn: parent; text: modelData.name; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
                         }
                     }
                 }

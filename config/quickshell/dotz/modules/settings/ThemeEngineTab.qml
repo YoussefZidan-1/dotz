@@ -742,7 +742,7 @@ Item {
                             Text {
                                 id: docTxt; anchors.centerIn: parent
                                 text: (modelData.ok ? "● " : "○ ") + modelData.l
-                                color: modelData.ok ? Theme.green : Theme.white
+                                color: modelData.ok ? (Theme.isPixelSkin ? "#265918" : Theme.green) : Theme.uiText
                                 font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
                             }
                         }
