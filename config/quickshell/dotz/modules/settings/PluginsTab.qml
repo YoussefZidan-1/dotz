@@ -2,6 +2,7 @@ import QtQuick
 import qs.theme
 import qs.components
 import qs.services
+import "../../utils/barWidgets.js" as BarWidgets
 
 // Unified Plugin Studio tab inside Settings:
 // Switch live between full QML UI Shell plugins (Sonic Mania <-> Minecraft Classic),
@@ -204,6 +205,54 @@ Item {
                                         }
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 1.75) LIVE BAR / DOCK WIDGET LAYOUT EDITOR (shared across ALL UI plugins!)
+            SettingCard {
+                Item {
+                    width: parent.width; height: 22
+                    Text {
+                        anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
+                        text: "DOCK / BAR WIDGET LAYOUT"
+                        color: Theme.cyan; font.family: Theme.displayFamily; font.pixelSize: 13
+                    }
+                    ManiaButton {
+                        anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                        text: "RESET"
+                        popOut: false; quiet: true; fontSize: 9; barHeight: 20; minWidth: 60; slant: 4; shadowSize: 1
+                        onClicked: {
+                            PluginManager.resetLayout()
+                            tabRoot.host.flashSaved()
+                        }
+                    }
+                }
+                Text {
+                    width: parent.width; wrapMode: Text.Wrap
+                    text: "Toggle widgets live for " + String((PluginManager.activeUi && PluginManager.activeUi.name) || "active skin") + ". Overrides manifest.json inside config.json."
+                    color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                }
+                Flow {
+                    width: parent.width; spacing: 6
+                    Repeater {
+                        model: ["hub", "launcher", "settings", "workspaces", "media", "volume", "control", "notifications", "clock", "power"]
+                        ManiaButton {
+                            required property string modelData
+                            readonly property var wMeta: BarWidgets.meta(modelData)
+                            readonly property bool enabled: PluginManager.hasWidget(modelData)
+                            text: (enabled ? "✓ " : "+ ") + String((wMeta && wMeta.label) || modelData).toUpperCase()
+                            popOut: false
+                            accent: enabled
+                            quiet: !enabled
+                            fontSize: 9; barHeight: 24; minWidth: 96; slant: 5; shadowSize: 1
+                            onClicked: {
+                                const defSec = (modelData === "hub" || modelData === "launcher" || modelData === "settings") ? "left"
+                                    : (modelData === "workspaces" ? "center" : "right")
+                                PluginManager.toggleWidget(modelData, defSec)
+                                tabRoot.host.flashSaved()
                             }
                         }
                     }
