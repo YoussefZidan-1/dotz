@@ -66,6 +66,38 @@ Singleton {
         root.mem = root.memTotal > 0 ? Math.max(0, Math.min(1, root.memUsed / root.memTotal)) : 0
     }
 
+    property int consumers: 0
+    readonly property bool _needSampling: !ShellState.locked && !(Compositor.focusedFullscreen && !ShellState.panel)
+        && (root.consumers > 0 || ShellState.panel === "dashboard" || ShellState.settingsOpen || TaskMgr.open || !!PluginManager.getSetting(PluginManager.activeUiId, "showMeters", true))
+
+    // Zero-fork /proc reads via FileView (fallback to awk only if /proc returns empty on Qt)
+    FileView { id: statFile; path: "/proc/stat"; printErrors: false; watchChanges: false }
+    FileView { id: memFile; path: "/proc/meminfo"; printErrors: false; watchChanges: false }
+    FileView { id: upFile; path: "/proc/uptime"; printErrors: false; watchChanges: false }
+
+    function sampleFromProc() {
+        statFile.reload()
+        memFile.reload()
+        upFile.reload()
+        const s = String(statFile.text() || "")
+        const m = String(memFile.text() || "")
+        const u = String(upFile.text() || "")
+        if (s.length === 0 || m.length === 0) {
+            if (!sampler.running) sampler.running = true
+            return
+        }
+        const firstLine = s.split("\n")[0] || ""
+        let out = firstLine + "\n"
+        const mLines = m.split("\n")
+        for (let i = 0; i < mLines.length; i++) {
+            const ln = mLines[i]
+            if (ln.startsWith("MemTotal:") || ln.startsWith("MemAvailable:")) out += ln + "\n"
+        }
+        const upTok = u.trim().split(/\s+/)[0] || ""
+        if (upTok) out += upTok + "\n"
+        root.parse(out)
+    }
+
     Process {
         id: sampler
         command: root.sampleCmd
@@ -76,9 +108,9 @@ Singleton {
 
     Timer {
         interval: Config.statsIntervalMs
-        running: !ShellState.locked
+        running: root._needSampling
         repeat: true
         triggeredOnStart: true
-        onTriggered: { if (!sampler.running) sampler.running = true }
+        onTriggered: root.sampleFromProc()
     }
 }
