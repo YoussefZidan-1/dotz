@@ -183,6 +183,28 @@ static char *read_file(const char *path) {
 }
 
 static bool write_atomic(const char *path, const char *content) {
+    size_t len = strlen(content);
+    /* Zero-noop guard: skip SSD write + rename + inotify/reload storms when byte-identical */
+    struct stat st;
+    if (stat(path, &st) == 0 && (size_t)st.st_size == len) {
+        FILE *ef = fopen(path, "rb");
+        if (ef) {
+            bool same = true;
+            char chunk[4096];
+            size_t off = 0;
+            while (off < len) {
+                size_t want = len - off < sizeof(chunk) ? len - off : sizeof(chunk);
+                size_t got = fread(chunk, 1, want, ef);
+                if (got != want || memcmp(chunk, content + off, want) != 0) {
+                    same = false;
+                    break;
+                }
+                off += want;
+            }
+            fclose(ef);
+            if (same) return true;
+        }
+    }
     ensure_parent_dir(path);
     char tmpp[MAX_PATH + 32];
     snprintf(tmpp, sizeof(tmpp), "%s.dotz.XXXXXX", path);
@@ -190,7 +212,6 @@ static bool write_atomic(const char *path, const char *content) {
     if (fd < 0) return false;
     FILE *f = fdopen(fd, "wb");
     if (!f) { close(fd); unlink(tmpp); return false; }
-    size_t len = strlen(content);
     bool ok = (fwrite(content, 1, len, f) == len);
     if (fclose(f) != 0) ok = false;
     if (ok) {
