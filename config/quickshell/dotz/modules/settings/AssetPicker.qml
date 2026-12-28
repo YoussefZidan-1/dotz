@@ -1,5 +1,6 @@
 import QtQuick
 import qs.theme
+import qs.components
 
 // Compact, searchable, expandable sub-menu picker for system assets
 // (cursor themes, icon packs, GTK themes) so hundreds of installed items
@@ -80,7 +81,7 @@ Column {
         border.color: picker.expanded ? Theme.gold : (triggerMouse.containsMouse ? Theme.cyan : Theme.gridLine)
         border.width: picker.expanded ? 2 : 1.5
 
-        Behavior on color { ColorAnimation { duration: 100 } }
+        Behavior on color { enabled: !Config.reducedMotion; ColorAnimation { duration: 100 } }
 
         Row {
             anchors.left: parent.left
@@ -218,7 +219,7 @@ Column {
         border.color: Theme.gold
         border.width: picker.expanded ? 1.5 : 0
 
-        Behavior on height { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+        Behavior on height { enabled: !Config.reducedMotion; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
 
         // Search bar
         Rectangle {
@@ -281,6 +282,8 @@ Column {
                 }
             }
         }
+
+        ManiaScrollBar { flick: listView }
 
         // Scrollable virtualized ListView (handles hundreds/thousands of themes effortlessly!)
         ListView {
