@@ -53,6 +53,15 @@ PanelWindow {
         target: SpotlightEngine
         function onDataVersionChanged() { win.rebuild() }
     }
+    Connections {
+        target: Clipboard
+        function onMetaVersionChanged() { if (win.mode === "clipboard") win.rebuild() }
+        function onUnlockVersionChanged() { if (win.mode === "clipboard") win.rebuild() }
+    }
+    Connections {
+        target: Clipboard.model
+        function onCountChanged() { if (win.mode === "clipboard") win.rebuild() }
+    }
 
     MouseArea { anchors.fill: parent; onClicked: ShellState.closePanel() }
 
@@ -140,20 +149,63 @@ PanelWindow {
                     width: ListView.view.width; height: 46; radius: 10
                     color: index === win.selected ? Qt.alpha(Theme.blue, 0.24) : "transparent"
                     border.color: index === win.selected ? Theme.blue : "transparent"; border.width: 1
-                    Column {
+                    Row {
                         anchors.left: parent.left; anchors.leftMargin: 12
                         anchors.right: parent.right; anchors.rightMargin: 12
                         anchors.verticalCenter: parent.verticalCenter
-                        Text {
-                            text: String(modelData.name || modelData.title || modelData.text || "")
-                            color: Theme.uiText; font.family: Theme.bodyFamily; font.pixelSize: 13; font.weight: Font.Medium
-                            elide: Text.ElideRight; width: parent.width
+                        spacing: 10
+
+                        Rectangle {
+                            visible: modelData.kind === "clip" && !(modelData.locked && !modelData.unlocked) && (modelData.isImage || modelData.isUrl || (modelData.clipType === "color" && !!modelData.colorInfo))
+                            width: modelData.isImage ? 38 : 26
+                            height: 26
+                            radius: modelData.isUrl ? 13 : 6
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: (modelData.clipType === "color" && modelData.colorInfo) ? modelData.colorInfo.hex : (modelData.isUrl && modelData.darkIcon ? "#F4F6FA" : Qt.alpha(Theme.tagFill, 0.8))
+                            border.color: Qt.alpha(Theme.outline, 0.5); border.width: 1
+                            clip: true
+
+                            Image {
+                                anchors.fill: parent
+                                anchors.margins: modelData.isUrl ? 3 : 0
+                                visible: modelData.isImage || (modelData.isUrl && modelData.previewPath && modelData.previewPath.length > 0)
+                                source: modelData.isImage
+                                    ? (modelData.thumbPath ? ("file://" + modelData.thumbPath) : "")
+                                    : (modelData.previewPath ? ("file://" + modelData.previewPath) : "")
+                                sourceSize.width: 72; sourceSize.height: 72
+                                fillMode: modelData.isImage ? Image.PreserveAspectCrop : Image.PreserveAspectFit
+                                smooth: true; asynchronous: true; cache: true
+                            }
                         }
-                        Text {
-                            visible: text.length > 0
-                            text: String(modelData.sub || modelData.desc || "")
-                            color: Theme.uiTextSub; font.family: Theme.bodyFamily; font.pixelSize: 10
-                            elide: Text.ElideRight; width: parent.width
+
+                        Column {
+                            width: parent.width - (modelData.kind === "clip" && !(modelData.locked && !modelData.unlocked) && (modelData.isImage || modelData.isUrl || (modelData.clipType === "color" && !!modelData.colorInfo)) ? (modelData.isImage ? 48 : 36) : 0)
+                            anchors.verticalCenter: parent.verticalCenter
+                            Text {
+                                text: {
+                                    if (modelData.kind === "clip") {
+                                        if (modelData.locked && !modelData.unlocked) return "Locked Vault Item"
+                                        if (modelData.isImage) return String(modelData.ocrText || ("Image " + (modelData.imgWidth ? (modelData.imgWidth + "×" + modelData.imgHeight) : "PNG"))).replace(/\s+/g, " ").trim()
+                                        if (modelData.isUrl && modelData.linkTitle) return String(modelData.linkTitle)
+                                        return String(modelData.text || "").replace(/\s+/g, " ").trim()
+                                    }
+                                    return String(modelData.name || modelData.title || modelData.text || "")
+                                }
+                                color: Theme.uiText; font.family: Theme.bodyFamily; font.pixelSize: 13; font.weight: Font.Medium
+                                elide: Text.ElideRight; width: parent.width; textFormat: Text.PlainText
+                            }
+                            Text {
+                                visible: text.length > 0
+                                text: {
+                                    if (modelData.kind === "clip") {
+                                        if (modelData.isImage && modelData.imgWidth) return modelData.stamp + " • " + modelData.imgWidth + "×" + modelData.imgHeight + (modelData.ocrText ? " • OCR" : "")
+                                        return String(modelData.stamp || "") + (modelData.domain ? (" • " + modelData.domain) : "")
+                                    }
+                                    return String(modelData.sub || modelData.desc || "")
+                                }
+                                color: Theme.uiTextSub; font.family: Theme.bodyFamily; font.pixelSize: 10
+                                elide: Text.ElideRight; width: parent.width; textFormat: Text.PlainText
+                            }
                         }
                     }
                     MouseArea {

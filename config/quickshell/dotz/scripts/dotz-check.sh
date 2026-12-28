@@ -71,8 +71,8 @@ PY
 step "Helper script syntax checks"
 if sh -n "$DOTZ_DIR/scripts/check-pam.sh" \
     && sh -n "$DOTZ_DIR/scripts/net-ctl.sh" \
-    && python3 -m py_compile "$DOTZ_DIR/scripts/toggle-autostart.py"; then
-    ok "check-pam.sh, net-ctl.sh, toggle-autostart.py syntax OK"
+    && python3 -m py_compile "$DOTZ_DIR/scripts/toggle-autostart.py" "$DOTZ_DIR/scripts/fetch-link-preview.py" "$DOTZ_DIR/scripts/clip-helper.py"; then
+    ok "check-pam.sh, net-ctl.sh, toggle-autostart.py, fetch-link-preview.py, clip-helper.py syntax OK"
 else
     err "helper script syntax check failed"
 fi
@@ -230,7 +230,28 @@ if (fs.existsSync(wDir)) {
     }
 }
 
-console.log("  ✓ math.js, fuzzy.js, crypto.js, barWidgets.js, chromeContract.js, widgetRegistry.js passed");
+// clipUtils.js
+const cu = loadPragmaLib("clipUtils.js");
+assert.strictEqual(cu.detectType("https://github.com/foo/bar"), "url");
+assert.strictEqual(cu.detectType("#ff5733"), "color");
+assert.strictEqual(cu.detectType("rgb(10, 20, 30)"), "color");
+assert.strictEqual(cu.detectType("user@example.com"), "email");
+assert.strictEqual(cu.detectType('{"a":1,"b":2}'), "json");
+assert.strictEqual(cu.detectType("/home/zidan/file.txt"), "path");
+assert.strictEqual(cu.parseColor("#f0c").hex, "#FF00CC");
+assert.strictEqual(cu.parseColor("#4CD8FF").rgb, "rgb(76, 216, 255)");
+assert.strictEqual(cu.parseColor("hsl(0, 100%, 50%)").hex, "#FF0000");
+assert.strictEqual(cu.parseColor("not-a-color"), null);
+assert.strictEqual(cu.isSensitiveText("sk-proj-abcdefghijklmnopqrstuvwxyz123456"), true);
+assert.strictEqual(cu.isSensitiveText("ghp_1234567890abcdefghijklmnop"), true);
+assert.strictEqual(cu.isSensitiveText("hello world"), false);
+assert.strictEqual(cu.transformText("clean_url", "https://example.com/p?id=42&utm_source=x&fbclid=abc#top"), "https://example.com/p?id=42#top");
+assert.strictEqual(cu.transformText("b64_decode", cu.transformText("b64_encode", "dotz 🚀")), "dotz 🚀");
+assert.strictEqual(cu.transformText("json_mini", '{ "a": 1, "b": [2, 3] }'), '{"a":1,"b":[2,3]}');
+assert.strictEqual(cu.transformText("title", "hello world"), "Hello World");
+assert.strictEqual(cu.formatBytes(1536), "1.5 KB");
+
+console.log("  ✓ math.js, fuzzy.js, crypto.js, barWidgets.js, chromeContract.js, widgetRegistry.js, clipUtils.js passed");
 JS
 else
     echo "  ! node not found — skipping JS unit tests"

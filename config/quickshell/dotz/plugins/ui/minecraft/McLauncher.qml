@@ -153,6 +153,7 @@ PanelWindow {
     Connections {
         target: Clipboard
         function onUnlockVersionChanged() { if (win.isClipMode) win.rebuild() }
+        function onMetaVersionChanged() { if (win.isClipMode) win.rebuild() }
     }
     Connections {
         target: ShellState
@@ -354,34 +355,77 @@ PanelWindow {
                         onClicked: win.activateAt(lRow.index)
                     }
 
-                    Column {
+                    Row {
                         anchors.left: parent.left; anchors.leftMargin: 10
                         anchors.right: rowActions.left; anchors.rightMargin: 8
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 2
-                        Text {
-                            width: parent.width; elide: Text.ElideRight
-                            text: {
-                                if (lRow.modelData.kind === "kaomoji") return lRow.modelData.kaomoji
-                                if (lRow.modelData.kind === "clip") {
-                                    if (lRow.isLocked) return "🔒 [LOCKED VAULT ITEM]"
-                                    return (lRow.modelData.favorite ? "★ " : "") + String(lRow.modelData.text || "").replace(/\s+/g, " ").trim()
-                                }
-                                return String(lRow.modelData.name || "")
+                        spacing: 8
+
+                        // Crisp thumbnail / color swatch / website favicon badge
+                        Rectangle {
+                            visible: lRow.modelData.kind === "clip" && !lRow.isLocked && (lRow.modelData.isImage || lRow.modelData.isUrl || (lRow.modelData.clipType === "color" && !!lRow.modelData.colorInfo))
+                            width: lRow.modelData.isImage ? 34 : 26
+                            height: 26
+                            radius: lRow.modelData.isUrl ? 13 : 3
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: {
+                                if (lRow.modelData.clipType === "color" && lRow.modelData.colorInfo) return lRow.modelData.colorInfo.hex
+                                if (lRow.modelData.isUrl && lRow.modelData.darkIcon) return "#F4F6FA"
+                                return "#1A1A1A"
                             }
-                            color: lRow.modelData.kind === "calc" ? "#80FF20" : (lRow.isLocked ? "#FFFF55" : "#FFFFFF")
-                            style: Text.Raised; styleColor: "#222222"
-                            font.family: Theme.uiMonoFamily
-                            font.pixelSize: lRow.modelData.kind === "calc" ? 24 : (lRow.modelData.kind === "kaomoji" ? 14 : 11)
-                            font.bold: lRow.isSel || lRow.modelData.kind === "calc"
+                            border.color: "#FFFFFF"; border.width: 1
+                            clip: true
+
+                            Image {
+                                anchors.fill: parent
+                                anchors.margins: lRow.modelData.isUrl ? 3 : 0
+                                visible: lRow.modelData.isImage || (lRow.modelData.isUrl && lRow.modelData.previewPath && lRow.modelData.previewPath.length > 0)
+                                source: lRow.modelData.isImage
+                                    ? (lRow.modelData.thumbPath ? ("file://" + lRow.modelData.thumbPath) : "")
+                                    : (lRow.modelData.previewPath ? ("file://" + lRow.modelData.previewPath) : "")
+                                sourceSize.width: 68; sourceSize.height: 68
+                                fillMode: lRow.modelData.isImage ? Image.PreserveAspectCrop : Image.PreserveAspectFit
+                                smooth: true; asynchronous: true; cache: true
+                            }
                         }
-                        Text {
-                            width: parent.width; elide: Text.ElideRight
-                            text: lRow.modelData.kind === "clip"
-                                ? (String(lRow.modelData.stamp || "") + (lRow.modelData.domain ? ("  •  " + lRow.modelData.domain) : ""))
-                                : String(lRow.modelData.sub || "")
-                            color: lRow.isSel ? "#E8E8FF" : "#DCDCDC"
-                            font.family: Theme.uiMonoFamily; font.pixelSize: 9
+
+                        Column {
+                            width: parent.width - (lRow.modelData.kind === "clip" && !lRow.isLocked && (lRow.modelData.isImage || lRow.modelData.isUrl || (lRow.modelData.clipType === "color" && !!lRow.modelData.colorInfo)) ? (lRow.modelData.isImage ? 42 : 34) : 0)
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 2
+                            Text {
+                                width: parent.width; elide: Text.ElideRight
+                                textFormat: Text.PlainText
+                                text: {
+                                    if (lRow.modelData.kind === "kaomoji") return lRow.modelData.kaomoji
+                                    if (lRow.modelData.kind === "clip") {
+                                        if (lRow.isLocked) return "🔒 [LOCKED VAULT ITEM]"
+                                        if (lRow.modelData.isImage) {
+                                            const o = String(lRow.modelData.ocrText || "").replace(/\s+/g, " ").trim()
+                                            return (lRow.modelData.favorite ? "★ " : "") + (o.length > 0 ? o : ("IMAGE " + (lRow.modelData.imgWidth ? (lRow.modelData.imgWidth + "×" + lRow.modelData.imgHeight) : "PNG")))
+                                        }
+                                        if (lRow.modelData.isUrl && lRow.modelData.linkTitle) {
+                                            return (lRow.modelData.favorite ? "★ " : "") + String(lRow.modelData.linkTitle)
+                                        }
+                                        return (lRow.modelData.favorite ? "★ " : "") + String(lRow.modelData.text || "").replace(/\s+/g, " ").trim()
+                                    }
+                                    return String(lRow.modelData.name || "")
+                                }
+                                color: lRow.modelData.kind === "calc" ? "#80FF20" : (lRow.isLocked ? "#FFFF55" : "#FFFFFF")
+                                style: Text.Raised; styleColor: "#222222"
+                                font.family: Theme.uiMonoFamily
+                                font.pixelSize: lRow.modelData.kind === "calc" ? 24 : (lRow.modelData.kind === "kaomoji" ? 14 : 11)
+                                font.bold: lRow.isSel || lRow.modelData.kind === "calc"
+                            }
+                            Text {
+                                width: parent.width; elide: Text.ElideRight
+                                textFormat: Text.PlainText
+                                text: lRow.modelData.kind === "clip"
+                                    ? (String(lRow.modelData.stamp || "") + (lRow.modelData.sensitive ? "  •  SECRET?" : "") + (lRow.modelData.isImage && lRow.modelData.imgWidth ? ("  •  " + lRow.modelData.imgWidth + "×" + lRow.modelData.imgHeight) : (lRow.modelData.domain ? ("  •  " + lRow.modelData.domain) : "")))
+                                    : String(lRow.modelData.sub || "")
+                                color: (lRow.modelData.kind === "clip" && lRow.modelData.sensitive) ? "#FF6666" : (lRow.isSel ? "#E8E8FF" : "#DCDCDC")
+                                font.family: Theme.uiMonoFamily; font.pixelSize: 9
+                            }
                         }
                     }
 
@@ -395,6 +439,7 @@ PanelWindow {
                             onClicked: Clipboard.toggleFavorite(lRow.modelData.id)
                         }
                         McButton {
+                            visible: !lRow.modelData.isImage
                             text: lRow.isLocked ? "🔓" : (lRow.modelData.locked ? "🔑" : "🔒"); minWidth: 24; barHeight: 22; fontSize: 10
                             onClicked: {
                                 if (lRow.modelData.locked) win.openPw(lRow.isLocked ? "unlock" : "removelock", lRow.modelData.id)

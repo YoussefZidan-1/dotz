@@ -5,35 +5,45 @@ import Quickshell.Io
 import qs.services
 import qs.theme
 import "../utils/crypto.js" as Crypto
+import "../utils/clipUtils.js" as ClipUtils
 
-// Persistent all-days clipboard history & password-protected Favorites vault
-// saved to ~/.local/share/dotz/clipboard.json.
-// - Never auto-deletes entries across reboots
-// - Favorited items are pinned forever (exempt from maxEntries safety cap)
-// - Locked items store only a salted SHA-256 hash (zero plaintext password stored)
-// - Automatically re-locks unlocked entries when Spotlight closes
-// - Smart link preview photo fetcher (og:image / twitter:image / favicon)
+// Persistent all-days clipboard history (TEXT + IMAGES + RICH LINKS + COLORS + CODE)
+// & Argon2id/XChaCha20-Poly1305 password-protected Favorites vault.
+// Saved to ~/.local/share/dotz/clipboard.json (images in clipboard-images/, thumbs in cache).
+// - Captures text AND images on Wayland via wl-paste watchers (zero binary strings in QML!)
+// - Strict favicon vs og:image separation via fetch-link-preview.py --json (v4)
+// - Offline OCR indexing via local `tesseract` so screenshots are searchable
+// - Smart content classification (url/image/color/code/json/email/path) + secret detection
+// - Instant text transforms, clean tracking URLs, QR generation, and safe image pruning
 Singleton {
     id: root
 
     property int nextId: 1
     property bool loaded: false
     property string lastText: ""
+    property string _lastImageHash: ""
     property int pendingPreviewId: -1
+    property int pendingOcrId: -1
     property var unlockedIds: ({})    // id -> true (RAM only, wiped on close!)
     property var unlockedTexts: ({})  // id -> decrypted plaintext (RAM only, wiped on close!)
     property var failedPreviewIds: ({})
     property string _entropyPool: ""
     property string _lastSecretCopied: ""
     property int unlockVersion: 0
+    property int metaVersion: 0
 
     readonly property string storeDir: (Quickshell.env("XDG_DATA_HOME") || (Quickshell.env("HOME") + "/.local/share")) + "/dotz"
     readonly property string storePath: storeDir + "/clipboard.json"
+    readonly property string cacheDir: (Quickshell.env("XDG_CACHE_HOME") || (Quickshell.env("HOME") + "/.cache")) + "/dotz"
     readonly property string vaultBin: Qt.resolvedUrl("../scripts/dotz-vault/dotz-vault").toString().replace(/^file:\/\//, "")
     readonly property string previewScript: Qt.resolvedUrl("../scripts/fetch-link-preview.py").toString().replace(/^file:\/\//, "")
+    readonly property string helperScript: Qt.resolvedUrl("../scripts/clip-helper.py").toString().replace(/^file:\/\//, "")
     readonly property int maxEntries: Config.clipboardMaxEntries
     property bool vaultBusy: false
+    property bool ocrBusy: false
     property var _vaultJob: null
+    property var _ocrCb: null
+    property var _qrCb: null
 
     Process {
         id: vaultProc
@@ -118,6 +128,11 @@ Singleton {
         }
     }
 
+    // Safe binary image copy (redirects file directly to wl-copy via positional argv $1)
+    Process {
+        id: copyImgProc
+    }
+
     Timer {
         id: secretClearTimer
         interval: Math.max(5000, Config.clipboardSecretClearMs)
@@ -142,6 +157,7 @@ Singleton {
         }
     }
 
+    // Text clipboard watcher (keeps __DOTZ_CLIP__ token for start-dotz.sh & dotz-diag.sh)
     Process {
         id: watcher
         running: true
@@ -155,9 +171,34 @@ Singleton {
         }
     }
 
+    // Image clipboard watcher (also carries __DOTZ_CLIP__ so orphan cleanup & diag include it)
+    Process {
+        id: imageWatcher
+        running: Config.clipboardSaveImages
+        command: ["wl-paste", "--type", "image", "--watch", "sh", "-c", "printf '__DOTZ_CLIP__IMG__\\n'"]
+        stdout: SplitParser {
+            onRead: (line) => {
+                if (line.indexOf("__DOTZ_CLIP__IMG__") >= 0 && !imgReadProc.running) {
+                    imgReadTimer.restart()
+                }
+            }
+        }
+    }
+
+    // Slight debounce lets multi-target clipboard offers settle (e.g. screenshot tools / browsers)
+    Timer {
+        id: imgReadTimer
+        interval: 90
+        onTriggered: {
+            if (Config.clipboardSaveImages && !imgReadProc.running) {
+                imgReadProc.running = true
+            }
+        }
+    }
+
     Process {
         id: readProc
-        command: ["wl-paste", "--no-newline", "--type", "text/plain"]
+        command: ["wl-paste", "--no-newline", "--type", "text"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const txt = text || ""
@@ -166,19 +207,162 @@ Singleton {
         }
     }
 
+    // Capture raw image bytes straight from wl-paste -> clip-helper.py (zero binary in QML!)
+    Process {
+        id: imgReadProc
+        command: [
+            "sh", "-c",
+            "types=$(wl-paste --list-types 2>/dev/null) || exit 0; " +
+            "mime=''; " +
+            "for m in image/png image/webp image/jpeg image/gif image/bmp image/tiff image/svg+xml; do " +
+            "  printf '%s\\n' \"$types\" | grep -qxF \"$m\" && { mime=\"$m\"; break; }; " +
+            "done; " +
+            "[ -n \"$mime\" ] || exit 0; " +
+            "wl-paste --no-newline --type \"$mime\" 2>/dev/null | python3 \"$1\" save-image \"$mime\"",
+            "sh",
+            root.helperScript
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const raw = (this.text || "").trim()
+                if (!raw) return
+                try {
+                    const info = JSON.parse(raw)
+                    if (info && info.ok && info.imagePath) {
+                        root.recordImage(info)
+                    }
+                } catch (e) {}
+            }
+        }
+    }
+
+    // Local OCR queue (offline tesseract)
+    property var ocrQueue: []
+    Process {
+        id: ocrProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const raw = (this.text || "").trim()
+                const id = root.pendingOcrId
+                const cb = root._ocrCb
+                root.pendingOcrId = -1
+                root._ocrCb = null
+                root.ocrBusy = false
+                let res = null
+                try { res = JSON.parse(raw) } catch (e) { res = null }
+                if (res && res.ok && id >= 0) {
+                    const idx = root.indexOfId(id)
+                    if (idx >= 0) {
+                        clipModel.setProperty(idx, "ocrText", String(res.text || ""))
+                        root.persist()
+                        root.metaVersion++
+                    }
+                }
+                if (cb) cb(res || { ok: false, error: "ocr_failed" })
+                if (root.ocrQueue.length > 0) ocrPumpTimer.restart()
+            }
+        }
+        onExited: {
+            if (root.ocrBusy) {
+                root.ocrBusy = false
+                root.pendingOcrId = -1
+                const cb = root._ocrCb
+                root._ocrCb = null
+                if (cb) cb({ ok: false, error: "ocr_exit" })
+            }
+            if (!ocrProc.running && root.ocrQueue.length > 0) ocrPumpTimer.restart()
+        }
+    }
+
+    Timer {
+        id: ocrPumpTimer
+        interval: 220
+        onTriggered: root.pumpOcrQueue()
+    }
+
+    // QR code generator (text piped via stdin so secrets never appear in argv!)
+    Process {
+        id: qrProc
+        property string pendingInput: ""
+        stdinEnabled: false
+        onStarted: {
+            if (qrProc.pendingInput.length > 0) {
+                qrProc.write(qrProc.pendingInput)
+                qrProc.pendingInput = ""
+            }
+            qrProc.stdinEnabled = false
+        }
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const cb = root._qrCb
+                root._qrCb = null
+                let res = null
+                try { res = JSON.parse((this.text || "").trim()) } catch (e) { res = null }
+                if (cb) cb(res || { ok: false, error: "qr_failed" })
+            }
+        }
+    }
+
+    // Image cache/storage pruning (removes orphaned files when entries are deleted/evicted)
+    Process {
+        id: pruneProc
+        property string pendingInput: ""
+        stdinEnabled: false
+        onStarted: {
+            if (pruneProc.pendingInput.length > 0) {
+                pruneProc.write(pruneProc.pendingInput)
+                pruneProc.pendingInput = ""
+            }
+            pruneProc.stdinEnabled = false
+        }
+    }
+    Timer {
+        id: pruneTimer
+        interval: 1500
+        onTriggered: root._runPrune()
+    }
+
+    // Rich link favicon + metadata (title + og:image card) fetcher
     property var previewQueue: []
     Process {
         id: previewProc
         stdout: StdioCollector {
             onStreamFinished: {
-                const path = (text || "").trim()
+                const raw = (this.text || "").trim()
                 const id = root.pendingPreviewId
                 root.pendingPreviewId = -1
-                if (path.length > 0 && id >= 0) {
+                let info = null
+                try { info = JSON.parse(raw) } catch (e) { info = null }
+                if (info && id >= 0) {
                     const idx = root.indexOfId(id)
                     if (idx >= 0) {
-                        clipModel.setProperty(idx, "previewPath", path)
-                        root.persist()
+                        const iconP = String(info.icon || "")
+                        const ogP = String(info.preview || "")
+                        const titleS = String(info.title || "")
+                        const siteS = String(info.site || "")
+                        const darkIc = !!info.darkIcon
+                        let changed = false
+                        if (iconP.length > 0 && clipModel.get(idx).previewPath !== iconP) {
+                            clipModel.setProperty(idx, "previewPath", iconP); changed = true
+                        }
+                        if (ogP.length > 0 && clipModel.get(idx).linkPreviewPath !== ogP) {
+                            clipModel.setProperty(idx, "linkPreviewPath", ogP); changed = true
+                        }
+                        if (titleS.length > 0 && clipModel.get(idx).linkTitle !== titleS) {
+                            clipModel.setProperty(idx, "linkTitle", titleS); changed = true
+                        }
+                        if (siteS.length > 0 && clipModel.get(idx).linkSite !== siteS) {
+                            clipModel.setProperty(idx, "linkSite", siteS); changed = true
+                        }
+                        if (clipModel.get(idx).darkIcon !== darkIc) {
+                            clipModel.setProperty(idx, "darkIcon", darkIc); changed = true
+                        }
+                        if (changed) {
+                            root.persist()
+                            root.metaVersion++
+                        } else if (!info.ok) {
+                            root.failedPreviewIds[id] = true
+                        }
                     }
                 } else if (id >= 0) {
                     root.failedPreviewIds[id] = true
@@ -199,7 +383,7 @@ Singleton {
 
     Timer {
         id: previewPumpTimer
-        interval: 250
+        interval: 120
         onTriggered: root.pumpPreviewQueue()
     }
 
@@ -208,10 +392,11 @@ Singleton {
         if (!rngProc.running) rngProc.running = true
         if (!root.loaded) root.loadFromDisk()
         if (!readProc.running) readProc.running = true
+        if (Config.clipboardSaveImages && !imgReadProc.running) imgReadTimer.restart()
     }
 
     function isUrl(s) {
-        return /^(?:https?:\/\/|www\.)[^\s]+$/i.test(String(s || "").trim())
+        return ClipUtils.isUrl(s)
     }
 
     function extractDomain(u) {
@@ -226,6 +411,53 @@ Singleton {
         const dk = Qt.formatDate(d, "yyyy-MM-dd")
         const tm = Qt.formatTime(d, "HH:mm")
         return dk === today ? ("TODAY " + tm) : (Qt.formatDate(d, "MMM d").toUpperCase() + " " + tm)
+    }
+
+    function _needsIconUpgrade(prev) {
+        const p = String(prev || "")
+        return p.length === 0 || p.indexOf("-icon-v4.png") < 0
+    }
+
+    function _makeEntry(obj) {
+        return {
+            id: Number(obj.id) || 1,
+            text: String(obj.text || ""),
+            cipherHex: String(obj.cipherHex || ""),
+            cipherNonce: String(obj.cipherNonce || ""),
+            cipherMac: String(obj.cipherMac || ""),
+            kdfRounds: Number(obj.kdfRounds) || 0,
+            vaultVersion: Number(obj.vaultVersion) || 0,
+            vaultOps: Number(obj.vaultOps) || 0,
+            vaultMem: Number(obj.vaultMem) || 0,
+            legacyText: String(obj.legacyText || ""),
+            stamp: String(obj.stamp || ""),
+            timestamp: Number(obj.timestamp) || 0,
+            copyCount: Number(obj.copyCount) || 1,
+            isUrl: !!obj.isUrl,
+            isImage: !!obj.isImage,
+            clipType: String(obj.clipType || (obj.isImage ? "image" : (obj.isUrl ? "url" : "text"))),
+            codeLang: String(obj.codeLang || ""),
+            sensitive: !!obj.sensitive,
+            domain: String(obj.domain || ""),
+            previewPath: String(obj.previewPath || ""),
+            linkPreviewPath: String(obj.linkPreviewPath || ""),
+            linkTitle: String(obj.linkTitle || ""),
+            linkSite: String(obj.linkSite || ""),
+            darkIcon: !!obj.darkIcon,
+            imgHash: String(obj.imgHash || ""),
+            imagePath: String(obj.imagePath || ""),
+            thumbPath: String(obj.thumbPath || ""),
+            imgWidth: Number(obj.imgWidth) || 0,
+            imgHeight: Number(obj.imgHeight) || 0,
+            imgBytes: Number(obj.imgBytes) || 0,
+            imgFormat: String(obj.imgFormat || ""),
+            dominantColor: String(obj.dominantColor || ""),
+            ocrText: String(obj.ocrText || ""),
+            favorite: !!obj.favorite,
+            locked: !!obj.locked,
+            lockSalt: String(obj.lockSalt || ""),
+            lockHash: String(obj.lockHash || "")
+        }
     }
 
     function loadFromDisk() {
@@ -243,36 +475,59 @@ Singleton {
                 const id = Number(it.id) || (i + 1)
                 if (id > maxId) maxId = id
                 const txt = String(it.text || "")
-                const urlFlag = !!it.isUrl || root.isUrl(txt)
+                const imgFlag = !!it.isImage && String(it.imagePath || "").length > 0
+                const urlFlag = !imgFlag && (!!it.isUrl || root.isUrl(txt))
                 const prev = String(it.previewPath || "")
                 const vVer = Number(it.vaultVersion) || 0
                 const locked = !!it.locked && (vVer >= 2 ? String(it.cipherHex || "").length > 0 : String(it.lockHash || "").length > 0)
-                clipModel.append({
+                const cType = imgFlag ? "image" : (locked ? "text" : String(it.clipType || ClipUtils.detectType(txt)))
+                const cLang = (!imgFlag && !locked && (cType === "code" || cType === "json")) ? String(it.codeLang || ClipUtils.codeLanguage(txt)) : ""
+                const sens = (!imgFlag && !locked) ? (!!it.sensitive || ClipUtils.isSensitiveText(txt)) : false
+                clipModel.append(root._makeEntry({
                     id: id,
                     text: locked ? "" : txt,
-                    cipherHex: String(it.cipherHex || ""),
-                    cipherNonce: String(it.cipherNonce || ""),
-                    cipherMac: String(it.cipherMac || ""),
-                    kdfRounds: Number(it.kdfRounds) || 0,
+                    cipherHex: it.cipherHex,
+                    cipherNonce: it.cipherNonce,
+                    cipherMac: it.cipherMac,
+                    kdfRounds: it.kdfRounds,
                     vaultVersion: vVer,
-                    vaultOps: Number(it.vaultOps) || 0,
-                    vaultMem: Number(it.vaultMem) || 0,
+                    vaultOps: it.vaultOps,
+                    vaultMem: it.vaultMem,
                     legacyText: (locked && !it.cipherHex && txt.length > 0) ? txt : "",
-                    stamp: String(it.stamp || ""),
+                    stamp: it.stamp,
+                    timestamp: it.timestamp || 0,
+                    copyCount: it.copyCount || 1,
                     isUrl: urlFlag,
-                    domain: String(it.domain || (urlFlag ? root.extractDomain(txt) : "")),
+                    isImage: imgFlag,
+                    clipType: cType,
+                    codeLang: cLang,
+                    sensitive: sens,
+                    domain: it.domain || (urlFlag ? root.extractDomain(txt) : ""),
                     previewPath: prev,
+                    linkPreviewPath: it.linkPreviewPath || "",
+                    linkTitle: it.linkTitle || "",
+                    linkSite: it.linkSite || "",
+                    darkIcon: !!it.darkIcon,
+                    imgHash: it.imgHash || "",
+                    imagePath: it.imagePath || "",
+                    thumbPath: it.thumbPath || "",
+                    imgWidth: it.imgWidth || 0,
+                    imgHeight: it.imgHeight || 0,
+                    imgBytes: it.imgBytes || 0,
+                    imgFormat: it.imgFormat || "",
+                    dominantColor: it.dominantColor || "",
+                    ocrText: it.ocrText || "",
                     favorite: !!it.favorite,
                     locked: locked,
-                    lockSalt: String(it.lockSalt || ""),
-                    lockHash: String(it.lockHash || "")
-                })
-                if (Config.clipboardLinkPreviews && urlFlag && !locked && (prev.length === 0 || !prev.endsWith("-v3.png")) && root.previewQueue.length < 40) {
+                    lockSalt: it.lockSalt,
+                    lockHash: it.lockHash
+                }))
+                if (Config.clipboardLinkPreviews && urlFlag && !locked && root._needsIconUpgrade(prev) && root.previewQueue.length < 60) {
                     root.previewQueue.push({ id: id, url: txt.trim() })
                 }
             }
             root.nextId = Math.max(Number(data.nextId) || 1, maxId + 1)
-            if (clipModel.count > 0) root.lastText = clipModel.get(0).text
+            if (clipModel.count > 0 && !clipModel.get(0).isImage) root.lastText = clipModel.get(0).text
             root.pumpPreviewQueue()
         } catch (e) {
             console.warn("dotz: could not parse clipboard.json:", e)
@@ -295,9 +550,28 @@ Singleton {
                 vaultOps: locked ? (Number(r.vaultOps) || 0) : 0,
                 vaultMem: locked ? (Number(r.vaultMem) || 0) : 0,
                 stamp: r.stamp,
-                isUrl: r.isUrl,
+                timestamp: Number(r.timestamp) || 0,
+                copyCount: Number(r.copyCount) || 1,
+                isUrl: !!r.isUrl,
+                isImage: !!r.isImage,
+                clipType: String(r.clipType || "text"),
+                codeLang: String(r.codeLang || ""),
+                sensitive: !!r.sensitive,
                 domain: r.domain,
                 previewPath: r.previewPath,
+                linkPreviewPath: String(r.linkPreviewPath || ""),
+                linkTitle: String(r.linkTitle || ""),
+                linkSite: String(r.linkSite || ""),
+                darkIcon: !!r.darkIcon,
+                imgHash: String(r.imgHash || ""),
+                imagePath: String(r.imagePath || ""),
+                thumbPath: String(r.thumbPath || ""),
+                imgWidth: Number(r.imgWidth) || 0,
+                imgHeight: Number(r.imgHeight) || 0,
+                imgBytes: Number(r.imgBytes) || 0,
+                imgFormat: String(r.imgFormat || ""),
+                dominantColor: String(r.dominantColor || ""),
+                ocrText: String(r.ocrText || ""),
                 favorite: !!r.favorite,
                 locked: locked,
                 lockSalt: String(r.lockSalt || ""),
@@ -305,7 +579,7 @@ Singleton {
             })
         }
         try {
-            storeFile.setText(JSON.stringify({ nextId: root.nextId, items: items }, null, 2))
+            storeFile.setText(JSON.stringify({ version: 2, nextId: root.nextId, items: items }, null, 2))
         } catch (e) {
             console.warn("dotz: failed saving clipboard.json:", e)
         }
@@ -354,6 +628,7 @@ Singleton {
         const pw = String(password || "")
         if (idx < 0 || pw.length === 0) { if (cb) cb(false, "ENTER A PASSWORD"); return }
         const r = clipModel.get(idx)
+        if (r.isImage) { if (cb) cb(false, "TEXT ONLY"); return }
         const plain = r.locked ? (root.unlockedTexts[String(id)] || String(r.legacyText || "")) : String(r.text || "")
         root._runVault("encrypt", { password: pw, plaintext: plain }, function(res) {
             if (!res || !res.ok) {
@@ -409,7 +684,6 @@ Singleton {
             })
             return
         }
-        // Legacy v0/v1 entry -> verify with JS fallback, unlock, then auto-upgrade to Argon2id v2!
         const ok = root.unlockForSession(id, password)
         if (!ok) { if (cb) cb(false, "WRONG PASSWORD!"); return }
         const plain = root.unlockedTexts[String(id)] || ""
@@ -475,6 +749,7 @@ Singleton {
         const pw = String(password || "")
         if (idx < 0 || pw.length === 0) return false
         const r = clipModel.get(idx)
+        if (r.isImage) return false
         const plain = r.locked ? (root.unlockedTexts[String(id)] || String(r.legacyText || "")) : String(r.text || "")
         const salt = root.randomSalt()
         const nonce = root.randomSalt()
@@ -491,7 +766,7 @@ Singleton {
         clipModel.setProperty(idx, "cipherNonce", nonce)
         clipModel.setProperty(idx, "cipherMac", enc.macHex)
         clipModel.setProperty(idx, "kdfRounds", 2000)
-        clipModel.setProperty(idx, "favorite", true)   // auto-save locked items in Favorites forever!
+        clipModel.setProperty(idx, "favorite", true)
         clipModel.setProperty(idx, "locked", true)
         clipModel.setProperty(idx, "lockSalt", salt)
         clipModel.setProperty(idx, "lockHash", verifier)
@@ -515,7 +790,6 @@ Singleton {
             const keyHex = Crypto.stretchKey(pw, salt, rounds)
             return { ok: root.sha256("verify:" + keyHex) === String(r.lockHash), keyHex: keyHex, legacy: false }
         }
-        // Legacy single-round SHA-256 verification (auto-migrated on unlock!)
         const ok = root.sha256(salt + ":" + pw) === String(r.lockHash)
         return { ok: ok, keyHex: "", legacy: true }
     }
@@ -539,7 +813,6 @@ Singleton {
             plain = dec
         } else {
             plain = String(r.legacyText || r.text || "")
-            // Transparently upgrade legacy plaintext vault entry to encrypted format when CSPRNG is ready!
             const salt = root.randomSalt()
             const nonce = root.randomSalt()
             if (salt && nonce) {
@@ -607,7 +880,6 @@ Singleton {
         const idx = indexOfId(id)
         if (idx < 0) return
         const r = clipModel.get(idx)
-        // Don't accidentally un-favorite a locked item without removing its lock first
         if (r.locked && r.favorite) return
         clipModel.setProperty(idx, "favorite", !r.favorite)
         root.persist()
@@ -618,7 +890,7 @@ Singleton {
         const job = root.previewQueue.shift()
         if (!job) return
         root.pendingPreviewId = job.id
-        previewProc.command = ["python3", root.previewScript, job.url]
+        previewProc.command = ["python3", root.previewScript, "--json", job.url]
         previewProc.running = true
     }
 
@@ -626,14 +898,138 @@ Singleton {
         if (!Config.clipboardLinkPreviews) return
         const queued = ({})
         for (let q = 0; q < root.previewQueue.length; q++) queued[root.previewQueue[q].id] = true
-        for (let i = 0; i < clipModel.count && root.previewQueue.length < 40; i++) {
+        for (let i = 0; i < clipModel.count && root.previewQueue.length < 60; i++) {
             const r = clipModel.get(i)
             const prev = String(r.previewPath || "")
-            if (r.isUrl && !r.locked && !queued[r.id] && !root.failedPreviewIds[r.id] && (prev.length === 0 || !prev.endsWith("-v3.png"))) {
+            if (r.isUrl && !r.isImage && !r.locked && !queued[r.id] && !root.failedPreviewIds[r.id] && root._needsIconUpgrade(prev)) {
                 root.previewQueue.push({ id: r.id, url: String(r.text || "").trim() })
             }
         }
         root.pumpPreviewQueue()
+    }
+
+    function pumpOcrQueue() {
+        if (ocrProc.running || root.ocrQueue.length === 0) return
+        const job = root.ocrQueue.shift()
+        if (!job) return
+        root.ocrBusy = true
+        root.pendingOcrId = job.id
+        root._ocrCb = job.cb || null
+        ocrProc.command = ["python3", root.helperScript, "ocr", job.path]
+        ocrProc.running = true
+    }
+
+    function runOcr(id, cb) {
+        const idx = indexOfId(id)
+        if (idx < 0) { if (cb) cb({ ok: false, error: "not_found" }); return }
+        const r = clipModel.get(idx)
+        if (!r.isImage || !r.imagePath) { if (cb) cb({ ok: false, error: "not_image" }); return }
+        if (r.ocrText && String(r.ocrText).trim().length > 0) {
+            if (cb) cb({ ok: true, text: String(r.ocrText) })
+            return
+        }
+        root.ocrQueue.unshift({ id: id, path: String(r.imagePath), cb: cb })
+        root.pumpOcrQueue()
+    }
+
+    function generateQr(text, cb) {
+        const s = String(text || "").trim()
+        if (!s || qrProc.running) { if (cb) cb({ ok: false, error: "busy_or_empty" }); return }
+        const outPath = root.cacheDir + "/clipboard-thumbs/qr-" + root.sha256(s).slice(0, 16) + ".png"
+        root._qrCb = cb || null
+        qrProc.pendingInput = s
+        qrProc.stdinEnabled = true
+        qrProc.command = ["python3", root.helperScript, "qr", outPath]
+        qrProc.running = true
+    }
+
+    function _runPrune() {
+        if (pruneProc.running) { pruneTimer.restart(); return }
+        const keep = []
+        for (let i = 0; i < clipModel.count; i++) {
+            const r = clipModel.get(i)
+            if (r.imagePath) keep.push(String(r.imagePath))
+            if (r.thumbPath) keep.push(String(r.thumbPath))
+        }
+        pruneProc.pendingInput = JSON.stringify(keep)
+        pruneProc.stdinEnabled = true
+        pruneProc.command = ["python3", root.helperScript, "prune"]
+        pruneProc.running = true
+    }
+
+    function _evictOverflow() {
+        if (clipModel.count > root.maxEntries) {
+            for (let j = clipModel.count - 1; j >= 0 && clipModel.count > root.maxEntries; j--) {
+                const rr = clipModel.get(j)
+                if (!rr.favorite && !rr.locked) clipModel.remove(j)
+            }
+        }
+        // Keep image disk usage bounded (never evict favorited images)
+        let imgCount = 0
+        for (let i = 0; i < clipModel.count; i++) {
+            if (clipModel.get(i).isImage && !clipModel.get(i).favorite) imgCount++
+        }
+        const imgCap = Math.max(10, Config.clipboardMaxImages)
+        if (imgCount > imgCap) {
+            for (let j = clipModel.count - 1; j >= 0 && imgCount > imgCap; j--) {
+                const rr = clipModel.get(j)
+                if (rr.isImage && !rr.favorite) {
+                    clipModel.remove(j)
+                    imgCount--
+                }
+            }
+            pruneTimer.restart()
+        }
+    }
+
+    function recordImage(info) {
+        const hash = String(info.hash || "")
+        if (!hash) return
+        if (hash === root._lastImageHash) return
+        root._lastImageHash = hash
+
+        let existingFav = false
+        let existingOcr = ""
+        let existingCount = 0
+        for (let i = 0; i < clipModel.count; i++) {
+            const cur = clipModel.get(i)
+            if (cur.isImage && cur.imgHash === hash) {
+                existingFav = !!cur.favorite
+                existingOcr = String(cur.ocrText || "")
+                existingCount = Number(cur.copyCount) || 1
+                clipModel.remove(i)
+                break
+            }
+        }
+
+        const id = root.nextId++
+        const now = new Date()
+        clipModel.insert(0, root._makeEntry({
+            id: id,
+            stamp: root.formatStamp(now),
+            timestamp: now.getTime(),
+            copyCount: existingCount + 1,
+            isImage: true,
+            clipType: "image",
+            imgHash: hash,
+            imagePath: String(info.imagePath || ""),
+            thumbPath: String(info.thumbPath || info.imagePath || ""),
+            imgWidth: Number(info.width) || 0,
+            imgHeight: Number(info.height) || 0,
+            imgBytes: Number(info.bytes) || 0,
+            imgFormat: String(info.format || "PNG"),
+            dominantColor: String(info.dominantColor || ""),
+            ocrText: existingOcr,
+            favorite: existingFav
+        }))
+
+        root._evictOverflow()
+        root.persist()
+
+        if (Config.clipboardAutoOcr && existingOcr.length === 0 && info.imagePath && root.ocrQueue.length < 12) {
+            root.ocrQueue.push({ id: id, path: String(info.imagePath), cb: null })
+            ocrPumpTimer.restart()
+        }
     }
 
     function record(rawText) {
@@ -641,59 +1037,61 @@ Singleton {
         if (txt.trim().length === 0) return
         if (txt === root.lastText) return
         root.lastText = txt
+        root._lastImageHash = ""
 
-        // If already in history, bump it to the top while preserving favorite/lock/preview!
         let existingPreview = ""
+        let existingOg = ""
+        let existingTitle = ""
+        let existingSite = ""
+        let existingDark = false
         let existingFav = false
-        let existingLocked = false
-        let existingSalt = ""
-        let existingHash = ""
+        let existingCount = 0
         for (let i = 0; i < clipModel.count; i++) {
             const cur = clipModel.get(i)
-            if (cur.text === txt) {
+            if (!cur.isImage && !cur.locked && cur.text === txt) {
                 existingPreview = cur.previewPath
+                existingOg = cur.linkPreviewPath
+                existingTitle = cur.linkTitle
+                existingSite = cur.linkSite
+                existingDark = !!cur.darkIcon
                 existingFav = !!cur.favorite
-                existingLocked = !!cur.locked
-                existingSalt = String(cur.lockSalt || "")
-                existingHash = String(cur.lockHash || "")
+                existingCount = Number(cur.copyCount) || 1
                 clipModel.remove(i)
                 break
             }
         }
 
         const id = root.nextId++
+        const now = new Date()
         const urlFlag = root.isUrl(txt)
         const dom = urlFlag ? root.extractDomain(txt) : ""
-        clipModel.insert(0, {
+        const cType = ClipUtils.detectType(txt)
+        const cLang = (cType === "code" || cType === "json") ? ClipUtils.codeLanguage(txt) : ""
+        const sens = ClipUtils.isSensitiveText(txt)
+
+        clipModel.insert(0, root._makeEntry({
             id: id,
-            text: existingLocked ? "" : txt,
-            cipherHex: "",
-            cipherNonce: "",
-            cipherMac: "",
-            kdfRounds: 0,
-            vaultVersion: 0,
-            vaultOps: 0,
-            vaultMem: 0,
-            legacyText: "",
-            stamp: root.formatStamp(new Date()),
+            text: txt,
+            stamp: root.formatStamp(now),
+            timestamp: now.getTime(),
+            copyCount: existingCount + 1,
             isUrl: urlFlag,
+            isImage: false,
+            clipType: cType,
+            codeLang: cLang,
+            sensitive: sens,
             domain: dom,
             previewPath: existingPreview,
-            favorite: existingFav,
-            locked: existingLocked,
-            lockSalt: existingSalt,
-            lockHash: existingHash
-        })
+            linkPreviewPath: existingOg,
+            linkTitle: existingTitle,
+            linkSite: existingSite,
+            darkIcon: existingDark,
+            favorite: existingFav
+        }))
 
-        // Never evict favorited or locked items!
-        if (clipModel.count > root.maxEntries) {
-            for (let j = clipModel.count - 1; j >= 0 && clipModel.count > root.maxEntries; j--) {
-                const rr = clipModel.get(j)
-                if (!rr.favorite && !rr.locked) clipModel.remove(j)
-            }
-        }
+        root._evictOverflow()
 
-        if (urlFlag && !existingLocked && existingPreview.length === 0) {
+        if (Config.clipboardLinkPreviews && urlFlag && root._needsIconUpgrade(existingPreview)) {
             root.previewQueue.push({ id: id, url: txt.trim() })
             root.pumpPreviewQueue()
         }
@@ -704,6 +1102,7 @@ Singleton {
         const s = String(txt || "")
         if (s.length === 0) return
         root.lastText = s
+        root._lastImageHash = ""
         if (copyProc.running) copyProc.running = false
         copyProc.pendingText = s
         copyProc.stdinEnabled = true
@@ -719,28 +1118,100 @@ Singleton {
         }
     }
 
+    function copyImage(id) {
+        const idx = indexOfId(id)
+        if (idx < 0) return false
+        const r = clipModel.get(idx)
+        if (!r.isImage || !r.imagePath) return false
+        root._lastImageHash = String(r.imgHash || "")
+        root.lastText = ""
+        secretClearTimer.stop()
+        root._lastSecretCopied = ""
+        if (copyImgProc.running) copyImgProc.running = false
+        copyImgProc.command = ["sh", "-c", "wl-copy --type image/png < \"$1\"", "sh", String(r.imagePath)]
+        copyImgProc.running = true
+        Notifs.pushTest("COPIED", "IMAGE", (r.imgWidth && r.imgHeight ? (r.imgWidth + "×" + r.imgHeight + " ") : "") + "PNG copied to clipboard", 1)
+        return true
+    }
+
+    function copyTransformed(raw, kind, label) {
+        const out = ClipUtils.transformText(kind, raw)
+        if (out === null) {
+            Notifs.pushTest("CLIPBOARD", "TRANSFORM FAILED", "Could not apply " + String(label || kind), 1)
+            return false
+        }
+        root.copyText(out, label || String(kind).toUpperCase(), false)
+        return true
+    }
+
+    function openUrl(raw) {
+        const s = String(raw || "").trim()
+        if (!root.isUrl(s)) return
+        const norm = s.toLowerCase().startsWith("www.") ? ("https://" + s) : s
+        Quickshell.execDetached(["xdg-open", norm])
+    }
+
+    function openFile(path) {
+        const p = String(path || "").trim()
+        if (!p) return
+        Quickshell.execDetached(["xdg-open", p])
+    }
+
+    function saveImageToPictures(id) {
+        const idx = indexOfId(id)
+        if (idx < 0) return
+        const r = clipModel.get(idx)
+        if (!r.isImage || !r.imagePath) return
+        const home = Quickshell.env("HOME") || ""
+        const outDir = home + "/Pictures/Clipboard"
+        const fname = "clip-" + Qt.formatDateTime(new Date(), "yyyyMMdd-HHmmss") + ".png"
+        Quickshell.execDetached(["sh", "-c", "mkdir -p \"$1\" && cp -n \"$2\" \"$1/$3\"", "sh", outDir, String(r.imagePath), fname])
+        Notifs.pushTest("SAVED", "IMAGE SAVED", "Pictures/Clipboard/" + fname, 1)
+    }
+
     function removeEntry(id) {
         const idx = indexOfId(id)
         if (idx < 0) return
         const r = clipModel.get(idx)
-        // Require unlocking before deleting locked vault items
         if (r.locked && !root.isUnlocked(id)) return
-        if (idx === 0) root.lastText = ""
+        const wasImg = !!r.isImage
+        if (idx === 0) {
+            root.lastText = ""
+            root._lastImageHash = ""
+        }
         clipModel.remove(idx)
         const nextMap = Object.assign({}, root.unlockedIds)
         delete nextMap[String(id)]
         root.unlockedIds = nextMap
         root.unlockVersion++
         root.persist()
+        if (wasImg) pruneTimer.restart()
     }
 
     function clearAll() {
-        // Preserve favorites & locked vault entries when clearing general clipboard history!
+        let removedImg = false
         for (let i = clipModel.count - 1; i >= 0; i--) {
             const r = clipModel.get(i)
-            if (!r.favorite && !r.locked) clipModel.remove(i)
+            if (!r.favorite && !r.locked) {
+                if (r.isImage) removedImg = true
+                clipModel.remove(i)
+            }
         }
-        root.lastText = clipModel.count > 0 ? clipModel.get(0).text : ""
+        root.lastText = (clipModel.count > 0 && !clipModel.get(0).isImage) ? clipModel.get(0).text : ""
+        root._lastImageHash = (clipModel.count > 0 && clipModel.get(0).isImage) ? clipModel.get(0).imgHash : ""
         root.persist()
+        if (removedImg) pruneTimer.restart()
+    }
+
+    function imageCount() {
+        let c = 0
+        for (let i = 0; i < clipModel.count; i++) if (clipModel.get(i).isImage) c++
+        return c
+    }
+
+    function linkCount() {
+        let c = 0
+        for (let i = 0; i < clipModel.count; i++) if (clipModel.get(i).isUrl) c++
+        return c
     }
 }

@@ -64,6 +64,30 @@ Item {
                 }
                 Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
                 SettingRow {
+                    title: "Save Copied Images"
+                    desc: "Store screenshots & copied images in history with thumbnails."
+                    TogglePill { checked: Config.clipboardSaveImages; onToggled: tabRoot.host.setCfg("clipboard.saveImages", !Config.clipboardSaveImages) }
+                }
+                Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
+                SettingRow {
+                    title: "Max Saved Images"
+                    desc: "Maximum non-favorite images retained on disk."
+                    Stepper { value: Config.clipboardMaxImages; step: 10; minVal: 20; maxVal: 500; onStepped: (v) => tabRoot.host.setCfg("clipboard.maxImages", Math.round(v)) }
+                }
+                Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
+                SettingRow {
+                    title: "Auto OCR on Images"
+                    desc: "Index text inside copied screenshots locally via tesseract."
+                    TogglePill { checked: Config.clipboardAutoOcr; onToggled: tabRoot.host.setCfg("clipboard.autoOcr", !Config.clipboardAutoOcr) }
+                }
+                Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
+                SettingRow {
+                    title: "Clipboard Preview Pane"
+                    desc: "Show live image, link card, color swatch, OCR, QR & transforms."
+                    TogglePill { checked: Config.clipboardPreviewPane; onToggled: tabRoot.host.setCfg("clipboard.previewPane", !Config.clipboardPreviewPane) }
+                }
+                Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
+                SettingRow {
                     title: "Clear General Clipboard"
                     desc: "Removes history while keeping Favorites & locked vault items."
                     ManiaButton {

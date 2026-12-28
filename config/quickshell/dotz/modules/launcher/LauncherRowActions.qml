@@ -61,7 +61,7 @@ Row {
     }
 
     Rectangle {
-        visible: root.isClip
+        visible: root.isClip && !root.rowData.isImage
         width: 28; height: 28; radius: 5
         color: lockM.containsMouse ? Theme.cyan : (root.rowData.locked ? (root.rowData.unlocked ? Theme.green : Theme.red) : Theme.tagFill)
         border.color: Theme.ink; border.width: 1.5

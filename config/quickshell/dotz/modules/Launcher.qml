@@ -7,7 +7,7 @@ import qs.theme
 import qs.components
 import qs.services
 import "launcher"
-import "launcher"
+import "../utils/clipUtils.js" as ClipUtils
 
 // Sonic Mania SMART SPOTLIGHT Skin Renderer powered by unified `SpotlightEngine`.
 // Shares 100% of data, fuzzy matching, lazy Emoji/Kaomoji loading, Vault, Calc,
@@ -48,14 +48,31 @@ Item {
 
     readonly property bool showResults: win.query.trim().length > 0 || win.browseAll
     readonly property bool isClipMode: mode === "clipboard" || mode === "fav"
+    property string clipFilter: "all"
+    readonly property bool showPreviewPane: isClipMode && Config.clipboardPreviewPane && win.width >= 880 && win.results.length > 0
     readonly property real rowH: isClipMode ? 68 : 60
-    readonly property int maxVisibleRows: Math.max(Config.spotlightMinVisibleRows, Math.min(Config.spotlightMaxVisibleRows, Math.floor((win.height - 300) / (rowH + 10))))
-    readonly property real barW: Math.min(Config.spotlightMaxWidth, Math.max(Config.spotlightMinWidth, win.width - 40))
+    readonly property int maxVisibleRows: Math.max(Config.spotlightMinVisibleRows, Math.min(Config.spotlightMaxVisibleRows, Math.floor((win.height - 320) / (rowH + 10))))
+    readonly property real baseBarW: Math.min(Config.spotlightMaxWidth, Math.max(Config.spotlightMinWidth, win.width - 40))
+    readonly property real barW: showPreviewPane ? Math.min(Math.max(baseBarW + 270, 960), win.width - 44) : baseBarW
+    readonly property real previewPaneW: showPreviewPane ? Math.min(310, Math.max(250, Math.round(barW * 0.34))) : 0
     readonly property real targetListH: showResults
         ? (results.length > 0
-            ? Math.min(maxVisibleRows, results.length) * rowH + (Math.min(maxVisibleRows, results.length) - 1) * 10 + 36
+            ? Math.max(showPreviewPane ? 344 : 0, Math.min(maxVisibleRows, results.length) * rowH + (Math.min(maxVisibleRows, results.length) - 1) * 10 + 36)
             : 112)
         : 0
+
+    function domainLetter(dom) {
+        const s = String(dom || "?").replace(/^www\./i, "").trim()
+        return s.length > 0 ? s[0].toUpperCase() : "?"
+    }
+
+    function domainColor(dom) {
+        const s = String(dom || "dotz")
+        let h = 0
+        for (let i = 0; i < s.length; i++) h = ((h * 31) + s.charCodeAt(i)) | 0
+        const palette = ["#4CD8FF", "#FF5E5E", "#57F287", "#FEE75C", "#EB459E", "#5865F2", "#FFA500", "#00D4AA"]
+        return palette[Math.abs(h) % palette.length]
+    }
 
     readonly property string headerLabel: SpotlightEngine.headerFor(win.mode)
 
@@ -140,12 +157,24 @@ Item {
     Connections {
         target: Clipboard
         function onUnlockVersionChanged() { if (win.isClipMode) win.quietRebuild() }
+        function onMetaVersionChanged() { if (win.isClipMode) win.quietRebuild() }
     }
 
     function rebuild() {
         const res = SpotlightEngine.query(win.query)
         win.mode = res.mode
-        win.results = res.results
+        if (res.mode === "clipboard" && win.clipFilter !== "all") {
+            const q = String(win.query || "").trim()
+            const ql = q.toLowerCase()
+            let term = ""
+            if (ql.startsWith("v:")) term = q.slice(2).trim()
+            else if (ql.startsWith("clip")) term = q.slice(4).trim()
+            else if (ql.startsWith("paste")) term = q.slice(5).trim()
+            else if (ql.startsWith("cb")) term = q.slice(2).trim()
+            win.results = SpotlightEngine.queryClipboard(term, win.clipFilter)
+        } else {
+            win.results = res.results
+        }
         if (win.selected >= win.results.length) win.selected = 0
     }
 
@@ -155,6 +184,7 @@ Item {
 
     function setQuickMode(prefix) {
         win.pwModalOpen = false
+        win.clipFilter = "all"
         input.text = prefix
         input.cursorPosition = prefix.length
         win.browseAll = true
@@ -191,6 +221,7 @@ Item {
         input.cursorPosition = pref.length
         win.query = pref
         win.browseAll = pref.length > 0
+        win.clipFilter = "all"
         win.selected = 0
         win.entered = false
         Qt.callLater(() => { if (win.shown) win.entered = true })
@@ -212,6 +243,7 @@ Item {
                 input.cursorPosition = p.length
                 win.query = p
                 win.browseAll = true
+                win.clipFilter = "all"
                 win.selected = 0
                 win.rebuild()
                 if (p.indexOf("clip") === 0 || p.indexOf("fav") === 0) {
@@ -295,7 +327,7 @@ Item {
                 id: bodyRect
                 y: 28
                 width: spot.width
-                height: 108 + (win.pwModalOpen ? 64 : 0) + resultsSlot.height
+                height: 108 + (win.pwModalOpen ? 64 : 0) + (win.isClipMode && !win.pwModalOpen ? 30 : 0) + resultsSlot.height
                 color: Theme.canvas
                 border.color: Theme.ink
                 border.width: 4
@@ -471,11 +503,64 @@ Item {
                     onBrowseAllRequested: { win.browseAll = true; input.forceActiveFocus() }
                 }
 
+                // Inline Clipboard type filter strip (ALL / IMG / LINKS / CODE / COLORS / FAVS)
+                Row {
+                    id: clipFilterStrip
+                    visible: win.isClipMode && !win.pwModalOpen
+                    x: 18
+                    y: 84
+                    spacing: 6
+
+                    Repeater {
+                        model: [
+                            { id: "all",   lbl: "ALL" },
+                            { id: "img",   lbl: "IMG" },
+                            { id: "link",  lbl: "LINKS" },
+                            { id: "code",  lbl: "CODE" },
+                            { id: "color", lbl: "COLORS" },
+                            { id: "fav",   lbl: "★ FAVS" }
+                        ]
+                        Slant {
+                            required property var modelData
+                            readonly property bool active: win.clipFilter === modelData.id
+                            width: fLbl.implicitWidth + 18
+                            height: 22
+                            slant: 6
+                            fill: active ? Theme.crimson : (fm.containsMouse ? Theme.blue : Theme.ink)
+                            borderColor: active ? Theme.gold : (fm.containsMouse ? Theme.gold : Theme.ink)
+                            borderWidth: 1.5
+                            shadowVisible: false
+
+                            Text {
+                                id: fLbl
+                                anchors.centerIn: parent
+                                text: modelData.lbl
+                                color: active || fm.containsMouse ? Theme.gold : Theme.white
+                                font.family: Theme.monoFamily
+                                font.pixelSize: 10
+                                font.bold: true
+                            }
+                            MouseArea {
+                                id: fm
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    win.clipFilter = modelData.id
+                                    win.selected = 0
+                                    win.quietRebuild()
+                                    input.forceActiveFocus()
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // ---------------- EXPANDING RESULTS DRAWER ----------------
                 Item {
                     id: resultsSlot
                     x: 16
-                    y: win.pwModalOpen ? 152 : 90
+                    y: win.pwModalOpen ? 152 : (win.isClipMode ? 116 : 90)
                     width: parent.width - 32
                     height: win.targetListH
                     clip: true
@@ -500,11 +585,31 @@ Item {
                         visible: win.showResults
                     }
 
+                    // Live right-hand preview pane (Images, Link og:image, Colors, Code Transforms, QR, OCR)
+                    ClipboardPreviewPane {
+                        id: previewPane
+                        visible: win.showPreviewPane
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.topMargin: 12
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 8
+                        width: win.previewPaneW
+                        item: (win.showPreviewPane && win.selected >= 0 && win.selected < win.results.length)
+                            ? win.results[win.selected]
+                            : null
+                        onRequestPwModal: (kind, targetId) => win.openPwModal(kind, targetId)
+                    }
+
                     ManiaScrollBar { flick: list }
 
                     ListView {
                         id: list
-                        anchors.fill: parent
+                        anchors.left: parent.left
+                        anchors.right: win.showPreviewPane ? previewPane.left : parent.right
+                        anchors.rightMargin: win.showPreviewPane ? 10 : 0
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
                         anchors.topMargin: 10
                         anchors.bottomMargin: 10
                         visible: resultsSlot.height > 2 || win.showResults
@@ -607,13 +712,16 @@ Item {
 
                                 Behavior on x { SpringAnimation { spring: 6.0; damping: 0.36 } }
 
-                                // ---- LEFT ICON / EMOJI / LINK PREVIEW / LOCK ----
+                                // ---- LEFT ICON / EMOJI / IMAGE THUMB / COLOR SWATCH / FAVICON / LOCK ----
                                 Item {
                                     id: leadSlot
                                     anchors.left: parent.left
                                     anchors.verticalCenter: parent.verticalCenter
-                                    width: (rowItem.isClip && rowItem.modelData.isUrl && !rowItem.isLockedMasked) ? Config.spotlightLinkBadgeSize : 32
-                                    height: (rowItem.isClip && rowItem.modelData.isUrl && !rowItem.isLockedMasked) ? Config.spotlightLinkBadgeSize : 30
+                                    readonly property bool isImgRow: rowItem.isClip && !!rowItem.modelData.isImage
+                                    readonly property bool isColorRow: rowItem.isClip && rowItem.modelData.clipType === "color" && !!rowItem.modelData.colorInfo && !rowItem.isLockedMasked
+                                    readonly property bool isUrlRow: rowItem.isClip && rowItem.modelData.isUrl && !rowItem.isLockedMasked
+                                    width: isImgRow ? 42 : (isUrlRow ? Math.max(28, Config.spotlightLinkBadgeSize) : (isColorRow ? 30 : 32))
+                                    height: isImgRow ? 36 : (isUrlRow ? Math.max(28, Config.spotlightLinkBadgeSize) : 30)
 
                                     IconImage {
                                         visible: rowItem.modelData.kind === "app"
@@ -648,25 +756,64 @@ Item {
                                         accentColor: Theme.crimson
                                     }
 
-                                    // Crisp small circular link preview badge (hidden when locked!)
+                                    // Real copied image thumbnail!
                                     ClippingRectangle {
-                                        visible: rowItem.isClip && rowItem.modelData.isUrl && !rowItem.isLockedMasked
+                                        visible: leadSlot.isImgRow
                                         anchors.fill: parent
-                                        radius: Math.round(Config.spotlightLinkBadgeSize / 2)
-                                        color: Theme.tagFill
-                                        border.color: rowItem.elevated ? Theme.gold : Theme.cyan
-                                        border.width: 1
+                                        radius: 5
+                                        color: "#0F111A"
+                                        border.color: rowItem.elevated ? Theme.gold : Theme.green
+                                        border.width: 2
                                         contentInsideBorder: true
+
+                                        Image {
+                                            anchors.fill: parent
+                                            source: (leadSlot.isImgRow && rowItem.modelData.thumbPath)
+                                                ? ("file://" + rowItem.modelData.thumbPath)
+                                                : ""
+                                            sourceSize.width: 96
+                                            sourceSize.height: 96
+                                            fillMode: Image.PreserveAspectCrop
+                                            smooth: true
+                                            mipmap: true
+                                            asynchronous: true
+                                            cache: true
+                                        }
+                                    }
+
+                                    // Live color swatch chip!
+                                    Rectangle {
+                                        visible: leadSlot.isColorRow
+                                        anchors.centerIn: parent
+                                        width: 28
+                                        height: 28
+                                        radius: 6
+                                        color: leadSlot.isColorRow ? rowItem.modelData.colorInfo.hex : "transparent"
+                                        border.color: Theme.white
+                                        border.width: 2
+                                    }
+
+                                    // Crisp website FAVICON badge (auto light backing for dark transparent logos!)
+                                    Rectangle {
+                                        visible: leadSlot.isUrlRow
+                                        anchors.fill: parent
+                                        radius: Math.round(height / 2)
+                                        color: (leadSlot.isUrlRow && rowItem.modelData.darkIcon)
+                                            ? "#F4F6FA"
+                                            : (linkThumb.visible ? "#1E2233" : win.domainColor(rowItem.modelData.domain))
+                                        border.color: rowItem.elevated ? Theme.gold : Theme.cyan
+                                        border.width: 2
 
                                         Image {
                                             id: linkThumb
                                             anchors.fill: parent
-                                            source: (rowItem.isClip && !rowItem.isLockedMasked && rowItem.modelData.previewPath && rowItem.modelData.previewPath.length > 0)
+                                            anchors.margins: 4
+                                            source: (leadSlot.isUrlRow && rowItem.modelData.previewPath && rowItem.modelData.previewPath.length > 0)
                                                 ? ("file://" + rowItem.modelData.previewPath)
                                                 : ""
                                             sourceSize.width: Config.spotlightLinkDecodeSize
                                             sourceSize.height: Config.spotlightLinkDecodeSize
-                                            fillMode: Image.PreserveAspectCrop
+                                            fillMode: Image.PreserveAspectFit
                                             smooth: true
                                             mipmap: true
                                             asynchronous: true
@@ -674,24 +821,25 @@ Item {
                                             visible: status === Image.Ready
                                         }
 
-                                        PixelIcon {
+                                        Text {
                                             visible: !linkThumb.visible
                                             anchors.centerIn: parent
-                                            kind: "star"
-                                            size: 14
-                                            color: Theme.cyan
-                                            accentColor: Theme.blue
+                                            text: win.domainLetter(rowItem.modelData.domain)
+                                            color: Theme.ink
+                                            font.family: Theme.displayFamily
+                                            font.pixelSize: 13
+                                            font.bold: true
                                         }
                                     }
 
-                                    // Unlocked plain text clipboard icon
+                                    // Unlocked plain text / code clipboard icon
                                     PixelIcon {
-                                        visible: rowItem.isClip && !rowItem.modelData.isUrl && !rowItem.isLockedMasked
+                                        visible: rowItem.isClip && !leadSlot.isUrlRow && !leadSlot.isImgRow && !leadSlot.isColorRow && !rowItem.isLockedMasked
                                         anchors.centerIn: parent
                                         kind: rowItem.modelData.favorite ? "star" : "note"
                                         size: 22
-                                        color: Theme.gold
-                                        accentColor: Theme.goldDeep
+                                        color: rowItem.modelData.sensitive ? Theme.red : (rowItem.modelData.clipType === "code" || rowItem.modelData.clipType === "json" ? Theme.cyan : Theme.gold)
+                                        accentColor: rowItem.modelData.sensitive ? Theme.crimson : (rowItem.modelData.clipType === "code" || rowItem.modelData.clipType === "json" ? Theme.blue : Theme.goldDeep)
                                     }
                                 }
 
@@ -706,13 +854,33 @@ Item {
                                     anchors.bottomMargin: 4
                                     text: {
                                         if (rowItem.isLockedMasked) return rowItem.modelData.stamp + "  •  PASSWORD PROTECTED (CLICK LOCK OR ENTER)"
-                                        if (rowItem.isClip) return rowItem.modelData.stamp + (rowItem.modelData.favorite ? "  •  FAVORITE" : "") + (rowItem.modelData.isUrl ? ("  •  " + rowItem.modelData.text) : "")
+                                        if (rowItem.isClip) {
+                                            const base = (rowItem.modelData.timestamp > 0 ? ClipUtils.relativeTime(rowItem.modelData.timestamp, Date.now()) : rowItem.modelData.stamp)
+                                                + (rowItem.modelData.favorite ? "  •  FAV" : "")
+                                                + (rowItem.modelData.sensitive ? "  •  SECRET?" : "")
+                                            if (rowItem.modelData.isImage) {
+                                                const dims = (rowItem.modelData.imgWidth && rowItem.modelData.imgHeight) ? (rowItem.modelData.imgWidth + "×" + rowItem.modelData.imgHeight) : ""
+                                                const sz = ClipUtils.formatBytes(rowItem.modelData.imgBytes)
+                                                const ocrTag = (rowItem.modelData.ocrText && String(rowItem.modelData.ocrText).trim().length > 0) ? "  •  OCR" : ""
+                                                return base + "  •  " + (dims ? (dims + "  •  ") : "") + sz + ocrTag
+                                            }
+                                            if (rowItem.modelData.clipType === "color" && rowItem.modelData.colorInfo) {
+                                                return base + "  •  " + rowItem.modelData.colorInfo.rgb + "  •  " + rowItem.modelData.colorInfo.hsl
+                                            }
+                                            if (rowItem.modelData.isUrl) {
+                                                return base + "  •  " + (rowItem.modelData.linkTitle ? (rowItem.modelData.domain + " — " + rowItem.modelData.text) : rowItem.modelData.text)
+                                            }
+                                            if (rowItem.modelData.codeLang) {
+                                                return base + "  •  " + rowItem.modelData.codeLang
+                                            }
+                                            return base
+                                        }
                                         return String(rowItem.modelData.sub || "")
                                     }
                                     elide: Text.ElideRight
                                     font.family: Theme.bodyFamily
                                     font.pixelSize: 11
-                                    color: rowItem.isLockedMasked ? Theme.red : (rowItem.elevated ? Theme.gold : Theme.muted)
+                                    color: (rowItem.isLockedMasked || (rowItem.isClip && rowItem.modelData.sensitive)) ? Theme.red : (rowItem.elevated ? Theme.gold : Theme.muted)
                                     opacity: rowItem.elevated ? 0.96 : 0.78
                                     textFormat: Text.PlainText
                                 }
@@ -731,10 +899,24 @@ Item {
                                     transformOrigin: Item.BottomLeft
                                     text: {
                                         if (rowItem.isLockedMasked) return "••••••••••"
-                                        if (rowItem.isClip) return rowItem.modelData.isUrl ? (rowItem.modelData.domain || "LINK").toUpperCase() : String(rowItem.modelData.text).replace(/\s+/g, " ")
+                                        if (rowItem.isClip) {
+                                            if (rowItem.modelData.isImage) {
+                                                const o = String(rowItem.modelData.ocrText || "").replace(/\s+/g, " ").trim()
+                                                return o.length > 0 ? o : ("IMAGE  " + (rowItem.modelData.imgFormat || "PNG"))
+                                            }
+                                            if (rowItem.modelData.isUrl) {
+                                                return rowItem.modelData.linkTitle
+                                                    ? String(rowItem.modelData.linkTitle)
+                                                    : String(rowItem.modelData.domain || "LINK").toUpperCase()
+                                            }
+                                            if (rowItem.modelData.clipType === "color" && rowItem.modelData.colorInfo) {
+                                                return rowItem.modelData.colorInfo.hex
+                                            }
+                                            return String(rowItem.modelData.text).replace(/\s+/g, " ")
+                                        }
                                         return String(rowItem.modelData.name || "")
                                     }
-                                    uppercase: (!rowItem.isClip || rowItem.modelData.isUrl) && rowItem.modelData.kind !== "kaomoji"
+                                    uppercase: (!rowItem.isClip || (rowItem.modelData.isUrl && !rowItem.modelData.linkTitle)) && rowItem.modelData.kind !== "kaomoji"
                                     elide: Text.ElideRight
                                     color: rowItem.isLockedMasked ? Theme.gold : (rowItem.modelData.kind === "calc" ? Theme.gold : (rowItem.elevated ? Theme.gold : Theme.white))
                                     bottomColor: (rowItem.elevated || rowItem.modelData.kind === "calc") ? Theme.goldDeep : "transparent"

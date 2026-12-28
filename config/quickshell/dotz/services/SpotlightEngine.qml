@@ -5,6 +5,7 @@ import Quickshell.Io
 import qs.theme
 import "../utils/math.js" as MathUtil
 import "../utils/fuzzy.js" as Fuzzy
+import "../utils/clipUtils.js" as ClipUtils
 
 // Unified Smart Spotlight Engine — SINGLE source of truth for EVERY UI skin!
 // Powers Sonic Mania, Minecraft Classic, and every future drop-in UI plugin
@@ -157,21 +158,95 @@ Singleton {
 
     function buildClipRow(r) {
         const unlocked = !r.locked || Clipboard.isUnlocked(r.id)
+        const isImg = !!r.isImage
         const txt = r.locked
             ? (unlocked ? (Clipboard.unlockedText(r.id) || String(r.text || "")) : "")
             : String(r.text || "")
+        const cType = isImg ? "image" : (r.locked && !unlocked ? "text" : String(r.clipType || ClipUtils.detectType(txt)))
+        const colorInfo = (!isImg && unlocked && cType === "color") ? ClipUtils.parseColor(txt) : null
         return {
             kind: "clip",
             id: r.id,
             text: txt,
             stamp: r.stamp,
-            isUrl: r.isUrl,
-            domain: unlocked ? r.domain : "LOCKED",
-            previewPath: unlocked ? r.previewPath : "",
+            timestamp: Number(r.timestamp) || 0,
+            copyCount: Number(r.copyCount) || 1,
+            isUrl: !!r.isUrl && !isImg,
+            isImage: isImg,
+            clipType: cType,
+            codeLang: unlocked ? String(r.codeLang || "") : "",
+            sensitive: unlocked ? !!r.sensitive : false,
+            domain: unlocked ? (isImg ? (r.imgFormat || "IMAGE") : String(r.domain || "")) : "LOCKED",
+            previewPath: unlocked ? String(r.previewPath || "") : "",
+            linkPreviewPath: unlocked ? String(r.linkPreviewPath || "") : "",
+            linkTitle: unlocked ? String(r.linkTitle || "") : "",
+            linkSite: unlocked ? String(r.linkSite || "") : "",
+            darkIcon: unlocked ? !!r.darkIcon : false,
+            imgHash: String(r.imgHash || ""),
+            imagePath: isImg ? String(r.imagePath || "") : "",
+            thumbPath: isImg ? String(r.thumbPath || r.imagePath || "") : "",
+            imgWidth: Number(r.imgWidth) || 0,
+            imgHeight: Number(r.imgHeight) || 0,
+            imgBytes: Number(r.imgBytes) || 0,
+            imgFormat: String(r.imgFormat || ""),
+            dominantColor: String(r.dominantColor || ""),
+            ocrText: isImg ? String(r.ocrText || "") : "",
+            colorInfo: colorInfo,
             favorite: !!r.favorite,
             locked: !!r.locked,
             unlocked: unlocked
         }
+    }
+
+    function _clipMatchesFilter(row, filterId) {
+        if (!filterId || filterId === "all") return true
+        if (filterId === "img" || filterId === "image" || filterId === "images") return row.isImage
+        if (filterId === "link" || filterId === "links" || filterId === "url" || filterId === "urls") return row.isUrl
+        if (filterId === "color" || filterId === "colors") return row.clipType === "color"
+        if (filterId === "code") return row.clipType === "code" || row.clipType === "json"
+        if (filterId === "fav" || filterId === "favs" || filterId === "vault") return row.favorite || row.locked
+        if (filterId === "text") return !row.isImage && !row.isUrl && row.clipType !== "color" && row.clipType !== "code" && row.clipType !== "json"
+        if (filterId === "secret" || filterId === "secrets") return row.locked || row.sensitive
+        return true
+    }
+
+    function _queryClipboardInternal(rawTerm, explicitFilter, favOnly) {
+        let term = String(rawTerm || "").trim()
+        let filterId = explicitFilter || (favOnly ? "fav" : "all")
+        const filterMatch = term.match(/^#(img|images?|links?|urls?|colors?|code|favs?|vault|text|secrets?)\b\s*/i)
+        if (filterMatch) {
+            filterId = filterMatch[1].toLowerCase()
+            term = term.slice(filterMatch[0].length).trim()
+        }
+        const terms = term.length > 0 ? term.toLowerCase().split(/\s+/) : []
+        const favs = []
+        const rest = []
+        for (let i = 0; i < Clipboard.model.count; i++) {
+            const r = Clipboard.model.get(i)
+            if (favOnly && !r.favorite && !r.locked) continue
+            const row = root.buildClipRow(r)
+            if (!root._clipMatchesFilter(row, filterId)) continue
+            if (terms.length > 0) {
+                if (!row.unlocked) continue
+                const hay = (
+                    String(row.domain) + " " +
+                    String(row.linkTitle) + " " +
+                    String(row.linkSite) + " " +
+                    String(row.codeLang) + " " +
+                    String(row.clipType) + " " +
+                    String(row.ocrText) + " " +
+                    String(row.text)
+                ).toLowerCase()
+                if (Fuzzy.scoreAll(terms, hay, null) <= 0) continue
+            }
+            if (r.favorite || r.locked) favs.push(row)
+            else rest.push(row)
+        }
+        return favs.concat(rest)
+    }
+
+    function queryClipboard(rawTerm, filterId) {
+        return root._queryClipboardInternal(rawTerm, filterId || "all", false)
     }
 
     function iconSource(name) {
@@ -256,45 +331,18 @@ Singleton {
 
         // 2) FAVORITES VAULT MODE
         if (ql === "fav" || ql.startsWith("fav ") || ql === "favs" || ql.startsWith("favs ") || ql === "star" || ql.startsWith("star ") || ql === "saved" || ql.startsWith("saved ")) {
-            const term = q.replace(/^(favs?|star|saved)\s*/i, "").trim().toLowerCase()
-            const terms = term.length > 0 ? term.split(/\s+/) : []
-            const out = []
-            for (let i = 0; i < Clipboard.model.count; i++) {
-                const r = Clipboard.model.get(i)
-                if (!r.favorite && !r.locked) continue
-                const row = root.buildClipRow(r)
-                if (terms.length > 0) {
-                    if (!row.unlocked) continue
-                    const hay = (String(r.domain) + " " + String(r.text)).toLowerCase()
-                    if (Fuzzy.scoreAll(terms, hay, null) <= 0) continue
-                }
-                out.push(row)
-            }
-            return { mode: "fav", headerLabel: "FAVORITES", results: out }
+            const term = q.replace(/^(favs?|star|saved)\s*/i, "").trim()
+            return { mode: "fav", headerLabel: "FAVORITES", results: root._queryClipboardInternal(term, "fav", true) }
         }
 
-        // 3) CLIPBOARD HISTORY MODE
+        // 3) CLIPBOARD HISTORY MODE (supports #img, #link, #color, #code, #fav, #text, #secret!)
         if (ql === "clip" || ql.startsWith("clip ") || ql === "cb" || ql.startsWith("cb ") || ql.startsWith("v:") || ql === "paste" || ql.startsWith("paste ")) {
             let term = ""
-            if (ql.startsWith("v:")) term = q.slice(2).trim().toLowerCase()
-            else if (ql.startsWith("clip")) term = q.slice(4).trim().toLowerCase()
-            else if (ql.startsWith("paste")) term = q.slice(5).trim().toLowerCase()
-            else if (ql.startsWith("cb")) term = q.slice(2).trim().toLowerCase()
-            const terms = term.length > 0 ? term.split(/\s+/) : []
-            const favs = []
-            const rest = []
-            for (let i = 0; i < Clipboard.model.count; i++) {
-                const r = Clipboard.model.get(i)
-                const row = root.buildClipRow(r)
-                if (terms.length > 0) {
-                    if (!row.unlocked) continue
-                    const hay = (String(r.domain) + " " + String(r.text)).toLowerCase()
-                    if (Fuzzy.scoreAll(terms, hay, null) <= 0) continue
-                }
-                if (r.favorite || r.locked) favs.push(row)
-                else rest.push(row)
-            }
-            return { mode: "clipboard", headerLabel: "CLIPBOARD", results: favs.concat(rest) }
+            if (ql.startsWith("v:")) term = q.slice(2).trim()
+            else if (ql.startsWith("clip")) term = q.slice(4).trim()
+            else if (ql.startsWith("paste")) term = q.slice(5).trim()
+            else if (ql.startsWith("cb")) term = q.slice(2).trim()
+            return { mode: "clipboard", headerLabel: "CLIPBOARD", results: root._queryClipboardInternal(term, "all", false) }
         }
 
         // 4) COMMANDS MODE
@@ -375,6 +423,11 @@ Singleton {
             if (item.locked && !item.unlocked) {
                 if (typeof onNeedUnlock === "function") onNeedUnlock(item.id)
                 return false
+            }
+            if (item.isImage) {
+                Clipboard.copyImage(item.id)
+                ShellState.closePanel()
+                return true
             }
             Clipboard.copyText(item.text, item.isUrl ? String(item.domain || "LINK").toUpperCase() : "CLIPBOARD", item.locked)
             ShellState.closePanel()
