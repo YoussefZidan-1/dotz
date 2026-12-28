@@ -48,6 +48,7 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <webp/decode.h>
 
 #define MAX_BUF (512 * 1024)
 #define MAX_DIR 512
@@ -2808,6 +2809,65 @@ static RGB *sample_jpeg(const char *path, int *out_n) {
     return samples;
 }
 
+static RGB *sample_webp(const char *path, int *out_n) {
+    FILE *fp = fopen(path, "rb");
+    if (!fp) return NULL;
+    struct stat st;
+    if (fstat(fileno(fp), &st) != 0 || st.st_size < 16 || (size_t)st.st_size > 32UL * 1024UL * 1024UL) {
+        fclose(fp);
+        return NULL;
+    }
+    size_t sz = (size_t)st.st_size;
+    unsigned char *buf = (unsigned char *)malloc(sz);
+    if (!buf) { fclose(fp); return NULL; }
+    size_t got = fread(buf, 1, sz, fp);
+    fclose(fp);
+    if (got != sz || memcmp(buf, "RIFF", 4) != 0 || memcmp(buf + 8, "WEBP", 4) != 0) {
+        free(buf);
+        return NULL;
+    }
+    int w = 0, h = 0;
+    if (!WebPGetInfo(buf, sz, &w, &h) || w <= 0 || h <= 0 || (unsigned long)w * (unsigned long)h > 16UL * 1000UL * 1000UL) {
+        free(buf);
+        return NULL;
+    }
+    unsigned char *rgba = WebPDecodeRGBA(buf, sz, &w, &h);
+    free(buf);
+    if (!rgba) return NULL;
+    int cap = 4096, cnt = 0;
+    RGB *samples = (RGB *)malloc(sizeof(RGB) * (size_t)cap);
+    if (!samples) { WebPFree(rgba); return NULL; }
+    int step_y = h > 64 ? h / 64 : 1;
+    int step_x = w > 64 ? w / 64 : 1;
+    for (int y = 0; y < h && cnt < cap; y += step_y) {
+        const unsigned char *row = rgba + (size_t)y * (size_t)w * 4;
+        for (int x = 0; x < w && cnt < cap; x += step_x) {
+            if (row[x * 4 + 3] < 128) continue;
+            samples[cnt++] = (RGB){ row[x * 4], row[x * 4 + 1], row[x * 4 + 2] };
+        }
+    }
+    WebPFree(rgba);
+    *out_n = cnt;
+    return samples;
+}
+
+static RGB *sample_image(const char *path, int min_samples, int *out_n) {
+    *out_n = 0;
+    RGB *s = sample_png(path, out_n);
+    if (s && *out_n >= min_samples) return s;
+    free(s);
+    *out_n = 0;
+    s = sample_jpeg(path, out_n);
+    if (s && *out_n >= min_samples) return s;
+    free(s);
+    *out_n = 0;
+    s = sample_webp(path, out_n);
+    if (s && *out_n >= min_samples) return s;
+    free(s);
+    *out_n = 0;
+    return NULL;
+}
+
 /* ==== Exact Björn Ottosson Oklab / Oklch perceptual color space ==== */
 typedef struct { double L, C, h; } Oklch;
 
@@ -2875,10 +2935,8 @@ static void oklch_hex(double L, double C, double h, char *out) {
 
 static void cmd_extract(const char *img_path, const char *kind, const char *theme_name, const char *save_path, const char *scheme) {
     int n = 0;
-    RGB *samples = sample_png(img_path, &n);
-    if (!samples || n < 8) { free(samples); samples = sample_jpeg(img_path, &n); }
-    if (!samples || n < 8) {
-        free(samples);
+    RGB *samples = sample_image(img_path, 8, &n);
+    if (!samples) {
         fprintf(stderr, "{\"ok\":false,\"error\":\"unsupported_or_unreadable_image\"}\n");
         exit(2);
     }
@@ -3034,9 +3092,8 @@ static void cmd_extract(const char *img_path, const char *kind, const char *them
 /* Fast vivid Oklch accent extraction for live MPRIS cover-art sync */
 static void cmd_extract_accent(const char *img_path) {
     int n = 0;
-    RGB *samples = sample_png(img_path, &n);
-    if (!samples || n < 4) { free(samples); samples = sample_jpeg(img_path, &n); }
-    if (!samples || n < 4) { free(samples); puts("{\"ok\":false}"); return; }
+    RGB *samples = sample_image(img_path, 4, &n);
+    if (!samples) { puts("{\"ok\":false}"); return; }
     double best = -1.0;
     Oklch pick = { 0.68, 0.16, 250.0 };
     for (int i = 0; i < n; i++) {
@@ -3073,47 +3130,57 @@ static bool is_wall_ext(const char *fn) {
            strcasecmp(dot, ".jpeg") == 0 || strcasecmp(dot, ".webp") == 0;
 }
 
+static void scan_wall_dir(const char *dir, int depth, bool *first) {
+    DIR *d = opendir(dir);
+    if (!d) return;
+    struct dirent *ent;
+    while ((ent = readdir(d)) != NULL) {
+        if (ent->d_name[0] == '.') continue;
+        char full[MAX_PATH];
+        int fn = snprintf(full, sizeof(full), "%s/%s", dir, ent->d_name);
+        if (fn <= 0 || (size_t)fn >= sizeof(full)) continue;
+        struct stat st;
+        if (stat(full, &st) != 0) continue;
+        if (S_ISDIR(st.st_mode)) {
+            if (depth < 1) scan_wall_dir(full, depth + 1, first);
+            continue;
+        }
+        if (!S_ISREG(st.st_mode) || !is_wall_ext(ent->d_name)) continue;
+        int n = 0;
+        RGB *samples = sample_image(full, 4, &n);
+        if (!samples) continue;
+        double avgL = 0.0, sumX = 0.0, sumY = 0.0, sumC = 0.0;
+        for (int i = 0; i < n; i++) {
+            Oklch ok = rgb_to_oklch(samples[i]);
+            avgL += ok.L;
+            double rad = ok.h * (3.14159265358979323846 / 180.0);
+            sumX += cos(rad) * ok.C;
+            sumY += sin(rad) * ok.C;
+            sumC += ok.C;
+        }
+        avgL /= n;
+        sumC /= n;
+        free(samples);
+        double hue = atan2(sumY, sumX) * (180.0 / 3.14159265358979323846);
+        if (hue < 0.0) hue += 360.0;
+        const char *temp = sumC < 0.035 ? "neutral" : ((hue >= 140.0 && hue <= 315.0) ? "cool" : "warm");
+        const char *kind = avgL >= 0.56 ? "light" : "dark";
+        bool depth_fg = wall_has_depth_fg(full);
+        char dom[16], esc_full[MAX_PATH + 256];
+        oklch_hex(fmax(0.45, fmin(0.75, avgL + 0.15)), fmax(0.06, fmin(0.18, sumC * 1.4)), hue, dom);
+        json_escape(full, esc_full, sizeof(esc_full));
+        printf("%s\"%s\":{\"kind\":\"%s\",\"temp\":\"%s\",\"depth\":%s,\"dom\":\"%s\"}",
+               *first ? "" : ",", esc_full, kind, temp, depth_fg ? "true" : "false", dom);
+        *first = false;
+    }
+    closedir(d);
+}
+
 static void cmd_wall_meta(int ndirs, char **dirs) {
     putchar('{');
     bool first = true;
     for (int di = 0; di < ndirs; di++) {
-        DIR *d = opendir(dirs[di]);
-        if (!d) continue;
-        struct dirent *ent;
-        while ((ent = readdir(d)) != NULL) {
-            if (ent->d_name[0] == '.' || !is_wall_ext(ent->d_name)) continue;
-            char full[MAX_PATH];
-            snprintf(full, sizeof(full), "%s/%s", dirs[di], ent->d_name);
-            int n = 0;
-            RGB *samples = sample_png(full, &n);
-            if (!samples || n < 4) { free(samples); samples = sample_jpeg(full, &n); }
-            /* Skip undecodable formats (e.g. .webp) rather than emitting bogus dark/cool tags! */
-            if (!samples || n < 4) { free(samples); continue; }
-            double avgL = 0.0, sumX = 0.0, sumY = 0.0, sumC = 0.0;
-            for (int i = 0; i < n; i++) {
-                Oklch ok = rgb_to_oklch(samples[i]);
-                avgL += ok.L;
-                double rad = ok.h * (3.14159265358979323846 / 180.0);
-                sumX += cos(rad) * ok.C;
-                sumY += sin(rad) * ok.C;
-                sumC += ok.C;
-            }
-            avgL /= n;
-            sumC /= n;
-            free(samples);
-            double hue = atan2(sumY, sumX) * (180.0 / 3.14159265358979323846);
-            if (hue < 0.0) hue += 360.0;
-            const char *temp = sumC < 0.035 ? "neutral" : ((hue >= 140.0 && hue <= 315.0) ? "cool" : "warm");
-            const char *kind = avgL >= 0.56 ? "light" : "dark";
-            bool depth = wall_has_depth_fg(full);
-            char dom[16], esc_full[MAX_PATH + 256];
-            oklch_hex(fmax(0.45, fmin(0.75, avgL + 0.15)), fmax(0.06, fmin(0.18, sumC * 1.4)), hue, dom);
-            json_escape(full, esc_full, sizeof(esc_full));
-            printf("%s\"%s\":{\"kind\":\"%s\",\"temp\":\"%s\",\"depth\":%s,\"dom\":\"%s\"}",
-                   first ? "" : ",", esc_full, kind, temp, depth ? "true" : "false", dom);
-            first = false;
-        }
-        closedir(d);
+        scan_wall_dir(dirs[di], 0, &first);
     }
     puts("}");
 }

@@ -20,7 +20,7 @@ else
 fi
 
 if gcc -std=c11 -O2 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L \
-    -o /tmp/dotz-check-theme "$DOTZ_DIR/scripts/theme-engine/dotz-theme.c" -lm -lpng -ljpeg; then
+    -o /tmp/dotz-check-theme "$DOTZ_DIR/scripts/theme-engine/dotz-theme.c" -lm -lpng -ljpeg -lwebp; then
     rm -f /tmp/dotz-check-theme
     ok "dotz-theme.c (-Wall -Wextra -Werror)"
 else

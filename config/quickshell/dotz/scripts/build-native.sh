@@ -19,7 +19,7 @@ build() {
 
 echo "Building dotz native C11 helpers..."
 build taskmgr-probe "$SCRIPT_DIR/taskmgr-probe/taskmgr-probe" "$SCRIPT_DIR/taskmgr-probe/taskmgr-probe.c"
-build dotz-theme    "$SCRIPT_DIR/theme-engine/dotz-theme"   "$SCRIPT_DIR/theme-engine/dotz-theme.c" -lm -lpng -ljpeg
+build dotz-theme    "$SCRIPT_DIR/theme-engine/dotz-theme"   "$SCRIPT_DIR/theme-engine/dotz-theme.c" -lm -lpng -ljpeg -lwebp
 build dotz-vault    "$SCRIPT_DIR/dotz-vault/dotz-vault"     "$SCRIPT_DIR/dotz-vault/dotz-vault.c" -lsodium
 build dotz-palette  "$SCRIPT_DIR/extract-palette/dotz-palette" "$SCRIPT_DIR/extract-palette/dotz-palette.c" -lpng -ljpeg -lwebp -lm
 build dotz-mask     "$SCRIPT_DIR/depth-mask/dotz-mask"      "$SCRIPT_DIR/depth-mask/dotz-mask.c" -lpng -ljpeg -lwebp -lm
