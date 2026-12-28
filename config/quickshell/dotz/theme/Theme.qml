@@ -28,6 +28,13 @@ Singleton {
     // Set by PluginManager when active UI plugin changes (zero circular import!)
     property var pluginChrome: ({})
     property var pluginFonts: ({})
+    property var pluginFontFiles: ({})
+    property var _loadedFontNames: ({})
+    property int _fontRev: 0
+    onPluginFontFilesChanged: {
+        root._loadedFontNames = ({})
+        root._fontRev++
+    }
 
     readonly property string requested: {
         const cfg = String(Config.activeTheme || "")
@@ -298,20 +305,38 @@ Singleton {
             || _reqDisplay === family || _reqBody === family || _reqMono === family
     }
 
-    // Gated legacy FontLoaders (zero memory cost when unused; moved into plugins/ui/ in Phase 4)
-    FontLoader { id: maniaMainLoader; source: root._usesFont("Sonic Mania") ? Qt.resolvedUrl("fonts/sonic-mania.otf") : "" }
-    FontLoader { id: maniaEggTvLoader; source: root._usesFont("Sonic Mania EggTV") ? Qt.resolvedUrl("fonts/sonic-mania-eggtvv.otf") : "" }
-    FontLoader { id: maniaZoneLoader; source: root._usesFont("Mania Zone Card") ? Qt.resolvedUrl("fonts/mania-zone-cardd.otf") : "" }
-    FontLoader { id: maniaLeadLoader; source: root._usesFont("Sonic Mania Leaderboard Font") ? Qt.resolvedUrl("fonts/mania.ttf") : "" }
-    FontLoader { id: maniaSmallLoader; source: root._usesFont("Mania UISmallFont") ? Qt.resolvedUrl("fonts/Mani.ttf") : "" }
+    // Dynamic plugin-bundled FontLoaders (zero core font literals, zero cost when unused!)
+    readonly property var _activeFontEntries: {
+        const map = root.pluginFontFiles || ({})
+        const out = []
+        for (const fam in map) {
+            const url = String(map[fam] || "")
+            if (url.length > 0 && root._usesFont(fam)) {
+                out.push({ family: fam, url: url })
+            }
+        }
+        return out
+    }
+
+    Instantiator {
+        model: root._activeFontEntries
+        delegate: FontLoader {
+            required property var modelData
+            source: modelData.url
+            onStatusChanged: {
+                if (status === FontLoader.Ready) {
+                    const next = Object.assign({}, root._loadedFontNames)
+                    next[modelData.family] = name
+                    root._loadedFontNames = next
+                    root._fontRev++
+                }
+            }
+        }
+    }
 
     function resolveFont(req) {
-        if (req === "Sonic Mania EggTV" && maniaEggTvLoader.status === FontLoader.Ready) return maniaEggTvLoader.name
-        if (req === "Mania Zone Card" && maniaZoneLoader.status === FontLoader.Ready) return maniaZoneLoader.name
-        if (req === "Sonic Mania" && maniaMainLoader.status === FontLoader.Ready) return maniaMainLoader.name
-        if (req === "Sonic Mania Leaderboard Font" && maniaLeadLoader.status === FontLoader.Ready) return maniaLeadLoader.name
-        if (req === "Mania UISmallFont" && maniaSmallLoader.status === FontLoader.Ready) return maniaSmallLoader.name
-        return req
+        void root._fontRev
+        return (root._loadedFontNames && root._loadedFontNames[req]) ? root._loadedFontNames[req] : req
     }
 
     readonly property string titleFamily: resolveFont(_reqTitle)
