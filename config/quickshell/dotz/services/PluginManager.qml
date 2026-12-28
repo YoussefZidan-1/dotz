@@ -17,7 +17,11 @@ Singleton {
     id: root
 
     readonly property string builtinRoot: Qt.resolvedUrl("../plugins").toString().replace(/^file:\/\//, "")
+    readonly property string coreKitDir: Qt.resolvedUrl("../core/kit").toString().replace(/^file:\/\//, "")
+    readonly property string coreSurfacesDir: Qt.resolvedUrl("../core/surfaces").toString().replace(/^file:\/\//, "")
     readonly property string userRoot: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/dotz/plugins"
+    readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/dotz"
+    readonly property string bootGuardPath: stateDir + "/boot-guard.json"
     readonly property string discoverBin: Qt.resolvedUrl("../scripts/dotz-discover/dotz-discover").toString().replace(/^file:\/\//, "")
 
     property var uiPlugins: []
@@ -25,6 +29,9 @@ Singleton {
     property var widgetPlugins: []
     property var scanErrors: []
     property bool loaded: false
+    property bool safeMode: false
+    property string safeModeReason: ""
+    property int _bootFailures: 0
 
     readonly property string activeUiId: {
         const cfg = String(Config.get("plugins.ui", "") || "")
@@ -253,6 +260,101 @@ Singleton {
         return null
     }
 
+    // ---- Kit & Surface Resolvers (Phase 2 v2 Plugin Contract) ----
+    function _capFirst(s) {
+        const str = String(s || "")
+        return str.length > 0 ? (str.charAt(0).toUpperCase() + str.slice(1)) : ""
+    }
+
+    function kitUrl(name) {
+        const key = String(name || "")
+        if (!key) return ""
+        const ui = root.activeUi
+        const map = (ui && ui.kit && typeof ui.kit === "object") ? ui.kit : null
+        if (map && map[key] && ui.dir) {
+            const rel = String(map[key])
+            if (rel.length > 0 && rel.indexOf("..") < 0) return "file://" + ui.dir + "/" + rel
+        }
+        return "file://" + root.coreKitDir + "/Dotz" + root._capFirst(key) + ".qml"
+    }
+
+    function surfaceUrl(name) {
+        const key = String(name || "")
+        if (!key) return ""
+        const ui = root.activeUi
+        const map = (ui && ui.surfaces && typeof ui.surfaces === "object") ? ui.surfaces : null
+        if (map && map[key] && ui.dir) {
+            const rel = String(map[key])
+            if (rel.length > 0 && rel.indexOf("..") < 0) return "file://" + ui.dir + "/" + rel
+        }
+        return "file://" + root.coreSurfacesDir + "/" + root._capFirst(key) + ".qml"
+    }
+
+    // ---- Safe Mode / Boot Guard ----
+    function enterSafeMode(reason) {
+        root.safeMode = true
+        root.safeModeReason = String(reason || "Active UI plugin failed to load.")
+    }
+
+    function recoverWithPlugin(id) {
+        root.safeMode = false
+        root.safeModeReason = ""
+        root._bootFailures = 0
+        root._writeBootGuard(0, String(id || ""))
+        root.setUiPlugin(id)
+    }
+
+    function switchToFirstAvailablePlugin(excludeId) {
+        const ex = String(excludeId || "")
+        for (let i = 0; i < root.uiPlugins.length; i++) {
+            const p = root.uiPlugins[i]
+            if (p && p.id !== ex && String(p.entry || "").length > 0) {
+                root.recoverWithPlugin(p.id)
+                return true
+            }
+        }
+        root.enterSafeMode("No valid UI plugins are available.")
+        return false
+    }
+
+    function markBootHealthy() {
+        if (root.safeMode) return
+        root._bootFailures = 0
+        root._writeBootGuard(0, root.activeUiId)
+    }
+
+    function _writeBootGuard(failCount, pluginId) {
+        try {
+            bootGuardFile.setText(JSON.stringify({
+                failures: Number(failCount) || 0,
+                plugin: String(pluginId || ""),
+                updatedAt: Date.now()
+            }))
+        } catch (e) {}
+    }
+
+    FileView {
+        id: bootGuardFile
+        path: root.bootGuardPath
+        blockLoading: true
+        printErrors: false
+        onLoadFailed: {
+            Quickshell.execDetached(["mkdir", "-p", root.stateDir])
+        }
+    }
+
+    Timer {
+        id: bootHealthyTimer
+        interval: 4000
+        running: true
+        onTriggered: root.markBootHealthy()
+    }
+
+    Component.onDestruction: {
+        // Clean shutdown/restart should never trip the crash boot-guard!
+        if (!root.safeMode) root._writeBootGuard(0, root.activeUiId)
+    }
+
     // Declarative per-plugin settings stored cleanly under config.json -> plugins.settings.<id>.<key>
     function getSetting(pluginId, key, fallback) {
         return Config.get("plugins.settings." + String(pluginId) + "." + String(key), fallback)
@@ -280,11 +382,15 @@ Singleton {
                     }
                     root.loaded = true
                     root._syncThemePluginMetadata()
-                    if (root.activeUi && root.activeUi.entry) {
+                    if (root.uiPlugins.length === 0) {
+                        root.enterSafeMode("No UI plugins discovered under plugins/ui/ or ~/.config/dotz/plugins/ui/.")
+                    } else if (root.activeUi && root.activeUi.entry) {
                         const curCached = String(Config.get("plugins.cachedEntry", "") || "")
                         if (curCached !== String(root.activeUi.entry)) {
                             Config.setValue("plugins.cachedEntry", String(root.activeUi.entry))
                         }
+                    } else {
+                        root.enterSafeMode("Active UI plugin '" + root.activeUiId + "' has no valid entry QML file.")
                     }
                 } catch (e) {
                     console.warn("dotz: failed parsing plugin scan:", e)
@@ -293,5 +399,27 @@ Singleton {
         }
     }
 
-    Component.onCompleted: root.refresh()
+    Component.onCompleted: {
+        Quickshell.execDetached(["mkdir", "-p", root.stateDir])
+        const raw = bootGuardFile.text()
+        if (raw && raw.trim().length > 0) {
+            try {
+                const bg = JSON.parse(raw)
+                const prev = Math.max(0, Number(bg.failures) || 0)
+                if (prev >= 2) {
+                    root.enterSafeMode("Previous UI plugin '" + String(bg.plugin || root.activeUiId) + "' failed to boot " + prev + " times in a row.")
+                } else {
+                    root._bootFailures = prev + 1
+                    root._writeBootGuard(root._bootFailures, root.activeUiId)
+                }
+            } catch (e) {
+                root._bootFailures = 1
+                root._writeBootGuard(1, root.activeUiId)
+            }
+        } else {
+            root._bootFailures = 1
+            root._writeBootGuard(1, root.activeUiId)
+        }
+        root.refresh()
+    }
 }
