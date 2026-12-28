@@ -445,6 +445,45 @@ Item {
                             onAccepted: win.launchSelected()
                             Keys.onUpPressed: (e) => { win._kbNavActive = true; win.move(-1); e.accepted = true }
                             Keys.onDownPressed: (e) => { win._kbNavActive = true; win.move(1); e.accepted = true }
+                            Keys.onTabPressed: (e) => {
+                                const modes = SpotlightEngine.modes
+                                let idx = 0
+                                for (let i = 0; i < modes.length; i++) if (modes[i].id === win.mode) { idx = i; break }
+                                const next = modes[(idx + 1) % modes.length]
+                                const p = next.prefix
+                                input.text = p; input.cursorPosition = p.length
+                                win.query = p; win.browseAll = p.length > 0; win.clipFilter = "all"; win.selected = 0
+                                win.rebuild()
+                                e.accepted = true
+                            }
+                            Keys.onBacktabPressed: (e) => {
+                                const modes = SpotlightEngine.modes
+                                let idx = 0
+                                for (let i = 0; i < modes.length; i++) if (modes[i].id === win.mode) { idx = i; break }
+                                const next = modes[(idx - 1 + modes.length) % modes.length]
+                                const p = next.prefix
+                                input.text = p; input.cursorPosition = p.length
+                                win.query = p; win.browseAll = p.length > 0; win.clipFilter = "all"; win.selected = 0
+                                win.rebuild()
+                                e.accepted = true
+                            }
+                            Keys.onPressed: (e) => {
+                                if (!(e.modifiers & Qt.ControlModifier) || !win.isClipMode) return
+                                const cur = win.results[win.selected]
+                                if (e.key === Qt.Key_D && cur && cur.kind === "clip" && !cur.locked) {
+                                    Clipboard.removeEntry(cur.id); e.accepted = true
+                                } else if (e.key === Qt.Key_S && cur && cur.kind === "clip") {
+                                    Clipboard.toggleFavorite(cur.id); e.accepted = true
+                                } else if (e.key === Qt.Key_O && cur && cur.kind === "clip" && cur.isUrl && cur.unlocked && cur.text) {
+                                    Qt.openUrlExternally(cur.text); ShellState.closePanel(); e.accepted = true
+                                } else if (e.key >= Qt.Key_1 && e.key <= Qt.Key_6) {
+                                    const flts = ["all", "img", "link", "code", "color", "fav"]
+                                    win.clipFilter = flts[e.key - Qt.Key_1]
+                                    win.selected = 0
+                                    win.rebuild()
+                                    e.accepted = true
+                                }
+                            }
                             Keys.onEscapePressed: (e) => {
                                 if (win.pwModalOpen) win.closePwModal()
                                 else ShellState.closePanel()
