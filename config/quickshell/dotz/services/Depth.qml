@@ -322,8 +322,8 @@ Singleton {
             fgPath: root.fgPath,
             model: root.model,
             palette: root.palette,
-            widgets: root.widgets,
-            customPresets: root.customPresets,
+            widgets: root.widgets.map(w => WidgetRegistry.diffFromDefaults(w)),
+            customPresets: root.customPresets.map(p => WidgetRegistry.diffFromDefaults(p)),
             cavaEngine: {
                 framerate: Cava.engineFramerate,
                 sensitivity: Cava.engineSensitivity,
