@@ -1,15 +1,37 @@
 import QtQuick
-import Quickshell
 import qs.theme
 import qs.components
 import qs.services
+import "../../utils/settingsRegistry.js" as SettingsRegistry
 
+// Look & Themes: unified color palette gallery (All/Dark/Light/Custom),
+// OS Sync quick toggle pill, and inline Create Theme from Wallpaper generator!
 Item {
     id: tabRoot
     required property var host
     width: parent ? parent.width : 600
     implicitHeight: innerSlide.height
     height: implicitHeight
+
+    property string extractKind: Theme.isDark ? "dark" : "light"
+    property string extractScheme: "tonal"
+    property string extractName: "Wallpaper Adaptive"
+    property bool showCustomNote: false
+
+    readonly property var schemes: SettingsRegistry.paletteSchemes()
+    readonly property int customCount: tabRoot.host.themeCatalog.filter(t => t.source === "user" || String(t.path || "").indexOf("/.config/dotz/themes/") >= 0).length
+    readonly property var displayedThemes: {
+        const filt = tabRoot.host.themeFilter
+        if (filt === "custom") {
+            return tabRoot.host.filteredThemes.filter(t => t.source === "user" || String(t.path || "").indexOf("/.config/dotz/themes/") >= 0)
+        }
+        return tabRoot.host.filteredThemes
+    }
+
+    function fileUrl(p) {
+        if (!p) return ""
+        return "file://" + String(p).split("/").map(seg => encodeURIComponent(seg)).join("/")
+    }
 
     ManiaSlideItem {
         id: innerSlide
@@ -25,106 +47,89 @@ Item {
             width: parent.width
             spacing: 14
 
-            Item {
-                width: parent.width
-                height: 34
-                CutoutText {
-                    anchors.left: parent.left
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "COLOR THEMES"
-                    color: Theme.gold
-                    outlineColor: Theme.ink
-                    shadowColor: Theme.ink
-                    outlineWidth: 2.5
-                    shadowX: 2
-                    shadowY: 2.5
-                    shadowSteps: 2
-                    font.family: Theme.titleFamily
-                    font.pixelSize: 28
-                }
-                Row {
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 8
-                    ManiaButton {
-                        text: "RANDOM"
-                        iconKind: "star"
-                        accent: true
-                        fontSize: 11; barHeight: 26; popRoom: 6; minWidth: 96; slant: 6; shadowSize: 2
-                        onClicked: tabRoot.host.applyRandomTheme()
-                    }
-                    ManiaButton {
-                        text: "MANIA"
-                        quiet: true
-                        fontSize: 11; barHeight: 26; popRoom: 6; minWidth: 74; slant: 6; shadowSize: 2
-                        onClicked: tabRoot.host.applyTheme("mania")
-                    }
+            PageHeader {
+                title: "Look & Themes"
+                subtitle: "Pure color swaps — instant live reload, zero restart."
+                statusText: ThemeEngine.enabled ? "OS SYNC: ON" : "DOTZ ONLY"
+                statusColor: ThemeEngine.enabled ? Theme.green : Theme.cyan
+                ManiaButton {
+                    text: "Random"
+                    iconKind: "star"
+                    accent: true
+                    popOut: false; fontSize: 11; barHeight: 26; minWidth: 88; slant: Theme.chromeIsSlanted ? 5 : 0; shadowSize: 1
+                    onClicked: tabRoot.host.applyRandomTheme()
                 }
             }
 
-            // Filter bar: ALL / DARK / LIGHT
-            Row {
+            // Filter bar + OS Sync quick toggle
+            Flow {
+                width: parent.width
                 spacing: 8
                 Repeater {
                     model: [
-                        { id: "all",   lbl: "ALL (" + tabRoot.host.themeCatalog.length + ")" },
-                        { id: "dark",  lbl: "DARK (" + tabRoot.host.darkCount + ")" },
-                        { id: "light", lbl: "LIGHT (" + tabRoot.host.lightCount + ")" }
+                        { id: "all",    lbl: "All (" + tabRoot.host.themeCatalog.length + ")" },
+                        { id: "dark",   lbl: "Dark (" + tabRoot.host.darkCount + ")" },
+                        { id: "light",  lbl: "Light (" + tabRoot.host.lightCount + ")" },
+                        { id: "custom", lbl: "Custom (" + tabRoot.customCount + ")" }
                     ]
                     ManiaButton {
                         required property var modelData
                         text: modelData.lbl
+                        popOut: false
                         accent: tabRoot.host.themeFilter === modelData.id
                         quiet: tabRoot.host.themeFilter !== modelData.id
-                        fontSize: 10; barHeight: 24; popRoom: 5; minWidth: 92; slant: 6; shadowSize: 2
+                        fontSize: 10; barHeight: 24; minWidth: 78; slant: Theme.chromeIsSlanted ? 5 : 0; shadowSize: 1
                         onClicked: tabRoot.host.themeFilter = modelData.id
                     }
                 }
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    leftPadding: 8
-                    text: "Pure color swaps — instant live reload, zero restart."
-                    color: Theme.textOnCanvas
-                    font.family: Theme.uiMonoFamily
-                    font.pixelSize: 11
-                    visible: thCol.width >= 600
+                ManiaButton {
+                    text: ThemeEngine.enabled ? "Syncing to OS Apps →" : "Sync to Other Apps?"
+                    popOut: false
+                    quiet: !ThemeEngine.enabled
+                    accent: false
+                    fontSize: 10; barHeight: 24; minWidth: 144; slant: Theme.chromeIsSlanted ? 5 : 0; shadowSize: 1
+                    onClicked: tabRoot.host.switchSection("system_apps")
                 }
             }
 
-            // Empty search state
+            // Gallery Card
             SettingCard {
-                visible: tabRoot.host.filteredThemes.length === 0
+                visible: tabRoot.displayedThemes.length === 0
+                rowId: "theme_gallery"
+                highlighted: tabRoot.host.highlightRowId === "theme_gallery"
                 Text {
-                    text: "No themes match \"" + tabRoot.host.searchQuery + "\"."
+                    width: parent.width; wrapMode: Text.Wrap
+                    text: tabRoot.host.themeFilter === "custom"
+                        ? "No custom themes yet — generate one from your wallpaper right below!"
+                        : ("No themes match \"" + tabRoot.host.searchQuery + "\".")
                     color: Theme.uiTextSub
                     font.family: Theme.uiMonoFamily
                     font.pixelSize: 12
                 }
             }
 
-            // Responsive visual theme swatch grid
             Grid {
-                visible: tabRoot.host.filteredThemes.length > 0
+                visible: tabRoot.displayedThemes.length > 0
                 width: parent.width
                 columns: tabRoot.host.themeCols
                 columnSpacing: 12
                 rowSpacing: 12
 
                 Repeater {
-                    model: tabRoot.host.filteredThemes
+                    model: tabRoot.displayedThemes
                     Rectangle {
                         id: tCard
                         required property var modelData
                         readonly property bool isActive: tabRoot.host.activeThemeId === modelData.id
                         width: Math.floor((thCol.width - (tabRoot.host.themeCols - 1) * 12) / tabRoot.host.themeCols)
                         height: 118
+                        radius: Theme.chromeIsSlanted ? 0 : 8
                         color: Theme.surfaceDark
                         border.color: isActive ? Theme.gold : (tM.containsMouse ? Theme.cyan : Theme.ink)
                         border.width: isActive ? 3 : 2
-                            scale: tCard.isActive ? 1.015 : (tM.containsMouse ? 1.025 : 1.0)
-                            Behavior on scale { SpringAnimation { spring: 6.5; damping: 0.34 } }
+                        scale: tCard.isActive ? 1.01 : (tM.containsMouse ? 1.02 : 1.0)
+                        Behavior on scale { enabled: !Config.reducedMotion; SpringAnimation { spring: 6.5; damping: 0.34 } }
 
-                        // Mini live UI mockup in that theme's real palette!
                         Rectangle {
                             id: previewBox
                             anchors.left: parent.left
@@ -132,39 +137,30 @@ Item {
                             anchors.top: parent.top
                             anchors.margins: 4
                             height: 66
+                            radius: Theme.chromeIsSlanted ? 0 : 5
                             color: tCard.modelData.c
                             border.color: Theme.ink
                             border.width: 1
                             clip: true
 
-                            // Mini top bar
                             Rectangle {
                                 x: 8; y: 6
-                                width: parent.width - 16
-                                height: 12
+                                width: parent.width - 16; height: 12
                                 color: tCard.modelData.s
                                 Rectangle { x: 4; y: 3; width: 16; height: 6; color: tCard.modelData.b }
                                 Rectangle { x: 24; y: 3; width: 12; height: 6; color: tCard.modelData.g }
                                 Rectangle { anchors.right: parent.right; anchors.rightMargin: 4; y: 3; width: 14; height: 6; color: tCard.modelData.y }
                             }
-
-                            // Mini card + bars
                             Rectangle {
                                 x: 8; y: 24
-                                width: Math.floor(parent.width * 0.56)
-                                height: 34
+                                width: Math.floor(parent.width * 0.56); height: 34
                                 color: tCard.modelData.s
                                 Rectangle { x: 6; y: 7; width: parent.width - 18; height: 5; color: tCard.modelData.t }
                                 Rectangle { x: 6; y: 16; width: Math.floor((parent.width - 18) * 0.72); height: 4; color: tCard.modelData.y }
                                 Rectangle { x: 6; y: 24; width: Math.floor((parent.width - 18) * 0.5); height: 4; color: tCard.modelData.a }
                             }
-
-                            // Accent swatch stack right side
                             Column {
-                                anchors.right: parent.right
-                                anchors.rightMargin: 8
-                                y: 24
-                                spacing: 3
+                                anchors.right: parent.right; anchors.rightMargin: 8; y: 24; spacing: 3
                                 Row {
                                     spacing: 3
                                     Rectangle { width: 14; height: 15; color: tCard.modelData.b }
@@ -177,87 +173,170 @@ Item {
                                     Rectangle { width: 23; height: 15; color: tCard.modelData.t }
                                 }
                             }
-
-                            // Active pill top-right
                             Rectangle {
                                 visible: tCard.isActive
-                                anchors.right: parent.right
-                                anchors.top: parent.top
-                                anchors.margins: 4
-                                width: actLbl.implicitWidth + 10
-                                height: 16
-                                color: Theme.gold
-                                border.color: Theme.ink; border.width: 1
-                                Text {
-                                    id: actLbl
-                                    anchors.centerIn: parent
-                                    text: "ACTIVE"
-                                    color: Theme.ink
-                                    font.family: Theme.uiMonoFamily
-                                    font.pixelSize: 10
-                                    font.bold: true
-                                }
+                                anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 4
+                                width: actLbl.implicitWidth + 10; height: 16
+                                color: Theme.gold; border.color: Theme.ink; border.width: 1
+                                Text { id: actLbl; anchors.centerIn: parent; text: "ACTIVE"; color: Theme.ink; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
                             }
                         }
 
-                        // Card footer
                         Column {
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.bottom: parent.bottom
-                            anchors.leftMargin: 10
-                            anchors.rightMargin: 10
-                            anchors.bottomMargin: 8
+                            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                            anchors.leftMargin: 10; anchors.rightMargin: 10; anchors.bottomMargin: 8
                             spacing: 1
                             Row {
                                 width: parent.width
                                 Text {
-                                    width: parent.width - 42
-                                    text: tCard.modelData.name
-                                    elide: Text.ElideRight
-                                    color: tCard.isActive ? Theme.gold : Theme.white
-                                    font.family: Theme.uiMonoFamily
-                                    font.pixelSize: 12
-                                    font.bold: true
+                                    width: parent.width - 44; text: tCard.modelData.name; elide: Text.ElideRight
+                                    color: tCard.isActive ? Theme.gold : Theme.uiText
+                                    font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true
+                                    textFormat: Text.PlainText
                                 }
                                 Text {
-                                    width: 42
-                                    horizontalAlignment: Text.AlignRight
-                                    text: tCard.modelData.kind.toUpperCase()
+                                    width: 44; horizontalAlignment: Text.AlignRight
+                                    text: String(tCard.modelData.kind || "").toUpperCase()
                                     color: tCard.modelData.kind === "light" ? Theme.gold : Theme.cyan
-                                    font.family: Theme.uiMonoFamily
-                                    font.pixelSize: 10
+                                    font.family: Theme.uiMonoFamily; font.pixelSize: 10
                                 }
                             }
                             Text {
-                                width: parent.width
-                                elide: Text.ElideRight
-                                text: tCard.modelData.desc
-                                color: Theme.textSub
-                                font.family: Theme.uiMonoFamily
-                                font.pixelSize: 10
+                                width: parent.width; elide: Text.ElideRight; text: tCard.modelData.desc || ""
+                                color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                                textFormat: Text.PlainText
                             }
                         }
 
                         MouseArea {
-                            id: tM
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
+                            id: tM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onClicked: tabRoot.host.applyTheme(tCard.modelData.id)
                         }
                     }
                 }
             }
 
+            // Create Theme from Wallpaper card (moved here so users actually discover it!)
             SettingCard {
-                Text {
+                title: "CREATE THEME FROM WALLPAPER"
+                subtitle: "Builds a balanced color palette directly from your active wallpaper."
+                titleColor: Theme.cyan
+                rowId: "wallpaper_extract"
+                highlighted: tabRoot.host.highlightRowId === "wallpaper_extract"
+
+                Row {
                     width: parent.width
-                    wrapMode: Text.Wrap
-                    text: "Want your own palette? Copy any file in theme/themes/ (e.g. tokyo-night.json) to <name>.json and launch with DOTZ_THEME=<name>. All 50 color tokens hot-reload live."
-                    color: Theme.uiTextSub
-                    font.family: Theme.uiMonoFamily
-                    font.pixelSize: 11
+                    spacing: 14
+
+                    Rectangle {
+                        width: 112; height: 64
+                        radius: Theme.chromeIsSlanted ? 0 : 6
+                        color: Theme.surfaceDeep
+                        border.color: Theme.gridLine; border.width: 1.5
+                        clip: true
+                        Image {
+                            anchors.fill: parent
+                            source: tabRoot.fileUrl(Depth.wallpaperPath)
+                            sourceSize.width: 240; sourceSize.height: 135
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true; cache: false
+                        }
+                        Text {
+                            visible: !Depth.wallpaperPath
+                            anchors.centerIn: parent
+                            text: "No Wallpaper"
+                            color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                        }
+                    }
+
+                    Column {
+                        width: Math.max(120, parent.width - 126)
+                        spacing: 8
+
+                        Row {
+                            spacing: 6
+                            ManiaButton {
+                                text: "Dark"
+                                popOut: false; accent: tabRoot.extractKind === "dark"; quiet: tabRoot.extractKind !== "dark"
+                                fontSize: 10; barHeight: 22; minWidth: 62; slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
+                                onClicked: tabRoot.extractKind = "dark"
+                            }
+                            ManiaButton {
+                                text: "Light"
+                                popOut: false; accent: tabRoot.extractKind === "light"; quiet: tabRoot.extractKind !== "light"
+                                fontSize: 10; barHeight: 22; minWidth: 62; slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
+                                onClicked: tabRoot.extractKind = "light"
+                            }
+                            Rectangle {
+                                width: Math.min(200, Math.max(110, thCol.width - 360))
+                                height: 24
+                                color: Theme.surfaceDeep
+                                border.color: exNameIn.activeFocus ? Theme.gold : Theme.gridLine; border.width: 1.5
+                                TextInput {
+                                    id: exNameIn
+                                    anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
+                                    verticalAlignment: Text.AlignVCenter; clip: true
+                                    color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 11
+                                    text: tabRoot.extractName
+                                    onTextChanged: tabRoot.extractName = text
+                                }
+                            }
+                        }
+
+                        Flow {
+                            width: parent.width
+                            spacing: 6
+                            Repeater {
+                                model: tabRoot.schemes
+                                ManiaButton {
+                                    required property var modelData
+                                    text: modelData.label
+                                    popOut: false
+                                    accent: tabRoot.extractScheme === modelData.id
+                                    quiet: tabRoot.extractScheme !== modelData.id
+                                    fontSize: 10; barHeight: 22; minWidth: 76; slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
+                                    onClicked: tabRoot.extractScheme = modelData.id
+                                }
+                            }
+                        }
+
+                        Row {
+                            spacing: 10
+                            ManiaButton {
+                                text: ThemeEngine.extracting ? "Generating..." : "Generate Theme"
+                                accent: true; popOut: false; enabled: !ThemeEngine.extracting && !!Depth.wallpaperPath
+                                fontSize: 11; barHeight: 26; minWidth: 132; slant: Theme.chromeIsSlanted ? 5 : 0; shadowSize: 1
+                                onClicked: {
+                                    ThemeEngine.extractFromWallpaper(Depth.wallpaperPath, tabRoot.extractKind, tabRoot.extractName.trim() || "Wallpaper Adaptive", tabRoot.extractScheme)
+                                    tabRoot.host.flashSaved()
+                                }
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: {
+                                    for (let i = 0; i < tabRoot.schemes.length; i++)
+                                        if (tabRoot.schemes[i].id === tabRoot.extractScheme) return tabRoot.schemes[i].desc
+                                    return ""
+                                }
+                                color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                                elide: Text.ElideRight
+                                width: Math.max(80, parent.parent.width - 150)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Collapsed custom theme guide
+            SettingCard {
+                title: "How to add a custom JSON theme"
+                titleColor: Theme.uiTextSub
+                collapsible: true
+                expanded: tabRoot.showCustomNote
+                Text {
+                    width: parent.width; wrapMode: Text.Wrap
+                    text: "Copy any palette file from theme/themes/ into ~/.config/dotz/themes/<name>.json. It appears automatically under Custom above and hot-reloads without restarting."
+                    color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 11
                 }
             }
         }
