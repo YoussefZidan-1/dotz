@@ -81,6 +81,7 @@ typedef struct {
     size_t len;
     size_t cap;
     size_t limit;
+    bool truncated;
     char ctype[128];
 } Buffer;
 
@@ -258,17 +259,33 @@ static bool ends_with_ci(const char *s, const char *suf) {
     return sl >= xl && strcasecmp(s + sl - xl, suf) == 0;
 }
 
-static bool safe_url(const char *u) {
+static bool safe_url_pin(const char *u, char *host_out, size_t hsz, int *port_out,
+                         char *ip_out, size_t ipsz, bool *is_literal_out) {
     char scheme[16], host[256];
     int port = 443;
     if (!parse_url_parts(u, scheme, sizeof(scheme), host, sizeof(host), &port)) return false;
     if (strcmp(host, "localhost") == 0 || ends_with_ci(host, ".local") ||
         ends_with_ci(host, ".internal") || ends_with_ci(host, ".lan")) return false;
 
+    if (host_out && hsz > 0) snprintf(host_out, hsz, "%s", host);
+    if (port_out) *port_out = port;
+    if (is_literal_out) *is_literal_out = false;
+    if (ip_out && ipsz > 0) ip_out[0] = '\0';
+
     struct in_addr v4;
     struct in6_addr v6;
-    if (inet_pton(AF_INET, host, &v4) == 1) return is_public_ipv4(&v4);
-    if (inet_pton(AF_INET6, host, &v6) == 1) return is_public_ipv6(&v6);
+    if (inet_pton(AF_INET, host, &v4) == 1) {
+        if (!is_public_ipv4(&v4)) return false;
+        if (is_literal_out) *is_literal_out = true;
+        if (ip_out && ipsz > 0) snprintf(ip_out, ipsz, "%s", host);
+        return true;
+    }
+    if (inet_pton(AF_INET6, host, &v6) == 1) {
+        if (!is_public_ipv6(&v6)) return false;
+        if (is_literal_out) *is_literal_out = true;
+        if (ip_out && ipsz > 0) snprintf(ip_out, ipsz, "%s", host);
+        return true;
+    }
 
     char portstr[16];
     snprintf(portstr, sizeof(portstr), "%d", port > 0 && port < 65536 ? port : 443);
@@ -279,17 +296,37 @@ static bool safe_url(const char *u) {
 
     bool ok = true;
     int seen = 0;
+    char picked_v4[INET6_ADDRSTRLEN] = "";
+    char picked_any[INET6_ADDRSTRLEN] = "";
     for (struct addrinfo *ai = res; ai; ai = ai->ai_next) {
+        char buf[INET6_ADDRSTRLEN] = "";
         if (ai->ai_family == AF_INET) {
             seen++;
-            if (!is_public_ipv4(&((struct sockaddr_in *)ai->ai_addr)->sin_addr)) { ok = false; break; }
+            struct in_addr *a4 = &((struct sockaddr_in *)ai->ai_addr)->sin_addr;
+            if (!is_public_ipv4(a4)) { ok = false; break; }
+            if (inet_ntop(AF_INET, a4, buf, sizeof(buf))) {
+                if (!picked_v4[0]) snprintf(picked_v4, sizeof(picked_v4), "%s", buf);
+                if (!picked_any[0]) snprintf(picked_any, sizeof(picked_any), "%s", buf);
+            }
         } else if (ai->ai_family == AF_INET6) {
             seen++;
-            if (!is_public_ipv6(&((struct sockaddr_in6 *)ai->ai_addr)->sin6_addr)) { ok = false; break; }
+            struct in6_addr *a6 = &((struct sockaddr_in6 *)ai->ai_addr)->sin6_addr;
+            if (!is_public_ipv6(a6)) { ok = false; break; }
+            if (inet_ntop(AF_INET6, a6, buf, sizeof(buf))) {
+                if (!picked_any[0]) snprintf(picked_any, sizeof(picked_any), "%s", buf);
+            }
         }
     }
     freeaddrinfo(res);
+    if (ok && seen > 0 && ip_out && ipsz > 0) {
+        const char *pick = picked_v4[0] ? picked_v4 : picked_any;
+        snprintf(ip_out, ipsz, "%s", pick);
+    }
     return ok && seen > 0;
+}
+
+static bool safe_url(const char *u) {
+    return safe_url_pin(u, NULL, 0, NULL, NULL, 0, NULL);
 }
 
 static bool has_sensitive_query(const char *u) {
@@ -441,7 +478,10 @@ static void html_unescape(const char *in, char *out, size_t osz) {
 static size_t curl_write_cb(void *ptr, size_t sz, size_t nmemb, void *userdata) {
     Buffer *b = (Buffer *)userdata;
     size_t add = sz * nmemb;
-    if (b->len + add > b->limit) return 0; /* abort oversized body */
+    if (b->len + add > b->limit) {
+        b->truncated = true;
+        return 0; /* abort oversized body */
+    }
     if (b->len + add + 1 > b->cap) {
         size_t ncap = b->cap ? b->cap * 2 : 16384;
         while (ncap < b->len + add + 1) ncap *= 2;
@@ -474,13 +514,14 @@ static size_t curl_hdr_cb(char *ptr, size_t sz, size_t nmemb, void *userdata) {
 }
 
 static bool fetch_url(CURL *curl, const char *start_url, size_t max_bytes, const char *accept,
-                      long timeout_sec, Buffer *out, char *final_url, size_t fsz) {
+                      long timeout_sec, bool allow_truncated, Buffer *out, char *final_url, size_t fsz) {
     char cur[MAX_URL_LEN];
     snprintf(cur, sizeof(cur), "%s", start_url);
     out->data = NULL;
     out->len = 0;
     out->cap = 0;
     out->limit = max_bytes;
+    out->truncated = false;
     out->ctype[0] = '\0';
 
     struct curl_slist *hdrs = NULL;
@@ -491,16 +532,32 @@ static bool fetch_url(CURL *curl, const char *start_url, size_t max_bytes, const
 
     bool ok = false;
     for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
-        if (!safe_url(cur)) break;
+        char host[256] = "", ip[INET6_ADDRSTRLEN] = "";
+        int port = 443;
+        bool is_literal = false;
+        if (!safe_url_pin(cur, host, sizeof(host), &port, ip, sizeof(ip), &is_literal)) break;
+
+        struct curl_slist *resolve = NULL;
+        if (!is_literal && ip[0]) {
+            char r_entry[384];
+            if (strchr(ip, ':')) {
+                snprintf(r_entry, sizeof(r_entry), "%s:%d:[%s]", host, port, ip);
+            } else {
+                snprintf(r_entry, sizeof(r_entry), "%s:%d:%s", host, port, ip);
+            }
+            resolve = curl_slist_append(resolve, r_entry);
+        }
 
         free(out->data);
         out->data = NULL;
         out->len = 0;
         out->cap = 0;
+        out->truncated = false;
         out->ctype[0] = '\0';
 
         curl_easy_reset(curl);
         curl_easy_setopt(curl, CURLOPT_URL, cur);
+        if (resolve) curl_easy_setopt(curl, CURLOPT_RESOLVE, resolve);
         curl_easy_setopt(curl, CURLOPT_USERAGENT, USER_AGENT);
         curl_easy_setopt(curl, CURLOPT_HTTPHEADER, hdrs);
         curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_write_cb);
@@ -516,13 +573,17 @@ static bool fetch_url(CURL *curl, const char *start_url, size_t max_bytes, const
         curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
 
         CURLcode rc = curl_easy_perform(curl);
-        /* Double check connected peer IP wasn't DNS-rebound to private space */
+        curl_easy_setopt(curl, CURLOPT_RESOLVE, NULL);
+        curl_slist_free_all(resolve);
+
+        /* Defense-in-depth check on connected peer IP */
         char *peer_ip = NULL;
         if (curl_easy_getinfo(curl, CURLINFO_PRIMARY_IP, &peer_ip) == CURLE_OK && peer_ip && peer_ip[0]) {
             if (!is_public_ip_str(peer_ip)) break;
         }
 
-        if (rc != CURLE_OK && rc != CURLE_WRITE_ERROR) break;
+        bool trunc_ok = (rc == CURLE_WRITE_ERROR && allow_truncated && out->truncated && out->len > 0);
+        if (rc != CURLE_OK && !trunc_ok) break;
         long code = 0;
         curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &code);
         if (code >= 300 && code < 400) {
@@ -535,6 +596,7 @@ static bool fetch_url(CURL *curl, const char *start_url, size_t max_bytes, const
             continue;
         }
         if (code >= 200 && code < 300 && out->data && out->len > 0) {
+            if (out->truncated && !allow_truncated) break;
             ok = true;
             if (final_url && fsz > 0) snprintf(final_url, fsz, "%s", cur);
         }
@@ -1243,7 +1305,7 @@ static void parse_html_info(const char *html, size_t len, const char *base_url, 
 static void parse_manifest_icons(CURL *curl, const char *manifest_url, HtmlInfo *hi) {
     Buffer b;
     char final_u[MAX_URL_LEN];
-    if (!fetch_url(curl, manifest_url, MAX_MANIFEST_BYTES, "application/manifest+json,application/json,*/*;q=0.5", 3, &b, final_u, sizeof(final_u))) {
+    if (!fetch_url(curl, manifest_url, MAX_MANIFEST_BYTES, "application/manifest+json,application/json,*/*;q=0.5", 3, false, &b, final_u, sizeof(final_u))) {
         return;
     }
     const char *p = strstr((const char *)b.data, "\"icons\"");
@@ -1483,7 +1545,7 @@ int main(int argc, char **argv) {
 
     Buffer page;
     char saved_og[1200] = "";
-    if (fetch_url(curl, url, MAX_HTML_BYTES, "text/html,application/xhtml+xml,image/*,*/*;q=0.7", 4, &page, final_url, sizeof(final_url))) {
+    if (fetch_url(curl, url, MAX_HTML_BYTES, "text/html,application/xhtml+xml,image/*,*/*;q=0.7", 4, true, &page, final_url, sizeof(final_url))) {
         if (strncmp(page.ctype, "image/", 6) == 0) {
             if (save_preview_jpg(page.data, page.len, page.ctype, og_path)) snprintf(saved_og, sizeof(saved_og), "%s", og_path);
             if (!icon_exists) {
@@ -1528,7 +1590,7 @@ int main(int argc, char **argv) {
             char fiu[MAX_URL_LEN];
             if (!fetch_url(curl, hi.icons[i].url, MAX_IMG_BYTES,
                            "image/svg+xml,image/webp,image/png,image/x-icon,image/*,*/*;q=0.5",
-                           3, &ib, fiu, sizeof(fiu))) continue;
+                           3, false, &ib, fiu, sizeof(fiu))) continue;
             Image cand = {0, 0, false, NULL};
             bool dec = decode_square_icon(ib.data, ib.len, ib.ctype, fiu, &cand);
             free(ib.data);
@@ -1564,7 +1626,7 @@ int main(int argc, char **argv) {
             for (int i = 0; i < hi.og_count && i < 3; i++) {
                 Buffer ob;
                 char fou[MAX_URL_LEN];
-                if (!fetch_url(curl, hi.og_images[i], MAX_IMG_BYTES, "image/webp,image/jpeg,image/png,image/*,*/*;q=0.5", 3, &ob, fou, sizeof(fou))) continue;
+                if (!fetch_url(curl, hi.og_images[i], MAX_IMG_BYTES, "image/webp,image/jpeg,image/png,image/*,*/*;q=0.5", 3, false, &ob, fou, sizeof(fou))) continue;
                 bool ok_og = save_preview_jpg(ob.data, ob.len, ob.ctype, og_path);
                 free(ob.data);
                 if (ok_og) { snprintf(saved_og, sizeof(saved_og), "%s", og_path); break; }
