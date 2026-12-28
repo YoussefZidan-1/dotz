@@ -4,6 +4,7 @@
 #   ./scripts/dotz-diag.sh              # full report
 #   ./scripts/dotz-diag.sh --save       # full report + save copy to /tmp
 #   ./scripts/dotz-diag.sh --watch [s]  # live leak/reclaim tracker (default 5s)
+#   ./scripts/dotz-diag.sh --bundle     # redacted snapshot bundle in /tmp
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -15,6 +16,7 @@ SAVE_FILE=""
 case "${1:-}" in
   --watch|-w) MODE="watch"; WATCH_SEC="${2:-5}" ;;
   --save|-s)  MODE="full"; SAVE_FILE="/tmp/dotz-diag-$(date +%Y%m%d-%H%M%S).txt" ;;
+  --bundle|-b) MODE="full"; SAVE_FILE="/tmp/dotz-bundle-$(date +%Y%m%d-%H%M%S).txt" ;;
   --help|-h)
     sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'
     exit 0
