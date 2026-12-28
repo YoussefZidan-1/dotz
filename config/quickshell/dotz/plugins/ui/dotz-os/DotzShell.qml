@@ -3,7 +3,7 @@ import Quickshell
 import Quickshell.Wayland
 import qs.theme
 import qs.services
-import qs.components
+import qs.core.behaviors
 import "../../../modules"
 
 // First-class "Dotz OS" UI Shell Plugin (macOS / iOS frosted glass inspired).
