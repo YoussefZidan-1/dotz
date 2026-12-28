@@ -29,6 +29,7 @@
 #include <math.h>
 #include <netdb.h>
 #include <png.h>
+#include <poll.h>
 #include <setjmp.h>
 #include <sodium.h>
 #include <stdbool.h>
@@ -766,37 +767,86 @@ static bool is_safe_svg(const unsigned char *data, size_t len) {
     return true;
 }
 
+static bool waitpid_timeout(pid_t pid, const struct timespec *deadline, int *status_out) {
+    for (;;) {
+        pid_t r = waitpid(pid, status_out, WNOHANG);
+        if (r == pid) return true;
+        if (r < 0) {
+            if (errno == EINTR) continue;
+            return false;
+        }
+        struct timespec now;
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        if (now.tv_sec > deadline->tv_sec ||
+            (now.tv_sec == deadline->tv_sec && now.tv_nsec >= deadline->tv_nsec)) {
+            kill(pid, SIGKILL);
+            while (waitpid(pid, status_out, 0) < 0 && errno == EINTR) {}
+            return false;
+        }
+        struct timespec nap = {0, 10 * 1000 * 1000};
+        nanosleep(&nap, NULL);
+    }
+}
+
 static bool decode_svg_via_rsvg(const unsigned char *data, size_t len, Image *out) {
     if (!is_safe_svg(data, len)) return false;
-    int in_p[2], out_p[2];
-    if (pipe(in_p) != 0) return false;
-    if (pipe(out_p) != 0) { close(in_p[0]); close(in_p[1]); return false; }
+    char tmp[] = "/tmp/.dotz-svg-XXXXXX";
+    int in_fd = mkstemp(tmp);
+    if (in_fd < 0) return false;
+    (void)fchmod(in_fd, 0600);
+    size_t sent = 0;
+    while (sent < len) {
+        ssize_t w = write(in_fd, data + sent, len - sent);
+        if (w <= 0) {
+            if (w < 0 && errno == EINTR) continue;
+            close(in_fd); unlink(tmp); return false;
+        }
+        sent += (size_t)w;
+    }
+    if (lseek(in_fd, 0, SEEK_SET) != 0) { close(in_fd); unlink(tmp); return false; }
+
+    int out_p[2];
+    if (pipe(out_p) != 0) { close(in_fd); unlink(tmp); return false; }
     pid_t pid = fork();
-    if (pid < 0) { close(in_p[0]); close(in_p[1]); close(out_p[0]); close(out_p[1]); return false; }
+    if (pid < 0) { close(in_fd); unlink(tmp); close(out_p[0]); close(out_p[1]); return false; }
     if (pid == 0) {
-        dup2(in_p[0], STDIN_FILENO);
+        dup2(in_fd, STDIN_FILENO);
         dup2(out_p[1], STDOUT_FILENO);
         int devnull = open("/dev/null", O_WRONLY);
         if (devnull >= 0) { dup2(devnull, STDERR_FILENO); close(devnull); }
-        close(in_p[0]); close(in_p[1]); close(out_p[0]); close(out_p[1]);
+        close(in_fd); close(out_p[0]); close(out_p[1]);
         char *argv[] = {"rsvg-convert", "-w", "128", "-h", "128", "-a", "-f", "png", NULL};
         execvp("rsvg-convert", argv);
         _exit(127);
     }
-    close(in_p[0]); close(out_p[1]);
-    size_t sent = 0;
-    while (sent < len) {
-        ssize_t w = write(in_p[1], data + sent, len - sent);
-        if (w <= 0) break;
-        sent += (size_t)w;
-    }
-    close(in_p[1]);
+    close(in_fd);
+    close(out_p[1]);
+
+    int fl = fcntl(out_p[0], F_GETFL, 0);
+    if (fl >= 0) (void)fcntl(out_p[0], F_SETFL, fl | O_NONBLOCK);
+
+    struct timespec deadline;
+    clock_gettime(CLOCK_MONOTONIC, &deadline);
+    deadline.tv_sec += 5;
 
     unsigned char *png = malloc(65536);
     size_t cap = 65536, plen = 0;
-    if (png) {
-        ssize_t r;
-        while ((r = read(out_p[0], png + plen, cap - plen)) > 0) {
+    bool timed_out = false;
+    while (png) {
+        struct timespec now;
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        long rem_ms = (deadline.tv_sec - now.tv_sec) * 1000L +
+                      (deadline.tv_nsec - now.tv_nsec) / 1000000L;
+        if (rem_ms <= 0) { timed_out = true; break; }
+        struct pollfd pfd = {out_p[0], POLLIN, 0};
+        int pr = poll(&pfd, 1, (int)(rem_ms > 5000L ? 5000L : rem_ms));
+        if (pr < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        if (pr == 0) { timed_out = true; break; }
+        ssize_t r = read(out_p[0], png + plen, cap - plen);
+        if (r > 0) {
             plen += (size_t)r;
             if (plen >= cap) {
                 if (cap >= MAX_IMG_BYTES) break;
@@ -805,12 +855,23 @@ static bool decode_svg_via_rsvg(const unsigned char *data, size_t len, Image *ou
                 if (!np) { free(png); png = NULL; plen = 0; break; }
                 png = np;
             }
+        } else if (r == 0) {
+            break;
+        } else if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
+            break;
         }
     }
     close(out_p[0]);
     int st = 0;
-    waitpid(pid, &st, 0);
-    bool ok = WIFEXITED(st) && WEXITSTATUS(st) == 0 && png && plen > 32 && decode_png_mem(png, plen, out);
+    bool reaped = false;
+    if (timed_out) {
+        kill(pid, SIGKILL);
+        while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+    } else {
+        reaped = waitpid_timeout(pid, &deadline, &st);
+    }
+    unlink(tmp);
+    bool ok = reaped && !timed_out && WIFEXITED(st) && WEXITSTATUS(st) == 0 && png && plen > 32 && decode_png_mem(png, plen, out);
     free(png);
     return ok;
 }
