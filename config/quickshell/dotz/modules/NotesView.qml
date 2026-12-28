@@ -19,6 +19,7 @@ Item {
     property double selectedTotalMs: 0
     property real editorSwapY: 0
     property real editorSwapOp: 1
+    property string noteFilter: ""
 
     readonly property real leftW: Math.round(width * 0.39)
     readonly property bool compact: height < 480
@@ -153,9 +154,54 @@ Item {
                     }
                 }
 
+                Rectangle {
+                    width: parent.width
+                    height: 26
+                    visible: Notes.model.count > 0
+                    color: Theme.ink
+                    border.color: noteFilterIn.activeFocus ? Theme.gold : Theme.blue
+                    border.width: 1.5
+
+                    TextInput {
+                        id: noteFilterIn
+                        anchors.fill: parent
+                        anchors.leftMargin: 8
+                        anchors.rightMargin: 22
+                        verticalAlignment: Text.AlignVCenter
+                        color: Theme.white
+                        font.family: Theme.uiMonoFamily
+                        font.pixelSize: 10
+                        clip: true
+                        onTextChanged: root.noteFilter = text
+
+                        Text {
+                            visible: noteFilterIn.text.length === 0
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Search notes..."
+                            color: Theme.textPlaceholder
+                            font.family: Theme.uiMonoFamily
+                            font.pixelSize: 10
+                        }
+                    }
+
+                    Text {
+                        visible: root.noteFilter.length > 0
+                        anchors.right: parent.right
+                        anchors.rightMargin: 6
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "✕"
+                        color: Theme.red
+                        font.pixelSize: 10
+                        MouseArea {
+                            anchors.fill: parent; anchors.margins: -3; cursorShape: Qt.PointingHandCursor
+                            onClicked: { noteFilterIn.text = ""; root.noteFilter = "" }
+                        }
+                    }
+                }
+
                 Item {
                     width: parent.width
-                    height: Math.max(80, parent.height - 56)
+                    height: Math.max(80, parent.height - (Notes.model.count > 0 ? 94 : 56))
 
                     ListView {
                         id: notesList
@@ -196,8 +242,13 @@ Item {
                         readonly property bool selected: row.id === Notes.selectedId
                         readonly property double remMs: Notes.remainingMs(row.timerDueAt)
                         readonly property bool timerActive: row.timerDueAt > 0 && remMs > 0
+                        readonly property string _fq: root.noteFilter.trim().toLowerCase()
+                        readonly property bool matchesFilter: _fq.length === 0
+                            || (row.title || "").toLowerCase().indexOf(_fq) >= 0
+                            || (row.body || "").toLowerCase().indexOf(_fq) >= 0
+                        visible: matchesFilter
                         width: notesList.width
-                        height: 56
+                        height: matchesFilter ? 56 : 0
                         transformOrigin: Item.Center
 
                         Slant {
@@ -348,8 +399,8 @@ Item {
                     TextInput {
                         id: titleInput
                         anchors.left: parent.left
-                        anchors.right: savedBadge.left
-                        anchors.rightMargin: 12
+                        anchors.right: copyNoteBtn.left
+                        anchors.rightMargin: 8
                         anchors.verticalCenter: parent.verticalCenter
                         color: Theme.gold
                         selectionColor: Theme.blue
@@ -359,6 +410,25 @@ Item {
                         clip: true
                         selectByMouse: true
                         onTextChanged: if (!root.syncing) saveTimer.restart()
+                    }
+
+                    ManiaButton {
+                        id: copyNoteBtn
+                        anchors.right: savedBadge.left
+                        anchors.rightMargin: 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "COPY"
+                        quiet: true
+                        popOut: false
+                        fontSize: 9
+                        barHeight: 20
+                        minWidth: 50
+                        slant: 5
+                        shadowSize: 1
+                        onClicked: {
+                            const txt = (titleInput.text || "") + (bodyInput.text ? ("\n\n" + bodyInput.text) : "")
+                            Clipboard.copyText(txt, "NOTE", false)
+                        }
                     }
 
                     Text {
