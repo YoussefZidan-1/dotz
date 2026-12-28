@@ -176,22 +176,42 @@ Item {
 
                     Repeater {
                         model: [
-                            { label: "Do Not Disturb", sub: Notifs.dnd ? "Muted" : "Allow alerts", on: Notifs.dnd, act: "dnd" },
-                            { label: "Auto-Hide Bar", sub: Config.get("bar.autoHide", false) ? "Hides when idle" : "Always visible", on: !!Config.get("bar.autoHide", false), act: "autohide" },
-                            { label: "Sync Theme to OS", sub: ThemeEngine.enabled ? "All apps synced" : "dotz only", on: ThemeEngine.enabled, act: "sync" },
-                            { label: "Depth Wallpaper", sub: Depth.enabled ? "3-layer active" : "Standard flat", on: Depth.enabled, act: "depth" },
-                            { label: "Reduce Motion", sub: Config.reducedMotion ? "Calm static UI" : "Full springs", on: Config.reducedMotion, act: "motion" },
-                            { label: "24-Hour Clock", sub: Time.use24h ? "00:00 – 23:59" : "12h AM / PM", on: Time.use24h, act: "clock24" }
+                            { label: "Do Not Disturb", act: "dnd" },
+                            { label: "Auto-Hide Bar", act: "autohide" },
+                            { label: "Sync Theme to OS", act: "sync" },
+                            { label: "Depth Wallpaper", act: "depth" },
+                            { label: "Reduce Motion", act: "motion" },
+                            { label: "24-Hour Clock", act: "clock24" }
                         ]
                         Rectangle {
                             id: swTile
                             required property var modelData
+                            readonly property bool isOn: {
+                                const a = modelData.act
+                                if (a === "dnd") return Notifs.dnd
+                                if (a === "autohide") return !!Config.get("bar.autoHide", false)
+                                if (a === "sync") return ThemeEngine.enabled
+                                if (a === "depth") return Depth.enabled
+                                if (a === "motion") return Config.reducedMotion
+                                if (a === "clock24") return Time.use24h
+                                return false
+                            }
+                            readonly property string subText: {
+                                const a = modelData.act
+                                if (a === "dnd") return isOn ? "Muted" : "Allow alerts"
+                                if (a === "autohide") return isOn ? "Hides when idle" : "Always visible"
+                                if (a === "sync") return isOn ? "All apps synced" : "dotz only"
+                                if (a === "depth") return isOn ? "3-layer active" : "Standard flat"
+                                if (a === "motion") return isOn ? "Calm static UI" : "Full springs"
+                                if (a === "clock24") return isOn ? "00:00 – 23:59" : "12h AM / PM"
+                                return ""
+                            }
                             width: parent.swW
                             height: 58
                             radius: Theme.chromeIsSlanted ? 0 : 6
-                            color: modelData.on ? Qt.alpha(Theme.blue, 0.36) : Theme.surfaceDeep
-                            border.color: swM.containsMouse ? Theme.gold : (modelData.on ? Theme.cyan : Theme.gridLine)
-                            border.width: modelData.on ? 2 : 1.5
+                            color: swTile.isOn ? Qt.alpha(Theme.blue, 0.36) : Theme.surfaceDeep
+                            border.color: swM.containsMouse ? Theme.gold : (swTile.isOn ? Theme.cyan : Theme.gridLine)
+                            border.width: swTile.isOn ? 2 : 1.5
                             Row {
                                 anchors.fill: parent
                                 anchors.leftMargin: 12
@@ -202,12 +222,12 @@ Item {
                                     anchors.verticalCenter: parent.verticalCenter
                                     spacing: 2
                                     Text { width: parent.width; elide: Text.ElideRight; text: swTile.modelData.label; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
-                                    Text { width: parent.width; elide: Text.ElideRight; text: swTile.modelData.sub; color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10 }
+                                    Text { width: parent.width; elide: Text.ElideRight; text: swTile.subText; color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10 }
                                 }
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: swTile.modelData.on ? "ON" : "OFF"
-                                    color: swTile.modelData.on ? Theme.gold : Theme.uiTextDim
+                                    text: swTile.isOn ? "ON" : "OFF"
+                                    color: swTile.isOn ? Theme.gold : Theme.uiTextDim
                                     font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
                                 }
                             }
