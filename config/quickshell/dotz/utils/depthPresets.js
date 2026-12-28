@@ -126,7 +126,7 @@ const BUILTIN_PRESETS = [
     {
         id: "preset_full",
         category: "clocks",
-        name: "Mania Full",
+        name: "Clock Full",
         desc: "Time + slanted date pill",
         type: "full",
         fontSlot: "title",

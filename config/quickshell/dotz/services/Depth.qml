@@ -258,7 +258,7 @@ Singleton {
                 // Smooth migration from legacy single-clock depth.json
                 root.widgets = [Presets.defaultWidget({
                     id: "w_primary",
-                    name: "Mania Full",
+                    name: "Clock Full",
                     type: (d.clockStyle === "time" || d.clockStyle === "hour") ? d.clockStyle : "full",
                     enabled: d.showClock !== undefined ? !!d.showClock : true,
                     showDate: d.showDate !== undefined ? !!d.showDate : true,
