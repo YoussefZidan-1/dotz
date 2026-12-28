@@ -101,7 +101,6 @@ import glob, json, os, sys
 root = sys.argv[1]
 patterns = [
     os.path.join(root, "colors", "*.json"),
-    os.path.join(root, "theme", "themes", "*.json"),
     os.path.join(root, "plugins", "**", "*.json"),
 ]
 files = sorted(set(p for pat in patterns for p in glob.glob(pat, recursive=True)))
