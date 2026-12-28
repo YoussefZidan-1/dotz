@@ -77,7 +77,7 @@ Singleton {
             root.loaded = true
             Quickshell.execDetached(["mkdir", "-p", root.storeDir])
             if (notesModel.count === 0) {
-                root.createNote("WELCOME", "Your Mania notes save automatically and survive reboots.\n\nClick + NEW to add another note, set a countdown timer below, or hit X to remove one.")
+                root.createNote("WELCOME", "Your dotz notes save automatically and survive reboots.\n\nClick + NEW to add another note, set a countdown timer below, or hit X to remove one.")
             }
         }
     }
