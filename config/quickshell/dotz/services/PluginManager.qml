@@ -33,10 +33,32 @@ Singleton {
     property string safeModeReason: ""
     property int _bootFailures: 0
 
+    function _firstStablePluginId() {
+        for (let i = 0; i < uiPlugins.length; i++) {
+            const p = uiPlugins[i]
+            if (p && p.status === "stable" && String(p.entry || "").length > 0 && String(p.id || "").length > 0) {
+                return String(p.id)
+            }
+        }
+        for (let i = 0; i < uiPlugins.length; i++) {
+            const p = uiPlugins[i]
+            if (p && String(p.entry || "").length > 0 && String(p.id || "").length > 0) {
+                return String(p.id)
+            }
+        }
+        return uiPlugins.length > 0 ? String(uiPlugins[0].id || "") : ""
+    }
+
+    function fileUrl(path) {
+        const s = String(path || "")
+        if (s.length === 0) return ""
+        return "file://" + s.split("/").map(seg => encodeURIComponent(seg)).join("/")
+    }
+
     readonly property string activeUiId: {
         const cfg = String(Config.get("plugins.ui", "") || "")
         if (cfg.length > 0) return cfg
-        return uiPlugins.length > 0 ? String(uiPlugins[0].id || "") : ""
+        return root._firstStablePluginId()
     }
     readonly property var activeUi: {
         for (let i = 0; i < uiPlugins.length; i++) {
@@ -273,9 +295,9 @@ Singleton {
         const map = (ui && ui.kit && typeof ui.kit === "object") ? ui.kit : null
         if (map && map[key] && ui.dir) {
             const rel = String(map[key])
-            if (rel.length > 0 && rel.indexOf("..") < 0) return "file://" + ui.dir + "/" + rel
+            if (rel.length > 0 && rel.indexOf("..") < 0) return root.fileUrl(ui.dir + "/" + rel)
         }
-        return "file://" + root.coreKitDir + "/Dotz" + root._capFirst(key) + ".qml"
+        return root.fileUrl(root.coreKitDir + "/Dotz" + root._capFirst(key) + ".qml")
     }
 
     function surfaceUrl(name) {
@@ -285,15 +307,16 @@ Singleton {
         const map = (ui && ui.surfaces && typeof ui.surfaces === "object") ? ui.surfaces : null
         if (map && map[key] && ui.dir) {
             const rel = String(map[key])
-            if (rel.length > 0 && rel.indexOf("..") < 0) return "file://" + ui.dir + "/" + rel
+            if (rel.length > 0 && rel.indexOf("..") < 0) return root.fileUrl(ui.dir + "/" + rel)
         }
-        return "file://" + root.coreSurfacesDir + "/" + root._capFirst(key) + ".qml"
+        return root.fileUrl(root.coreSurfacesDir + "/" + root._capFirst(key) + ".qml")
     }
 
     // ---- Safe Mode / Boot Guard ----
     function enterSafeMode(reason) {
         root.safeMode = true
         root.safeModeReason = String(reason || "Active UI plugin failed to load.")
+        Config.setValue("plugins.cachedEntry", "")
     }
 
     function recoverWithPlugin(id) {
