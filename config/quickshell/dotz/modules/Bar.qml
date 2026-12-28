@@ -256,8 +256,6 @@ Item {
                     visible: active
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
-                    width: item ? item.width : 0
-                    height: item ? item.height : 0
                     sourceComponent: Component {
                         BarWorkspaces {
                             maxWidth: Math.max(64, ((face.width - clockBox.naturalW) / 2) - 34)
@@ -274,11 +272,11 @@ Item {
                     spacing: 12
 
                     Loader {
+                        id: mediaLoader
                         active: host.showMedia
                         visible: active
-                        width: item ? item.width : 0
-                        height: item ? item.height : 0
                         anchors.verticalCenter: parent.verticalCenter
+                        onLoaded: rightRow.forceLayout()
                         sourceComponent: Component {
                             BarMediaChip {
                                 compact: host.compactMedia
@@ -288,15 +286,15 @@ Item {
                     }
 
                     Loader {
+                        id: metersLoader
                         active: host.showMeters && host.metersFit
                         visible: active
-                        width: item ? item.width : 0
-                        height: active ? 30 : 0
                         anchors.verticalCenter: parent.verticalCenter
+                        onLoaded: rightRow.forceLayout()
                         sourceComponent: Component {
                             Item {
-                                width: meters.width
-                                height: 30
+                                implicitWidth: meters.implicitWidth
+                                implicitHeight: 30
 
                         Row {
                             id: meters
