@@ -83,8 +83,8 @@ function evalMath(raw) {
     // Convert hex / binary literals before constant/implicit-multiplication passes.
     expr = expr.replace(/\b0x([0-9a-f]+)\b/gi, (_, h) => String(parseInt(h, 16)))
     expr = expr.replace(/\b0b([01]+)\b/gi, (_, b) => String(parseInt(b, 2)))
-    // Support trailing percentage adjustments like "100 - 15%" or "200 + 10%".
-    expr = expr.replace(/(\d+(?:\.\d+)?)\s*([+\-])\s*(\d+(?:\.\d+)?)\s*%/g, "($1 $2 ($1 * $3 / 100))")
+    // Support trailing percentage adjustments like "100 - 15%" or "200 + 10%" (without breaking modulo "50% 7").
+    expr = expr.replace(/(\d+(?:\.\d+)?)\s*([+\-])\s*(\d+(?:\.\d+)?)\s*%(?!\s*[\d.(])/g, "($1 $2 ($1 * $3 / 100))")
     // Insert implicit multiplication: 2pi, 2e (NOT 1e5 / 2.5e-3), 2(3+4), (2)(3), 3sqrt(4), (2)3.
     expr = expr.replace(/(\d)\s*(pi)(?!\w)/gi, "$1*$2")
     expr = expr.replace(/(\d)\s*(e)(?![0-9+\-]|\w)/gi, "$1*$2")
