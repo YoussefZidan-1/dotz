@@ -26,6 +26,7 @@ Item {
             exclusionMode: root.autoHide ? ExclusionMode.Ignore : ExclusionMode.Auto
             WlrLayershell.layer: WlrLayer.Top
             WlrLayershell.namespace: "dotz-os-bar"
+            mask: Region { item: barWin.shown ? capsule : edgeTrigger }
 
             AutoHideController {
                 id: autoHideCtrl
@@ -160,6 +161,7 @@ Item {
 
             // Edge hover trigger when auto-hide is enabled
             Item {
+                id: edgeTrigger
                 anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
                 height: 6
                 visible: root.autoHide
