@@ -911,7 +911,7 @@ Item {
                                                 y: 0
                                                 SequentialAnimation on y {
                                                     loops: Animation.Infinite
-                                                    running: gItem.landed && !gItem.scattering && surf.visible && !Config.reducedMotion
+                                                    running: gItem.landed && !gItem.scattering && gItem.inView && surf.visible && !Config.reducedMotion
                                                     PauseAnimation { duration: (gItem.index * 90) % 720 }
                                                     NumberAnimation { to: -3.5; duration: 480; easing.type: Easing.InOutSine }
                                                     NumberAnimation { to: 3.5; duration: 480; easing.type: Easing.InOutSine }
