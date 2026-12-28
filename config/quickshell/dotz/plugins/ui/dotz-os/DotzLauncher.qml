@@ -8,7 +8,7 @@ import qs.services
 // (Apps, Emoji, Kaomoji, Clipboard, Calc + Unit Converter, Commands).
 PanelWindow {
     id: win
-    screen: ShellState.targetScreen()
+    screen: ShellState.overlayScreen()
     anchors { top: true; bottom: true; left: true; right: true }
     color: Qt.alpha(Theme.dim, 0.35)
     exclusionMode: ExclusionMode.Ignore

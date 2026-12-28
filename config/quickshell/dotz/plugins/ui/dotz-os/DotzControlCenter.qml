@@ -9,7 +9,7 @@ import qs.services
 // MPRIS (multi-player/shuffle/loop), Network, and Screenshot/Recorder!
 PanelWindow {
     id: win
-    screen: ShellState.targetScreen()
+    screen: ShellState.overlayScreen()
     anchors { top: true; right: true; bottom: true; left: true }
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
