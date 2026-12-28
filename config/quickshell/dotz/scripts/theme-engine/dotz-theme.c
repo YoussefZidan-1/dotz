@@ -2721,7 +2721,11 @@ static RGB *sample_png(const char *path, int *out_n) {
     png_structp png = png_create_read_struct(PNG_LIBPNG_VER_STRING, NULL, NULL, NULL);
     if (!png) { fclose(fp); return NULL; }
     png_infop info = png_create_info_struct(png);
+    unsigned char * volatile row = NULL;
+    RGB * volatile samples = NULL;
     if (!info || setjmp(png_jmpbuf(png))) {
+        free((void *)row);
+        free((void *)samples);
         png_destroy_read_struct(&png, info ? &info : NULL, NULL);
         fclose(fp);
         return NULL;
@@ -2731,6 +2735,11 @@ static RGB *sample_png(const char *path, int *out_n) {
     png_read_info(png, info);
     png_uint_32 w = png_get_image_width(png, info);
     png_uint_32 h = png_get_image_height(png, info);
+    if (w == 0 || h == 0 || (unsigned long)w * (unsigned long)h > 16UL * 1000UL * 1000UL) {
+        png_destroy_read_struct(&png, &info, NULL);
+        fclose(fp);
+        return NULL;
+    }
     png_byte ct = png_get_color_type(png, info);
     png_byte bd = png_get_bit_depth(png, info);
     if (bd == 16) png_set_strip_16(png);
@@ -2742,11 +2751,12 @@ static RGB *sample_png(const char *path, int *out_n) {
     png_read_update_info(png, info);
 
     size_t rb = png_get_rowbytes(png, info);
-    unsigned char *row = (unsigned char *)malloc(rb);
+    row = (unsigned char *)malloc(rb);
     if (!row) { png_destroy_read_struct(&png, &info, NULL); fclose(fp); return NULL; }
 
     int cap = 4096, cnt = 0;
-    RGB *samples = (RGB *)malloc(sizeof(RGB) * (size_t)cap);
+    samples = (RGB *)malloc(sizeof(RGB) * (size_t)cap);
+    if (!samples) { free((void *)row); png_destroy_read_struct(&png, &info, NULL); fclose(fp); return NULL; }
     int step_y = (int)h > 64 ? (int)h / 64 : 1;
     int step_x = (int)w > 64 ? (int)w / 64 : 1;
     for (png_uint_32 y = 0; y < h; y++) {
@@ -2756,11 +2766,12 @@ static RGB *sample_png(const char *path, int *out_n) {
             samples[cnt++] = (RGB){ row[x * 3], row[x * 3 + 1], row[x * 3 + 2] };
         }
     }
-    free(row);
+    RGB *ret = (RGB *)samples;
+    free((void *)row);
     png_destroy_read_struct(&png, &info, NULL);
     fclose(fp);
     *out_n = cnt;
-    return samples;
+    return ret;
 }
 
 struct ThemeJpegErr {
@@ -3074,27 +3085,56 @@ static void cmd_extract(const char *img_path, const char *kind, const char *them
     const char *nm = (theme_name && theme_name[0]) ? theme_name : "Wallpaper Adaptive";
     char esc_nm[512];
     json_escape(nm, esc_nm, sizeof(esc_nm));
-    snprintf(out, sizeof(out),
+    int nw = snprintf(out, sizeof(out),
         "{\n"
+        "  \"schema\": 2,\n"
         "  \"name\": \"%s\",\n"
         "  \"kind\": \"%s\",\n"
         "  \"scheme\": \"%s\",\n"
-        "  \"version\": 1,\n"
         "  \"colors\": {\n"
-        "    \"ink\": \"%s\",\n    \"outline\": \"%s\",\n    \"night\": \"%s\",\n"
-        "    \"canvas\": \"%s\",\n    \"panel\": \"%s\",\n    \"surfaceDark\": \"%s\",\n"
-        "    \"surfaceDeep\": \"%s\",\n    \"surfaceNav\": \"%s\",\n    \"surfaceRow\": \"%s\",\n"
-        "    \"surfaceHover\": \"%s\",\n    \"gridLine\": \"%s\",\n    \"track\": \"%s\",\n"
-        "    \"tagFill\": \"%s\",\n    \"blue\": \"%s\",\n    \"blueDeep\": \"%s\",\n"
-        "    \"gold\": \"%s\",\n    \"goldDeep\": \"%s\",\n    \"red\": \"%s\",\n"
-        "    \"crimson\": \"%s\",\n    \"cyan\": \"%s\",\n    \"green\": \"%s\",\n"
-        "    \"white\": \"%s\",\n    \"text\": \"%s\",\n    \"textSub\": \"%s\",\n"
-        "    \"muted\": \"%s\",\n    \"textDim\": \"%s\"\n"
+        "    \"bg\": \"%s\",\n    \"bgAlt\": \"%s\",\n"
+        "    \"surface\": \"%s\",\n    \"surfaceDeep\": \"%s\",\n"
+        "    \"surfaceNav\": \"%s\",\n    \"surfaceRow\": \"%s\",\n"
+        "    \"surfaceRowAlt\": \"%s\",\n    \"surfaceHover\": \"%s\",\n"
+        "    \"surfaceDisabled\": \"%s\",\n"
+        "    \"border\": \"%s\",\n    \"borderStrong\": \"%s\",\n"
+        "    \"track\": \"%s\",\n    \"tagFill\": \"%s\",\n"
+        "    \"scrim\": \"%s\",\n    \"shadow\": \"%s\",\n"
+        "    \"text\": \"%s\",\n    \"textOnBg\": \"%s\",\n"
+        "    \"textBody\": \"%s\",\n    \"textSub\": \"%s\",\n"
+        "    \"textDim\": \"%s\",\n    \"textPlaceholder\": \"%s\",\n"
+        "    \"textDisabled\": \"%s\",\n"
+        "    \"accent\": \"%s\",\n    \"accentDeep\": \"%s\",\n"
+        "    \"secondary\": \"%s\",\n    \"secondaryDeep\": \"%s\",\n"
+        "    \"danger\": \"%s\",\n    \"dangerDeep\": \"%s\",\n"
+        "    \"success\": \"%s\",\n    \"successDeep\": \"%s\",\n"
+        "    \"info\": \"%s\",\n    \"infoDeep\": \"%s\",\n"
+        "    \"warning\": \"%s\",\n    \"white\": \"%s\"\n"
         "  }\n}\n",
         esc_nm, is_dark ? "dark" : "light", sc,
-        ink, ink, sdeep, canvas, sdark, sdark, sdeep, sdark, srow, shover, grid, track, shover,
-        accent, accent_deep, gold, accent_deep, red, red, cyan, green, text, text, tsub, tsub, tdim
+        canvas, sdeep,
+        sdark, sdeep,
+        sdark, srow,
+        sdark, shover,
+        sdeep,
+        grid, ink,
+        track, shover,
+        ink, ink,
+        text, text,
+        text, tsub,
+        tdim, tdim,
+        tdim,
+        accent, accent_deep,
+        gold, accent_deep,
+        red, red,
+        green, green,
+        cyan, accent_deep,
+        gold, is_dark ? "#F4F7FC" : "#FFFFFF"
     );
+    if (nw < 0 || (size_t)nw >= sizeof(out)) {
+        fprintf(stderr, "{\"ok\":false,\"error\":\"output_truncated\"}\n");
+        exit(2);
+    }
     if (save_path && save_path[0]) {
         write_atomic(save_path, out);
         char esc_sp[MAX_PATH + 256];
@@ -3394,8 +3434,8 @@ static void cmd_doctor(const Settings *s) {
     bool ala_wired = file_contains(wc_ala, "dotz.toml");
     bool foot_wired = file_contains(wc_foot, "dotz.ini");
     bool btop_wired = file_contains(wc_btop, "dotz.theme");
-    bool tmux_wired = file_contains(wc_tmux, "dotz.conf");
-    bool rofi_wired = file_contains(wc_rofi, "dotz.rasi");
+    bool tmux_wired = file_contains(wc_tmux, "dotz-theme.conf");
+    bool rofi_wired = file_contains(wc_rofi, "dotz-theme.rasi");
     bool browser_wired = check_browser_userchrome_in(wc_zen) || check_browser_userchrome_in(wc_ff);
 
     bool has_kv = has_bin("kvantummanager");
@@ -3431,8 +3471,8 @@ static void cmd_doctor(const Settings *s) {
            "{\"id\":\"alacritty\",\"state\":\"%s\",\"hint\":\"import dotz.toml in alacritty.toml\"},"
            "{\"id\":\"foot\",\"state\":\"%s\",\"hint\":\"include dotz.ini in foot.ini\"},"
            "{\"id\":\"btop\",\"state\":\"%s\",\"hint\":\"set color_theme = dotz in btop.conf\"},"
-           "{\"id\":\"tmux\",\"state\":\"%s\",\"hint\":\"source-file dotz.conf in tmux.conf\"},"
-           "{\"id\":\"rofi\",\"state\":\"%s\",\"hint\":\"@import dotz.rasi in config.rasi\"},"
+           "{\"id\":\"tmux\",\"state\":\"%s\",\"hint\":\"source-file ~/.config/tmux/dotz-theme.conf in tmux.conf\"},"
+           "{\"id\":\"rofi\",\"state\":\"%s\",\"hint\":\"@import \\\"~/.config/rofi/dotz-theme.rasi\\\" in config.rasi\"},"
            "{\"id\":\"browsers\",\"state\":\"%s\",\"hint\":\"@import dotz-theme.css in userChrome.css\"},"
            "{\"id\":\"flatpak\",\"state\":\"%s\",\"hint\":\"Enable Flatpak sync & install flatpak\"}"
            "]}\n",
@@ -3545,29 +3585,43 @@ int main(int argc, char **argv) {
         json_escape(p.name, esc_pn, sizeof(esc_pn));
         printf("{\"ok\":true,\"theme\":\"%s\",\"kind\":\"%s\",\"accent\":\"%s\",\"contrast\":%.2f,\"files\":[",
                esc_pn, p.kind, p.accent, p.accent_contrast);
-        struct { bool on; const char *target; const char *rel; } list[] = {
-            { s.sync_hyprland,    "hyprland",  "hypr/dotz-theme.lua" },
-            { s.sync_gtk,         "gtk",       "gtk-3.0/gtk.css" },
-            { s.sync_gtk,         "gtk",       "gtk-4.0/gtk.css" },
-            { s.sync_kvantum,     "kvantum",   "Kvantum/dotz/dotz.kvconfig" },
-            { s.sync_kvantum,     "kvantum",   "Kvantum/dotz/dotz.svg" },
-            { s.sync_qt,          "qt",        "qt6ct/colors/dotz.conf" },
-            { s.sync_terminals,   "terminals", "kitty/dotz-theme.conf" },
-            { s.sync_terminals,   "terminals", "alacritty/dotz.toml" },
-            { s.sync_terminals,   "terminals", "foot/dotz.ini" },
-            { s.sync_shell_tools, "shell",     "zsh/dotz-theme.zsh" },
-            { s.sync_shell_tools, "shell",     "starship/dotz-palette.toml" },
-            { s.sync_shell_tools, "shell",     "eza/theme.yml" },
-            { s.sync_editors,     "editors",   "nvim/lua/dotz_theme.lua" },
-            { s.sync_editors,     "editors",   "yazi/theme.toml" },
-            { s.sync_editors,     "editors",   "lazygit/dotz-theme.yml" },
-            { s.sync_zed,         "zed",       "zed/themes/dotz.json" }
+        struct { bool on; int base; const char *target; const char *rel; } list[] = {
+            { s.sync_hyprland,    0, "hyprland",  "hypr/theme.lua" },
+            { s.sync_cursors,     0, "cursors",   "hypr/cursor.lua" },
+            { s.sync_gtk,         0, "gtk",       "gtk-3.0/gtk.css" },
+            { s.sync_gtk,         0, "gtk",       "gtk-4.0/gtk.css" },
+            { s.sync_gtk,         1, "gtk",       "themes/dotz-gtk/index.theme" },
+            { s.sync_gtk,         2, "gtk",       ".gtkrc-2.0" },
+            { s.sync_kde,         0, "kde",       "kdeglobals" },
+            { s.sync_kde,         1, "kde",       "color-schemes/Dotz.colors" },
+            { s.sync_cursors,     0, "cursors",   "xsettingsd/xsettingsd.conf" },
+            { s.sync_cursors,     2, "cursors",   ".Xresources" },
+            { s.sync_kvantum,     0, "kvantum",   "Kvantum/dotz/dotz.kvconfig" },
+            { s.sync_kvantum,     0, "kvantum",   "Kvantum/dotz/dotz.svg" },
+            { s.sync_qt,          0, "qt",        "qt6ct/colors/dotz.conf" },
+            { s.sync_terminals,   0, "terminals", "kitty/theme.conf" },
+            { s.sync_terminals,   0, "terminals", "alacritty/dotz.toml" },
+            { s.sync_terminals,   0, "terminals", "foot/dotz.ini" },
+            { s.sync_electron,    0, "electron",  "electron-flags.conf" },
+            { s.sync_electron,    0, "electron",  "vesktop/themes/dotz.theme.css" },
+            { s.sync_shell_tools, 0, "shell",     "zsh/dotz-theme.zsh" },
+            { s.sync_shell_tools, 0, "shell",     "starship/dotz-palette.toml" },
+            { s.sync_shell_tools, 0, "shell",     "eza/theme.yml" },
+            { s.sync_shell_tools, 0, "shell",     "btop/themes/dotz.theme" },
+            { s.sync_shell_tools, 0, "shell",     "bat/themes/dotz.tmTheme" },
+            { s.sync_editors,     0, "editors",   "nvim/lua/dotz_theme.lua" },
+            { s.sync_editors,     0, "editors",   "yazi/theme.toml" },
+            { s.sync_editors,     0, "editors",   "lazygit/dotz-theme.yml" },
+            { s.sync_editors,     0, "editors",   "tmux/dotz-theme.conf" },
+            { s.sync_editors,     0, "editors",   "rofi/dotz-theme.rasi" },
+            { s.sync_zed,         0, "zed",       "zed/themes/dotz.json" }
         };
         bool first = true;
         for (size_t i = 0; i < sizeof(list) / sizeof(list[0]); i++) {
             if (!list[i].on) continue;
+            const char *root_dir = (list[i].base == 1) ? g_data : ((list[i].base == 2) ? g_home : g_cfg);
             char full[MAX_PATH];
-            int n = snprintf(full, sizeof(full), "%s/%s", g_cfg, list[i].rel);
+            int n = snprintf(full, sizeof(full), "%s/%s", root_dir, list[i].rel);
             if (n < 0 || (size_t)n >= sizeof(full)) continue;
             if (!first) putchar(',');
             first = false;
