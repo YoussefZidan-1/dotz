@@ -72,6 +72,11 @@ if gcc -std=c11 -O2 -Wall -Wextra -Werror -Wpedantic \
     else
         err "Plugin manifest validation gate failed"
     fi
+    if /tmp/dotz-check-discover audit-isolation "$DOTZ_DIR"; then
+        ok "Plugin isolation, core-leak & hex-leak gate passed"
+    else
+        err "Plugin isolation / leak gate failed"
+    fi
     rm -f /tmp/dotz-check-discover
 else
     err "dotz-discover.c failed strict compile"
