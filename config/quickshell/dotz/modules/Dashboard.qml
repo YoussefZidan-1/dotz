@@ -20,7 +20,7 @@ Item {
     readonly property bool shown: active
     readonly property string tab: ShellState.dashboardTab
     readonly property var battery: UPower.displayDevice
-    readonly property bool hasBattery: battery !== null && battery.percentage > 0
+    readonly property bool hasBattery: battery !== null && battery.isPresent && battery.percentage >= 0
     readonly property bool charging: hasBattery && (battery.state === 1 || battery.state === 5)
 
     readonly property var modeItems: [

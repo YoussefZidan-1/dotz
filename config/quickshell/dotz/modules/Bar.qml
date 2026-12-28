@@ -168,7 +168,7 @@ PanelWindow {
     readonly property bool compactMedia: barWidth < Config.barCompactMediaWidth
     readonly property var workspaces: Workspaces.all
     readonly property var battery: UPower.displayDevice
-    readonly property bool hasBattery: battery !== null && battery.percentage > 0
+    readonly property bool hasBattery: battery !== null && battery.isPresent && battery.percentage >= 0
     readonly property bool batteryCharging: hasBattery && (battery.state === 1 || battery.state === 5)
     readonly property bool hasTray: SystemTray.items && SystemTray.items.values.length > 0
 

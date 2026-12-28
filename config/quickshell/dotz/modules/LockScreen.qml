@@ -26,7 +26,7 @@ Item {
     readonly property bool isLocked: ShellState.locked
     readonly property string userName: Quickshell.env("USER") || "USER"
     readonly property var battery: UPower.displayDevice
-    readonly property bool hasBattery: battery !== null && battery.percentage > 0
+    readonly property bool hasBattery: battery !== null && battery.isPresent && battery.percentage >= 0
     readonly property bool charging: hasBattery && (battery.state === 1 || battery.state === 5)
 
     // Shared auth & glyph state (lives above per-monitor lock surfaces)
