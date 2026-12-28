@@ -41,7 +41,7 @@ PanelWindow {
     Component.onCompleted: keyScope.forceActiveFocus()
 
     Rectangle {
-        anchors.fill: parent; color: "#000000"; opacity: 0.62
+        anchors.fill: parent; color: Theme.scrim; opacity: 0.62
         MouseArea { anchors.fill: parent; onClicked: { win.armedAction = ""; ShellState.closePanel() } }
     }
 
@@ -61,9 +61,9 @@ PanelWindow {
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "Game Menu"
-                color: "#FFFFFF"
+                color: Theme.white
                 font.family: Theme.uiMonoFamily; font.pixelSize: 18; font.bold: true
-                style: Text.Raised; styleColor: "#3F3F3F"
+                style: Text.Raised; styleColor: Theme.textShadow
             }
 
             Item { width: 1; height: 8 }
