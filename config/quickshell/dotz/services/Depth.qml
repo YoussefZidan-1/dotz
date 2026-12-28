@@ -472,7 +472,7 @@ Singleton {
             }
         }
         onExited: (code) => {
-            if (code !== 0) root.generating = false
+            root.generating = false
             if (root._queuedCutout) {
                 const force = root._queuedCutoutForce
                 root._queuedCutout = false
