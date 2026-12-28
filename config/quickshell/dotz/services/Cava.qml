@@ -45,10 +45,8 @@ Singleton {
     property bool hasSignal: false
     property int _silentTicks: 0
 
-    property bool _restarting: false
     property int _crashCount: 0
     property double _lastStartMs: 0
-    property bool _cfgDirty: false
 
     readonly property string configPath: ((Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/dotz-cava.conf")
     readonly property string configContent:
@@ -82,9 +80,6 @@ Singleton {
     function writeConfig() {
         try {
             cfgFile.setText(root.configContent)
-            // Small safety write-complete trigger: FileView writes are async, so start via
-            // short delay only after writing completes (or fallback timer below).
-            root._cfgDirty = true
         } catch (e) {}
     }
 
