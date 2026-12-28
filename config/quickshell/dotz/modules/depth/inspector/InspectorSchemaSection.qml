@@ -207,9 +207,20 @@ Slant {
             id: cc
             property var f: parent.field
             readonly property string curHex: String(root.valFor(f) || "#FFFFFF")
-            readonly property var swatches: (Depth.palette && Depth.palette.length > 0 ? Depth.palette.slice(0, 4) : []).concat([
-                "#FFFFFF", "#F8E000", "#28D8FF", "#00A838", "#D81800", "#4F8BFF"
-            ])
+            readonly property var swatches: {
+                const raw = (Depth.palette && Depth.palette.length > 0 ? Depth.palette.slice(0, 4) : []).concat([
+                    "#FFFFFF", "#F8E000", "#28D8FF", "#00A838", "#D81800", "#4F8BFF"
+                ])
+                const seen = ({})
+                const out = []
+                for (let i = 0; i < raw.length; i++) {
+                    const u = String(raw[i] || "").toUpperCase()
+                    if (!u || seen[u]) continue
+                    seen[u] = true
+                    out.push(u)
+                }
+                return out
+            }
             width: parent ? parent.width : 100
             spacing: 6
             Row {
@@ -283,8 +294,11 @@ Slant {
                     verticalAlignment: Text.AlignVCenter; clip: true
                     color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 11
                     text: String(root.valFor(f) || "")
-                    onAccepted: root.setField(f.key, text)
-                    onEditingFinished: root.setField(f.key, text)
+                    function commitIfChanged() {
+                        if (text !== String(root.valFor(f) || "")) root.setField(f.key, text)
+                    }
+                    onAccepted: commitIfChanged()
+                    onEditingFinished: commitIfChanged()
                 }
                 Text {
                     anchors.left: parent.left; anchors.leftMargin: 8; anchors.verticalCenter: parent.verticalCenter
