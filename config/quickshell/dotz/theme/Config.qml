@@ -148,6 +148,12 @@ Singleton {
     readonly property int clipboardMaxImages: get("clipboard.maxImages", 100)
     readonly property bool clipboardAutoOcr: get("clipboard.autoOcr", true)
     readonly property bool clipboardPreviewPane: get("clipboard.previewPane", true)
+    readonly property string clipboardSecretPolicy: {
+        const p = String(get("clipboard.secretPolicy", "warn") || "warn")
+        return (p === "ignore" || p === "ephemeral" || p === "auto_lock") ? p : "warn"
+    }
+    readonly property bool clipboardEnterPastes: get("clipboard.enterPastes", false)
+    readonly property string spotlightDefaultBang: String(get("spotlight.defaultBang", "g") || "g")
     readonly property int notifTopMargin: get("notifications.topMargin", 78)
     readonly property int notifRightMargin: get("notifications.rightMargin", 16)
     readonly property int notifWidth: get("notifications.width", 420)
