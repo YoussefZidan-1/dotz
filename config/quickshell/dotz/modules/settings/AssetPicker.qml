@@ -20,8 +20,11 @@ Column {
     property string accentColor: Theme.blue
     property bool expanded: false
     property string query: ""
+    property int kbIndex: -1
+    property bool showReset: false
 
     signal picked(string value)
+    signal resetRequested()
 
     readonly property var filteredItems: {
         const list = picker.items || []
@@ -53,12 +56,35 @@ Column {
             font.bold: true
         }
         Text {
-            anchors.right: parent.right
+            anchors.right: picker.showReset ? assetResetBtn.left : parent.right
+            anchors.rightMargin: picker.showReset ? 8 : 0
             anchors.verticalCenter: parent.verticalCenter
             text: (picker.items ? picker.items.length : 0) + " INSTALLED"
             color: Theme.textDim
             font.family: Theme.uiMonoFamily
             font.pixelSize: 10
+        }
+        Text {
+            id: assetResetBtn
+            visible: picker.showReset
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            text: "↺"
+            color: Theme.uiTextSub
+            font.family: Theme.uiMonoFamily
+            font.pixelSize: 12
+            MouseArea {
+                anchors.fill: parent; anchors.margins: -3; cursorShape: Qt.PointingHandCursor
+                onClicked: picker.resetRequested()
+            }
+        }
+    }
+
+    Timer {
+        id: collapseTimer
+        interval: 160
+        onTriggered: {
+            if (!searchInput.activeFocus) picker.expanded = false
         }
     }
 
@@ -201,7 +227,10 @@ Column {
             cursorShape: picker.previewMode === "cursor" ? Qt.ArrowCursor : Qt.PointingHandCursor
             onClicked: {
                 picker.expanded = !picker.expanded
-                if (picker.expanded) searchInput.forceActiveFocus()
+                if (picker.expanded) {
+                    picker.kbIndex = 0
+                    searchInput.forceActiveFocus()
+                }
             }
         }
     }
@@ -252,8 +281,46 @@ Column {
                 font.family: Theme.uiMonoFamily
                 font.pixelSize: 11
                 text: picker.query
-                onTextChanged: picker.query = text
+                onTextChanged: {
+                    picker.query = text
+                    picker.kbIndex = picker.filteredItems.length > 0 ? 0 : -1
+                }
                 clip: true
+                Keys.onEscapePressed: (ev) => {
+                    picker.expanded = false
+                    picker.query = ""
+                    text = ""
+                    ev.accepted = true
+                }
+                Keys.onDownPressed: (ev) => {
+                    const n = picker.filteredItems.length
+                    if (n > 0) {
+                        picker.kbIndex = (picker.kbIndex + 1 + n) % n
+                        listView.positionViewAtIndex(picker.kbIndex, ListView.Contain)
+                    }
+                    ev.accepted = true
+                }
+                Keys.onUpPressed: (ev) => {
+                    const n = picker.filteredItems.length
+                    if (n > 0) {
+                        picker.kbIndex = (picker.kbIndex - 1 + n) % n
+                        listView.positionViewAtIndex(picker.kbIndex, ListView.Contain)
+                    }
+                    ev.accepted = true
+                }
+                Keys.onReturnPressed: (ev) => {
+                    const items = picker.filteredItems
+                    if (picker.kbIndex >= 0 && picker.kbIndex < items.length) {
+                        picker.picked(items[picker.kbIndex])
+                        picker.expanded = false
+                        text = ""
+                        picker.query = ""
+                    }
+                    ev.accepted = true
+                }
+                onActiveFocusChanged: {
+                    if (!activeFocus && picker.expanded) collapseTimer.restart()
+                }
 
                 Text {
                     visible: searchInput.text.length === 0
@@ -304,11 +371,14 @@ Column {
                 required property string modelData
                 required property int index
                 readonly property bool isCurrent: picker.selected === modelData
+                readonly property bool isKb: picker.kbIndex === index
                 width: listView.width
                 height: drawer.rowH
                 color: isCurrent
                     ? Qt.alpha(Theme.blue, 0.42)
-                    : (rowMouse.containsMouse ? Theme.surfaceHover : (index % 2 === 0 ? "transparent" : Qt.alpha(Theme.surfaceRow, 0.45)))
+                    : ((rowMouse.containsMouse || isKb) ? Theme.surfaceHover : (index % 2 === 0 ? "transparent" : Qt.alpha(Theme.surfaceRow, 0.45)))
+                border.color: isKb ? Theme.gold : "transparent"
+                border.width: isKb ? 1 : 0
 
                 Row {
                     anchors.left: parent.left
