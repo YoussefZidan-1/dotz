@@ -5,7 +5,8 @@ import Quickshell.Wayland
 import Quickshell.Widgets
 import qs.theme
 import qs.services
-import qs.components
+import qs.core.kit
+import qs.core.behaviors
 import "../../../utils/barWidgets.js" as BarWidgets
 import "components"
 
@@ -261,7 +262,7 @@ Item {
                         width: 42; height: 42
                         selected: ShellState.panel === "launcher"
                         onClicked: ShellState.toggleLauncherMode("")
-                        PixelIcon { anchors.centerIn: parent; kind: "star"; size: 22 }
+                        DotzIcon { anchors.centerIn: parent; kind: "star"; size: 22; color: Theme.secondary }
                     }
                 }
 
@@ -270,7 +271,7 @@ Item {
                     McSlot {
                         width: 42; height: 42
                         onClicked: ShellState.openSettings("plugins")
-                        PixelIcon { anchors.centerIn: parent; kind: "gear"; size: 22 }
+                        DotzIcon { anchors.centerIn: parent; kind: "gear"; size: 22; color: Theme.uiText }
                     }
                 }
 
@@ -333,7 +334,7 @@ Item {
                             width: Math.min(parent.width - 12, implicitWidth)
                             spacing: 6
 
-                            EqBars {
+                            DotzEqBars {
                                 width: implicitWidth
                                 height: 14
                                 playing: Media.playing
@@ -382,7 +383,7 @@ Item {
                     McSlot {
                         width: 42; height: 42
                         onClicked: Audio.toggleMute()
-                        PixelIcon { anchors.centerIn: parent; kind: Audio.muted ? "muted" : "speaker"; size: 22; level: Audio.volume }
+                        DotzIcon { anchors.centerIn: parent; kind: Audio.muted ? "muted" : "volume"; size: 22; level: Audio.volume; color: Audio.muted ? Theme.danger : Theme.uiText }
                     }
                 }
 
@@ -392,7 +393,7 @@ Item {
                         width: 42; height: 42
                         selected: root.controlOpen
                         onClicked: root.controlOpen = !root.controlOpen
-                        PixelIcon { anchors.centerIn: parent; kind: "control"; size: 22 }
+                        DotzIcon { anchors.centerIn: parent; kind: "control"; size: 22; color: Theme.uiText }
                     }
                 }
 
@@ -402,7 +403,7 @@ Item {
                         width: 42; height: 42
                         selected: ShellState.panel === "notifications"
                         onClicked: ShellState.togglePanel("notifications")
-                        PixelIcon { anchors.centerIn: parent; kind: "bell"; size: 22 }
+                        DotzIcon { anchors.centerIn: parent; kind: "bell"; size: 22; color: Notifs.unreadCount > 0 ? Theme.secondary : Theme.uiText }
                         Rectangle {
                             visible: Notifs.unreadCount > 0
                             anchors.right: parent.right; anchors.top: parent.top
@@ -418,7 +419,7 @@ Item {
                         width: 42; height: 42
                         selected: ShellState.panel === "power"
                         onClicked: ShellState.togglePower()
-                        PixelIcon { anchors.centerIn: parent; kind: "power"; size: 22 }
+                        DotzIcon { anchors.centerIn: parent; kind: "power"; size: 22; color: Theme.danger }
                     }
                 }
 
