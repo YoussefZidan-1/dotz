@@ -24,19 +24,88 @@ Singleton {
     // Count how many notes currently have an active countdown timer (drives timer running state)
     property int activeTimerCount: 0
 
+    readonly property bool notesVisible: ShellState.panel === "dashboard" && ShellState.dashboardTab === "notes"
+
+    function earliestDueMs() {
+        let best = 0
+        for (let i = 0; i < notesModel.count; i++) {
+            const due = Number(notesModel.get(i).timerDueAt) || 0
+            if (due > 0 && (best === 0 || due < best)) best = due
+        }
+        return best
+    }
+
+    function armNextNoteTimer() {
+        if (root.notesVisible) return
+        const due = root.earliestDueMs()
+        if (due <= 0) {
+            noteOneShot.stop()
+            return
+        }
+        noteOneShot.interval = Math.max(100, Math.min(3600000, due - Date.now() + 50))
+        noteOneShot.restart()
+    }
+
+    function fireDueTimers() {
+        const now = Date.now()
+        root.tickNow = now
+        let dirty = false
+        for (let i = 0; i < notesModel.count; i++) {
+            const r = notesModel.get(i)
+            const due = Number(r.timerDueAt) || 0
+            if (due > 0 && now >= due - 100) {
+                const title = String(r.title || "NOTE")
+                notesModel.setProperty(i, "timerDueAt", 0)
+                notesModel.setProperty(i, "timerTotalMs", 0)
+                dirty = true
+                Notifs.notifySystem("NOTE TIMER", title, "Countdown finished!", 2)
+                Quickshell.execDetached([
+                    "sh", "-c",
+                    "f='/usr/share/sounds/freedesktop/stereo/bell.oga'; [ -f \"$f\" ] || exit 0; " +
+                    "if command -v pw-play >/dev/null 2>&1; then exec pw-play \"$f\"; fi; " +
+                    "if command -v paplay >/dev/null 2>&1; then exec paplay \"$f\"; fi; " +
+                    "if command -v canberra-gtk-play >/dev/null 2>&1; then exec canberra-gtk-play -f \"$f\"; fi; " +
+                    "if command -v mpv >/dev/null 2>&1; then exec mpv --no-video --really-quiet \"$f\"; fi"
+                ])
+            }
+        }
+        if (dirty) {
+            root.recountTimers()
+            root.persist()
+        }
+        root.armNextNoteTimer()
+    }
+
     function recountTimers() {
         let c = 0
         for (let i = 0; i < notesModel.count; i++) {
             if (Number(notesModel.get(i).timerDueAt) > 0) c++
         }
         root.activeTimerCount = c
+        root.armNextNoteTimer()
     }
 
+    onNotesVisibleChanged: {
+        if (notesVisible) {
+            noteOneShot.stop()
+            root.tickNow = Date.now()
+        } else {
+            root.armNextNoteTimer()
+        }
+    }
+
+    Timer {
+        id: noteOneShot
+        repeat: false
+        onTriggered: root.fireDueTimers()
+    }
+
+    // 1s ticker runs ONLY while Notes tab is actually visible!
     Timer {
         id: noteTicker
         interval: 1000
         repeat: true
-        running: root.activeTimerCount > 0
+        running: root.activeTimerCount > 0 && root.notesVisible
         onTriggered: {
             const now = Date.now()
             root.tickNow = now
