@@ -9,6 +9,8 @@
  *   dotz-discover plugins <builtin_root> <user_root>
  *   dotz-discover audit-colors <colors_dir>
  *   dotz-discover validate-manifests <builtin_root> [user_root]
+ *   dotz-discover audit-isolation <dotz_root>
+ *   dotz-discover scaffold <ui|colors|widget|bar-widget> <id> [out_root]
  */
 #define _XOPEN_SOURCE 700
 
@@ -936,15 +938,468 @@ static int cmd_validate_manifests(int argc, char **argv) {
     return 0;
 }
 
+/* ==========================================================================
+ * Automated Isolation, Cross-Plugin & Hex-Leak Gate (`audit-isolation`)
+ * ========================================================================== */
+static bool is_hex_color_lit(const char *p) {
+    if (*p != '#') return false;
+    int n = 0;
+    p++;
+    while (p[n] && isxdigit((unsigned char)p[n])) n++;
+    if (n != 3 && n != 6 && n != 8) return false;
+    /* Must end on a quote/whitespace/punct, not inside a word like #abcxyz */
+    unsigned char nxt = (unsigned char)p[n];
+    return nxt == '\0' || nxt == '"' || nxt == '\'' || nxt == ' ' || nxt == ';' || nxt == ',' || nxt == ')' || nxt == '}';
+}
+
+static bool line_is_comment(const char *line) {
+    while (*line == ' ' || *line == '\t') line++;
+    return (line[0] == '/' && line[1] == '/') || (line[0] == '/' && line[1] == '*') || line[0] == '*';
+}
+
+static void scan_file_for_hex(const char *path, int *failures) {
+    size_t len = 0;
+    char *raw = read_file_all(path, &len);
+    if (!raw) return;
+    int ln = 1;
+    char *line = raw;
+    while (*line) {
+        char *nl = strchr(line, '\n');
+        if (nl) *nl = '\0';
+        if (!line_is_comment(line)) {
+            for (const char *p = line; *p; p++) {
+                if (*p == '#' && is_hex_color_lit(p)) {
+                    fprintf(stderr, "FAIL hex-leak %s:%d: raw color literal found\n", path, ln);
+                    (*failures)++;
+                    break;
+                }
+            }
+        }
+        if (!nl) break;
+        line = nl + 1;
+        ln++;
+    }
+    free(raw);
+}
+
+static void scan_dir_qml_hex(const char *dir, int *failures) {
+    if (!is_dir(dir)) return;
+    DIR *dp = opendir(dir);
+    if (!dp) return;
+    struct dirent *de;
+    while ((de = readdir(dp)) != NULL) {
+        if (de->d_name[0] == '.') continue;
+        char full[PATH_MAX];
+        int n = snprintf(full, sizeof(full), "%s/%s", dir, de->d_name);
+        if (n < 0 || (size_t)n >= sizeof(full)) continue;
+        if (is_dir(full)) {
+            scan_dir_qml_hex(full, failures);
+        } else if (strlen(de->d_name) > 4 && strcmp(de->d_name + strlen(de->d_name) - 4, ".qml") == 0) {
+            scan_file_for_hex(full, failures);
+        }
+    }
+    closedir(dp);
+}
+
+static void scan_cross_plugin_file(const char *path, const char *self_id, char **other_ids, size_t n_others, int *failures) {
+    size_t len = 0;
+    char *raw = read_file_all(path, &len);
+    if (!raw) return;
+    int ln = 1;
+    char *line = raw;
+    while (*line) {
+        char *nl = strchr(line, '\n');
+        if (nl) *nl = '\0';
+        if (!line_is_comment(line)) {
+            for (size_t i = 0; i < n_others; i++) {
+                if (strcmp(other_ids[i], self_id) == 0) continue;
+                char pat1[256], pat2[256];
+                snprintf(pat1, sizeof(pat1), "../%s", other_ids[i]);
+                snprintf(pat2, sizeof(pat2), "plugins/ui/%s", other_ids[i]);
+                if (strstr(line, pat1) || strstr(line, pat2)) {
+                    fprintf(stderr, "FAIL cross-plugin %s:%d: references plugin '%s'\n", path, ln, other_ids[i]);
+                    (*failures)++;
+                }
+            }
+        }
+        if (!nl) break;
+        line = nl + 1;
+        ln++;
+    }
+    free(raw);
+}
+
+static void scan_cross_plugin_dir(const char *dir, const char *self_id, char **other_ids, size_t n_others, int *failures) {
+    if (!is_dir(dir)) return;
+    DIR *dp = opendir(dir);
+    if (!dp) return;
+    struct dirent *de;
+    while ((de = readdir(dp)) != NULL) {
+        if (de->d_name[0] == '.') continue;
+        char full[PATH_MAX];
+        int n = snprintf(full, sizeof(full), "%s/%s", dir, de->d_name);
+        if (n < 0 || (size_t)n >= sizeof(full)) continue;
+        if (is_dir(full)) {
+            scan_cross_plugin_dir(full, self_id, other_ids, n_others, failures);
+        } else if (strlen(de->d_name) > 4 && strcmp(de->d_name + strlen(de->d_name) - 4, ".qml") == 0) {
+            scan_cross_plugin_file(full, self_id, other_ids, n_others, failures);
+        }
+    }
+    closedir(dp);
+}
+
+static void scan_hardcoded_names(const char *path, char **plugin_ids, size_t n_ids, int *failures) {
+    if (!is_file(path)) return;
+    size_t len = 0;
+    char *raw = read_file_all(path, &len);
+    if (!raw) return;
+    int ln = 1;
+    char *line = raw;
+    while (*line) {
+        char *nl = strchr(line, '\n');
+        if (nl) *nl = '\0';
+        if (!line_is_comment(line)) {
+            for (size_t i = 0; i < n_ids; i++) {
+                char q1[160];
+                snprintf(q1, sizeof(q1), "\"%s\"", plugin_ids[i]);
+                if (strstr(line, q1)) {
+                    fprintf(stderr, "FAIL core-leak %s:%d: hardcoded plugin id %s\n", path, ln, q1);
+                    (*failures)++;
+                }
+            }
+        }
+        if (!nl) break;
+        line = nl + 1;
+        ln++;
+    }
+    free(raw);
+}
+
+static int cmd_audit_isolation(int argc, char **argv) {
+    if (argc < 3) {
+        fprintf(stderr, "Usage: dotz-discover audit-isolation <dotz_root>\n");
+        return 2;
+    }
+    const char *root = argv[2];
+    int failures = 0;
+
+    /* 1. Gather all UI plugin IDs dynamically (zero hardcoded names!) */
+    char ui_dir[PATH_MAX];
+    int nu = snprintf(ui_dir, sizeof(ui_dir), "%s/plugins/ui", root);
+    if (nu < 0 || (size_t)nu >= sizeof(ui_dir)) return 2;
+
+    char *ids[64];
+    size_t n_ids = 0;
+    if (is_dir(ui_dir)) {
+        DIR *dp = opendir(ui_dir);
+        if (dp) {
+            struct dirent *de;
+            while ((de = readdir(dp)) != NULL && n_ids < 64) {
+                if (de->d_name[0] == '.') continue;
+                char pdir[PATH_MAX];
+                int np = snprintf(pdir, sizeof(pdir), "%s/%s", ui_dir, de->d_name);
+                if (np < 0 || (size_t)np >= sizeof(pdir)) continue;
+                if (is_dir(pdir)) ids[n_ids++] = strdup(de->d_name);
+            }
+            closedir(dp);
+        }
+    }
+
+    /* 2. Zero cross-plugin imports across plugins/ui/<id>/ */
+    for (size_t i = 0; i < n_ids; i++) {
+        char pdir[PATH_MAX];
+        int np2 = snprintf(pdir, sizeof(pdir), "%s/%s", ui_dir, ids[i]);
+        if (np2 < 0 || (size_t)np2 >= sizeof(pdir)) continue;
+        scan_cross_plugin_dir(pdir, ids[i], ids, n_ids, &failures);
+    }
+
+    /* 3. Zero hardcoded UI plugin IDs in core services */
+    static const char *core_files[] = {
+        "services/PluginManager.qml",
+        "services/ThemeEngine.qml",
+        "services/Notifs.qml",
+        "services/Notes.qml",
+        NULL
+    };
+    for (int i = 0; core_files[i]; i++) {
+        char full[PATH_MAX];
+        int nf = snprintf(full, sizeof(full), "%s/%s", root, core_files[i]);
+        if (nf > 0 && (size_t)nf < sizeof(full)) {
+            scan_hardcoded_names(full, ids, n_ids, &failures);
+        }
+    }
+
+    /* 4. Zero raw hex color literals inside core/ */
+    char core_dir[PATH_MAX];
+    int nc = snprintf(core_dir, sizeof(core_dir), "%s/core", root);
+    if (nc > 0 && (size_t)nc < sizeof(core_dir)) {
+        scan_dir_qml_hex(core_dir, &failures);
+    }
+
+    for (size_t i = 0; i < n_ids; i++) free(ids[i]);
+
+    if (failures > 0) {
+        fprintf(stderr, "audit-isolation: %d isolation violation(s) found\n", failures);
+        return 1;
+    }
+    printf("audit-isolation: passed (%zu UI plugins isolated, 0 core leaks, 0 raw hexes in core/)\n", n_ids);
+    return 0;
+}
+
+/* ==========================================================================
+ * Native C11 Plugin Scaffolder (`scaffold`)
+ * Generates valid ui / colors / widget / bar-widget starters in < 1 ms!
+ * ========================================================================== */
+static bool valid_slug(const char *s) {
+    if (!s || !*s) return false;
+    for (const char *p = s; *p; p++) {
+        if (!(islower((unsigned char)*p) || isdigit((unsigned char)*p) || *p == '-')) return false;
+    }
+    return true;
+}
+
+static bool mkdir_p(const char *path) {
+    char tmp[PATH_MAX];
+    int n = snprintf(tmp, sizeof(tmp), "%s", path);
+    if (n < 0 || (size_t)n >= sizeof(tmp)) return false;
+    for (char *p = tmp + 1; *p; p++) {
+        if (*p == '/') {
+            *p = '\0';
+            if (mkdir(tmp, 0755) != 0 && errno != EEXIST) return false;
+            *p = '/';
+        }
+    }
+    return mkdir(tmp, 0755) == 0 || errno == EEXIST;
+}
+
+static bool write_text_file(const char *path, const char *content) {
+    FILE *f = fopen(path, "wb");
+    if (!f) return false;
+    size_t n = strlen(content);
+    bool ok = (fwrite(content, 1, n, f) == n);
+    fclose(f);
+    return ok;
+}
+
+static int cmd_scaffold(int argc, char **argv) {
+    if (argc < 4) {
+        fprintf(stderr, "Usage: dotz-discover scaffold <ui|colors|widget|bar-widget> <id> [out_root]\n");
+        return 2;
+    }
+    const char *kind = argv[2];
+    const char *id = argv[3];
+    if (!valid_slug(id)) {
+        fprintf(stderr, "Invalid plugin id '%s' (use lowercase letters, digits, hyphens)\n", id);
+        return 2;
+    }
+
+    char base_root[PATH_MAX];
+    if (argc > 4 && argv[4][0]) {
+        snprintf(base_root, sizeof(base_root), "%s", argv[4]);
+    } else {
+        const char *xdg = getenv("XDG_CONFIG_HOME");
+        const char *home = getenv("HOME");
+        if (xdg && xdg[0]) snprintf(base_root, sizeof(base_root), "%s/dotz", xdg);
+        else snprintf(base_root, sizeof(base_root), "%s/.config/dotz", home ? home : ".");
+    }
+
+    char target[PATH_MAX], fpath[PATH_MAX], content[4096];
+    if (strcmp(kind, "colors") == 0) {
+        int nt = snprintf(target, sizeof(target), "%s/colors", base_root);
+        if (nt < 0 || (size_t)nt >= sizeof(target) || !mkdir_p(target)) return 1;
+        int nf = snprintf(fpath, sizeof(fpath), "%s/%s.json", target, id);
+        if (nf < 0 || (size_t)nf >= sizeof(fpath)) return 1;
+        snprintf(content, sizeof(content),
+            "{\n"
+            "  \"schema\": 2,\n"
+            "  \"id\": \"%s\",\n"
+            "  \"name\": \"%s\",\n"
+            "  \"kind\": \"dark\",\n"
+            "  \"author\": \"community\",\n"
+            "  \"description\": \"Custom pure v2 color palette.\",\n"
+            "  \"colors\": {\n"
+            "    \"bg\": \"#161B28\",\n"
+            "    \"bgAlt\": \"#0E121C\",\n"
+            "    \"surface\": \"#1D2436\",\n"
+            "    \"surfaceDeep\": \"#131826\",\n"
+            "    \"surfaceNav\": \"#1A2030\",\n"
+            "    \"surfaceRow\": \"#181E2E\",\n"
+            "    \"surfaceRowAlt\": \"#20283C\",\n"
+            "    \"surfaceHover\": \"#2A3450\",\n"
+            "    \"surfaceDisabled\": \"#141926\",\n"
+            "    \"border\": \"#2F3B59\",\n"
+            "    \"borderStrong\": \"#0A0D14\",\n"
+            "    \"track\": \"#252F47\",\n"
+            "    \"tagFill\": \"#2B3552\",\n"
+            "    \"scrim\": \"#080B12\",\n"
+            "    \"shadow\": \"#06080E\",\n"
+            "    \"text\": \"#EEF2FA\",\n"
+            "    \"textOnBg\": \"#EEF2FA\",\n"
+            "    \"textBody\": \"#D4DCEE\",\n"
+            "    \"textSub\": \"#9FB0D4\",\n"
+            "    \"textDim\": \"#7C8DB2\",\n"
+            "    \"textPlaceholder\": \"#8899BD\",\n"
+            "    \"textDisabled\": \"#627091\",\n"
+            "    \"accent\": \"#4C7DF0\",\n"
+            "    \"accentDeep\": \"#335BC2\",\n"
+            "    \"secondary\": \"#F0C850\",\n"
+            "    \"secondaryDeep\": \"#C49A2C\",\n"
+            "    \"danger\": \"#E05263\",\n"
+            "    \"dangerDeep\": \"#B03645\",\n"
+            "    \"success\": \"#38C27C\",\n"
+            "    \"successDeep\": \"#23945B\",\n"
+            "    \"info\": \"#48CBF2\",\n"
+            "    \"infoDeep\": \"#2196BD\",\n"
+            "    \"warning\": \"#F0C850\",\n"
+            "    \"white\": \"#F6F8FC\"\n"
+            "  }\n"
+            "}\n", id, id);
+        if (!write_text_file(fpath, content)) return 1;
+        printf("Created pure v2 color theme: %s\n", fpath);
+        return 0;
+    }
+
+    if (strcmp(kind, "ui") == 0) {
+        int nt = snprintf(target, sizeof(target), "%s/plugins/ui/%s", base_root, id);
+        if (nt < 0 || (size_t)nt >= sizeof(target) || !mkdir_p(target)) return 1;
+        int nm = snprintf(fpath, sizeof(fpath), "%s/manifest.json", target);
+        if (nm < 0 || (size_t)nm >= sizeof(fpath)) return 1;
+        snprintf(content, sizeof(content),
+            "{\n"
+            "  \"apiVersion\": 2,\n"
+            "  \"id\": \"%s\",\n"
+            "  \"kind\": \"ui\",\n"
+            "  \"name\": \"%s\",\n"
+            "  \"version\": \"1.0.0\",\n"
+            "  \"author\": \"community\",\n"
+            "  \"status\": \"experimental\",\n"
+            "  \"description\": \"Custom theme-reactive dotz UI skin.\",\n"
+            "  \"barPosition\": \"top\",\n"
+            "  \"reserveHeight\": 44,\n"
+            "  \"entry\": \"Shell.qml\",\n"
+            "  \"recommendedColorTheme\": \"tokyo-night\",\n"
+            "  \"chrome\": {\n"
+            "    \"style\": \"flat\",\n"
+            "    \"surfaceStyle\": \"rounded\",\n"
+            "    \"radius\": 8,\n"
+            "    \"borderWidth\": 1,\n"
+            "    \"shadowMode\": \"none\",\n"
+            "    \"usePixelIcons\": false,\n"
+            "    \"useCutoutText\": false,\n"
+            "    \"showRings\": false\n"
+            "  },\n"
+            "  \"fonts\": {\n"
+            "    \"title\": \"JetBrainsMono Nerd Font\",\n"
+            "    \"display\": \"JetBrainsMono Nerd Font\",\n"
+            "    \"body\": \"sans-serif\",\n"
+            "    \"mono\": \"JetBrainsMono Nerd Font\",\n"
+            "    \"uiMono\": \"JetBrainsMono Nerd Font\",\n"
+            "    \"weightBold\": 600,\n"
+            "    \"weightHeavy\": 700\n"
+            "  }\n"
+            "}\n", id, id);
+        if (!write_text_file(fpath, content)) return 1;
+        int ne = snprintf(fpath, sizeof(fpath), "%s/Shell.qml", target);
+        if (ne < 0 || (size_t)ne >= sizeof(fpath)) return 1;
+        const char *shell_qml =
+            "import QtQuick\n"
+            "import Quickshell\n"
+            "import Quickshell.Wayland\n"
+            "import qs.theme\n"
+            "import qs.services\n"
+            "import qs.core.kit\n"
+            "import qs.core.surfaces\n"
+            "\n"
+            "Item {\n"
+            "    PanelWindow {\n"
+            "        anchors { top: true; left: true; right: true }\n"
+            "        implicitHeight: 40\n"
+            "        color: Theme.surface\n"
+            "        WlrLayershell.layer: WlrLayer.Top\n"
+            "        WlrLayershell.namespace: \"dotz-custom-bar\"\n"
+            "        Row {\n"
+            "            anchors.fill: parent\n"
+            "            anchors.leftMargin: 12\n"
+            "            anchors.rightMargin: 12\n"
+            "            spacing: 8\n"
+            "            DotzButton { text: \"Hub\"; compact: true; anchors.verticalCenter: parent.verticalCenter; onClicked: ShellState.togglePanel(\"dashboard\") }\n"
+            "            DotzButton { text: \"Apps\"; compact: true; anchors.verticalCenter: parent.verticalCenter; onClicked: ShellState.toggleLauncherMode(\"\") }\n"
+            "            DotzButton { text: \"Settings\"; compact: true; anchors.verticalCenter: parent.verticalCenter; onClicked: ShellState.openSettings(\"home\") }\n"
+            "        }\n"
+            "        Text {\n"
+            "            anchors.centerIn: parent\n"
+            "            text: Time.timeDisplay\n"
+            "            color: Theme.uiText\n"
+            "            font.family: Theme.uiMonoFamily\n"
+            "            font.bold: true\n"
+            "        }\n"
+            "    }\n"
+            "    LazyLoader {\n"
+            "        active: ShellState.panel === \"dashboard\"\n"
+            "        PanelWindow {\n"
+            "            anchors { top: true; left: true; right: true; bottom: true }\n"
+            "            color: Qt.alpha(Theme.scrim, 0.45)\n"
+            "            WlrLayershell.layer: WlrLayer.Overlay\n"
+            "            MouseArea { anchors.fill: parent; onClicked: ShellState.closePanel() }\n"
+            "            HubSurface { anchors.centerIn: parent; width: 640; height: 480 }\n"
+            "        }\n"
+            "    }\n"
+            "}\n";
+        if (!write_text_file(fpath, shell_qml)) return 1;
+        printf("Created UI plugin starter: %s\n", target);
+        return 0;
+    }
+
+    if (strcmp(kind, "widget") == 0 || strcmp(kind, "bar-widget") == 0) {
+        const char *sub = (strcmp(kind, "widget") == 0) ? "widgets" : "bar-widgets";
+        int nt = snprintf(target, sizeof(target), "%s/plugins/%s/%s", base_root, sub, id);
+        if (nt < 0 || (size_t)nt >= sizeof(target) || !mkdir_p(target)) return 1;
+        int nm = snprintf(fpath, sizeof(fpath), "%s/manifest.json", target);
+        if (nm < 0 || (size_t)nm >= sizeof(fpath)) return 1;
+        snprintf(content, sizeof(content),
+            "{\n"
+            "  \"apiVersion\": 2,\n"
+            "  \"id\": \"%s\",\n"
+            "  \"kind\": \"%s\",\n"
+            "  \"name\": \"%s\",\n"
+            "  \"version\": \"1.0.0\",\n"
+            "  \"author\": \"community\",\n"
+            "  \"status\": \"stable\",\n"
+            "  \"description\": \"Custom dotz %s plugin.\",\n"
+            "  \"entry\": \"Widget.qml\"\n"
+            "}\n", id, sub, id, kind);
+        if (!write_text_file(fpath, content)) return 1;
+        int ne = snprintf(fpath, sizeof(fpath), "%s/Widget.qml", target);
+        if (ne < 0 || (size_t)ne >= sizeof(fpath)) return 1;
+        const char *w_qml =
+            "import QtQuick\n"
+            "import qs.theme\n"
+            "import qs.core.kit\n"
+            "\n"
+            "DotzBadge {\n"
+            "    text: \"Hello dotz!\"\n"
+            "    tone: \"accent\"\n"
+            "}\n";
+        if (!write_text_file(fpath, w_qml)) return 1;
+        printf("Created %s plugin starter: %s\n", kind, target);
+        return 0;
+    }
+
+    fprintf(stderr, "Unknown scaffold kind: %s (expected ui|colors|widget|bar-widget)\n", kind);
+    return 2;
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) {
-        fprintf(stderr, "Usage: dotz-discover <themes|plugins|audit-colors|validate-manifests> ...\n");
+        fprintf(stderr, "Usage: dotz-discover <themes|plugins|audit-colors|validate-manifests|audit-isolation|scaffold> ...\n");
         return 2;
     }
     if (strcmp(argv[1], "themes") == 0) return cmd_themes(argc, argv);
     if (strcmp(argv[1], "plugins") == 0) return cmd_plugins(argc, argv);
     if (strcmp(argv[1], "audit-colors") == 0) return cmd_audit_colors(argc, argv);
     if (strcmp(argv[1], "validate-manifests") == 0) return cmd_validate_manifests(argc, argv);
+    if (strcmp(argv[1], "audit-isolation") == 0) return cmd_audit_isolation(argc, argv);
+    if (strcmp(argv[1], "scaffold") == 0) return cmd_scaffold(argc, argv);
     fprintf(stderr, "Unknown subcommand: %s\n", argv[1]);
     return 2;
 }
