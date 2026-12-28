@@ -195,7 +195,7 @@ Singleton {
         root.ringing = true
         root.playChime()
         ringLoop.restart()
-        Notifs.pushTest("ALARM", root.ringLabel, "Ringing at " + timeStr + "!", 2)
+        Notifs.notifySystem("ALARM", root.ringLabel, "Ringing at " + timeStr + "!", 2)
     }
 
     function stopRinging() {
@@ -211,7 +211,7 @@ Singleton {
         root.snoozeDueAt = Date.now() + mins * 60000
         root.persist()
         root.stopRinging()
-        Notifs.pushTest("ALARM", "SNOOZED " + mins + "M", root.snoozeLabel + " will ring again soon.", 1)
+        Notifs.notifySystem("ALARM", "SNOOZED " + mins + "M", root.snoozeLabel + " will ring again soon.", 1)
     }
 
     function testRing() {

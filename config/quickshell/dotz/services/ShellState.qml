@@ -180,7 +180,7 @@ Singleton {
         onExited: (code) => {
             if (code !== 0) {
                 const msg = (stderr.text || "").trim().split("\n")[0] || ("exit code " + code)
-                Notifs.pushTest("POWER", powerProc.label + " FAILED", msg, 2)
+                Notifs.notifySystem("POWER", powerProc.label + " FAILED", msg, 2)
             }
         }
     }

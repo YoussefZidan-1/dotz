@@ -76,9 +76,9 @@ PanelWindow {
         if (mood) {
             Config.setValue("theme.active", mood)
             if (ThemeEngine.enabled) ThemeEngine.applyNow(false)
-            Notifs.pushTest("WALLPAPER + MOOD", "APPLIED", baseName(p) + " → " + mood, 1)
+            Notifs.notifySystem("WALLPAPER + MOOD", "APPLIED", baseName(p) + " → " + mood, 1)
         } else {
-            Notifs.pushTest("WALLPAPER", "APPLIED", baseName(p), 1)
+            Notifs.notifySystem("WALLPAPER", "APPLIED", baseName(p), 1)
         }
     }
 
@@ -90,10 +90,10 @@ PanelWindow {
         const existing = ThemeEngine.moodForWallpaper(p)
         if (existing === curTheme) {
             ThemeEngine.pairWallpaperMood(p, "")
-            Notifs.pushTest("SMART MOOD", "UNPAIRED", baseName(p), 1)
+            Notifs.notifySystem("SMART MOOD", "UNPAIRED", baseName(p), 1)
         } else {
             ThemeEngine.pairWallpaperMood(p, curTheme)
-            Notifs.pushTest("SMART MOOD", "PAIRED", baseName(p) + " ↔ " + curTheme, 1)
+            Notifs.notifySystem("SMART MOOD", "PAIRED", baseName(p) + " ↔ " + curTheme, 1)
         }
     }
 

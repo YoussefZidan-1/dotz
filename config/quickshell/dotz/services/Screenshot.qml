@@ -58,7 +58,7 @@ Singleton {
                     if (!res.ok) return
                     if (res.recording !== undefined) {
                         root.recording = !!res.recording
-                        Notifs.pushTest(
+                        Notifs.notifySystem(
                             "RECORDER",
                             root.recording ? "RECORDING STARTED" : "RECORDING SAVED",
                             root.recording ? "Screen recording active (60 fps)." : "Saved to ~/Videos/Recordings/",
@@ -66,7 +66,7 @@ Singleton {
                         )
                     } else if (res.path) {
                         root.lastShotPath = String(res.path)
-                        Notifs.pushTest("SCREENSHOT", "COPIED & SAVED", root.lastShotPath.split("/").pop(), 1)
+                        Notifs.notifySystem("SCREENSHOT", "COPIED & SAVED", root.lastShotPath.split("/").pop(), 1)
                     }
                 } catch (e) {}
             }

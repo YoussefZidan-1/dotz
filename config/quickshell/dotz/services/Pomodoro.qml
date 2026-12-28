@@ -166,12 +166,12 @@ Singleton {
             root.persist()
             const next = (root.completedSessions % 4 === 0) ? "long" : "short"
             if (notify) {
-                Notifs.pushTest("POMODORO", "ACT CLEAR! FOCUS DONE", "Ring earned (" + root.completedSessions + "). Time for a " + (next === "long" ? "long" : "short") + " break!", 1)
+                Notifs.notifySystem("POMODORO", "ACT CLEAR! FOCUS DONE", "Ring earned (" + root.completedSessions + "). Time for a " + (next === "long" ? "long" : "short") + " break!", 1)
             }
             root.setMode(next)
         } else {
             if (notify) {
-                Notifs.pushTest("POMODORO", "BREAK OVER!", "Ready to jump back into Focus mode?", 2)
+                Notifs.notifySystem("POMODORO", "BREAK OVER!", "Ready to jump back into Focus mode?", 2)
             }
             root.setMode("focus")
         }

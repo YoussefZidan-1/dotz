@@ -517,7 +517,7 @@ Item {
                             ManiaButton {
                                 text: "SAVE"
                                 accent: true; fontSize: 10; barHeight: 24; popRoom: 6; minWidth: 74; slant: 6; shadowSize: 2
-                                onClicked: { insp.patch({ name: nameInput.text.trim() || "Widget" }); Depth.persist(); Notifs.pushTest("DEPTH", "SAVED", nameInput.text || "Widget", 1) }
+                                onClicked: { insp.patch({ name: nameInput.text.trim() || "Widget" }); Depth.persist(); Notifs.notifySystem("DEPTH", "SAVED", nameInput.text || "Widget", 1) }
                             }
                             ManiaButton {
                                 text: "SAVE AS NEW"

@@ -93,7 +93,7 @@ Item {
                     ManiaButton {
                         text: "CLEAR HISTORY"
                         danger: true; fontSize: 11; barHeight: 26; popRoom: 8; minWidth: 124; slant: 6; shadowSize: 2
-                        onClicked: { Clipboard.clearAll(); Notifs.pushTest("CLIPBOARD", "CLEANED", "Favorites & locked items kept safe.", 1) }
+                        onClicked: { Clipboard.clearAll(); Notifs.notifySystem("CLIPBOARD", "CLEANED", "Favorites & locked items kept safe.", 1) }
                     }
                 }
             }

@@ -404,7 +404,7 @@ Singleton {
             if (k !== "id" && k !== "name" && k !== "desc") patch[k] = sug[k]
         }
         root.updateWidget(w.id, patch)
-        Notifs.pushTest("DEPTH", "APPLIED " + (sug.name || "PRESET"), "Placed & styled for this wallpaper.", 1)
+        Notifs.notifySystem("DEPTH", "APPLIED " + (sug.name || "PRESET"), "Placed & styled for this wallpaper.", 1)
     }
 
     function autoPlaceSelected() {
@@ -418,7 +418,7 @@ Singleton {
             y: Presets.clamp(sp.y, 0.08, 0.88),
             scale: Presets.clamp(sp.scale || 1.0, 0.45, 2.2)
         })
-        Notifs.pushTest("DEPTH", "AUTO PLACED: " + (sp.label || "BEST"), "Click AUTO again to try the next smart spot.", 1)
+        Notifs.notifySystem("DEPTH", "AUTO PLACED: " + (sp.label || "BEST"), "Click AUTO again to try the next smart spot.", 1)
     }
 
     // ---- Wallpaper auto-detect & foreground cutout generation ----
@@ -438,7 +438,7 @@ Singleton {
             onStreamFinished: {
                 const found = (this.text || "").trim()
                 if (found.length > 0) root.setWallpaper(found, true)
-                else Notifs.pushTest("DEPTH", "NO WALLPAPER FOUND", "Run: ipc call dotz setDepthWallpaper /path/to/img", 1)
+                else Notifs.notifySystem("DEPTH", "NO WALLPAPER FOUND", "Run: ipc call dotz setDepthWallpaper /path/to/img", 1)
             }
         }
     }
@@ -458,13 +458,13 @@ Singleton {
                         root.persist()
                         root.extractPalette()
                         if (res.source === "rembg" || res.source === "auto-edge") {
-                            Notifs.pushTest("DEPTH", "CUTOUT READY", "Generated via " + (res.model || res.source) + ".", 1)
+                            Notifs.notifySystem("DEPTH", "CUTOUT READY", "Generated via " + (res.model || res.source) + ".", 1)
                         } else if (res.source === "sidecar") {
-                            Notifs.pushTest("DEPTH", "SIDECAR LOADED", "Using custom foreground cutout PNG.", 1)
+                            Notifs.notifySystem("DEPTH", "SIDECAR LOADED", "Using custom foreground cutout PNG.", 1)
                         }
                     } else {
                         root.lastError = String(res.hint || res.error || "Cutout failed")
-                        Notifs.pushTest("DEPTH", res.error === "rembg_missing" ? "REMBG NOT INSTALLED" : "CUTOUT FAILED", root.lastError, 2)
+                        Notifs.notifySystem("DEPTH", res.error === "rembg_missing" ? "REMBG NOT INSTALLED" : "CUTOUT FAILED", root.lastError, 2)
                     }
                 } catch (e) {
                     root.lastError = String(e)
@@ -495,7 +495,7 @@ Singleton {
         const mh = sc ? Math.max(720, Math.round(sc.height * dpr)) : 1080
         root.generating = true
         root.lastError = ""
-        Notifs.pushTest("DEPTH", "GENERATING CUTOUT", "Processing foreground layer (" + root.model + ")...", 1)
+        Notifs.notifySystem("DEPTH", "GENERATING CUTOUT", "Processing foreground layer (" + root.model + ")...", 1)
         const cmd = ["python3", root.genScript, root.wallpaperPath, "--model", root.model, "--max-w", String(mw), "--max-h", String(mh)]
         if (force) cmd.push("--force")
         genProc.command = cmd
@@ -620,7 +620,7 @@ Singleton {
         root.customPresets = nextP
         root.presetsVersion++
         root.persist()
-        Notifs.pushTest("DEPTH", "WIDGET SAVED", "Saved preset '" + label + "'.", 1)
+        Notifs.notifySystem("DEPTH", "WIDGET SAVED", "Saved preset '" + label + "'.", 1)
         return preset
     }
 
@@ -682,7 +682,7 @@ Singleton {
         root.inspectorOpen = false
         root.editMode = false
         root.persist()
-        Notifs.pushTest("DEPTH", "LAYOUT SAVED", "All widget styles & positions applied.", 1)
+        Notifs.notifySystem("DEPTH", "LAYOUT SAVED", "All widget styles & positions applied.", 1)
     }
 
     function cancelEdit() {

@@ -315,7 +315,7 @@ Singleton {
                         if (Array.isArray(res.ansi) && res.ansi.length === 16) root.lastAnsi = res.ansi
                         root.lastStatus = "SYNCED " + root.lastTargets + " TARGETS IN " + root.lastApplyMs.toFixed(1) + " MS"
                         if (root._pendingNotify) {
-                            Notifs.pushTest("THEME ENGINE", "SYSTEM SYNCED", String(res.theme) + " → " + root.lastTargets + " targets (" + root.lastApplyMs.toFixed(1) + " ms)", 1)
+                            Notifs.notifySystem("THEME ENGINE", "SYSTEM SYNCED", String(res.theme) + " → " + root.lastTargets + " targets (" + root.lastApplyMs.toFixed(1) + " ms)", 1)
                         }
                         if (ShellState.settingsOpen && ShellState.settingsSection === "themeengine") {
                             root.runDoctor()
@@ -448,7 +448,7 @@ Singleton {
                         root.lastStatus = res.action === "rollback"
                             ? (verb + res.files + " FILES")
                             : (verb + res.files + " FILES)")
-                        Notifs.pushTest("THEME ENGINE", res.action === "rollback" ? "ROLLED BACK" : "SNAPSHOT SAVED", res.files + " config files", 1)
+                        Notifs.notifySystem("THEME ENGINE", res.action === "rollback" ? "ROLLED BACK" : "SNAPSHOT SAVED", res.files + " config files", 1)
                         if (ShellState.settingsOpen && ShellState.settingsSection === "themeengine") {
                             root.runDoctor()
                         }
@@ -475,7 +475,7 @@ Singleton {
                         Theme.refreshCatalog()
                         Config.setValue("theme.active", root._extractSlug)
                         root.lastStatus = "EXTRACTED " + String(res.accent || "") + " (" + String(res.kind || "dark").toUpperCase() + ")"
-                        Notifs.pushTest("THEME ENGINE", "WALLPAPER THEME CREATED", String(res.name) + " → " + String(res.accent), 1)
+                        Notifs.notifySystem("THEME ENGINE", "WALLPAPER THEME CREATED", String(res.name) + " → " + String(res.accent), 1)
                         if (root.enabled) applyDebounce.restart()
                         else root.refreshPreview()
                     } else {

@@ -452,10 +452,10 @@ Singleton {
         stderr: StdioCollector {}
         onExited: (code) => {
             if (code === 0) {
-                Notifs.pushTest("TASK MANAGER", killProc.force ? "TASK TERMINATED" : "END TASK SENT", killProc.label, 1)
+                Notifs.notifySystem("TASK MANAGER", killProc.force ? "TASK TERMINATED" : "END TASK SENT", killProc.label, 1)
             } else {
                 const err = (stderr.text || "").trim().split("\n")[0] || ("exit code " + code)
-                Notifs.pushTest("TASK MANAGER", "END TASK FAILED", killProc.label + ": " + err, 2)
+                Notifs.notifySystem("TASK MANAGER", "END TASK FAILED", killProc.label + ": " + err, 2)
             }
             pollLater.restart()
         }
@@ -496,7 +496,7 @@ Singleton {
         const c = String(cmdLine || "").trim()
         if (c.length === 0) return
         Quickshell.execDetached([root.launchScript, "--hint", "taskmgr", "--", "sh", "-c", c])
-        Notifs.pushTest("TASK MANAGER", "NEW TASK STARTED", c, 1)
+        Notifs.notifySystem("TASK MANAGER", "NEW TASK STARTED", c, 1)
         pollLater.restart()
     }
 
@@ -510,7 +510,7 @@ Singleton {
                 const msg = (code === 126 || code === 127)
                     ? "Authorization canceled or pkexec missing."
                     : ((stderr.text || "").trim().split("\n")[0] || ("exit code " + code))
-                Notifs.pushTest("SERVICES", svcProc.action.toUpperCase() + " FAILED", svcProc.unit + ": " + msg, 2)
+                Notifs.notifySystem("SERVICES", svcProc.action.toUpperCase() + " FAILED", svcProc.unit + ": " + msg, 2)
             }
             pollLater.restart()
         }
@@ -533,7 +533,7 @@ Singleton {
         if (!item || !item.file) return
         const script = Qt.resolvedUrl("../scripts/toggle-autostart.py").toString().replace(/^file:\/\//, "")
         Quickshell.execDetached(["python3", script, String(item.file), String(item.path || ""), enabled ? "1" : "0"])
-        Notifs.pushTest("STARTUP", enabled ? "ENABLED" : "DISABLED", String(item.name || item.file), 1)
+        Notifs.notifySystem("STARTUP", enabled ? "ENABLED" : "DISABLED", String(item.name || item.file), 1)
         pollLater.restart()
     }
 

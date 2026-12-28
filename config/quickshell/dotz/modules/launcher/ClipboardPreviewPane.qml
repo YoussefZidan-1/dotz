@@ -58,7 +58,7 @@ Rectangle {
             if (res && res.ok && res.path) {
                 root.qrPath = String(res.path)
             } else {
-                Notifs.pushTest("CLIPBOARD", "QR ERROR", "qrencode unavailable or text too long.", 1)
+                Notifs.notifySystem("CLIPBOARD", "QR ERROR", "qrencode unavailable or text too long.", 1)
             }
         })
     }

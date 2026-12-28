@@ -83,7 +83,7 @@ Singleton {
                 const job = root._vaultJob
                 root._vaultJob = null
                 root.vaultBusy = false
-                Notifs.pushTest("VAULT", "BINARY MISSING", "Run ./scripts/build-native.sh to build dotz-vault.", 2)
+                Notifs.notifySystem("VAULT", "BINARY MISSING", "Run ./scripts/build-native.sh to build dotz-vault.", 2)
                 if (job) job.done({ ok: false, error: "vault_missing" })
             }
         }
@@ -853,7 +853,7 @@ Singleton {
         const salt = root.randomSalt()
         const nonce = root.randomSalt()
         if (!salt || !nonce) {
-            Notifs.pushTest("VAULT", "SEEDING ENTROPY", "Please try locking again in a moment.", 1)
+            Notifs.notifySystem("VAULT", "SEEDING ENTROPY", "Please try locking again in a moment.", 1)
             return false
         }
         const keyHex = root.stretchKey(pw, salt)
@@ -1224,11 +1224,11 @@ Singleton {
         if (isSecret) {
             root._lastSecretCopied = s
             secretClearTimer.restart()
-            Notifs.pushTest("VAULT", "COPIED SECRET", "Copied to clipboard (auto-clears in " + Math.round(Config.clipboardSecretClearMs / 1000) + "s).", 1)
+            Notifs.notifySystem("VAULT", "COPIED SECRET", "Copied to clipboard (auto-clears in " + Math.round(Config.clipboardSecretClearMs / 1000) + "s).", 1)
         } else if (label) {
             secretClearTimer.stop()
             root._lastSecretCopied = ""
-            Notifs.pushTest("COPIED", label, s.length > 72 ? s.slice(0, 72) + "..." : s, 1)
+            Notifs.notifySystem("COPIED", label, s.length > 72 ? s.slice(0, 72) + "..." : s, 1)
         }
     }
 
@@ -1244,14 +1244,14 @@ Singleton {
         if (copyImgProc.running) copyImgProc.running = false
         copyImgProc.command = ["sh", "-c", "wl-copy --type image/png < \"$1\"", "sh", String(r.imagePath)]
         copyImgProc.running = true
-        Notifs.pushTest("COPIED", "IMAGE", (r.imgWidth && r.imgHeight ? (r.imgWidth + "×" + r.imgHeight + " ") : "") + "PNG copied to clipboard", 1)
+        Notifs.notifySystem("COPIED", "IMAGE", (r.imgWidth && r.imgHeight ? (r.imgWidth + "×" + r.imgHeight + " ") : "") + "PNG copied to clipboard", 1)
         return true
     }
 
     function copyTransformed(raw, kind, label) {
         const out = ClipUtils.transformText(kind, raw)
         if (out === null) {
-            Notifs.pushTest("CLIPBOARD", "TRANSFORM FAILED", "Could not apply " + String(label || kind), 1)
+            Notifs.notifySystem("CLIPBOARD", "TRANSFORM FAILED", "Could not apply " + String(label || kind), 1)
             return false
         }
         root.copyText(out, label || String(kind).toUpperCase(), false)
@@ -1278,9 +1278,9 @@ Singleton {
             const fn = saveImgProc.targetName
             saveImgProc.targetName = ""
             if (code === 0 && fn.length > 0) {
-                Notifs.pushTest("SAVED", "IMAGE SAVED", "Pictures/Clipboard/" + fn, 1)
+                Notifs.notifySystem("SAVED", "IMAGE SAVED", "Pictures/Clipboard/" + fn, 1)
             } else if (fn.length > 0) {
-                Notifs.pushTest("CLIPBOARD", "SAVE FAILED", "Could not write " + fn, 2)
+                Notifs.notifySystem("CLIPBOARD", "SAVE FAILED", "Could not write " + fn, 2)
             }
         }
     }

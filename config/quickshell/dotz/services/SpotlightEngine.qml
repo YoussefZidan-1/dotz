@@ -78,7 +78,7 @@ Singleton {
         { id: "pomodoro",    name: "Pomodoro Timer",      sub: "Focus & break countdown timer",        icon: "bell",   act: () => ShellState.openDashboardTab("pomodoro") },
         { id: "clocks",      name: "Clocks & Alarms",     sub: "Custom clock, alarms & stopwatch",     icon: "bell",   act: () => ShellState.openDashboardTab("clock") },
         { id: "alerts",      name: "Notification Center", sub: "View saved alerts history",            icon: "bell",   act: () => ShellState.openPanel("notifications") },
-        { id: "clearclip",   name: "Clear History",       sub: "Clears non-favorite clipboard items",  icon: "ring",   act: () => { Clipboard.clearAll(); Notifs.pushTest("CLIPBOARD", "CLEANED", "Favorites & locked items kept safe.", 1); ShellState.closePanel() } },
+        { id: "clearclip",   name: "Clear History",       sub: "Clears non-favorite clipboard items",  icon: "ring",   act: () => { Clipboard.clearAll(); Notifs.notifySystem("CLIPBOARD", "CLEANED", "Favorites & locked items kept safe.", 1); ShellState.closePanel() } },
         { id: "clearnotifs", name: "Clear Notifications", sub: "Delete all saved notifications",       icon: "bell",   act: () => { Notifs.clearHistory(); ShellState.closePanel() } },
         { id: "shotregion",  name: "Screenshot Region",   sub: "Select area (PNG -> clipboard & file)",icon: "star",   act: () => { ShellState.closePanel(); Screenshot.captureRegion() } },
         { id: "shotscreen",  name: "Screenshot Screen",   sub: "Full screen (PNG -> clipboard & file)",icon: "star",   act: () => { ShellState.closePanel(); Screenshot.captureScreen() } },
@@ -496,7 +496,7 @@ Singleton {
         if (pw.length === 0) { if (cb) cb({ ok: false, error: "ENTER A PASSWORD" }); return }
         if (kind === "set") {
             Clipboard.lockWithPasswordAsync(id, pw, function(ok, err) {
-                if (ok) Notifs.pushTest("VAULT", "ITEM LOCKED", "Encrypted with Argon2id + XChaCha20-Poly1305.", 1)
+                if (ok) Notifs.notifySystem("VAULT", "ITEM LOCKED", "Encrypted with Argon2id + XChaCha20-Poly1305.", 1)
                 if (cb) cb({ ok: ok, error: ok ? "" : (err || "VAULT ERROR") })
             })
             return
@@ -509,7 +509,7 @@ Singleton {
         }
         if (kind === "removelock") {
             Clipboard.removeLockAsync(id, pw, function(ok, err) {
-                if (ok) Notifs.pushTest("VAULT", "LOCK REMOVED", "Password protection removed.", 1)
+                if (ok) Notifs.notifySystem("VAULT", "LOCK REMOVED", "Password protection removed.", 1)
                 if (cb) cb({ ok: ok, error: ok ? "" : (err || "WRONG PASSWORD!") })
             })
             return
@@ -523,7 +523,7 @@ Singleton {
         if (pw.length === 0) return { ok: false, error: "ENTER A PASSWORD" }
         if (kind === "set") {
             Clipboard.lockWithPassword(id, pw)
-            Notifs.pushTest("VAULT", "ITEM LOCKED", "Saved forever in Favorites behind your password.", 1)
+            Notifs.notifySystem("VAULT", "ITEM LOCKED", "Saved forever in Favorites behind your password.", 1)
             return { ok: true, error: "" }
         }
         if (kind === "unlock") {
@@ -532,7 +532,7 @@ Singleton {
         }
         if (kind === "removelock") {
             if (Clipboard.removeLock(id, pw)) {
-                Notifs.pushTest("VAULT", "LOCK REMOVED", "Password protection removed.", 1)
+                Notifs.notifySystem("VAULT", "LOCK REMOVED", "Password protection removed.", 1)
                 return { ok: true, error: "" }
             }
             return { ok: false, error: "WRONG PASSWORD!" }

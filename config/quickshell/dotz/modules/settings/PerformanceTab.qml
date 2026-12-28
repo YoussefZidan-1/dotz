@@ -57,7 +57,7 @@ Item {
                     ManiaButton {
                         text: "RESET ALL"
                         danger: true; fontSize: 11; barHeight: 26; popRoom: 8; minWidth: 102; slant: 6; shadowSize: 2
-                        onClicked: { Config.resetAll(); tabRoot.host.flashSaved(); Notifs.pushTest("SETTINGS", "DEFAULTS RESTORED", "All config overrides cleared.", 1) }
+                        onClicked: { Config.resetAll(); tabRoot.host.flashSaved(); Notifs.notifySystem("SETTINGS", "DEFAULTS RESTORED", "All config overrides cleared.", 1) }
                     }
                 }
             }
