@@ -168,7 +168,8 @@ PanelWindow {
     readonly property bool showVolume: PluginManager.hasWidget("volume")
     readonly property bool showControl: PluginManager.hasWidget("control")
     readonly property bool showNotifs: PluginManager.hasWidget("notifications")
-    readonly property bool compactMedia: barWidth < Config.barCompactMediaWidth
+    readonly property bool compactMedia: barWidth < Math.max(Config.barCompactMediaWidth, 1080)
+    readonly property bool metersFit: barWidth >= 880
     readonly property var workspaces: Workspaces.all
     readonly property var battery: UPower.displayDevice
     readonly property bool hasBattery: battery !== null && battery.isPresent && battery.percentage >= 0
@@ -378,7 +379,7 @@ PanelWindow {
 
                 // System meters grouped together: CPU, RAM, and Battery/Charger
                 Item {
-                    visible: win.showMeters
+                    visible: win.showMeters && win.metersFit
                     width: visible ? meters.width : 0
                     height: 30
                     anchors.verticalCenter: parent.verticalCenter
