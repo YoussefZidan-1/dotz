@@ -6,30 +6,44 @@ import qs.theme
 import "../utils/math.js" as MathUtil
 import "../utils/fuzzy.js" as Fuzzy
 import "../utils/clipUtils.js" as ClipUtils
+import "../utils/snippets.js" as Snippets
+import "../utils/nlpQuick.js" as NlpQuick
+import "../utils/settingsRegistry.js" as SettingsRegistry
+import "../utils/crypto.js" as Crypto
 
 // Unified Smart Spotlight Engine — SINGLE source of truth for EVERY UI skin!
-// Powers Sonic Mania, Minecraft Classic, and every future drop-in UI plugin
-// with 100% feature parity (zero copy-pasted launcher logic or missing modes!):
-//   - apps      : Fuzzy DesktopEntries app search
-//   - emoji     : Lazy-loaded 1,934 Unicode emojis + 1,582 kaomojis (`:`)
-//   - kaomoji   : Lazy-loaded 1,582 kaomojis (`kao ` / `k:`)
-//   - clipboard : Persistent clipboard history + link previews (`clip `)
-//   - fav       : Pinned Favorites & password-locked vault (`fav `)
-//   - calc      : Safe recursive-descent math evaluator (`=` or auto-math)
-//   - cmd       : System, Hub, Theme, Wallpaper & Plugin commands (`>` / `/`)
+// Powers Sonic Mania, Minecraft Classic, Dotz OS, and community UI plugins.
+// Zero resident daemons: fd, pacman, taskmgr-probe, and ssh parsing run strictly on-demand.
 Singleton {
     id: root
 
-    // Declarative mode strip metadata consumed by EVERY skin's launcher renderer
     readonly property var modes: [
-        { id: "apps",      label: "Apps",      prefix: "",      hint: "Search apps, =math, :emoji, >cmd..." },
+        { id: "apps",      label: "Apps",      prefix: "",      hint: "Search apps, @win, f files, =math, :emoji, >cmd, !g..." },
+        { id: "windows",   label: "Windows",   prefix: "@",     hint: "Switch or close open windows..." },
+        { id: "files",     label: "Files",     prefix: "f ",    hint: "Fast fd file search in ~..." },
         { id: "emoji",     label: "Emoji",     prefix: ":",     hint: "Search 1,934 emojis + 1,582 kaomojis..." },
         { id: "kaomoji",   label: "Kaomoji",   prefix: "kao ",  hint: "Search 1,582 kaomojis..." },
-        { id: "clipboard", label: "Clipboard", prefix: "clip ", hint: "Filter clipboard history..." },
-        { id: "fav",       label: "Vault",     prefix: "fav ",  hint: "Filter pinned & locked favorites..." },
-        { id: "calc",      label: "Calc",      prefix: "=",     hint: "e.g. 15% of 240, sqrt(144), 0xff" },
-        { id: "cmd",       label: "Commands",  prefix: ">",     hint: "Search dotz commands..." }
+        { id: "clipboard", label: "Clipboard", prefix: "clip ", hint: "Search clips (#img #link #code #jwt #tag:name)..." },
+        { id: "fav",       label: "Vault",     prefix: "fav ",  hint: "Pinned & Argon2id-encrypted Vault..." },
+        { id: "snippets",  label: "Snippets",  prefix: "s ",    hint: "Expand snippets ({{date}}, {{uuid}}, {{clipboard}})..." },
+        { id: "calc",      label: "Calc",      prefix: "=",     hint: "Math, units, ans, 15% off 240, 2h 35m in min..." },
+        { id: "cmd",       label: "Commands",  prefix: ">",     hint: "dotz commands, >note, >alarm, >theme, >skin..." }
     ]
+
+    readonly property var webBangs: ({
+        g:    { name: "Google",    url: "https://www.google.com/search?q=" },
+        gh:   { name: "GitHub",    url: "https://github.com/search?q=" },
+        yt:   { name: "YouTube",   url: "https://www.youtube.com/results?search_query=" },
+        arch: { name: "Arch Wiki", url: "https://wiki.archlinux.org/index.php?search=" },
+        w:    { name: "Wikipedia", url: "https://en.wikipedia.org/wiki/Special:Search?search=" },
+        ddg:  { name: "DuckDuckGo",url: "https://duckduckgo.com/?q=" }
+    })
+
+    readonly property string dataDir: (Quickshell.env("XDG_DATA_HOME") || (Quickshell.env("HOME") + "/.local/share")) + "/dotz"
+    readonly property string frecencyPath: dataDir + "/frecency.json"
+    readonly property string historyPath: dataDir + "/spotlight-history.json"
+    readonly property string launchScript: Qt.resolvedUrl("../scripts/launch-app.sh").toString().replace(/^file:\/\//, "")
+    readonly property string probeBin: Qt.resolvedUrl("../scripts/taskmgr-probe/taskmgr-probe").toString().replace(/^file:\/\//, "")
 
     property var allEmojis: []
     property var allKaomojis: []
@@ -39,51 +53,376 @@ Singleton {
     property bool kaomojisReady: false
     property int dataVersion: 0
 
+    // Persistent Frecency, Query History, Recent Emojis & Calc Tape
+    property var frecency: ({})
+    property var queryHistory: []
+    property int _historyCursor: -1
+    property var recentEmojis: []
+    property var calcTape: []
+    property string lastCalcAns: ""
+
+    // On-demand provider results (strictly zero polling when closed!)
+    property var fileResults: []
+    property string _pendingFileQuery: ""
+    property bool fileBusy: false
+    property var pkgResults: []
+    property string _pendingPkgQuery: ""
+    property bool pkgBusy: false
+    property var killResults: []
+    property var sshHosts: []
+    property bool _sshLoaded: false
+    property var svcResults: []
+
     property var _appIndex: []
     readonly property var apps: DesktopEntries.applications ? DesktopEntries.applications.values : []
-    readonly property string launchScript: Qt.resolvedUrl("../scripts/launch-app.sh").toString().replace(/^file:\/\//, "")
+
+    // ---- Persistence: Frecency & Query History ----
+    FileView {
+        id: frecencyFile
+        path: root.frecencyPath
+        blockLoading: true
+        printErrors: false
+        onLoaded: {
+            try {
+                const d = JSON.parse(frecencyFile.text() || "{}")
+                if (d && typeof d === "object") root.frecency = d
+            } catch (e) {}
+        }
+        onLoadFailed: Quickshell.execDetached(["mkdir", "-p", root.dataDir])
+    }
+
+    FileView {
+        id: historyFile
+        path: root.historyPath
+        blockLoading: true
+        printErrors: false
+        onLoaded: {
+            try {
+                const d = JSON.parse(historyFile.text() || "{}")
+                if (Array.isArray(d.queries)) root.queryHistory = d.queries
+                if (Array.isArray(d.recentEmojis)) root.recentEmojis = d.recentEmojis
+                if (Array.isArray(d.calcTape)) root.calcTape = d.calcTape
+                if (d.lastAns) root.lastCalcAns = String(d.lastAns)
+            } catch (e) {}
+        }
+    }
+
+    Timer {
+        id: frecencySaveTimer
+        interval: 5000
+        onTriggered: {
+            try {
+                // Cap to 300 keys
+                const keys = Object.keys(root.frecency)
+                if (keys.length > 300) {
+                    keys.sort((a, b) => (root.frecency[b].lastTs || 0) - (root.frecency[a].lastTs || 0))
+                    const trimmed = {}
+                    for (let i = 0; i < 300; i++) trimmed[keys[i]] = root.frecency[keys[i]]
+                    root.frecency = trimmed
+                }
+                frecencyFile.setText(JSON.stringify(root.frecency))
+            } catch (e) {}
+        }
+    }
+
+    Timer {
+        id: historySaveTimer
+        interval: 2000
+        onTriggered: {
+            try {
+                historyFile.setText(JSON.stringify({
+                    queries: root.queryHistory.slice(0, 50),
+                    recentEmojis: root.recentEmojis.slice(0, 18),
+                    calcTape: root.calcTape.slice(0, 20),
+                    lastAns: root.lastCalcAns
+                }))
+            } catch (e) {}
+        }
+    }
+
+    function recordLaunch(key, queryStr) {
+        const k = String(key || "").trim()
+        if (!k) return
+        const next = Object.assign({}, root.frecency)
+        const cur = next[k] ? Object.assign({}, next[k]) : { count: 0, lastTs: 0, q: {} }
+        cur.count = (Number(cur.count) || 0) + 1
+        cur.lastTs = Date.now()
+        const ql = String(queryStr || "").trim().toLowerCase()
+        if (ql && ql.length <= 24 && !ql.startsWith("pass")) {
+            const qm = Object.assign({}, cur.q || {})
+            qm[ql] = (Number(qm[ql]) || 0) + 1
+            cur.q = qm
+        }
+        next[k] = cur
+        root.frecency = next
+        frecencySaveTimer.restart()
+    }
+
+    function resetFrecency() {
+        root.frecency = ({})
+        frecencySaveTimer.restart()
+        Notifs.notifySystem("SPOTLIGHT", "LEARNING RESET", "Cleared frecency history.", 1)
+    }
+
+    function pushQueryHistory(q) {
+        const s = String(q || "").trim()
+        if (!s || s.length < 2) return
+        if (s.toLowerCase().startsWith("pass") || ClipUtils.isSensitiveText(s)) return
+        const next = [s].concat(root.queryHistory.filter(x => x !== s)).slice(0, 50)
+        root.queryHistory = next
+        root._historyCursor = -1
+        historySaveTimer.restart()
+    }
+
+    function historyPrev() {
+        if (root.queryHistory.length === 0) return ""
+        root._historyCursor = Math.min(root.queryHistory.length - 1, root._historyCursor + 1)
+        return root.queryHistory[root._historyCursor] || ""
+    }
+
+    function historyNext() {
+        if (root._historyCursor <= 0) { root._historyCursor = -1; return "" }
+        root._historyCursor--
+        return root.queryHistory[root._historyCursor] || ""
+    }
+
+    function _recordRecentEmoji(e, n) {
+        const next = [{ e: String(e), n: String(n || e) }].concat(root.recentEmojis.filter(x => x.e !== e)).slice(0, 18)
+        root.recentEmojis = next
+        historySaveTimer.restart()
+    }
+
+    function _recordCalc(expr, val) {
+        root.lastCalcAns = String(val)
+        const next = [{ expr: String(expr), value: String(val) }].concat(root.calcTape.filter(x => x.expr !== expr)).slice(0, 20)
+        root.calcTape = next
+        historySaveTimer.restart()
+    }
 
     function launchIsolated(cmd, hint, workDir) {
         if (!cmd || cmd.length === 0) return false
         const args = [root.launchScript, "--hint", String(hint || "app")]
-        if (workDir && String(workDir).length > 0) {
-            args.push("--cwd", String(workDir))
-        }
+        if (workDir && String(workDir).length > 0) args.push("--cwd", String(workDir))
         args.push("--")
         for (let i = 0; i < cmd.length; i++) args.push(String(cmd[i]))
         Quickshell.execDetached(args)
         return true
     }
 
+    function launchInTerminal(cmdArgs, keepOpen) {
+        const script = keepOpen
+            ? "for t in kitty foot alacritty wezterm xterm; do command -v \"$t\" >/dev/null 2>&1 && exec \"$t\" sh -c \"$1; printf '\\nPress Enter...'; read _\"; done"
+            : "for t in kitty foot alacritty wezterm xterm; do command -v \"$t\" >/dev/null 2>&1 && exec \"$t\" -e \"$@\"; done"
+        if (keepOpen) {
+            root.launchIsolated(["sh", "-c", script, "sh", String(cmdArgs)], "term", "")
+        } else {
+            root.launchIsolated(["sh", "-c", script, "sh"].concat(cmdArgs), "term", "")
+        }
+    }
+
+    // ---- On-demand Providers (fd files, pacman pkgs, taskmgr-probe kill, ssh, systemd) ----
+    Timer {
+        id: fdDebounce
+        interval: 120
+        onTriggered: {
+            const q = root._pendingFileQuery
+            if (!q) { root.fileResults = []; return }
+            if (fdProc.running) fdProc.running = false
+            root.fileBusy = true
+            const home = Quickshell.env("HOME") || "."
+            const isAbs = q.startsWith("/") || q.startsWith("~/")
+            if (isAbs) {
+                const exp = q.startsWith("~/") ? (home + q.slice(1)) : q
+                const slash = exp.lastIndexOf("/")
+                const dir = slash > 0 ? exp.slice(0, slash) : "/"
+                const pat = exp.slice(slash + 1)
+                fdProc.command = ["sh", "-c", "command -v fd >/dev/null 2>&1 && fd --max-depth 2 --max-results 40 -i -- \"$1\" \"$2\" || find \"$2\" -maxdepth 2 -iname \"*$1*\" 2>/dev/null | head -n 40", "sh", pat, dir]
+            } else {
+                fdProc.command = ["sh", "-c", "command -v fd >/dev/null 2>&1 && fd --max-results 40 -i -- \"$1\" \"$2\" || find \"$2\" -maxdepth 4 -iname \"*$1*\" 2>/dev/null | head -n 40", "sh", q, home]
+            }
+            fdProc.running = true
+        }
+    }
+
+    Process {
+        id: fdProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.fileBusy = false
+                const home = Quickshell.env("HOME") || ""
+                const lines = (this.text || "").split("\n").map(s => s.trim()).filter(s => s.length > 0).slice(0, 40)
+                root.fileResults = lines.map(p => ({
+                    kind: "file",
+                    path: p,
+                    name: p.split("/").pop() || p,
+                    sub: (home && p.startsWith(home)) ? ("~" + p.slice(home.length)) : p
+                }))
+                root.dataVersion++
+            }
+        }
+    }
+
+    function requestFileSearch(q) {
+        const s = String(q || "").trim()
+        if (s === root._pendingFileQuery) return
+        root._pendingFileQuery = s
+        if (!s) { root.fileResults = []; return }
+        fdDebounce.restart()
+    }
+
+    Timer {
+        id: pkgDebounce
+        interval: 180
+        onTriggered: {
+            const q = root._pendingPkgQuery
+            if (!q || q.length < 2) { root.pkgResults = []; return }
+            if (pkgProc.running) pkgProc.running = false
+            root.pkgBusy = true
+            pkgProc.command = ["sh", "-c", "command -v pacman >/dev/null 2>&1 && pacman -Qs -- \"$1\" 2>/dev/null | head -n 80 || true", "sh", q]
+            pkgProc.running = true
+        }
+    }
+
+    Process {
+        id: pkgProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.pkgBusy = false
+                const lines = (this.text || "").split("\n")
+                const out = []
+                for (let i = 0; i < lines.length && out.length < 40; i++) {
+                    const l = lines[i]
+                    if (l && !l.startsWith(" ")) {
+                        const sp = l.indexOf(" ")
+                        const full = sp > 0 ? l.slice(0, sp) : l
+                        const nm = full.split("/").pop()
+                        const ver = sp > 0 ? l.slice(sp + 1).trim() : ""
+                        const desc = (i + 1 < lines.length && lines[i + 1].startsWith(" ")) ? lines[i + 1].trim() : ""
+                        out.push({ kind: "pkg", pkgName: nm, name: nm + (ver ? ("  " + ver) : ""), sub: desc || full })
+                    }
+                }
+                root.pkgResults = out
+                root.dataVersion++
+            }
+        }
+    }
+
+    function requestPkgSearch(q) {
+        const s = String(q || "").trim()
+        if (s === root._pendingPkgQuery) return
+        root._pendingPkgQuery = s
+        if (s.length < 2) { root.pkgResults = []; return }
+        pkgDebounce.restart()
+    }
+
+    Process {
+        id: killProc
+        command: [root.probeBin]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const d = JSON.parse((this.text || "{}").trim())
+                    const procs = Array.isArray(d.procs) ? d.procs.slice() : []
+                    procs.sort((a, b) => (Number(b.memMb) || 0) - (Number(a.memMb) || 0))
+                    root.killResults = procs.slice(0, 40).map(p => ({
+                        kind: "kill",
+                        pid: Number(p.pid) || 0,
+                        procName: String(p.name || ""),
+                        memMb: Number(p.memMb) || 0,
+                        cpu: Number(p.cpu) || 0,
+                        name: String(p.name || "") + "  (PID " + p.pid + ")",
+                        sub: (Number(p.memMb) || 0).toFixed(1) + " MB  ·  " + (Number(p.cpu) || 0).toFixed(1) + "% CPU  ·  Enter SIGTERM / Shift+Enter SIGKILL"
+                    }))
+                    root.dataVersion++
+                } catch (e) {}
+            }
+        }
+    }
+
+    function refreshKillList() {
+        if (!killProc.running) killProc.running = true
+    }
+
+    Process {
+        id: svcProc
+        command: ["sh", "-c", "systemctl --user list-units --type=service --all --no-legend --no-pager 2>/dev/null | head -n 50"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const lines = (this.text || "").split("\n").map(s => s.trim()).filter(s => s.length > 0)
+                root.svcResults = lines.map(l => {
+                    const parts = l.split(/\s+/)
+                    const unit = parts[0] || ""
+                    const active = parts[2] || ""
+                    const desc = parts.slice(4).join(" ")
+                    return { kind: "svc", unit: unit, activeState: active, name: unit, sub: active.toUpperCase() + (desc ? (" · " + desc) : "") }
+                })
+                root.dataVersion++
+            }
+        }
+    }
+
+    function refreshSvcList() {
+        if (!svcProc.running) svcProc.running = true
+    }
+
+    Process {
+        id: sshProc
+        command: ["sh", "-c", "grep -i '^Host ' \"$HOME/.ssh/config\" 2>/dev/null | awk '{for(i=2;i<=NF;i++) if($i!~\"[*?]\") print $i}' | sort -u"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root._sshLoaded = true
+                root.sshHosts = (this.text || "").split("\n").map(s => s.trim()).filter(s => s.length > 0)
+                root.dataVersion++
+            }
+        }
+    }
+
+    function ensureSshLoaded() {
+        if (!root._sshLoaded && !sshProc.running) sshProc.running = true
+    }
+
+    // ---- Commands Catalog (plus dynamic live toggles, themes, skins, notes, alarms!) ----
     readonly property var cmdList: [
-        { id: "settings",    name: "Settings",            sub: "Theme, Bar, Depth Wallpaper & Alerts", icon: "star",   act: () => ShellState.openSettings("appearance") },
-        { id: "plugins",     name: "UI Plugins & Skins",  sub: "Swap shell skin, colors & widgets",    icon: "star",   act: () => ShellState.openSettings("plugins") },
-        { id: "wallpapers",  name: "Wallpaper Picker",    sub: "Animated wallpaper & mood selector",   icon: "moon",   act: () => { ShellState.closePanel(); ShellState.toggleWallpaperPicker() } },
-        { id: "themes",      name: "Theme Picker",        sub: "Animated color theme selector",        icon: "star",   act: () => { ShellState.closePanel(); ShellState.toggleThemePicker() } },
-        { id: "depth",       name: "Depth Wallpaper",     sub: "Configure layers & edit clock widget", icon: "moon",   act: () => ShellState.openSettings("depth") },
-        { id: "taskmgr",     name: "Task Manager",        sub: "Processes, Performance & Services",    icon: "star",   act: () => { ShellState.closePanel(); TaskMgr.openWindow() } },
-        { id: "favs",        name: "Favorites Vault",     sub: "Pinned & password-locked clipboard",   icon: "star",   act: () => { ShellState.launcherPrefix = ""; ShellState.launcherPrefix = "fav " } },
-        { id: "clipboard",   name: "Clipboard History",   sub: "All saved copied items & links",       icon: "note",   act: () => { ShellState.launcherPrefix = ""; ShellState.launcherPrefix = "clip " } },
-        { id: "emoji",       name: "Emoji Picker",        sub: "Search 1,934 emojis + 1,582 kaomojis", icon: "star",   act: () => { ShellState.launcherPrefix = ""; ShellState.launcherPrefix = ":" } },
-        { id: "kaomoji",     name: "Kaomoji Picker",      sub: "Search 1,582 kaomojis",                icon: "star",   act: () => { ShellState.launcherPrefix = ""; ShellState.launcherPrefix = "kao " } },
-        { id: "lock",        name: "Lock Screen",         sub: "Lock desktop with shell lock screen",  icon: "lock",   act: () => ShellState.lockScreen() },
-        { id: "power",       name: "Power Menu",          sub: "Open shutdown / reboot / sleep menu",  icon: "power",  act: () => ShellState.openPanel("power") },
-        { id: "reboot",      name: "Reboot",              sub: "Restart the computer",                 icon: "reboot", act: () => { ShellState.closePanel(); Quickshell.execDetached(["systemctl", "reboot"]) } },
-        { id: "suspend",     name: "Suspend / Sleep",     sub: "Put device to sleep",                  icon: "moon",   act: () => { ShellState.closePanel(); Quickshell.execDetached(["systemctl", "suspend"]) } },
-        { id: "logout",      name: "Logout",              sub: "Exit compositor session",              icon: "logout", act: () => { ShellState.closePanel(); ShellState.exitSession() } },
-        { id: "hub",         name: "Main Menu Hub",       sub: "Open Hub dashboard",                   icon: "star",   act: () => ShellState.openDashboardTab("home") },
-        { id: "media",       name: "Sound Test / Media",  sub: "Open music player & real cava",        icon: "note",   act: () => ShellState.openDashboardTab("media") },
-        { id: "notes",       name: "Notes",               sub: "Persistent notes with timers",         icon: "star",   act: () => ShellState.openDashboardTab("notes") },
-        { id: "calendar",    name: "Calendar",            sub: "Open monthly calendar view",           icon: "star",   act: () => ShellState.openDashboardTab("calendar") },
-        { id: "pomodoro",    name: "Pomodoro Timer",      sub: "Focus & break countdown timer",        icon: "bell",   act: () => ShellState.openDashboardTab("pomodoro") },
-        { id: "clocks",      name: "Clocks & Alarms",     sub: "Custom clock, alarms & stopwatch",     icon: "bell",   act: () => ShellState.openDashboardTab("clock") },
-        { id: "alerts",      name: "Notification Center", sub: "View saved alerts history",            icon: "bell",   act: () => ShellState.openPanel("notifications") },
-        { id: "clearclip",   name: "Clear History",       sub: "Clears non-favorite clipboard items",  icon: "ring",   act: () => { Clipboard.clearAll(); Notifs.notifySystem("CLIPBOARD", "CLEANED", "Favorites & locked items kept safe.", 1); ShellState.closePanel() } },
-        { id: "clearnotifs", name: "Clear Notifications", sub: "Delete all saved notifications",       icon: "bell",   act: () => { Notifs.clearHistory(); ShellState.closePanel() } },
-        { id: "shotregion",  name: "Screenshot Region",   sub: "Select area (PNG -> clipboard & file)",icon: "star",   act: () => { ShellState.closePanel(); Screenshot.captureRegion() } },
-        { id: "shotscreen",  name: "Screenshot Screen",   sub: "Full screen (PNG -> clipboard & file)",icon: "star",   act: () => { ShellState.closePanel(); Screenshot.captureScreen() } },
-        { id: "shotwindow",  name: "Screenshot Window",   sub: "Active window (PNG -> clipboard)",     icon: "star",   act: () => { ShellState.closePanel(); Screenshot.captureWindow() } },
-        { id: "rectoggle",   name: "Toggle Screen Record",sub: "Start / stop 60fps recording",         icon: "ring",   act: () => { ShellState.closePanel(); Screenshot.toggleRecording() } }
+        { id: "settings",    name: "Settings",              sub: "Theme, Bar, Depth Wallpaper & Alerts", icon: "gear",   act: () => ShellState.openSettings("home") },
+        { id: "plugins",     name: "UI Plugins & Skins",    sub: "Swap shell skin, colors & widgets",    icon: "star",   act: () => ShellState.openSettings("desktop_bar") },
+        { id: "wallpapers",  name: "Wallpaper Picker",      sub: "Animated wallpaper & mood selector",   icon: "moon",   act: () => { ShellState.closePanel(); ShellState.toggleWallpaperPicker() } },
+        { id: "themes",      name: "Theme Picker",          sub: "Animated color theme selector",        icon: "star",   act: () => { ShellState.closePanel(); ShellState.toggleThemePicker() } },
+        { id: "depth",       name: "Edit Desktop Widgets",  sub: "Open Depth Wallpaper Edit Mode",       icon: "moon",   act: () => { if (!Depth.enabled) Depth.toggle(); ShellState.closePanel(); Depth.enterEditMode() } },
+        { id: "taskmgr",     name: "Task Manager",          sub: "Processes, Performance & Services",    icon: "control",act: () => { ShellState.closePanel(); TaskMgr.openWindow() } },
+        { id: "cc",          name: "Control Center",        sub: "Wi-Fi, Bluetooth, Audio & Capture",    icon: "control",act: () => ShellState.openPanel("controlCenter") },
+        { id: "favs",        name: "Favorites Vault",       sub: "Pinned & password-locked clipboard",   icon: "lock",   act: () => { ShellState.launcherPrefix = ""; ShellState.launcherPrefix = "fav " } },
+        { id: "clipboard",   name: "Clipboard Studio",      sub: "Two-pane history, diffs & inspector",  icon: "note",   act: () => { ShellState.launcherPrefix = ""; ShellState.launcherPrefix = "clip " } },
+        { id: "pastenext",   name: "Paste Next from Stack", sub: "Pop next queued clipboard item",       icon: "ring",   act: () => { ShellState.closePanel(); Clipboard.pasteNext() } },
+        { id: "emoji",       name: "Emoji Picker",          sub: "Visual grid of 1,934 emojis",          icon: "star",   act: () => { ShellState.launcherPrefix = ""; ShellState.launcherPrefix = ":" } },
+        { id: "kaomoji",     name: "Kaomoji Picker",        sub: "Visual grid of 1,582 kaomojis",        icon: "star",   act: () => { ShellState.launcherPrefix = ""; ShellState.launcherPrefix = "kao " } },
+        { id: "snippets",    name: "Snippets",              sub: "Expand text templates",                icon: "note",   act: () => { ShellState.launcherPrefix = ""; ShellState.launcherPrefix = "s " } },
+        { id: "wifi",        name: "Toggle Wi-Fi",          sub: "Switch Wi-Fi radio on/off",            icon: "wifi",   toggleState: () => Network.wifiEnabled, act: () => Network.toggleWifi() },
+        { id: "bt",          name: "Toggle Bluetooth",      sub: "Switch Bluetooth power on/off",        icon: "bluetooth", toggleState: () => Network.btEnabled, act: () => Network.toggleBt() },
+        { id: "dnd",         name: "Toggle Do Not Disturb", sub: "Silence desktop notifications",        icon: "bell",   toggleState: () => Notifs.dnd, act: () => Notifs.toggleDnd() },
+        { id: "night",       name: "Toggle Night Light",    sub: "Blue-light screen warmth filter",      icon: "moon",   toggleState: () => Network.nightLightOn, act: () => Network.toggleNightLight() },
+        { id: "caffeine",    name: "Toggle Keep Awake",     sub: "Prevent idle & sleep (Caffeine)",      icon: "sun",    toggleState: () => Power.caffeineActive, act: () => Power.toggleCaffeine() },
+        { id: "mic",         name: "Toggle Mic Mute",       sub: "Mute or unmute microphone input",      icon: "muted",  toggleState: () => Audio.micMuted, act: () => Audio.toggleMicMute() },
+        { id: "boost",       name: "Toggle 150% Boost",     sub: "Allow output volume above 100%",       icon: "speaker",toggleState: () => Audio.boostEnabled, act: () => Audio.setBoostEnabled(!Audio.boostEnabled) },
+        { id: "ossync",      name: "Toggle OS Theme Sync",  sub: "Sync theme across GTK/Qt/Terminals",   icon: "gear",   toggleState: () => ThemeEngine.enabled, act: () => { ThemeEngine.setProp("enabled", !ThemeEngine.enabled, false); if (ThemeEngine.enabled) ThemeEngine.applyNow(true) } },
+        { id: "lock",        name: "Lock Screen",           sub: "Lock desktop immediately",             icon: "lock",   act: () => ShellState.lockScreen() },
+        { id: "power",       name: "Power Menu",            sub: "Open shutdown / reboot / sleep menu",  icon: "power",  act: () => ShellState.openPanel("power") },
+        { id: "reboot",      name: "Reboot",                sub: "Restart the computer",                 icon: "reboot", act: () => { ShellState.closePanel(); ShellState.runPowerAction("reboot", "REBOOT") } },
+        { id: "suspend",     name: "Suspend / Sleep",       sub: "Put device to sleep",                  icon: "moon",   act: () => { ShellState.closePanel(); ShellState.runPowerAction("suspend", "SUSPEND") } },
+        { id: "logout",      name: "Logout",                sub: "Exit compositor session",              icon: "logout", act: () => { ShellState.closePanel(); ShellState.runPowerAction("logout", "LOG OUT") } },
+        { id: "hub",         name: "Main Menu Hub",         sub: "Open Hub dashboard",                   icon: "star",   act: () => ShellState.openDashboardTab("home") },
+        { id: "media",       name: "Sound Test / Media",    sub: "Open music player & real cava",        icon: "note",   act: () => ShellState.openDashboardTab("media") },
+        { id: "notes",       name: "Notes",                 sub: "Persistent notes with timers",         icon: "note",   act: () => ShellState.openDashboardTab("notes") },
+        { id: "calendar",    name: "Calendar",              sub: "Open monthly calendar view",           icon: "star",   act: () => ShellState.openDashboardTab("calendar") },
+        { id: "pomodoro",    name: "Pomodoro Timer",        sub: "Focus & break countdown timer",        icon: "bell",   act: () => ShellState.openDashboardTab("pomodoro") },
+        { id: "clocks",      name: "Clocks & Alarms",       sub: "Custom clock, alarms & stopwatch",     icon: "bell",   act: () => ShellState.openDashboardTab("clock") },
+        { id: "alerts",      name: "Notification Center",   sub: "View saved alerts history",            icon: "bell",   act: () => ShellState.openPanel("notifications") },
+        { id: "clearclip",   name: "Clear Clipboard",       sub: "Clears non-favorite clipboard items",  icon: "ring",   act: () => { Clipboard.clearAll(); Notifs.notifySystem("CLIPBOARD", "CLEANED", "Favorites & locked items kept safe.", 1); ShellState.closePanel() } },
+        { id: "clearnotifs", name: "Clear Notifications",   sub: "Delete all saved notifications",       icon: "bell",   act: () => { Notifs.clearHistory(); ShellState.closePanel() } },
+        { id: "resetlearn",  name: "Reset Launcher Learning", sub: "Wipe frecency ranking history",      icon: "reboot", act: () => { root.resetFrecency(); ShellState.closePanel() } },
+        { id: "shotregion",  name: "Screenshot Region",     sub: "Select area (PNG -> clipboard & file)",icon: "star",   act: () => { ShellState.closePanel(); Screenshot.captureDelayed("region", 380) } },
+        { id: "shotscreen",  name: "Screenshot Screen",     sub: "Full screen (PNG -> clipboard & file)",icon: "star",   act: () => { ShellState.closePanel(); Screenshot.captureDelayed("screen", 380) } },
+        { id: "shotwindow",  name: "Screenshot Window",     sub: "Active window (PNG -> clipboard)",     icon: "star",   act: () => { ShellState.closePanel(); Screenshot.captureDelayed("window", 380) } },
+        { id: "rectoggle",   name: "Toggle Screen Record",  sub: "Start / stop recording",               icon: "ring",   act: () => { ShellState.closePanel(); Screenshot.toggleRecording() } }
     ]
 
     function prepareList(arr) {
@@ -95,13 +434,8 @@ Singleton {
         return arr
     }
 
-    function ensureEmojisLoaded() {
-        if (!root._emojisLoaded) root._emojisLoaded = true
-    }
-
-    function ensureKaomojisLoaded() {
-        if (!root._kaomojisLoaded) root._kaomojisLoaded = true
-    }
+    function ensureEmojisLoaded() { if (!root._emojisLoaded) root._emojisLoaded = true }
+    function ensureKaomojisLoaded() { if (!root._kaomojisLoaded) root._kaomojisLoaded = true }
 
     FileView {
         id: emojiFile
@@ -115,9 +449,7 @@ Singleton {
                     root.emojisReady = true
                     root.dataVersion++
                 }
-            } catch (e) {
-                console.warn("dotz: failed parsing emojis.json:", e)
-            }
+            } catch (e) {}
         }
     }
 
@@ -133,9 +465,7 @@ Singleton {
                     root.kaomojisReady = true
                     root.dataVersion++
                 }
-            } catch (e) {
-                console.warn("dotz: failed parsing kaomojis.json:", e)
-            }
+            } catch (e) {}
         }
     }
 
@@ -152,6 +482,7 @@ Singleton {
             const fullHay = (nameLower + " " + cm + " " + kw).toLowerCase()
             out.push({
                 entry: a,
+                id: String(a.id || nm),
                 name: nm,
                 sub: cm,
                 icon: a.icon,
@@ -182,13 +513,17 @@ Singleton {
     }
 
     function headerFor(mode) {
+        if (mode === "windows") return "WINDOWS"
+        if (mode === "files") return "FILES"
         if (mode === "emoji") return "EMOJI"
         if (mode === "kaomoji") return "KAOMOJI"
-        if (mode === "fav") return "FAVORITES"
+        if (mode === "fav") return "VAULT"
         if (mode === "clipboard") return "CLIPBOARD"
+        if (mode === "snippets") return "SNIPPETS"
         if (mode === "calc") return "CALCULATOR"
         if (mode === "cmd") return "COMMANDS"
-        return "START MENU"
+        if (mode === "web") return "WEB SEARCH"
+        return "SPOTLIGHT"
     }
 
     function buildClipRow(r) {
@@ -199,6 +534,7 @@ Singleton {
             : String(r.text || "")
         const cType = isImg ? "image" : (r.locked && !unlocked ? "text" : String(r.clipType || ClipUtils.detectType(txt)))
         const colorInfo = (!isImg && unlocked && cType === "color") ? ClipUtils.parseColor(txt) : null
+        const tagsCsv = String(r.tagsCsv || "")
         return {
             kind: "clip",
             id: r.id,
@@ -229,16 +565,25 @@ Singleton {
             colorInfo: colorInfo,
             favorite: !!r.favorite,
             locked: !!r.locked,
-            unlocked: unlocked
+            unlocked: unlocked,
+            tagsCsv: tagsCsv,
+            stackPos: Clipboard.stackPosition(r.id)
         }
     }
 
     function _clipMatchesFilter(row, filterId) {
         if (!filterId || filterId === "all") return true
+        if (filterId.startsWith("tag:")) {
+            const want = filterId.slice(4).trim().toLowerCase()
+            if (!want) return true
+            return String(row.tagsCsv || "").toLowerCase().split(",").indexOf(want) >= 0
+        }
         if (filterId === "img" || filterId === "image" || filterId === "images") return row.isImage
         if (filterId === "link" || filterId === "links" || filterId === "url" || filterId === "urls") return row.isUrl
         if (filterId === "color" || filterId === "colors") return row.clipType === "color"
         if (filterId === "code") return row.clipType === "code" || row.clipType === "json"
+        if (filterId === "jwt") return row.clipType === "jwt"
+        if (filterId === "epoch") return row.clipType === "epoch"
         if (filterId === "fav" || filterId === "favs" || filterId === "vault") return row.favorite || row.locked
         if (filterId === "text") return !row.isImage && !row.isUrl && row.clipType !== "color" && row.clipType !== "code" && row.clipType !== "json"
         if (filterId === "secret" || filterId === "secrets") return row.locked || row.sensitive
@@ -248,10 +593,16 @@ Singleton {
     function _queryClipboardInternal(rawTerm, explicitFilter, favOnly) {
         let term = String(rawTerm || "").trim()
         let filterId = explicitFilter || (favOnly ? "fav" : "all")
-        const filterMatch = term.match(/^#(img|images?|links?|urls?|colors?|code|favs?|vault|text|secrets?)\b\s*/i)
-        if (filterMatch) {
-            filterId = filterMatch[1].toLowerCase()
-            term = term.slice(filterMatch[0].length).trim()
+        const tagMatch = term.match(/^#tag:([a-z0-9_-]+)\s*/i)
+        if (tagMatch) {
+            filterId = "tag:" + tagMatch[1].toLowerCase()
+            term = term.slice(tagMatch[0].length).trim()
+        } else {
+            const filterMatch = term.match(/^#(img|images?|links?|urls?|colors?|code|jwt|epoch|favs?|vault|text|secrets?)\b\s*/i)
+            if (filterMatch) {
+                filterId = filterMatch[1].toLowerCase()
+                term = term.slice(filterMatch[0].length).trim()
+            }
         }
         const terms = term.length > 0 ? term.toLowerCase().split(/\s+/) : []
         const favs = []
@@ -270,6 +621,7 @@ Singleton {
                     String(row.codeLang) + " " +
                     String(row.clipType) + " " +
                     String(row.ocrText) + " " +
+                    String(row.tagsCsv) + " " +
                     String(row.text)
                 ).toLowerCase()
                 if (Fuzzy.scoreAll(terms, hay, null) <= 0) continue
@@ -286,7 +638,7 @@ Singleton {
 
     function iconSource(name) {
         if (!name) return ""
-        if (name.indexOf("/") === 0) return "file://" + name
+        if (name.indexOf("/") === 0) return PluginManager.fileUrl(name)
         if (name.indexOf("file:") === 0 || name.indexOf("image:") === 0) return name
         return Quickshell.iconPath(name, "application-x-executable")
     }
@@ -294,12 +646,215 @@ Singleton {
     function evalMath(raw) { return MathUtil.evalMath(raw) }
     function looksLikeMath(s) { return MathUtil.looksLikeMath(s) }
 
+    function _makePassword(len) {
+        const n = Math.max(8, Math.min(64, Math.round(Number(len) || 20)))
+        const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%^&*-_=+"
+        let out = ""
+        const pool = String(Clipboard._entropyPool || "")
+        for (let i = 0; i < n; i++) {
+            const idx = (i * 2 + 1 < pool.length)
+                ? (parseInt(pool.slice(i * 2, i * 2 + 2), 16) % chars.length)
+                : Math.floor(Math.random() * chars.length)
+            out += chars[idx]
+        }
+        return out
+    }
+
+    function _inlineGenerator(q, ql) {
+        if (ql === "uuid") {
+            const u = Snippets.makeUuid(Clipboard._entropyPool)
+            return { kind: "calc", value: u, name: u, sub: "UUID v4 · Enter to copy", copyText: u }
+        }
+        const pm = ql.match(/^pass(?:\s+(\d{1,2}))?$/)
+        if (pm) {
+            const p = root._makePassword(pm[1] ? parseInt(pm[1], 10) : 20)
+            return { kind: "calc", isSecretGen: true, value: p, name: "•••••••• (" + p.length + " chars)", sub: "Generated password · Copies transiently (never saved!)", copyText: p }
+        }
+        if (ql === "ip") {
+            const ip = Network.ipAddress || "Offline"
+            return { kind: "calc", value: ip, name: ip, sub: "Local active IPv4 · Enter to copy", copyText: Network.ipAddress || "" }
+        }
+        if (ql.startsWith("hash sha256 ")) {
+            const txt = q.slice(12)
+            const h = Crypto.sha256Hex(txt)
+            return { kind: "calc", value: h, name: h.slice(0, 32) + "...", sub: "SHA-256 · Enter to copy full hex", copyText: h }
+        }
+        if (ql.startsWith("b64 ")) {
+            const enc = ClipUtils.transformText("b64_encode", q.slice(4))
+            return enc ? { kind: "calc", value: enc, name: enc, sub: "Base64 encode · Enter to copy", copyText: enc } : null
+        }
+        if (ql.startsWith("unb64 ")) {
+            const dec = ClipUtils.transformText("b64_decode", q.slice(6))
+            return dec !== null ? { kind: "calc", value: dec, name: dec, sub: "Base64 decode · Enter to copy", copyText: dec } : null
+        }
+        if (ql.startsWith("url ")) {
+            const enc = ClipUtils.transformText("url_encode", q.slice(4))
+            return enc ? { kind: "calc", value: enc, name: enc, sub: "URL encode · Enter to copy", copyText: enc } : null
+        }
+        if (ql === "epoch") {
+            const ep = String(Math.floor(Date.now() / 1000))
+            return { kind: "calc", value: ep, name: ep, sub: "Current Unix epoch (seconds)", copyText: ep }
+        }
+        const epInfo = ClipUtils.parseEpoch(q)
+        if (epInfo) {
+            return { kind: "calc", value: epInfo.iso, name: epInfo.iso, sub: epInfo.local + " · " + epInfo.relative, copyText: epInfo.iso }
+        }
+        const colInfo = ClipUtils.parseColor(q)
+        if (colInfo) {
+            const wb = ClipUtils.wcagBadges(colInfo)
+            return { kind: "calc", colorHex: colInfo.hex, value: colInfo.hex, name: colInfo.hex + "  " + colInfo.rgb, sub: colInfo.hsl + " · Best WCAG: " + (wb ? wb.bestTag : ""), copyText: colInfo.hex }
+        }
+        const lm = ql.match(/^lorem(?:\s+(\d{1,3}))?$/)
+        if (lm) {
+            const words = ["lorem","ipsum","dolor","sit","amet","consectetur","adipiscing","elit","sed","do","eiusmod","tempor","incididunt","ut","labore","et","dolore","magna","aliqua","enim","ad","minim","veniam"]
+            const cnt = Math.max(1, Math.min(120, lm[1] ? parseInt(lm[1], 10) : 16))
+            const arr = []
+            for (let i = 0; i < cnt; i++) arr.push(words[i % words.length])
+            const txt = arr.join(" ")
+            return { kind: "calc", value: txt, name: txt.slice(0, 56) + (txt.length > 56 ? "..." : ""), sub: cnt + " words placeholder text", copyText: txt }
+        }
+        return null
+    }
+
+    function _openWindowsList(term) {
+        const tls = Compositor.toplevels || []
+        const tl = String(term || "").trim().toLowerCase()
+        const out = []
+        for (let i = 0; i < tls.length; i++) {
+            const w = tls[i]
+            if (!w) continue
+            const title = String(w.title || "")
+            const appId = String(w.appId || (w.lastIpcObject && w.lastIpcObject.class) || "")
+            const ws = Number((w.lastIpcObject && w.lastIpcObject.workspace && w.lastIpcObject.workspace.id) || (w.workspace && w.workspace.id) || 0)
+            const hay = (title + " " + appId).toLowerCase()
+            if (tl && Fuzzy.scoreAll(tl.split(/\s+/), hay, null) <= 0) continue
+            out.push({
+                kind: "window",
+                toplevel: w,
+                appId: appId,
+                workspaceId: ws,
+                name: title || appId || "Window",
+                sub: (appId ? appId + " · " : "") + (ws > 0 ? ("WS " + ws) : "Running"),
+                icon: Workspaces.lookupIconForClass(appId)
+            })
+        }
+        return out
+    }
+
     // Unified query evaluator: returns { mode, headerLabel, results }
     function query(raw) {
         const q = String(raw || "").trim()
         const ql = q.toLowerCase()
 
-        // 1) EMOJI MODE (unified: 1,934 emojis + 1,582 kaomojis)
+        // 1) @ WINDOWS
+        if (q.startsWith("@")) {
+            return { mode: "windows", headerLabel: "WINDOWS", results: root._openWindowsList(q.slice(1)) }
+        }
+
+        // 2) FILES (f , ~/, /)
+        if (ql.startsWith("f ") || q.startsWith("~/") || (q.startsWith("/") && !q.startsWith("//"))) {
+            const term = ql.startsWith("f ") ? q.slice(2).trim() : q
+            root.requestFileSearch(term)
+            return { mode: "files", headerLabel: "FILES", results: root.fileResults }
+        }
+
+        // 3) WEB BANGS (!g, !gh, !yt, !arch, !w, !ddg, ?)
+        if (q.startsWith("?")) {
+            const wt = q.slice(1).trim()
+            const b = root.webBangs[Config.spotlightDefaultBang] || root.webBangs.g
+            return {
+                mode: "web",
+                headerLabel: "WEB SEARCH",
+                results: wt ? [{ kind: "web", bang: Config.spotlightDefaultBang, url: b.url + encodeURIComponent(wt), name: "Search " + b.name + ": " + wt, sub: b.url + "..." }] : []
+            }
+        }
+        const bm = q.match(/^!([a-z]+)\s+(.+)$/i)
+        if (bm) {
+            const bk = bm[1].toLowerCase()
+            const b = root.webBangs[bk]
+            if (b) {
+                return {
+                    mode: "web",
+                    headerLabel: b.name.toUpperCase(),
+                    results: [{ kind: "web", bang: bk, url: b.url + encodeURIComponent(bm[2].trim()), name: b.name + ": " + bm[2].trim(), sub: "Opens detached browser · Enter" }]
+                }
+            }
+        }
+
+        // 4) SNIPPETS (s , ;)
+        if (ql === "s" || ql.startsWith("s ") || q.startsWith(";")) {
+            const term = q.startsWith(";") ? q.slice(1).trim().toLowerCase() : q.slice(1).trim().toLowerCase()
+            const out = []
+            const src = Clipboard.snippets || []
+            for (let i = 0; i < src.length; i++) {
+                const sn = src[i]
+                if (term && (sn.trigger + " " + sn.title + " " + sn.body).toLowerCase().indexOf(term) < 0) continue
+                out.push({ kind: "snippet", snippet: sn, name: ";" + sn.trigger + "  " + sn.title, sub: sn.body })
+            }
+            return { mode: "snippets", headerLabel: "SNIPPETS", results: out }
+        }
+
+        // 5) DEEP LOCAL PROVIDERS (n , al , nf , ssh , kill , pkg , svc , $)
+        if (ql.startsWith("n ")) {
+            const nt = q.slice(2).trim().toLowerCase()
+            const out = []
+            for (let i = 0; i < Notes.model.count; i++) {
+                const nr = Notes.model.get(i)
+                if (nt && (String(nr.title) + " " + String(nr.body)).toLowerCase().indexOf(nt) < 0) continue
+                out.push({ kind: "note", id: nr.id, name: nr.title || "Note", sub: String(nr.body || "").split("\n")[0] || "Empty note", body: String(nr.body || "") })
+            }
+            return { mode: "cmd", headerLabel: "NOTES", results: out }
+        }
+        if (ql === "al" || ql.startsWith("al ")) {
+            const at = q.slice(2).trim().toLowerCase()
+            const out = []
+            for (let i = 0; i < Alarms.model.count; i++) {
+                const ar = Alarms.model.get(i)
+                const lbl = Alarms.pad2(ar.hour) + ":" + Alarms.pad2(ar.minute) + "  " + (ar.label || "Alarm")
+                if (at && lbl.toLowerCase().indexOf(at) < 0) continue
+                out.push({ kind: "alarm", id: ar.id, enabled: !!ar.enabled, name: lbl, sub: ar.enabled ? "Enabled · Enter toggles" : "Disabled · Enter toggles" })
+            }
+            return { mode: "cmd", headerLabel: "ALARMS", results: out }
+        }
+        if (ql === "nf" || ql.startsWith("nf ")) {
+            const nft = q.slice(2).trim().toLowerCase()
+            const out = []
+            for (let i = 0; i < Notifs.historyModel.count && out.length < 40; i++) {
+                const r = Notifs.historyModel.get(i)
+                const hay = (String(r.appName) + " " + String(r.summary) + " " + String(r.body)).toLowerCase()
+                if (nft && hay.indexOf(nft) < 0) continue
+                out.push({ kind: "calc", value: String(r.summary || "") + (r.body ? ("\n" + r.body) : ""), name: String(r.summary || r.appName), sub: String(r.appName) + " · " + String(r.timestamp), copyText: String(r.summary || "") + (r.body ? ("\n" + r.body) : "") })
+            }
+            return { mode: "cmd", headerLabel: "ALERTS", results: out }
+        }
+        if (ql === "ssh" || ql.startsWith("ssh ")) {
+            root.ensureSshLoaded()
+            const st = q.slice(3).trim().toLowerCase()
+            const out = root.sshHosts.filter(h => !st || h.toLowerCase().indexOf(st) >= 0).map(h => ({
+                kind: "ssh", host: h, name: "ssh " + h, sub: "Open SSH session in detached terminal"
+            }))
+            return { mode: "cmd", headerLabel: "SSH", results: out }
+        }
+        if (ql === "kill" || ql.startsWith("kill ")) {
+            if (root.killResults.length === 0) root.refreshKillList()
+            const kt = q.slice(4).trim().toLowerCase()
+            return { mode: "cmd", headerLabel: "KILL", results: root.killResults.filter(p => !kt || p.name.toLowerCase().indexOf(kt) >= 0) }
+        }
+        if (ql.startsWith("pkg ")) {
+            root.requestPkgSearch(q.slice(4).trim())
+            return { mode: "cmd", headerLabel: "PACKAGES", results: root.pkgResults }
+        }
+        if (ql === "svc" || ql.startsWith("svc ")) {
+            if (root.svcResults.length === 0) root.refreshSvcList()
+            const vt = q.slice(3).trim().toLowerCase()
+            return { mode: "cmd", headerLabel: "SERVICES", results: root.svcResults.filter(u => !vt || u.unit.toLowerCase().indexOf(vt) >= 0) }
+        }
+        if (q.startsWith("$ ") && q.length > 2) {
+            const shCmd = q.slice(2).trim()
+            return { mode: "cmd", headerLabel: "RUN", results: [{ kind: "shell", shellCmd: shCmd, name: "$ " + shCmd, sub: "Run in detached terminal (Shift+Enter keeps open)" }] }
+        }
+
+        // 6) EMOJI MODE
         if (q.startsWith(":") || ql === "emoji" || ql.startsWith("emoji ")) {
             root.ensureEmojisLoaded()
             root.ensureKaomojisLoaded()
@@ -309,13 +864,16 @@ Singleton {
             const eSrc = root.allEmojis
             const kSrc = root.allKaomojis
             const limit = Math.max(120, Config.spotlightEmojiResultLimit)
-
             if (terms.length === 0) {
-                for (let i = 0; i < eSrc.length && scored.length < 90; i++) {
+                for (let r = 0; r < root.recentEmojis.length; r++) {
+                    const re = root.recentEmojis[r]
+                    scored.push({ s: 200, row: { kind: "emoji", emoji: re.e, name: re.n, sub: "Recent", recent: true } })
+                }
+                for (let i = 0; i < eSrc.length && scored.length < 160; i++) {
                     const it = eSrc[i]
                     scored.push({ s: 100, row: { kind: "emoji", emoji: it.e, name: it.n, sub: it.k } })
                 }
-                for (let j = 0; j < kSrc.length && scored.length < limit; j++) {
+                for (let j = 0; j < kSrc.length && scored.length < limit + 60; j++) {
                     const kt = kSrc[j]
                     scored.push({ s: 90, row: { kind: "kaomoji", kaomoji: kt.e, name: kt.e, sub: kt.k } })
                 }
@@ -337,12 +895,10 @@ Singleton {
             return { mode: "emoji", headerLabel: "EMOJI", results: out }
         }
 
-        // 1B) KAOMOJI MODE (all 1,582 kaomojis)
-        if (q.startsWith("k:") || ql === "kao" || ql.startsWith("kao ") || ql === "kaomoji" || ql.startsWith("kaomoji ") || ql === "kmj" || ql.startsWith("kmj ") || ql === "romaji" || ql.startsWith("romaji ")) {
+        // 7) KAOMOJI MODE
+        if (q.startsWith("k:") || ql === "kao" || ql.startsWith("kao ") || ql === "kaomoji" || ql.startsWith("kaomoji ")) {
             root.ensureKaomojisLoaded()
-            const term = q.startsWith("k:")
-                ? q.slice(2).trim().toLowerCase()
-                : q.replace(/^(kaomoji|kao|kmj|romaji)\s*/i, "").trim().toLowerCase()
+            const term = q.startsWith("k:") ? q.slice(2).trim().toLowerCase() : q.replace(/^(kaomoji|kao)\s*/i, "").trim().toLowerCase()
             const terms = term.length > 0 ? term.split(/\s+/) : []
             const src = root.allKaomojis
             const scored = []
@@ -359,18 +915,14 @@ Singleton {
                 }
                 scored.sort((a, b) => b.s - a.s)
             }
-            const out = []
-            for (let m = 0; m < scored.length && m < 140; m++) out.push(scored[m].row)
-            return { mode: "kaomoji", headerLabel: "KAOMOJI", results: out }
+            return { mode: "kaomoji", headerLabel: "KAOMOJI", results: scored.slice(0, 140).map(x => x.row) }
         }
 
-        // 2) FAVORITES VAULT MODE
+        // 8) VAULT / CLIPBOARD STUDIO
         if (ql === "fav" || ql.startsWith("fav ") || ql === "favs" || ql.startsWith("favs ") || ql === "star" || ql.startsWith("star ") || ql === "saved" || ql.startsWith("saved ")) {
             const term = q.replace(/^(favs?|star|saved)\s*/i, "").trim()
-            return { mode: "fav", headerLabel: "FAVORITES", results: root._queryClipboardInternal(term, "fav", true) }
+            return { mode: "fav", headerLabel: "VAULT", results: root._queryClipboardInternal(term, "fav", true) }
         }
-
-        // 3) CLIPBOARD HISTORY MODE (supports #img, #link, #color, #code, #fav, #text, #secret!)
         if (ql === "clip" || ql.startsWith("clip ") || ql === "cb" || ql.startsWith("cb ") || ql.startsWith("v:") || ql === "paste" || ql.startsWith("paste ")) {
             let term = ""
             if (ql.startsWith("v:")) term = q.slice(2).trim()
@@ -380,40 +932,77 @@ Singleton {
             return { mode: "clipboard", headerLabel: "CLIPBOARD", results: root._queryClipboardInternal(term, "all", false) }
         }
 
-        // 4) COMMANDS MODE
+        // 9) COMMANDS MODE (plus quick >note, >alarm, >timer, >theme, >skin!)
         if (q.startsWith(">") || q.startsWith("/")) {
-            const term = q.slice(1).trim().toLowerCase()
+            const body = q.slice(1).trim()
+            const bl = body.toLowerCase()
+            if (bl.startsWith("note ")) {
+                const nt = body.slice(5).trim()
+                return { mode: "cmd", headerLabel: "QUICK NOTE", results: nt ? [{ kind: "cmd", name: "Create Note: " + nt, sub: "Saves to Hub Notes · Enter", icon: "note", cmd: { act: () => { Notes.createNote(nt.slice(0, 32), nt); Notifs.notifySystem("NOTES", "CREATED", nt, 1); ShellState.closePanel() } } }] : [] }
+            }
+            if (bl.startsWith("theme ")) {
+                const tt = body.slice(6).trim().toLowerCase()
+                return { mode: "cmd", headerLabel: "THEMES", results: (Theme.catalog || []).filter(t => !tt || t.name.toLowerCase().indexOf(tt) >= 0 || t.id.indexOf(tt) >= 0).map(t => ({ kind: "cmd", name: "Theme: " + t.name, sub: t.kind.toUpperCase() + " palette", icon: "star", cmd: { act: () => { Config.setValue("theme.active", t.id); ShellState.closePanel() } } })) }
+            }
+            if (bl.startsWith("skin ")) {
+                const st = body.slice(5).trim().toLowerCase()
+                return { mode: "cmd", headerLabel: "SKINS", results: (PluginManager.uiPlugins || []).filter(p => !st || p.name.toLowerCase().indexOf(st) >= 0 || p.id.indexOf(st) >= 0).map(p => ({ kind: "cmd", name: "Skin: " + p.name, sub: String(p.description || ""), icon: "star", cmd: { act: () => { PluginManager.setUiPlugin(p.id); ShellState.closePanel() } } })) }
+            }
+            const term = bl
             const terms = term.length > 0 ? term.split(/\s+/) : []
             const scored = []
             for (let i = 0; i < root.cmdList.length; i++) {
                 const c = root.cmdList[i]
                 const hay = c._hay || (c.name + " " + c.id + " " + c.sub).toLowerCase()
                 const s = terms.length === 0 ? 100 : Fuzzy.scoreAll(terms, hay, c._t || null)
-                if (s > 0) scored.push({ s: s, row: { kind: "cmd", cmd: c, name: c.name, sub: c.sub, icon: c.icon } })
+                if (s > 0) scored.push({ s: s, row: { kind: "cmd", cmd: c, name: c.name, sub: c.sub, icon: c.icon, toggleOn: c.toggleState ? c.toggleState() : undefined } })
             }
             scored.sort((a, b) => b.s - a.s)
             return { mode: "cmd", headerLabel: "COMMANDS", results: scored.map(x => x.row) }
         }
 
-        // 5) CALCULATOR MODE
+        // 10) CALCULATOR MODE (with Tape + ans chaining!)
         if (q === "=") {
-            return { mode: "calc", headerLabel: "CALCULATOR", results: [] }
+            return {
+                mode: "calc",
+                headerLabel: "CALCULATOR",
+                results: root.calcTape.map(t => ({ kind: "calc", value: t.value, expr: t.expr, name: "= " + t.value, sub: t.expr + " · Enter copies", copyText: t.value }))
+            }
         }
-        if (root.looksLikeMath(q)) {
-            const expr = q.startsWith("=") ? q.slice(1).trim() : q
-            const val = root.evalMath(expr)
+        const rawExpr = q.startsWith("=") ? q.slice(1).trim() : q
+        const subExpr = root.lastCalcAns ? rawExpr.replace(/\bans\b/gi, root.lastCalcAns) : rawExpr
+        if (root.looksLikeMath(subExpr) || (q.startsWith("=") && subExpr.length > 0)) {
+            const val = root.evalMath(subExpr)
             if (val !== null) {
                 return {
                     mode: "calc",
                     headerLabel: "CALCULATOR",
-                    results: [{ kind: "calc", value: val, expr: expr, name: "= " + val, sub: expr + "   (ENTER TO COPY)" }]
+                    results: [{ kind: "calc", value: val, expr: rawExpr, name: "= " + val, sub: rawExpr + " · Enter copies · Shift+Enter chains", copyText: val }]
                 }
             }
         }
 
-        // 6) DEFAULT APPS MODE (+ fuzzy matching on quick commands when searching!)
+        // 11) BLENDED DEFAULT SPOTLIGHT (Inline Generators + NLP + Open Windows + Frecency Apps + Settings + Commands + Web Fallback)
+        const blended = []
+        if (ql.length > 0) {
+            const gen = root._inlineGenerator(q, ql)
+            if (gen) blended.push({ s: 999, row: gen })
+            const nlp = NlpQuick.evalNlp(q)
+            if (nlp) blended.push({ s: 980, row: { kind: nlp.kind, value: nlp.value, name: nlp.title, sub: nlp.sub, copyText: nlp.copyText, action: nlp.action, minutes: nlp.minutes, hour: nlp.hour, minute: nlp.minute, label: nlp.label } })
+        }
+
         const terms = ql.length > 0 ? ql.split(/\s+/) : []
-        const scoredApps = []
+        const nowMs = Date.now()
+        if (terms.length > 0) {
+            // Matching open windows (boosted so "disc" switches to running Discord!)
+            const wins = root._openWindowsList(ql)
+            for (let wi = 0; wi < wins.length && wi < 3; wi++) {
+                const wr = wins[wi]
+                wr.badge = "SWITCH · WS " + (wr.workspaceId || "?")
+                blended.push({ s: 195 - wi, row: wr })
+            }
+        }
+
         const src = root._appIndex
         for (let i = 0; i < src.length; i++) {
             const a = src[i]
@@ -423,36 +1012,110 @@ Singleton {
                 if (s <= 0) s = Fuzzy.scoreAll(terms, a.fullHay, a.fullTokens)
                 if (s <= 0) continue
             }
-            scoredApps.push({ s: s, row: { kind: "app", entry: a.entry, name: a.name, sub: a.sub, icon: a.icon } })
+            const boost = Fuzzy.frecencyBoost(root.frecency["app:" + a.id], q, nowMs)
+            blended.push({ s: s + boost, row: { kind: "app", appId: a.id, entry: a.entry, name: a.name, sub: a.sub, icon: a.icon } })
         }
+
         if (terms.length > 0) {
-            scoredApps.sort((x, y) => (y.s - x.s) || String(x.row.name).localeCompare(String(y.row.name)))
+            // Settings Registry deep-jump matches
+            const sIdx = SettingsRegistry.searchIndex((Theme.catalog || []).length, [])
+            for (let si = 0; si < sIdx.length; si++) {
+                const sit = sIdx[si]
+                const hay = (String(sit.title) + " " + String(sit.desc) + " " + (Array.isArray(sit.keywords) ? sit.keywords.join(" ") : "")).toLowerCase()
+                const ss = Fuzzy.scoreAll(terms, hay, null)
+                if (ss > 0) {
+                    blended.push({
+                        s: ss * 0.85,
+                        row: { kind: "setting", section: sit.section, rowId: sit.rowId, advanced: !!sit.advanced, name: sit.title, sub: "Settings · " + sit.desc, icon: "gear" }
+                    })
+                }
+            }
+            // Quick commands & live toggles
             for (let j = 0; j < root.cmdList.length; j++) {
                 const c = root.cmdList[j]
                 const sh = c._shortHay || (c.name + " " + c.id).toLowerCase()
                 const cs = Fuzzy.scoreAll(terms, sh, c._shortT || null)
-                if (cs > 0) scoredApps.push({ s: cs + 2, row: { kind: "cmd", cmd: c, name: c.name, sub: c.sub, icon: c.icon } })
+                if (cs > 0) blended.push({ s: cs + Fuzzy.frecencyBoost(root.frecency["cmd:" + c.id], q, nowMs), row: { kind: "cmd", cmd: c, name: c.name, sub: c.sub, icon: c.icon, toggleOn: c.toggleState ? c.toggleState() : undefined } })
             }
-            scoredApps.sort((x, y) => (y.s - x.s) || String(x.row.name).localeCompare(String(y.row.name)))
-        } else {
-            scoredApps.sort((x, y) => String(x.row.name).localeCompare(String(y.row.name)))
         }
+
+        blended.sort((x, y) => (y.s - x.s) || String(x.row.name).localeCompare(String(y.row.name)))
         const out = []
-        for (let k = 0; k < scoredApps.length && k < 80; k++) out.push(scoredApps[k].row)
-        return { mode: "apps", headerLabel: "START MENU", results: out }
+        for (let k = 0; k < blended.length && k < 60; k++) out.push(blended[k].row)
+
+        // Fallback Web Search row when typing a non-prefix query
+        if (ql.length >= 2 && out.length < 5) {
+            const b = root.webBangs[Config.spotlightDefaultBang] || root.webBangs.g
+            out.push({ kind: "web", bang: Config.spotlightDefaultBang, url: b.url + encodeURIComponent(q), name: "Search " + b.name + " for \"" + q + "\"", sub: "Opens detached browser · Enter" })
+        }
+        return { mode: "apps", headerLabel: "SPOTLIGHT", results: out }
     }
 
-    // Unified item activator. Returns false if caller must open a password unlock modal first.
-    function activate(item, onNeedUnlock) {
+    // ---- Universal Ctrl+K Action Panel Builder ----
+    function buildActions(item) {
+        if (!item) return []
+        const k = item.kind
+        const out = []
+        if (k === "app") {
+            out.push({ id: "launch", label: "Launch", hint: "Enter", run: () => root.activate(item, null, {}) })
+            out.push({ id: "term", label: "Launch in Terminal", hint: "Shift+Enter", run: () => root.activate(item, null, { inTerminal: true }) })
+            if (item.entry && item.entry.command) out.push({ id: "copycmd", label: "Copy Command", hint: "", run: () => Clipboard.copyText(item.entry.command.join(" "), "COMMAND", false) })
+        } else if (k === "window") {
+            out.push({ id: "focus", label: "Focus Window", hint: "Enter", run: () => { Compositor.focusToplevel(item.toplevel); ShellState.closePanel() } })
+            out.push({ id: "float", label: "Toggle Floating", hint: "", run: () => Compositor.toggleToplevelFloating(item.toplevel) })
+            out.push({ id: "fs", label: "Toggle Fullscreen", hint: "", run: () => Compositor.toggleToplevelFullscreen(item.toplevel) })
+            out.push({ id: "pin", label: "Pin Across Workspaces", hint: "", run: () => Compositor.pinToplevel(item.toplevel) })
+            out.push({ id: "close", label: "Close Window", hint: "Ctrl+D", run: () => Compositor.closeToplevel(item.toplevel) })
+            out.push({ id: "killpid", label: "Force Kill PID", hint: "", run: () => Compositor.killToplevelPid(item.toplevel) })
+        } else if (k === "file") {
+            out.push({ id: "open", label: "Open File", hint: "Enter", run: () => { Clipboard.openFile(item.path); ShellState.closePanel() } })
+            out.push({ id: "reveal", label: "Reveal Folder", hint: "Shift+Enter", run: () => { const d = item.path.slice(0, item.path.lastIndexOf("/")) || "/"; Clipboard.openFile(d); ShellState.closePanel() } })
+            out.push({ id: "copypath", label: "Copy Path", hint: "", run: () => Clipboard.copyText(item.path, "PATH", false) })
+            out.push({ id: "trash", label: "Move to Trash", hint: "", run: () => { Quickshell.execDetached(["gio", "trash", item.path]); Notifs.notifySystem("FILES", "TRASHED", item.name, 1) } })
+        } else if (k === "clip") {
+            out.push({ id: "copy", label: "Copy", hint: "Enter", run: () => root.activate(item, null, {}) })
+            if (!item.isImage && item.unlocked) out.push({ id: "paste", label: "Paste Directly", hint: "Shift+Enter", run: () => { Clipboard.pasteTextDirect(item.text, "PASTED", item.locked); ShellState.closePanel() } })
+            if (item.isUrl && item.unlocked) out.push({ id: "openurl", label: "Open URL", hint: "Ctrl+O", run: () => { Clipboard.openUrl(item.text); ShellState.closePanel() } })
+            out.push({ id: "stack", label: Clipboard.stackPosition(item.id) > 0 ? "Remove from Paste Stack" : "Add to Paste Stack", hint: "Ctrl+Space", run: () => Clipboard.toggleStack(item.id) })
+            out.push({ id: "diff", label: Clipboard.diffMarkId === item.id ? "Clear Diff Mark" : "Mark for Diff", hint: "Ctrl+M", run: () => Clipboard.toggleDiffMark(item.id) })
+            out.push({ id: "fav", label: item.favorite ? "Unstar Favorite" : "Star Favorite", hint: "Ctrl+S", run: () => Clipboard.toggleFavorite(item.id) })
+            if (!item.isImage && item.unlocked) out.push({ id: "note", label: "Create Note from Clip", hint: "", run: () => Clipboard.sendToNote(item.id) })
+            if (!item.locked || item.unlocked) out.push({ id: "del", label: "Delete", hint: "Ctrl+D", run: () => Clipboard.removeEntry(item.id) })
+        } else if (k === "calc") {
+            out.push({ id: "copy", label: "Copy Result", hint: "Enter", run: () => Clipboard.copyText(item.copyText || item.value, "COPIED", false) })
+        } else if (k === "note") {
+            out.push({ id: "open", label: "Open in Notes", hint: "Enter", run: () => { Notes.selectedId = item.id; ShellState.openDashboardTab("notes") } })
+            out.push({ id: "copy", label: "Copy Note Body", hint: "", run: () => Clipboard.copyText(item.body || item.name, "NOTE", false) })
+        }
+        return out
+    }
+
+    // Unified activator. Returns false if caller must open password unlock modal first.
+    function activate(item, onNeedUnlock, opts) {
         if (!item) return false
+        const keep = !!(opts && opts.keepOpen)
+        const directPaste = !!(opts && opts.directPaste)
+        const inTerm = !!(opts && opts.inTerminal)
+        const closeIfNeeded = () => { if (!keep) ShellState.closePanel() }
+
         if (item.kind === "emoji") {
-            Clipboard.copyText(item.emoji, "EMOJI", false)
-            ShellState.closePanel()
+            root._recordRecentEmoji(item.emoji, item.name)
+            if (directPaste) Clipboard.pasteTextDirect(item.emoji, "EMOJI", false)
+            else Clipboard.copyText(item.emoji, "EMOJI", false)
+            closeIfNeeded()
             return true
         }
         if (item.kind === "kaomoji") {
-            Clipboard.copyText(item.kaomoji, "KAOMOJI", false)
-            ShellState.closePanel()
+            if (directPaste) Clipboard.pasteTextDirect(item.kaomoji, "KAOMOJI", false)
+            else Clipboard.copyText(item.kaomoji, "KAOMOJI", false)
+            closeIfNeeded()
+            return true
+        }
+        if (item.kind === "snippet") {
+            const exp = Clipboard.expandSnippet(item.snippet.body)
+            if (directPaste) Clipboard.pasteTextDirect(exp, "SNIPPET", false)
+            else Clipboard.copyText(exp, "SNIPPET", false)
+            closeIfNeeded()
             return true
         }
         if (item.kind === "clip") {
@@ -462,23 +1125,104 @@ Singleton {
             }
             if (item.isImage) {
                 Clipboard.copyImage(item.id)
-                ShellState.closePanel()
+                closeIfNeeded()
                 return true
             }
-            Clipboard.copyText(item.text, item.isUrl ? String(item.domain || "LINK").toUpperCase() : "CLIPBOARD", item.locked)
-            ShellState.closePanel()
+            const lbl = item.isUrl ? String(item.domain || "LINK").toUpperCase() : "CLIPBOARD"
+            if (directPaste || Config.clipboardEnterPastes) Clipboard.pasteTextDirect(item.text, lbl, item.locked)
+            else Clipboard.copyText(item.text, lbl, item.locked)
+            closeIfNeeded()
             return true
         }
         if (item.kind === "calc") {
-            Clipboard.copyText(item.value, "CALCULATOR", false)
-            ShellState.closePanel()
+            if (item.action === "nlp_timer") {
+                const n = Notes.createNote(item.label, "Reminder timer")
+                if (n && n.id !== undefined) Notes.setNoteTimer(n.id, item.minutes)
+                else if (Notes.selectedId >= 0) Notes.setNoteTimer(Notes.selectedId, item.minutes)
+                Notifs.notifySystem("REMINDER", "SET (" + item.minutes + "M)", item.label, 1)
+                closeIfNeeded()
+                return true
+            }
+            if (item.action === "nlp_alarm") {
+                Alarms.addAlarm(item.hour, item.minute, item.label)
+                Notifs.notifySystem("ALARM", "SET", item.title, 1)
+                closeIfNeeded()
+                return true
+            }
+            if (item.expr && item.value) root._recordCalc(item.expr, item.value)
+            if (item.isSecretGen) Clipboard.copySecretTransient(item.copyText || item.value, "GENERATED PASSWORD")
+            else Clipboard.copyText(item.copyText || item.value, "COPIED", false)
+            closeIfNeeded()
+            return true
+        }
+        if (item.kind === "window") {
+            Compositor.focusToplevel(item.toplevel)
+            closeIfNeeded()
+            return true
+        }
+        if (item.kind === "file") {
+            if (inTerm) {
+                const dir = item.path.slice(0, item.path.lastIndexOf("/")) || "/"
+                Clipboard.openFile(dir)
+            } else {
+                Clipboard.openFile(item.path)
+            }
+            closeIfNeeded()
+            return true
+        }
+        if (item.kind === "web") {
+            Clipboard.openUrl(item.url)
+            closeIfNeeded()
+            return true
+        }
+        if (item.kind === "setting") {
+            ShellState.openSettings(item.section)
+            return true
+        }
+        if (item.kind === "note") {
+            Notes.selectedId = item.id
+            ShellState.openDashboardTab("notes")
+            return true
+        }
+        if (item.kind === "alarm") {
+            Alarms.toggleAlarm(item.id)
+            return true
+        }
+        if (item.kind === "ssh") {
+            root.launchInTerminal(["ssh", item.host], false)
+            closeIfNeeded()
+            return true
+        }
+        if (item.kind === "kill") {
+            const sig = inTerm ? "-9" : "-15"
+            Quickshell.execDetached(["kill", sig, String(item.pid)])
+            Notifs.notifySystem("PROCESS", inTerm ? "SIGKILL SENT" : "SIGTERM SENT", item.procName + " (" + item.pid + ")", 1)
+            root.refreshKillList()
+            return true
+        }
+        if (item.kind === "svc") {
+            Quickshell.execDetached(["systemctl", "--user", item.activeState === "active" ? "restart" : "start", item.unit])
+            Notifs.notifySystem("SERVICE", item.activeState === "active" ? "RESTARTED" : "STARTED", item.unit, 1)
+            root.refreshSvcList()
+            return true
+        }
+        if (item.kind === "shell") {
+            root.launchInTerminal(item.shellCmd, inTerm)
+            closeIfNeeded()
+            return true
+        }
+        if (item.kind === "pkg") {
+            root.launchInTerminal("pacman -Qi " + item.pkgName, true)
+            closeIfNeeded()
             return true
         }
         if (item.kind === "cmd") {
+            if (item.cmd && item.cmd.id) root.recordLaunch("cmd:" + item.cmd.id, "")
             if (item.cmd && typeof item.cmd.act === "function") item.cmd.act()
             return true
         }
         if (item.kind === "app") {
+            if (item.appId) root.recordLaunch("app:" + item.appId, "")
             try {
                 const e = item.entry
                 const cmd = []
@@ -487,33 +1231,21 @@ Singleton {
                 }
                 const hint = String((e && (e.id || e.name)) || "app")
                 const cwd = String((e && e.workingDirectory) || "")
-                if (e && e.runInTerminal) {
-                    if (cmd.length > 0) {
-                        const termCmd = [
-                            "sh", "-c",
-                            "for t in kitty foot alacritty wezterm xterm; do command -v \"$t\" >/dev/null 2>&1 && exec \"$t\" -e \"$@\"; done; exec \"$@\"",
-                            "sh"
-                        ].concat(cmd)
-                        root.launchIsolated(termCmd, hint, cwd)
-                    } else {
-                        e.execute()
-                    }
+                if (inTerm || (e && e.runInTerminal)) {
+                    if (cmd.length > 0) root.launchIsolated(["sh", "-c", "for t in kitty foot alacritty wezterm xterm; do command -v \"$t\" >/dev/null 2>&1 && exec \"$t\" -e \"$@\"; done; exec \"$@\"", "sh"].concat(cmd), hint, cwd)
+                    else if (e) e.execute()
                 } else if (cmd.length > 0) {
                     root.launchIsolated(cmd, hint, cwd)
                 } else if (e) {
                     e.execute()
                 }
-            } catch (err) {
-                console.warn("dotz: launch failed:", err)
-            }
-            ShellState.closePanel()
+            } catch (err) {}
+            closeIfNeeded()
             return true
         }
         return false
     }
 
-    // Shared async Vault password handler (Argon2id + XChaCha20-Poly1305 via dotz-vault!)
-    // Calls cb({ ok: bool, error: string })
     function submitVaultPasswordAsync(kind, id, password, cb) {
         const pw = String(password || "")
         if (pw.length === 0) { if (cb) cb({ ok: false, error: "ENTER A PASSWORD" }); return }
@@ -540,26 +1272,12 @@ Singleton {
         if (cb) cb({ ok: false, error: "UNKNOWN ACTION" })
     }
 
-    // Legacy sync wrapper kept for compatibility
     function submitVaultPassword(kind, id, password) {
         const pw = String(password || "")
         if (pw.length === 0) return { ok: false, error: "ENTER A PASSWORD" }
-        if (kind === "set") {
-            Clipboard.lockWithPassword(id, pw)
-            Notifs.notifySystem("VAULT", "ITEM LOCKED", "Saved forever in Favorites behind your password.", 1)
-            return { ok: true, error: "" }
-        }
-        if (kind === "unlock") {
-            if (Clipboard.unlockForSession(id, pw)) return { ok: true, error: "" }
-            return { ok: false, error: "WRONG PASSWORD!" }
-        }
-        if (kind === "removelock") {
-            if (Clipboard.removeLock(id, pw)) {
-                Notifs.notifySystem("VAULT", "LOCK REMOVED", "Password protection removed.", 1)
-                return { ok: true, error: "" }
-            }
-            return { ok: false, error: "WRONG PASSWORD!" }
-        }
+        if (kind === "set") { Clipboard.lockWithPassword(id, pw); return { ok: true, error: "" } }
+        if (kind === "unlock") return Clipboard.unlockForSession(id, pw) ? { ok: true, error: "" } : { ok: false, error: "WRONG PASSWORD!" }
+        if (kind === "removelock") return Clipboard.removeLock(id, pw) ? { ok: true, error: "" } : { ok: false, error: "WRONG PASSWORD!" }
         return { ok: false, error: "UNKNOWN ACTION" }
     }
 }
