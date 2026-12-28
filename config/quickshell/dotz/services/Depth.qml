@@ -26,6 +26,10 @@ Singleton {
     property string model: Config.depthModel
     property string _pendingFgPath: ""
     property bool cavaEngineLoaded: false
+    property bool _queuedCutout: false
+    property bool _queuedCutoutForce: false
+    property bool _queuedPalette: false
+    readonly property string defaultWallpaper: Qt.resolvedUrl("../wallpapers/Sonic2.png").toString().replace(/^file:\/\//, "")
 
     // Multi-widget array & user-saved custom widget presets
     property var widgets: []
@@ -206,6 +210,7 @@ Singleton {
         onLoaded: root.loadFromDisk()
         onLoadFailed: {
             root.loaded = true
+            root.cavaEngineLoaded = true
             root.widgets = [Presets.defaultWidget(Presets.BUILTIN_PRESETS[0])]
             root.widgetsVersion++
             Quickshell.execDetached(["mkdir", "-p", root.storeDir])
@@ -235,6 +240,7 @@ Singleton {
         root.loaded = true
         const raw = storeFile.text()
         if (!raw || raw.trim().length === 0) {
+            root.cavaEngineLoaded = true
             root.widgets = [Presets.defaultWidget(Presets.BUILTIN_PRESETS[0])]
             root.widgetsVersion++
             return
@@ -324,6 +330,11 @@ Singleton {
             if (code === 127 && !root._palFallback) {
                 root._palFallback = true
                 root.extractPalette()
+                return
+            }
+            if (root._queuedPalette) {
+                root._queuedPalette = false
+                Qt.callLater(() => root.extractPalette())
             }
         }
         stdout: StdioCollector {
@@ -354,7 +365,8 @@ Singleton {
     }
 
     function extractPalette() {
-        if (!root.wallpaperPath || palProc.running) return
+        if (!root.wallpaperPath) return
+        if (palProc.running) { root._queuedPalette = true; return }
         const cmd = root._palFallback
             ? ["python3", root.palScript, root.wallpaperPath]
             : [root.palBin, root.wallpaperPath]
@@ -397,10 +409,11 @@ Singleton {
             "sh", "-c",
             "p=''; " +
             "if command -v swww >/dev/null 2>&1; then p=$(swww query 2>/dev/null | sed -n 's/.*image: //p' | head -n1); fi; " +
-            "if [ -z \"$p\" ] && [ -f \"$HOME/Wallpapers/lowpoly_street.png\" ]; then p=\"$HOME/Wallpapers/lowpoly_street.png\"; fi; " +
+            "if [ -z \"$p\" ] && [ -f \"$1\" ]; then p=\"$1\"; fi; " +
             "if [ -z \"$p\" ] && command -v hyprctl >/dev/null 2>&1; then p=$(hyprctl hyprpaper listloaded 2>/dev/null | head -n1); fi; " +
-            "if [ -z \"$p\" ] && [ -f \"$HOME/Wallpapers/wallpaper.jpg\" ]; then p=\"$HOME/Wallpapers/wallpaper.jpg\"; fi; " +
-            "printf '%s' \"$p\""
+            "printf '%s' \"$p\"",
+            "sh",
+            root.defaultWallpaper
         ]
         stdout: StdioCollector {
             onStreamFinished: {
@@ -439,11 +452,24 @@ Singleton {
                 }
             }
         }
-        onExited: (code) => { if (code !== 0) root.generating = false }
+        onExited: (code) => {
+            if (code !== 0) root.generating = false
+            if (root._queuedCutout) {
+                const force = root._queuedCutoutForce
+                root._queuedCutout = false
+                root._queuedCutoutForce = false
+                Qt.callLater(() => root.generateForeground(force))
+            }
+        }
     }
 
     function generateForeground(force) {
-        if (!root.wallpaperPath || genProc.running) return
+        if (!root.wallpaperPath) return
+        if (genProc.running) {
+            root._queuedCutout = true
+            root._queuedCutoutForce = !!force
+            return
+        }
         const sc = Quickshell.screens[0]
         const dpr = (sc && sc.devicePixelRatio > 0) ? sc.devicePixelRatio : 1
         const mw = sc ? Math.max(1280, Math.round(sc.width * dpr)) : 1920
@@ -603,7 +629,17 @@ Singleton {
         root._editBackup = JSON.stringify({
             widgets: root.widgets,
             customPresets: root.customPresets,
-            originalAspects: root.originalAspects
+            originalAspects: root.originalAspects,
+            cavaEngine: {
+                framerate: Cava.engineFramerate,
+                sensitivity: Cava.engineSensitivity,
+                integral: Cava.engineIntegral,
+                gravity: Cava.engineGravity,
+                noiseReduction: Cava.engineNoiseReduction,
+                source: Cava.engineSource,
+                channels: Cava.engineChannels,
+                autosens: Cava.engineAutosens
+            }
         })
         if (!root.selectedWidgetId && root.widgets.length > 0) {
             root.selectedWidgetId = root.widgets[0].id
@@ -648,6 +684,17 @@ Singleton {
                 }
                 if (snap.originalAspects && typeof snap.originalAspects === "object") {
                     root.originalAspects = snap.originalAspects
+                }
+                if (snap.cavaEngine && typeof snap.cavaEngine === "object") {
+                    const ce = snap.cavaEngine
+                    Cava.engineFramerate = ce.framerate
+                    Cava.engineSensitivity = ce.sensitivity
+                    Cava.engineIntegral = ce.integral
+                    Cava.engineGravity = ce.gravity
+                    Cava.engineNoiseReduction = ce.noiseReduction
+                    Cava.engineSource = ce.source
+                    Cava.engineChannels = ce.channels
+                    Cava.engineAutosens = !!ce.autosens
                 }
             } catch (e) {}
         }

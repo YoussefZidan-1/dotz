@@ -440,7 +440,7 @@ Item {
                         text: ThemeEngine.extracting ? "EXTRACTING..." : "GENERATE"
                         popOut: false; accent: true; fontSize: 10; barHeight: 24; minWidth: 96; slant: 5; shadowSize: 2
                         onClicked: {
-                            const wp = Depth.wallpaperPath || ((Quickshell.env("HOME") || "") + "/Wallpapers/lowpoly_street.png")
+                            const wp = Depth.wallpaperPath || Depth.defaultWallpaper
                             ThemeEngine.extractFromWallpaper(wp, tabRoot.extractKind, wpNameInput.text.trim() || "Wallpaper Adaptive", tabRoot.extractScheme)
                             tabRoot.host.flashSaved()
                         }

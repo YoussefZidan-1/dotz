@@ -32,7 +32,7 @@ PanelWindow {
     property string srcB: ""
     property bool showA: true
 
-    readonly property string targetUrl: wpLayer.encodeFilePath(Depth.wallpaperPath || ((Quickshell.env("HOME") || "") + "/Wallpapers/lowpoly_street.png"))
+    readonly property string targetUrl: wpLayer.encodeFilePath(Depth.wallpaperPath || Depth.defaultWallpaper)
 
     onTargetUrlChanged: {
         if (!targetUrl) return
