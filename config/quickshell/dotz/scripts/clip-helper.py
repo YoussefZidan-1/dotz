@@ -79,6 +79,29 @@ def dominant_hex(im) -> str:
     return ""
 
 
+import re
+
+
+def is_safe_svg(data: bytes) -> bool:
+    if not data or len(data) < 20 or len(data) > 2 * 1024 * 1024:
+        return False
+    try:
+        text = data.decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        return False
+    stripped = text.lstrip("\ufeff \t\r\n").lower()
+    if not (stripped.startswith("<svg") or ("<?xml" in stripped[:80] and "<svg" in stripped[:1024])):
+        return False
+    low = text.lower()
+    if "<!entity" in low or ("<!doctype" in low and "system" in low):
+        return False
+    if re.search(r'(?:xlink:)?href\s*=\s*["\']\s*(?:https?:|file:|ftp:|//)', low):
+        return False
+    if re.search(r'url\(\s*["\']?\s*(?:https?:|file:|ftp:|//)', low):
+        return False
+    return True
+
+
 def cmd_save_image(mime: str) -> None:
     raw = sys.stdin.buffer.read(MAX_IMAGE_BYTES + 1)
     if not raw or len(raw) < 16:
@@ -96,7 +119,7 @@ def cmd_save_image(mime: str) -> None:
     head = raw[:64].lstrip().lower()
     if "svg" in low_mime or head.startswith((b"<svg", b"<?xml")):
         rsvg = shutil.which("rsvg-convert")
-        if rsvg and len(raw) <= 2 * 1024 * 1024:
+        if rsvg and is_safe_svg(raw):
             try:
                 res = subprocess.run(
                     [rsvg, "-f", "png"],
