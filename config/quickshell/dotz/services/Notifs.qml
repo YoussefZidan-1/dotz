@@ -275,15 +275,15 @@ Singleton {
     function pushTest(appName, summary, body, urgency) {
         const uid = root.nextUid++
         const now = Qt.formatDate(new Date(), "MMM d") + " " + Qt.formatTime(new Date(), "HH:mm")
-        root.mockActions[uid] = [{ text: "NICE!", idx: 0 }]
+        root.mockActions[uid] = [{ text: "OK", idx: 0 }]
 
         const rec = {
             uid: uid,
             isMock: true,
-            appName: appName || "MANIA",
+            appName: appName || "DOTZ",
             appIcon: "",
             image: "",
-            summary: summary || "ACT CLEAR!",
+            summary: summary || "TEST ALERT",
             body: body || "Notification toast preview.",
             urgency: urgency ?? 1,
             expireMs: 5500,
