@@ -61,7 +61,10 @@ Rectangle {
             MouseArea {
                 anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.RightButton; cursorShape: Qt.PointingHandCursor
                 onClicked: (m) => {
-                    root.host.selectedPid = dRow.pid; root.host.selectedProcName = dRow.name
+                    root.host.selectedPid = dRow.pid
+                    root.host.selectedProcName = dRow.name
+                    root.host.selectedIsGroup = false
+                    root.host.selectedPids = [dRow.pid]
                     if (m.button === Qt.RightButton) {
                         const pt = mapToItem(root.menuOrigin, m.x, m.y)
                         root.host.openContextMenu(dRow.pid, [dRow.pid], dRow.name, pt.x, pt.y, "", false)
