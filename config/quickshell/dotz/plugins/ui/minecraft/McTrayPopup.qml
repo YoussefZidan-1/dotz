@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Widgets
 import qs.theme
 import qs.services
 import "components"
@@ -24,11 +25,15 @@ PanelWindow {
         ? submenuTitles[stackDepth - 1]
         : (ShellState.trayMenuTitle || "Menu")
 
+    function cleanLabel(s) {
+        return String(s || "").replace(/&(.)/g, "$1")
+    }
+
     function pushSubmenu(handle, title) {
         const hs = win.submenuHandles.slice(0, win.stackDepth)
         const ts = win.submenuTitles.slice(0, win.stackDepth)
         hs.push(handle)
-        ts.push(String(title || "Submenu"))
+        ts.push(win.cleanLabel(title || "Submenu"))
         win.submenuHandles = hs
         win.submenuTitles = ts
         win.stackDepth++
@@ -57,11 +62,10 @@ PanelWindow {
         McPanel {
             id: trayPanel
             width: 300
-            height: Math.min(440, Math.max(140, 82 + win.stackDepth * 0 + activeH))
+            height: Math.min(440, Math.max(140, 82 + activeH))
+            x: Math.max(16, Math.min(parent.width - width - 16, ShellState.trayMenuX > 0 ? (ShellState.trayMenuX - width * 0.5) : (parent.width - width - 24)))
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 98
-            anchors.right: parent.right
-            anchors.rightMargin: 24
             pad: 10
             property real activeH: 180
 
@@ -146,20 +150,77 @@ PanelWindow {
                                         color: Theme.gridLine
                                     }
 
-                                    McButton {
+                                    Item {
                                         visible: !!(mRow.modelData && !mRow.modelData.isSeparator)
                                         width: parent.width
-                                        barHeight: 26
-                                        fontSize: 10
-                                        text: mRow.modelData ? ((mRow.modelData.text || "").replace(/&/g, "") + (mRow.modelData.hasChildren ? "  ›" : "")) : ""
-                                        onClicked: {
-                                            const ent = mRow.modelData
-                                            if (!ent || !ent.enabled) return
-                                            if (ent.hasChildren) {
-                                                win.pushSubmenu(ent, String(ent.text || "").replace(/&/g, ""))
-                                            } else {
-                                                ent.triggered()
-                                                ShellState.closePanel()
+                                        height: 26
+                                        readonly property bool isEn: !!(mRow.modelData && mRow.modelData.enabled)
+                                        readonly property bool isChk: !!(mRow.modelData && mRow.modelData.checkState === Qt.Checked)
+                                        readonly property bool isRadio: !!(mRow.modelData && mRow.modelData.buttonType === QsMenuButtonType.RadioButton)
+                                        readonly property bool hasIco: !!(mRow.modelData && mRow.modelData.icon && mRow.modelData.icon.length > 0)
+                                        opacity: isEn ? 1.0 : 0.45
+
+                                        McButton {
+                                            anchors.fill: parent
+                                            barHeight: 26
+                                            fontSize: 10
+                                            enabled: parent.isEn
+                                            text: ""
+                                            onClicked: {
+                                                const ent = mRow.modelData
+                                                if (!ent || !ent.enabled) return
+                                                if (ent.hasChildren) {
+                                                    win.pushSubmenu(ent, win.cleanLabel(ent.text))
+                                                } else {
+                                                    try { ent.triggered() } catch (e) {}
+                                                    ShellState.closePanel()
+                                                }
+                                            }
+                                        }
+
+                                        Row {
+                                            anchors.left: parent.left; anchors.leftMargin: 10
+                                            anchors.right: parent.right; anchors.rightMargin: 10
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            spacing: 6
+
+                                            Rectangle {
+                                                visible: mRow.modelData && mRow.modelData.checkState === Qt.Checked
+                                                width: 8; height: 8
+                                                radius: (mRow.modelData && mRow.modelData.buttonType === QsMenuButtonType.RadioButton) ? 4 : 0
+                                                color: Theme.green
+                                                border.color: Theme.ink
+                                                border.width: 1
+                                                anchors.verticalCenter: parent.verticalCenter
+                                            }
+
+                                            IconImage {
+                                                visible: !!(mRow.modelData && mRow.modelData.icon && mRow.modelData.icon.length > 0)
+                                                source: (mRow.modelData && mRow.modelData.icon) ? mRow.modelData.icon : ""
+                                                implicitSize: 14
+                                                anchors.verticalCenter: parent.verticalCenter
+                                            }
+
+                                            Text {
+                                                width: Math.max(40, parent.width - (mRow.modelData && mRow.modelData.hasChildren ? 14 : 0) - (mRow.modelData && mRow.modelData.checkState === Qt.Checked ? 14 : 0) - (mRow.modelData && mRow.modelData.icon && mRow.modelData.icon.length > 0 ? 20 : 0))
+                                                text: mRow.modelData ? win.cleanLabel(mRow.modelData.text) : ""
+                                                elide: Text.ElideRight
+                                                textFormat: Text.PlainText
+                                                color: "#FFFFFF"
+                                                font.family: Theme.uiMonoFamily
+                                                font.pixelSize: 10
+                                                font.bold: true
+                                                anchors.verticalCenter: parent.verticalCenter
+                                            }
+
+                                            Text {
+                                                visible: !!(mRow.modelData && mRow.modelData.hasChildren)
+                                                text: "›"
+                                                color: Theme.gold
+                                                font.family: Theme.uiMonoFamily
+                                                font.pixelSize: 12
+                                                font.bold: true
+                                                anchors.verticalCenter: parent.verticalCenter
                                             }
                                         }
                                     }

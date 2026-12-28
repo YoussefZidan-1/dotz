@@ -130,6 +130,10 @@ Item {
         }
     }
 
+    function cleanLabel(s) {
+        return String(s || "").replace(/&(.)/g, "$1")
+    }
+
     function pushSubmenu(entry) {
         if (!entry) return
         win.rowsShown = false
@@ -140,7 +144,7 @@ Item {
         const nextHandles = win.submenuHandles.slice(0, win.stackDepth)
         const nextTitles = win.submenuTitles.slice(0, win.stackDepth)
         nextHandles.push(entry)
-        nextTitles.push(entry.text || "SUBMENU")
+        nextTitles.push(win.cleanLabel(entry.text || "SUBMENU"))
         win.submenuHandles = nextHandles
         win.submenuTitles = nextTitles
         win.stackDepth = nextHandles.length
@@ -251,7 +255,7 @@ Item {
 
                         CutoutText {
                             width: Math.max(80, parent.width - (win.stackDepth > 0 ? 24 : 0))
-                            text: win.currentTitle
+                            text: win.cleanLabel(win.currentTitle)
                             uppercase: true
                             elide: Text.ElideRight
                             color: Theme.gold
@@ -432,7 +436,7 @@ Item {
 
                                             Text {
                                                 width: Math.max(40, parent.width - (rowItem.hasSub ? 20 : 0) - (rowItem.isChecked ? 16 : 0) - ((rowItem.modelData && rowItem.modelData.icon && rowItem.modelData.icon.length > 0) ? 24 : 0))
-                                                text: rowItem.modelData && rowItem.modelData.text ? rowItem.modelData.text : ""
+                                                text: rowItem.modelData && rowItem.modelData.text ? win.cleanLabel(rowItem.modelData.text) : ""
                                                 elide: Text.ElideRight
                                                 color: rowItem.hovered ? Theme.gold : Theme.white
                                                 font.family: Theme.bodyFamily
