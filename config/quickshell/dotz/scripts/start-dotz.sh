@@ -51,6 +51,13 @@ export QSG_ATLAS_SIZE_LIMIT=256
 # Mesa shader disk cache cap (keeps ~/.cache/mesa_shader_cache bounded)
 export MESA_SHADER_CACHE_MAX_SIZE=64M
 
+# Optional Ultra-Low VRAM Mode (QSG_RENDER_LOOP=basic):
+# Halves dedicated VRAM (~49 MB -> ~26 MB) at the cost of ~+15 MB Private_Dirty
+# and potential frame hitching under heavy simultaneous animations.
+if [ "${DOTZ_LOW_VRAM:-0}" = "1" ] || [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/dotz/low-vram" ]; then
+    export QSG_RENDER_LOOP=basic
+fi
+
 # Hide Quickshell's default unstyled reload popup
 export QS_NO_RELOAD_POPUP=1
 
