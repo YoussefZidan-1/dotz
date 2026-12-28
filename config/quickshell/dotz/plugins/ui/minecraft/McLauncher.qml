@@ -173,7 +173,7 @@ PanelWindow {
 
     Rectangle {
         anchors.fill: parent
-        color: "#000000"
+        color: Theme.scrim
         opacity: 0.56
         MouseArea { anchors.fill: parent; onClicked: ShellState.closePanel() }
     }
@@ -202,12 +202,12 @@ PanelWindow {
                 Rectangle {
                     width: 340; height: 26
                     anchors.right: closeBtn.left; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
-                    color: "#000000"; border.color: "#A0A0A0"; border.width: 2
+                    color: Theme.bgAlt; border.color: Theme.border; border.width: 2
                     TextInput {
                         id: searchInput
                         anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
                         verticalAlignment: Text.AlignVCenter
-                        color: "#FFFFFF"; font.family: Theme.uiMonoFamily; font.pixelSize: 12
+                        color: Theme.onSurface; font.family: Theme.uiMonoFamily; font.pixelSize: 12
                         onTextChanged: win.query = text
                         Keys.onPressed: (ev) => {
                             if (win.pwOpen) return
@@ -236,7 +236,7 @@ PanelWindow {
                             visible: searchInput.text.length === 0
                             anchors.verticalCenter: parent.verticalCenter
                             text: win.modeHint()
-                            color: "#777777"; font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                            color: Theme.textPlaceholder; font.family: Theme.uiMonoFamily; font.pixelSize: 10
                         }
                     }
                 }
@@ -304,14 +304,14 @@ PanelWindow {
                             horizontalAlignment: Text.AlignHCenter
                             elide: Text.ElideRight
                             text: gCell.modelData.kind === "emoji" ? gCell.modelData.emoji : String(gCell.modelData.kaomoji || "")
-                            color: "#FFFFFF"
+                            color: Theme.white
                             font.pixelSize: gCell.modelData.kind === "emoji" ? 22 : 10
                         }
                         Text {
                             visible: gCell.modelData.kind === "cmd"
                             anchors.centerIn: parent
                             text: "⌘"
-                            color: "#FFFF55"
+                            color: Theme.warning
                             font.family: Theme.uiMonoFamily; font.pixelSize: 18; font.bold: true
                         }
                         MouseArea {
@@ -343,11 +343,11 @@ PanelWindow {
                     readonly property bool isLocked: modelData.kind === "clip" && !!modelData.locked && !modelData.unlocked
                     width: ListView.view.width
                     height: modelData.kind === "calc" ? 72 : 46
-                    color: modelData.kind === "calc" ? "#212121" : (isSel ? Theme.blue : Theme.surfaceDeep)
-                    Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: isSel ? "#FFFFFF" : (Theme.isDark ? "#0D0D0D" : "#373737") }
-                    Rectangle { x: 0; y: 0; width: 2; height: parent.height; color: isSel ? "#FFFFFF" : (Theme.isDark ? "#0D0D0D" : "#373737") }
-                    Rectangle { x: 0; y: parent.height - 2; width: parent.width; height: 2; color: isSel ? Qt.darker(Theme.blue, 1.45) : (Theme.isDark ? "#525252" : "#FFFFFF") }
-                    Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: isSel ? Qt.darker(Theme.blue, 1.45) : (Theme.isDark ? "#525252" : "#FFFFFF") }
+                    color: modelData.kind === "calc" ? Theme.surfaceDeep : (isSel ? Theme.blue : Theme.surfaceDeep)
+                    Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: isSel ? Theme.onAccent : Theme.chromeInsetDark }
+                    Rectangle { x: 0; y: 0; width: 2; height: parent.height; color: isSel ? Theme.onAccent : Theme.chromeInsetDark }
+                    Rectangle { x: 0; y: parent.height - 2; width: parent.width; height: 2; color: isSel ? Qt.darker(Theme.blue, 1.45) : Theme.chromeInsetLight }
+                    Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: isSel ? Qt.darker(Theme.blue, 1.45) : Theme.chromeInsetLight }
 
                     MouseArea {
                         anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
@@ -370,10 +370,10 @@ PanelWindow {
                             anchors.verticalCenter: parent.verticalCenter
                             color: {
                                 if (lRow.modelData.clipType === "color" && lRow.modelData.colorInfo) return lRow.modelData.colorInfo.hex
-                                if (lRow.modelData.isUrl && lRow.modelData.darkIcon) return "#F4F6FA"
-                                return "#1A1A1A"
+                                if (lRow.modelData.isUrl && lRow.modelData.darkIcon) return Theme.white
+                                return Theme.bgAlt
                             }
-                            border.color: "#FFFFFF"; border.width: 1
+                            border.color: Theme.border; border.width: 1
                             clip: true
 
                             Image {
@@ -411,8 +411,8 @@ PanelWindow {
                                     }
                                     return String(lRow.modelData.name || "")
                                 }
-                                color: lRow.modelData.kind === "calc" ? "#80FF20" : (lRow.isLocked ? "#FFFF55" : "#FFFFFF")
-                                style: Text.Raised; styleColor: "#222222"
+                                color: lRow.modelData.kind === "calc" ? Theme.success : (lRow.isLocked ? Theme.warning : (lRow.isSel ? Theme.onAccent : Theme.uiText))
+                                style: Text.Raised; styleColor: Theme.textShadow
                                 font.family: Theme.uiMonoFamily
                                 font.pixelSize: lRow.modelData.kind === "calc" ? 24 : (lRow.modelData.kind === "kaomoji" ? 14 : 11)
                                 font.bold: lRow.isSel || lRow.modelData.kind === "calc"
@@ -423,7 +423,7 @@ PanelWindow {
                                 text: lRow.modelData.kind === "clip"
                                     ? (String(lRow.modelData.stamp || "") + (lRow.modelData.sensitive ? "  •  SECRET?" : "") + (lRow.modelData.isImage && lRow.modelData.imgWidth ? ("  •  " + lRow.modelData.imgWidth + "×" + lRow.modelData.imgHeight) : (lRow.modelData.domain ? ("  •  " + lRow.modelData.domain) : "")))
                                     : String(lRow.modelData.sub || "")
-                                color: (lRow.modelData.kind === "clip" && lRow.modelData.sensitive) ? "#FF6666" : (lRow.isSel ? "#E8E8FF" : "#DCDCDC")
+                                color: (lRow.modelData.kind === "clip" && lRow.modelData.sensitive) ? Theme.danger : (lRow.isSel ? Theme.onAccent : Theme.uiTextSub)
                                 font.family: Theme.uiMonoFamily; font.pixelSize: 9
                             }
                         }
@@ -470,27 +470,27 @@ PanelWindow {
                 Rectangle {
                     anchors.centerIn: parent
                     width: 340; height: 150
-                    color: "#212121"; border.color: "#000000"; border.width: 2
-                    Rectangle { anchors.fill: parent; anchors.margins: 2; color: "transparent"; border.color: "#555555"; border.width: 2 }
+                    color: Theme.surfaceDeep; border.color: Theme.outline; border.width: 2
+                    Rectangle { anchors.fill: parent; anchors.margins: 2; color: "transparent"; border.color: Theme.border; border.width: 2 }
                     Column {
                         anchors.centerIn: parent; width: parent.width - 28; spacing: 10
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: win.pwKind === "set" ? "Lock Vault Item" : (win.pwKind === "removelock" ? "Remove Vault Lock" : "Unlock Vault Item")
-                            color: "#FFFF55"; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true
+                            color: Theme.warning; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true
                         }
                         Rectangle {
-                            width: parent.width; height: 28; color: "#000000"; border.color: "#A0A0A0"; border.width: 2
+                            width: parent.width; height: 28; color: Theme.bgAlt; border.color: Theme.border; border.width: 2
                             TextInput {
                                 id: pwInput
                                 anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
                                 verticalAlignment: Text.AlignVCenter; echoMode: TextInput.Password
-                                color: "#FFFFFF"; font.family: Theme.uiMonoFamily; font.pixelSize: 12
+                                color: Theme.onSurface; font.family: Theme.uiMonoFamily; font.pixelSize: 12
                                 Keys.onReturnPressed: win.submitPw()
                                 Keys.onEscapePressed: { win.pwOpen = false; searchInput.forceActiveFocus() }
                             }
                         }
-                        Text { visible: win.pwError.length > 0; anchors.horizontalCenter: parent.horizontalCenter; text: win.pwError; color: "#FF5555"; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                        Text { visible: win.pwError.length > 0; anchors.horizontalCenter: parent.horizontalCenter; text: win.pwError; color: Theme.danger; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
                         Row {
                             anchors.horizontalCenter: parent.horizontalCenter; spacing: 8
                             McButton { text: "Cancel"; minWidth: 90; barHeight: 26; fontSize: 10; onClicked: { win.pwOpen = false; searchInput.forceActiveFocus() } }
@@ -508,8 +508,8 @@ PanelWindow {
                     anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
                     text: win.selectedLabel()
                     subText: win.selectedSub()
-                    bgColor: PluginManager.skinColor("tooltipBg", "#E0100010")
-                    borderColor: PluginManager.skinColor("tooltipBorder", "#5000FF")
+                    bgColor: PluginManager.skinColor("tooltipBg", Qt.alpha(Theme.scrim, 0.88))
+                    borderColor: PluginManager.skinColor("tooltipBorder", Theme.accent)
                 }
                 Text {
                     anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
