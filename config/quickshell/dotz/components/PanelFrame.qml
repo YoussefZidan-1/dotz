@@ -21,6 +21,7 @@ Item {
     property bool showTopBorder: true
     property bool showRings: true
     property bool animActive: root.visible
+    readonly property bool ambientRingsOn: !!Config.get("motion.ambientRings", true) && (!Window.window || Window.window.active)
     property alias wipe: wipe
     default property alias content: contentArea.data
 
@@ -164,7 +165,7 @@ Item {
                 to: 360
                 duration: 38000
                 loops: Animation.Infinite
-                running: root.showRings && root.animActive && !Config.reducedMotion
+                running: root.showRings && root.animActive && root.ambientRingsOn && !Config.reducedMotion
             }
         }
 
@@ -200,7 +201,7 @@ Item {
                 to: 0
                 duration: 46000
                 loops: Animation.Infinite
-                running: root.showRings && root.animActive && !Config.reducedMotion
+                running: root.showRings && root.animActive && root.ambientRingsOn && !Config.reducedMotion
             }
         }
 
@@ -247,7 +248,7 @@ Item {
                 to: 0
                 duration: 26000
                 loops: Animation.Infinite
-                running: root.showRings && root.animActive && !Config.reducedMotion
+                running: root.showRings && root.animActive && root.ambientRingsOn && !Config.reducedMotion
             }
         }
 
@@ -266,7 +267,7 @@ Item {
 
             SequentialAnimation on scale {
                 loops: Animation.Infinite
-                running: root.showRings && root.animActive && !Config.reducedMotion
+                running: root.showRings && root.animActive && root.ambientRingsOn && !Config.reducedMotion
                 NumberAnimation { to: 1.07; duration: 2400; easing.type: Easing.InOutSine }
                 NumberAnimation { to: 0.95; duration: 2400; easing.type: Easing.InOutSine }
             }
@@ -296,7 +297,7 @@ Item {
                     to: gem.modelData.dir > 0 ? 360 : 0
                     duration: gem.modelData.dur
                     loops: Animation.Infinite
-                    running: root.showRings && root.animActive && !Config.reducedMotion
+                    running: root.showRings && root.animActive && root.ambientRingsOn && !Config.reducedMotion
                 }
             }
         }
