@@ -53,7 +53,7 @@ PanelWindow {
 
     Rectangle {
         anchors.fill: parent
-        color: "#000000"
+        color: Theme.scrim
         opacity: 0.42
         MouseArea { anchors.fill: parent; onClicked: ShellState.closePanel() }
     }
@@ -219,7 +219,7 @@ PanelWindow {
                                             Text {
                                                 visible: !!(mRow.modelData && mRow.modelData.hasChildren)
                                                 text: "›"
-                                                color: rowBtn.accentState ? "#FFFFFF" : Theme.goldDeep
+                                                color: rowBtn.accentState ? Theme.onAccent : Theme.goldDeep
                                                 font.family: Theme.uiMonoFamily
                                                 font.pixelSize: 12
                                                 font.bold: true
