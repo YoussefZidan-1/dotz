@@ -59,6 +59,19 @@ else
     err "dotz-clip.c failed strict compile"
 fi
 
+if gcc -std=c11 -O2 -Wall -Wextra -Werror -Wpedantic \
+    -o /tmp/dotz-check-discover "$DOTZ_DIR/scripts/dotz-discover/dotz-discover.c" -lm; then
+    ok "dotz-discover.c (-Wall -Wextra -Werror -Wpedantic)"
+    if /tmp/dotz-check-discover audit-colors "$DOTZ_DIR/colors"; then
+        ok "Pure Color Theme Schema v2 & WCAG >= 4.5:1 gate passed"
+    else
+        err "Pure Color Theme Schema v2 / WCAG gate failed"
+    fi
+    rm -f /tmp/dotz-check-discover
+else
+    err "dotz-discover.c failed strict compile"
+fi
+
 if pkg-config --exists libcurl 2>/dev/null; then
     if gcc -std=c11 -O2 -Wall -Wextra -Werror -Wpedantic -D_POSIX_C_SOURCE=200809L \
         -o /tmp/dotz-check-link "$DOTZ_DIR/scripts/dotz-link/dotz-link.c" -lcurl -lpng -ljpeg -lwebp -lsodium -lm; then
@@ -77,6 +90,7 @@ python3 - "$DOTZ_DIR" <<'PY' || FAIL=1
 import glob, json, os, sys
 root = sys.argv[1]
 patterns = [
+    os.path.join(root, "colors", "*.json"),
     os.path.join(root, "theme", "themes", "*.json"),
     os.path.join(root, "plugins", "**", "*.json"),
 ]
@@ -277,7 +291,21 @@ assert.strictEqual(cu.transformText("json_mini", '{ "a": 1, "b": [2, 3] }'), '{"
 assert.strictEqual(cu.transformText("title", "hello world"), "Hello World");
 assert.strictEqual(cu.formatBytes(1536), "1.5 KB");
 
-console.log("  ✓ math.js, fuzzy.js, crypto.js, barWidgets.js, chromeContract.js, widgetRegistry.js, clipUtils.js passed");
+// colorMath.js
+const cm = loadPragmaLib("colorMath.js");
+assert.strictEqual(cm.normalizeHex("#abc"), "#AABBCC");
+assert.strictEqual(cm.isDark("#11131A"), true);
+assert.strictEqual(cm.isDark("#F4F7FC"), false);
+assert.ok(cm.contrastRatio("#000000", "#FFFFFF") > 20.5);
+assert.ok(cm.contrastRatio(cm.bestOn("#F8D000", "#11131A", "#F4F7FC"), "#F8D000") >= 4.5);
+assert.ok(cm.contrastRatio(cm.ensureContrast("#666666", "#11131A", 4.5), "#11131A") >= 4.5);
+assert.strictEqual(cm.pickColor({ bg: "#123456" }, "bg", "#000000"), "#123456");
+assert.strictEqual(cm.pickColor({ canvas: "#654321" }, "bg", "#000000"), "#654321");
+const bv = cm.deriveBevels("#C6C6C6", "#8B8B8B");
+assert.ok(cm.luminance(bv.bevelLight) > cm.luminance("#C6C6C6"));
+assert.ok(cm.luminance(bv.bevelDark) < cm.luminance("#C6C6C6"));
+
+console.log("  ✓ math.js, fuzzy.js, crypto.js, barWidgets.js, chromeContract.js, widgetRegistry.js, clipUtils.js, colorMath.js passed");
 JS
 else
     echo "  ! node not found — skipping JS unit tests"
