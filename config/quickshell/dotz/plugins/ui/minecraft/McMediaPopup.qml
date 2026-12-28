@@ -22,7 +22,7 @@ PanelWindow {
 
     Rectangle {
         anchors.fill: parent
-        color: "#000000"
+        color: Theme.scrim
         opacity: 0.44
         MouseArea { anchors.fill: parent; onClicked: ShellState.closePanel() }
     }
@@ -71,10 +71,10 @@ PanelWindow {
                     Rectangle {
                         width: 68; height: 68
                         color: Theme.surfaceDeep
-                        Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: Theme.isDark ? "#0D0D0D" : "#373737" }
-                        Rectangle { x: 0; y: 0; width: 2; height: parent.height; color: Theme.isDark ? "#0D0D0D" : "#373737" }
-                        Rectangle { x: 0; y: parent.height - 2; width: parent.width; height: 2; color: Theme.isDark ? "#525252" : "#FFFFFF" }
-                        Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: Theme.isDark ? "#525252" : "#FFFFFF" }
+                        Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: Theme.chromeInsetDark }
+                        Rectangle { x: 0; y: 0; width: 2; height: parent.height; color: Theme.chromeInsetDark }
+                        Rectangle { x: 0; y: parent.height - 2; width: parent.width; height: 2; color: Theme.chromeInsetLight }
+                        Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: Theme.chromeInsetLight }
 
                         Image {
                             visible: Media.artUrl.length > 0
@@ -89,7 +89,7 @@ PanelWindow {
                             width: implicitWidth; height: 26
                             playing: Media.playing
                             bars: 5; barWidth: 5; gap: 3
-                            color: "#80FF20"; idleColor: "#373737"
+                            color: Theme.success; idleColor: Theme.track
                         }
                     }
 
@@ -118,11 +118,11 @@ PanelWindow {
                 // Classic XP-style seek bar
                 Rectangle {
                     width: parent.width; height: 10
-                    color: "#222222"; border.color: "#000000"; border.width: 2
+                    color: Theme.track; border.color: Theme.outline; border.width: 2
                     Rectangle {
                         x: 2; y: 2; height: parent.height - 4
                         width: Math.max(0, (parent.width - 4) * (Media.hasTimeline ? Media.progress : 0))
-                        color: Media.playing ? "#80FF20" : "#6B74B8"
+                        color: Media.playing ? Theme.success : Theme.accent
                     }
                     MouseArea {
                         anchors.fill: parent
