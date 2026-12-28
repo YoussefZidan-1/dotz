@@ -202,7 +202,7 @@ Singleton {
         onLoaded: root.loadFromDisk()
         onLoadFailed: {
             root.loaded = true
-            Quickshell.execDetached(["mkdir", "-p", root.storeDir])
+            Quickshell.execDetached(["mkdir", "-p", root.storeDir, root.blobDir])
         }
     }
 
@@ -598,7 +598,7 @@ Singleton {
     }
 
     Component.onCompleted: {
-        Quickshell.execDetached(["mkdir", "-p", root.storeDir])
+        Quickshell.execDetached(["mkdir", "-p", root.storeDir, root.blobDir])
         if (!rngProc.running) rngProc.running = true
         if (!root.loaded) root.loadFromDisk()
         if (!readProc.running) readProc.running = true
@@ -667,8 +667,39 @@ Singleton {
             locked: !!obj.locked,
             lockSalt: String(obj.lockSalt || ""),
             lockHash: String(obj.lockHash || ""),
-            tagsCsv: String(obj.tagsCsv || "")
+            tagsCsv: String(obj.tagsCsv || ""),
+            blobPath: String(obj.blobPath || ""),
+            fullLen: Number(obj.fullLen) || 0
         }
+    }
+
+    readonly property string blobDir: storeDir + "/clipboard-blobs"
+    FileView {
+        id: blobIO
+        blockLoading: true
+        printErrors: false
+    }
+
+    function fullTextFor(id) {
+        const idx = root.indexOfId(id)
+        if (idx < 0) return ""
+        const r = clipModel.get(idx)
+        if (r.locked) return root.unlockedTexts[String(id)] || ""
+        const bp = String(r.blobPath || "")
+        if (bp.length > 0) {
+            blobIO.path = bp
+            blobIO.reload()
+            const full = String(blobIO.text() || "")
+            if (full.length > 0) return full
+        }
+        return String(r.text || "")
+    }
+
+    function _writeBlob(id, fullText) {
+        const p = root.blobDir + "/" + String(id) + ".txt"
+        blobIO.path = p
+        blobIO.setText(String(fullText || ""))
+        return p
     }
 
     function loadFromDisk() {
@@ -730,10 +761,15 @@ Singleton {
                     ocrText: it.ocrText || "",
                     favorite: !!it.favorite,
                     tagsCsv: Array.isArray(it.tags) ? it.tags.join(",") : String(it.tagsCsv || ""),
+                    blobPath: String(it.blobPath || ""),
+                    fullLen: Number(it.fullLen) || 0,
                     locked: locked,
                     lockSalt: it.lockSalt,
                     lockHash: it.lockHash
                 }))
+                if (!imgFlag && !locked && !it.blobPath && txt.length > 8192) {
+                    root._persistDirty = true
+                }
                 if (Config.clipboardLinkPreviews && urlFlag && !locked && root._needsIconUpgrade(prev) && root.previewQueue.length < 60) {
                     root.previewQueue.push({ id: id, url: txt.trim() })
                 }
@@ -742,6 +778,7 @@ Singleton {
             if (clipModel.count > 0 && !clipModel.get(0).isImage) root.lastText = clipModel.get(0).text
             root.pumpPreviewQueue()
             pruneTimer.restart()
+            if (root._persistDirty) persistTimer.restart()
         } catch (e) {
             console.warn("dotz: could not parse clipboard.json:", e)
         }
@@ -756,12 +793,30 @@ Singleton {
         root._persistDirty = false
         persistTimer.stop()
         const items = []
+        let needBlobDir = false
         for (let i = 0; i < clipModel.count; i++) {
             const r = clipModel.get(i)
             const locked = !!r.locked
+            let saveTxt = locked ? (r.cipherHex ? "" : String(r.legacyText || "")) : String(r.text || "")
+            let bPath = String(r.blobPath || "")
+            let fLen = Number(r.fullLen) || 0
+            if (!locked && !r.isImage && saveTxt.length > 8192) {
+                if (!needBlobDir) {
+                    Quickshell.execDetached(["mkdir", "-p", root.blobDir])
+                    needBlobDir = true
+                }
+                fLen = saveTxt.length
+                bPath = root._writeBlob(r.id, saveTxt)
+                saveTxt = saveTxt.slice(0, 4096)
+                clipModel.setProperty(i, "blobPath", bPath)
+                clipModel.setProperty(i, "fullLen", fLen)
+                clipModel.setProperty(i, "text", saveTxt)
+            }
             items.push({
                 id: r.id,
-                text: locked ? (r.cipherHex ? "" : String(r.legacyText || "")) : r.text,
+                text: saveTxt,
+                blobPath: bPath,
+                fullLen: fLen,
                 cipherHex: locked ? String(r.cipherHex || "") : "",
                 cipherNonce: locked ? String(r.cipherNonce || "") : "",
                 cipherMac: locked ? String(r.cipherMac || "") : "",
@@ -1633,11 +1688,13 @@ Singleton {
         const r = clipModel.get(idx)
         if (r.locked && !root.isUnlocked(id)) return
         const wasImg = !!r.isImage
+        const deadBlob = String(r.blobPath || "")
         if (idx === 0) {
             root.lastText = ""
             root._lastImageHash = ""
         }
         clipModel.remove(idx)
+        if (deadBlob.length > 0) Quickshell.execDetached(["rm", "-f", deadBlob])
         const nextMap = Object.assign({}, root.unlockedIds)
         const nextTxt = Object.assign({}, root.unlockedTexts)
         delete nextMap[String(id)]
@@ -1655,6 +1712,7 @@ Singleton {
             const r = clipModel.get(i)
             if (!r.favorite && !r.locked) {
                 if (r.isImage) removedImg = true
+                if (r.blobPath) Quickshell.execDetached(["rm", "-f", String(r.blobPath)])
                 clipModel.remove(i)
             }
         }

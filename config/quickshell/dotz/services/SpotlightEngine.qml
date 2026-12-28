@@ -1157,8 +1157,9 @@ Singleton {
                 return true
             }
             const lbl = item.isUrl ? String(item.domain || "LINK").toUpperCase() : "CLIPBOARD"
-            if (directPaste || Config.clipboardEnterPastes) Clipboard.pasteTextDirect(item.text, lbl, item.locked)
-            else Clipboard.copyText(item.text, lbl, item.locked)
+            const full = Clipboard.fullTextFor(item.id) || item.text
+            if (directPaste || Config.clipboardEnterPastes) Clipboard.pasteTextDirect(full, lbl, item.locked)
+            else Clipboard.copyText(full, lbl, item.locked)
             closeIfNeeded()
             return true
         }

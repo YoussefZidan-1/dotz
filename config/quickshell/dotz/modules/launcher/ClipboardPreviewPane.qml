@@ -559,7 +559,7 @@ Rectangle {
             Column {
                 id: bodyCol
                 visible: !root.isImg && !root.editMode && !root.qrPath && !root.diffMode
-                readonly property int fullLen: root.rawText.length
+                readonly property int fullLen: (root.item && root.item.fullLen > 0) ? Number(root.item.fullLen) : root.rawText.length
                 width: parent.width; spacing: 8
 
                 Text {
@@ -593,8 +593,8 @@ Rectangle {
                 // Instant Transform Studio Pills
                 Flow {
                     width: parent.width; spacing: 4
-                    PillBtn { label: "COPY FULL"; active: true; onClicked: Clipboard.copyText(root.rawText, "COPIED", false) }
-                    PillBtn { label: "PASTE"; onClicked: { Clipboard.pasteTextDirect(root.rawText, "PASTED", false); ShellState.closePanel() } }
+                    PillBtn { label: "COPY FULL"; active: true; onClicked: Clipboard.copyText(root.item ? Clipboard.fullTextFor(root.item.id) : root.rawText, "COPIED", false) }
+                    PillBtn { label: "PASTE"; onClicked: { Clipboard.pasteTextDirect(root.item ? Clipboard.fullTextFor(root.item.id) : root.rawText, "PASTED", false); ShellState.closePanel() } }
                     PillBtn { label: "EDIT"; onClicked: root.toggleEdit() }
                     PillBtn { label: "TAG"; onClicked: root.toggleTag() }
                     PillBtn { label: root.item && Clipboard.diffMarkId === root.item.id ? "DIFF A ✓" : (Clipboard.diffMarkId >= 0 ? "COMPARE DIFF" : "DIFF A"); onClicked: { if (!root.item) return; if (Clipboard.diffMarkId >= 0 && Clipboard.diffMarkId !== root.item.id) root.diffMode = true; else Clipboard.toggleDiffMark(root.item.id) } }
