@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Launch a desktop app, terminal command, or URL inside an isolated systemd user
-# transient unit (app.slice) so restarting dotz.service (SUPER+SHIFT+R) or a shell
-# crash NEVER terminates user apps like Zen Browser, Discord, or terminals.
+# transient .scope (app.slice) so:
+#   1. Restarting dotz.service (SUPER+SHIFT+R) or a shell crash NEVER kills user apps.
+#   2. Wrapper/forking launchers (e.g. zeditor, code, steam, flatpak) can exit right
+#      after spawning their GUI process without systemd killing the child cgroup!
 # Falls back cleanly on non-systemd environments.
 set -u
 
@@ -36,13 +38,11 @@ if command -v systemd-run >/dev/null 2>&1 && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}
   [ -n "$safe" ] || safe="app"
   ts="$(date +%s%N 2>/dev/null | cut -c1-13)"
   unit="app-dotz-${safe}-$$-${ts:-0}"
-  args=(--user --collect --no-block --quiet --slice=app.slice "--unit=$unit")
+  args=(--user --scope --collect --quiet --slice=app.slice "--unit=$unit")
   if [ -n "$WORKDIR" ] && [ -d "$WORKDIR" ]; then
-    args+=("--working-directory=$WORKDIR")
+    cd "$WORKDIR" || true
   fi
-  if systemd-run "${args[@]}" -- "$@" 2>/dev/null; then
-    exit 0
-  fi
+  exec systemd-run "${args[@]}" -- "$@"
 fi
 
 if [ -n "$WORKDIR" ] && [ -d "$WORKDIR" ]; then
