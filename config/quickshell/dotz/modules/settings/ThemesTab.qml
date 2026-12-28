@@ -224,12 +224,15 @@ Item {
                 rowId: "wallpaper_extract"
                 highlighted: tabRoot.host.highlightRowId === "wallpaper_extract"
 
-                Row {
+                Flow {
+                    id: exFlow
                     width: parent.width
                     spacing: 14
+                    readonly property bool stackEx: width < 520
 
                     Rectangle {
-                        width: 112; height: 64
+                        width: exFlow.stackEx ? Math.min(220, exFlow.width) : 112
+                        height: exFlow.stackEx ? Math.round(Math.min(220, exFlow.width) * 9 / 16) : 64
                         radius: Theme.chromeIsSlanted ? 0 : 6
                         color: Theme.surfaceDeep
                         border.color: Theme.gridLine; border.width: 1.5
@@ -250,26 +253,28 @@ Item {
                     }
 
                     Column {
-                        width: Math.max(120, parent.width - 126)
+                        width: exFlow.stackEx ? exFlow.width : Math.max(120, exFlow.width - 126)
                         spacing: 8
 
-                        Row {
+                        Flow {
+                            width: parent.width
                             spacing: 6
                             ManiaButton {
                                 text: "Dark"
                                 popOut: false; accent: tabRoot.extractKind === "dark"; quiet: tabRoot.extractKind !== "dark"
-                                fontSize: 10; barHeight: 22; minWidth: 62; slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
+                                fontSize: 10; barHeight: 22; hPadding: 10; minWidth: 56; slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
                                 onClicked: tabRoot.extractKind = "dark"
                             }
                             ManiaButton {
                                 text: "Light"
                                 popOut: false; accent: tabRoot.extractKind === "light"; quiet: tabRoot.extractKind !== "light"
-                                fontSize: 10; barHeight: 22; minWidth: 62; slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
+                                fontSize: 10; barHeight: 22; hPadding: 10; minWidth: 56; slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
                                 onClicked: tabRoot.extractKind = "light"
                             }
                             Rectangle {
-                                width: Math.min(200, Math.max(110, thCol.width - 360))
+                                width: Math.min(220, Math.max(120, parent.width - 134))
                                 height: 24
+                                radius: Theme.chromeIsSlanted ? 0 : 4
                                 color: Theme.surfaceDeep
                                 border.color: exNameIn.activeFocus ? Theme.gold : Theme.gridLine; border.width: 1.5
                                 TextInput {
@@ -294,33 +299,33 @@ Item {
                                     popOut: false
                                     accent: tabRoot.extractScheme === modelData.id
                                     quiet: tabRoot.extractScheme !== modelData.id
-                                    fontSize: 10; barHeight: 22; minWidth: 76; slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
+                                    fontSize: 10; barHeight: 22; hPadding: 10; minWidth: 68; slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
                                     onClicked: tabRoot.extractScheme = modelData.id
                                 }
                             }
                         }
 
-                        Row {
+                        Flow {
+                            width: parent.width
                             spacing: 10
                             ManiaButton {
                                 text: ThemeEngine.extracting ? "Generating..." : "Generate Theme"
                                 accent: true; popOut: false; enabled: !ThemeEngine.extracting && !!Depth.wallpaperPath
-                                fontSize: 11; barHeight: 26; minWidth: 132; slant: Theme.chromeIsSlanted ? 5 : 0; shadowSize: 1
+                                fontSize: 11; barHeight: 26; hPadding: 12; minWidth: 124; slant: Theme.chromeIsSlanted ? 5 : 0; shadowSize: 1
                                 onClicked: {
                                     ThemeEngine.extractFromWallpaper(Depth.wallpaperPath, tabRoot.extractKind, tabRoot.extractName.trim() || "Wallpaper Adaptive", tabRoot.extractScheme)
                                     tabRoot.host.flashSaved()
                                 }
                             }
                             Text {
-                                anchors.verticalCenter: parent.verticalCenter
+                                width: Math.min(parent.width, Math.max(160, parent.width - 150))
+                                wrapMode: Text.Wrap
                                 text: {
                                     for (let i = 0; i < tabRoot.schemes.length; i++)
                                         if (tabRoot.schemes[i].id === tabRoot.extractScheme) return tabRoot.schemes[i].desc
                                     return ""
                                 }
                                 color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10
-                                elide: Text.ElideRight
-                                width: Math.max(80, parent.parent.width - 150)
                             }
                         }
                     }
