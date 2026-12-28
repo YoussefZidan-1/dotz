@@ -8,7 +8,7 @@
   "barPosition": "bottom",
   "reserveHeight": 116,
   "entry": "McShell.qml",
-  "theme": "theme.json",
+  "recommendedColorTheme": "minecraft-classic",
   "layout": {
     "left": ["hub", "launcher", "settings", "separator"],
     "center": ["workspaces"],
