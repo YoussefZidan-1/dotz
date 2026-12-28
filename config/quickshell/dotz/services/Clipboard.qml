@@ -6,6 +6,7 @@ import qs.services
 import qs.theme
 import "../utils/crypto.js" as Crypto
 import "../utils/clipUtils.js" as ClipUtils
+import "../utils/snippets.js" as Snippets
 
 // Persistent all-days clipboard history (TEXT + IMAGES + RICH LINKS + COLORS + CODE)
 // & Argon2id/XChaCha20-Poly1305 password-protected Favorites vault.
@@ -31,6 +32,14 @@ Singleton {
     property string _lastSecretCopied: ""
     property int unlockVersion: 0
     property int metaVersion: 0
+    property var stackIds: []         // ordered FIFO Paste Stack entry IDs
+    property int diffMarkId: -1       // Clip A marked for line diff
+    property int _ephemeralCounter: 0
+    property var _ephemeralIds: ({})  // id -> expireAtMs
+    property var snippets: []         // [{ id, trigger, title, body }]
+    property bool snippetsLoaded: false
+    readonly property string snippetsPath: storeDir + "/snippets.json"
+    property string _pendingDirectPaste: ""
 
     readonly property string storeDir: (Quickshell.env("XDG_DATA_HOME") || (Quickshell.env("HOME") + "/.local/share")) + "/dotz"
     readonly property string storePath: storeDir + "/clipboard.json"
@@ -236,14 +245,115 @@ Singleton {
         }
     }
 
+    // Respect x-kde-passwordManagerHint so Bitwarden/KeePassXC/1Password secrets never persist!
     Process {
         id: readProc
-        command: ["wl-paste", "--no-newline", "--type", "text"]
+        command: [
+            "sh", "-c",
+            "types=$(wl-paste --list-types 2>/dev/null) || exit 0; " +
+            "if printf '%s\\n' \"$types\" | grep -qi 'x-kde-passwordManagerHint'; then " +
+            "  hint=$(wl-paste --no-newline --type x-kde-passwordManagerHint 2>/dev/null || true); " +
+            "  [ \"$hint\" = \"secret\" ] && exit 0; " +
+            "fi; " +
+            "wl-paste --no-newline --type text 2>/dev/null || true"
+        ]
         stdout: StdioCollector {
             onStreamFinished: {
                 const txt = text || ""
                 if (txt.trim().length > 0) root.record(txt)
             }
+        }
+    }
+
+    FileView {
+        id: snippetsFile
+        path: root.snippetsPath
+        blockLoading: true
+        printErrors: false
+        onLoaded: root._loadSnippets()
+        onLoadFailed: {
+            root.snippetsLoaded = true
+            root.snippets = [
+                { id: 1, trigger: "date", title: "Today's Date", body: "{{date}}" },
+                { id: 2, trigger: "dt", title: "Date & Time", body: "{{datetime}}" },
+                { id: 3, trigger: "uuid", title: "Fresh UUID v4", body: "{{uuid}}" },
+                { id: 4, trigger: "mdlink", title: "Markdown Link", body: "[Link]({{clipboard}})" }
+            ]
+        }
+    }
+
+    function _loadSnippets() {
+        if (root.snippetsLoaded) return
+        root.snippetsLoaded = true
+        const raw = snippetsFile.text()
+        if (!raw || !raw.trim()) return
+        try {
+            const arr = JSON.parse(raw)
+            if (Array.isArray(arr)) root.snippets = arr
+        } catch (e) {}
+    }
+
+    function _saveSnippets() {
+        try {
+            snippetsFile.setText(JSON.stringify(root.snippets, null, 2))
+        } catch (e) {}
+    }
+
+    function addSnippet(trigger, title, body) {
+        const trig = String(trigger || "").trim().toLowerCase()
+        const b = String(body || "")
+        if (!trig || !b) return false
+        const next = root.snippets.slice()
+        let maxId = 0
+        for (let i = 0; i < next.length; i++) maxId = Math.max(maxId, Number(next[i].id) || 0)
+        next.push({ id: maxId + 1, trigger: trig, title: String(title || trig), body: b })
+        root.snippets = next
+        root._saveSnippets()
+        return true
+    }
+
+    function removeSnippet(id) {
+        root.snippets = root.snippets.filter(s => Number(s.id) !== Number(id))
+        root._saveSnippets()
+    }
+
+    function expandSnippet(body) {
+        return Snippets.expand(body, {
+            clipboard: root.lastText || "",
+            entropyHex: root._entropyPool || ""
+        })
+    }
+
+    Timer {
+        id: ephemeralTimer
+        interval: 5000
+        repeat: true
+        running: root._ephemeralCounter > 0
+        onTriggered: {
+            const now = Date.now()
+            let left = 0
+            for (const k in root._ephemeralIds) {
+                if (now >= root._ephemeralIds[k]) {
+                    const id = parseInt(k, 10)
+                    delete root._ephemeralIds[k]
+                    root.removeEntry(id)
+                } else left++
+            }
+            root._ephemeralCounter = left
+        }
+    }
+
+    Timer {
+        id: directPasteTimer
+        interval: 120
+        onTriggered: {
+            const mode = root._pendingDirectPaste
+            root._pendingDirectPaste = ""
+            if (!mode) return
+            Quickshell.execDetached([
+                "sh", "-c",
+                "command -v wtype >/dev/null 2>&1 && wtype -M ctrl v -m ctrl || true"
+            ])
         }
     }
 
@@ -556,7 +666,8 @@ Singleton {
             favorite: !!obj.favorite,
             locked: !!obj.locked,
             lockSalt: String(obj.lockSalt || ""),
-            lockHash: String(obj.lockHash || "")
+            lockHash: String(obj.lockHash || ""),
+            tagsCsv: String(obj.tagsCsv || "")
         }
     }
 
@@ -618,6 +729,7 @@ Singleton {
                     dominantColor: it.dominantColor || "",
                     ocrText: it.ocrText || "",
                     favorite: !!it.favorite,
+                    tagsCsv: Array.isArray(it.tags) ? it.tags.join(",") : String(it.tagsCsv || ""),
                     locked: locked,
                     lockSalt: it.lockSalt,
                     lockHash: it.lockHash
@@ -683,7 +795,8 @@ Singleton {
                 favorite: !!r.favorite,
                 locked: locked,
                 lockSalt: String(r.lockSalt || ""),
-                lockHash: String(r.lockHash || "")
+                lockHash: String(r.lockHash || ""),
+                tags: String(r.tagsCsv || "").split(",").map(t => t.trim()).filter(t => t.length > 0)
             })
         }
         try {
@@ -1210,6 +1323,11 @@ Singleton {
         const cLang = (cType === "code" || cType === "json") ? ClipUtils.codeLanguage(txt) : ""
         const sens = ClipUtils.isSensitiveText(txt)
 
+        if (sens && Config.clipboardSecretPolicy === "ignore") {
+            Notifs.notifySystem("SECRET SHIELD", "SKIPPED SECRET", "Sensitive text was not saved to history.", 1)
+            return
+        }
+
         clipModel.insert(0, root._makeEntry({
             id: id,
             text: txt,
@@ -1230,6 +1348,14 @@ Singleton {
             favorite: existingFav
         }))
 
+        if (sens && Config.clipboardSecretPolicy === "ephemeral") {
+            root._ephemeralIds[String(id)] = Date.now() + 60000
+            root._ephemeralCounter++
+            Notifs.notifySystem("SECRET SHIELD", "EPHEMERAL SECRET", "Auto-deletes from history in 60s.", 1)
+        } else if (sens && Config.clipboardSecretPolicy === "auto_lock") {
+            Notifs.notifySystem("SECRET SHIELD", "SECRET DETECTED", "Open Clipboard Studio to lock with Vault password.", 1)
+        }
+
         root._evictOverflow()
 
         if (Config.clipboardLinkPreviews && urlFlag && root._needsIconUpgrade(existingPreview)) {
@@ -1237,6 +1363,178 @@ Singleton {
             root.pumpPreviewQueue()
         }
         root.persist()
+    }
+
+    // Copy generated password transiently without recording in clipboard.json!
+    function copySecretTransient(txt, label) {
+        const s = String(txt || "")
+        if (!s) return
+        root.lastText = s
+        root._lastSecretCopied = s
+        if (copyProc.running) {
+            copyProc.queuedText = s
+        } else {
+            copyProc.queuedText = ""
+            copyProc.pendingText = s
+            copyProc.stdinEnabled = true
+            copyProc.running = true
+        }
+        secretClearTimer.restart()
+        Notifs.notifySystem("SECRET", label || "GENERATED", "Copied transiently (not saved to history).", 1)
+    }
+
+    function pasteTextDirect(txt, label, isSecret) {
+        root.copyText(txt, label, isSecret)
+        root._pendingDirectPaste = "paste"
+        directPasteTimer.restart()
+    }
+
+    // ---- Tags / Collections ----
+    function tagsOf(id) {
+        const idx = root.indexOfId(id)
+        if (idx < 0) return []
+        const raw = String(clipModel.get(idx).tagsCsv || "")
+        return raw ? raw.split(",").map(t => t.trim()).filter(t => t.length > 0) : []
+    }
+
+    function addTag(id, tag) {
+        const idx = root.indexOfId(id)
+        const clean = String(tag || "").trim().toLowerCase().replace(/,/g, "")
+        if (idx < 0 || !clean) return
+        const list = root.tagsOf(id)
+        if (list.indexOf(clean) >= 0) return
+        list.push(clean)
+        clipModel.setProperty(idx, "tagsCsv", list.join(","))
+        root.metaVersion++
+        root.persist()
+    }
+
+    function removeTag(id, tag) {
+        const idx = root.indexOfId(id)
+        const clean = String(tag || "").trim().toLowerCase()
+        if (idx < 0 || !clean) return
+        const list = root.tagsOf(id).filter(t => t !== clean)
+        clipModel.setProperty(idx, "tagsCsv", list.join(","))
+        root.metaVersion++
+        root.persist()
+    }
+
+    function allTags() {
+        const seen = {}
+        const out = []
+        for (let i = 0; i < clipModel.count; i++) {
+            const raw = String(clipModel.get(i).tagsCsv || "")
+            if (!raw) continue
+            const parts = raw.split(",")
+            for (let j = 0; j < parts.length; j++) {
+                const t = parts[j].trim()
+                if (t && !seen[t]) { seen[t] = true; out.push(t) }
+            }
+        }
+        return out.sort()
+    }
+
+    // ---- Inline Edit ----
+    function updateEntryText(id, newText) {
+        const idx = root.indexOfId(id)
+        if (idx < 0) return false
+        const r = clipModel.get(idx)
+        if (r.isImage || r.locked) return false
+        const txt = String(newText || "")
+        if (!txt.trim()) return false
+        const urlFlag = root.isUrl(txt)
+        const cType = ClipUtils.detectType(txt)
+        clipModel.set(idx, {
+            text: txt,
+            isUrl: urlFlag,
+            clipType: cType,
+            codeLang: (cType === "code" || cType === "json") ? ClipUtils.codeLanguage(txt) : "",
+            sensitive: ClipUtils.isSensitiveText(txt),
+            domain: urlFlag ? root.extractDomain(txt) : ""
+        })
+        root.metaVersion++
+        root.persist()
+        return true
+    }
+
+    // ---- Diff Mark ----
+    function toggleDiffMark(id) {
+        root.diffMarkId = (root.diffMarkId === Number(id)) ? -1 : Number(id)
+        root.metaVersion++
+    }
+
+    // ---- Send Clip to Notes ----
+    function sendToNote(id) {
+        const idx = root.indexOfId(id)
+        if (idx < 0) return false
+        const r = clipModel.get(idx)
+        if (r.isImage) return false
+        const txt = r.locked ? (root.unlockedTexts[String(id)] || "") : String(r.text || "")
+        if (!txt.trim()) return false
+        const title = txt.trim().split("\n")[0].slice(0, 42) || "Clip Note"
+        Notes.createNote(title, txt)
+        Notifs.notifySystem("NOTES", "CREATED FROM CLIP", title, 1)
+        return true
+    }
+
+    // ---- Smart Paste Stack (FIFO Queue) ----
+    function stackPosition(id) {
+        const idx = root.stackIds.indexOf(Number(id))
+        return idx >= 0 ? (idx + 1) : 0
+    }
+
+    function toggleStack(id) {
+        const nid = Number(id)
+        const next = root.stackIds.slice()
+        const pos = next.indexOf(nid)
+        if (pos >= 0) next.splice(pos, 1)
+        else next.push(nid)
+        root.stackIds = next
+        root.metaVersion++
+    }
+
+    function clearStack() {
+        root.stackIds = []
+        root.metaVersion++
+    }
+
+    function pasteNext() {
+        if (root.stackIds.length === 0) return false
+        const next = root.stackIds.slice()
+        const id = next.shift()
+        root.stackIds = next
+        root.metaVersion++
+        const idx = root.indexOfId(id)
+        if (idx < 0) return root.pasteNext()
+        const r = clipModel.get(idx)
+        const rem = next.length
+        if (r.isImage) {
+            root.copyImage(id)
+            root._pendingDirectPaste = "paste"
+            directPasteTimer.restart()
+        } else {
+            const txt = r.locked ? (root.unlockedTexts[String(id)] || "") : String(r.text || "")
+            if (!txt) return false
+            root.pasteTextDirect(txt, "STACK (" + rem + " LEFT)", !!r.locked || !!r.sensitive)
+        }
+        return true
+    }
+
+    function pasteStackMerged(sep) {
+        if (root.stackIds.length === 0) return false
+        const joiner = sep !== undefined ? String(sep) : "\n"
+        const parts = []
+        for (let i = 0; i < root.stackIds.length; i++) {
+            const idx = root.indexOfId(root.stackIds[i])
+            if (idx < 0) continue
+            const r = clipModel.get(idx)
+            if (r.isImage || (r.locked && !root.isUnlocked(r.id))) continue
+            const txt = r.locked ? (root.unlockedTexts[String(r.id)] || "") : String(r.text || "")
+            if (txt) parts.push(txt)
+        }
+        if (parts.length === 0) return false
+        root.copyText(parts.join(joiner), "MERGED " + parts.length + " CLIPS", false)
+        return true
     }
 
     function copyText(txt, label, isSecret) {
