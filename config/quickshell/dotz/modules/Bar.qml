@@ -57,11 +57,11 @@ Item {
         id: topAutoHide
         enabled: host.autoHideEnabled
         holdOpen: host.hubOpen || host.hubKeepOpen || ShellState.panel === "mediaPopup" || ShellState.panel === "trayMenu" || ShellState.panel === "controlCenter" || ShellState.panel === "notifications"
-        edgeHovered: topEdgeHover.hovered
+        edgeHovered: topEdgeHoverProxy.hovered
         panelHovered: topBarHover.hovered
-        revealDelayMs: 220
+        revealDelayMs: 90
         hideDelayMs: 420
-        edgeTriggerPx: 6
+        edgeTriggerPx: 8
     }
 
     Connections {
@@ -165,17 +165,39 @@ Item {
         WlrLayershell.namespace: "dotz-bar"
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
-        mask: topAutoHide.revealed ? revealedBarMask : hiddenBarMask
-        Region { id: revealedBarMask; item: collapsedInputMask }
-        Region { id: hiddenBarMask; item: topEdgeTrigger }
+        // Always-valid single Region switched cleanly in-place when revealed/hidden
+        mask: Region {
+            id: barMask
+            item: topAutoHide.revealed ? collapsedInputMask : topEdgeTrigger
+        }
 
+        // Top-edge reveal strip (full width, MouseArea guarantees wl_pointer.enter on Wayland)
         Item {
             id: topEdgeTrigger
+            z: 200
             x: 0
             y: 0
             width: barWin.width
             height: topAutoHide.edgeTriggerPx
-            HoverHandler { id: topEdgeHover }
+
+            Rectangle {
+                anchors.fill: parent
+                color: "transparent"
+            }
+
+            MouseArea {
+                id: topEdgeMouse
+                anchors.fill: parent
+                enabled: host.autoHideEnabled
+                hoverEnabled: true
+                acceptedButtons: Qt.NoButton
+                onContainsMouseChanged: topEdgeHoverProxy.hovered = containsMouse
+            }
+
+            QtObject {
+                id: topEdgeHoverProxy
+                property bool hovered: false
+            }
 
             Rectangle {
                 anchors.top: parent.top
@@ -183,8 +205,8 @@ Item {
                 width: 180
                 height: 2
                 color: Theme.gold
-                opacity: (host.autoHideEnabled && !topAutoHide.revealed && topEdgeHover.hovered) ? 0.85 : 0.0
-                Behavior on opacity { NumberAnimation { duration: 160 } }
+                opacity: (host.autoHideEnabled && !topAutoHide.revealed && topEdgeMouse.containsMouse) ? 0.85 : 0.0
+                Behavior on opacity { NumberAnimation { duration: 120 } }
             }
         }
 
