@@ -81,8 +81,9 @@ ShellRoot {
         source: (!PluginManager.safeMode && PluginManager.activeUiEntry.length > 0) ? PluginManager.fileUrl(PluginManager.activeUiEntry) : ""
         onStatusChanged: {
             if (status === Loader.Error) {
-                console.warn("dotz: UI plugin failed to load:", source)
-                PluginManager.enterSafeMode("Failed to load UI plugin '" + PluginManager.activeUiId + "' (" + source + ").")
+                const failedUrl = String(source)
+                console.warn("dotz: UI plugin failed to load:", failedUrl)
+                Qt.callLater(() => PluginManager.enterSafeMode("Failed to load UI plugin '" + PluginManager.activeUiId + "' (" + failedUrl + ")."))
             }
         }
     }
