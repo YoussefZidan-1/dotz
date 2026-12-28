@@ -75,10 +75,16 @@ Singleton {
         if (!playing) root._stuckTicks = 0
     }
 
+    property int timelineConsumers: 0
+    readonly property bool _timelineVisible: root.timelineConsumers > 0
+        || ShellState.panel === "mediaPopup"
+        || ShellState.panel === "dashboard"
+        || ShellState.panel === "controlCenter"
+
     Timer {
         interval: 1000
         repeat: true
-        running: root.playing
+        running: root.playing && (root._timelineVisible || root._stuckTicks < 2)
         onTriggered: {
             root.tick++
             const p = root.player ? Number(root.player.position || 0) : 0
