@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "../utils/settingsRegistry.js" as SettingsRegistry
 import qs.services
 
 // Shared state of the dotz shell: which panel is open and what the OSD shows.
@@ -97,13 +98,21 @@ Singleton {
         locked = false
     }
 
-    function openSettings(section) {
+    property string settingsTargetRow: ""
+    property bool settingsExpandAdvanced: false
+
+    function openSettings(section, targetRow, expandAdvanced) {
         if (locked) return
         if (section) {
-            settingsSection = String(section)
+            const raw = String(section)
+            settingsSection = SettingsRegistry.resolveSection(raw)
+            settingsTargetRow = targetRow ? String(targetRow) : SettingsRegistry.resolveTargetRow(raw)
+            settingsExpandAdvanced = !!expandAdvanced
             settingsSectionExplicit = true
         } else {
             settingsSectionExplicit = false
+            settingsTargetRow = ""
+            settingsExpandAdvanced = false
         }
         panel = ""
         settingsOpen = true
