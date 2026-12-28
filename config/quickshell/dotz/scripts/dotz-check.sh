@@ -67,6 +67,11 @@ if gcc -std=c11 -O2 -Wall -Wextra -Werror -Wpedantic \
     else
         err "Pure Color Theme Schema v2 / WCAG gate failed"
     fi
+    if /tmp/dotz-check-discover validate-manifests "$DOTZ_DIR/plugins"; then
+        ok "Plugin manifest validation gate passed"
+    else
+        err "Plugin manifest validation gate failed"
+    fi
     rm -f /tmp/dotz-check-discover
 else
     err "dotz-discover.c failed strict compile"
@@ -305,7 +310,21 @@ const bv = cm.deriveBevels("#C6C6C6", "#8B8B8B");
 assert.ok(cm.luminance(bv.bevelLight) > cm.luminance("#C6C6C6"));
 assert.ok(cm.luminance(bv.bevelDark) < cm.luminance("#C6C6C6"));
 
-console.log("  ✓ math.js, fuzzy.js, crypto.js, barWidgets.js, chromeContract.js, widgetRegistry.js, clipUtils.js, colorMath.js passed");
+// calendar.js
+const cal = loadPragmaLib("calendar.js");
+assert.strictEqual(cal.isLeapYear(2024), true);
+assert.strictEqual(cal.isLeapYear(2025), false);
+assert.strictEqual(cal.isLeapYear(1900), false);
+assert.strictEqual(cal.isLeapYear(2000), true);
+assert.strictEqual(cal.daysInMonth(2024, 1), 29);
+assert.strictEqual(cal.daysInMonth(2025, 1), 28);
+assert.strictEqual(cal.dayOfYear(2024, 11, 31), 366);
+assert.strictEqual(cal.dayOfYear(2025, 11, 31), 365);
+assert.strictEqual(cal.buildMonthGrid(2026, 0, new Date(2026, 0, 15)).length, 42);
+assert.strictEqual(cal.stepMonth(2025, 11, 1).year, 2026);
+assert.strictEqual(cal.stepMonth(2025, 11, 1).month0, 0);
+
+console.log("  ✓ math.js, fuzzy.js, crypto.js, barWidgets.js, chromeContract.js, widgetRegistry.js, clipUtils.js, colorMath.js, calendar.js passed");
 JS
 else
     echo "  ! node not found — skipping JS unit tests"
@@ -318,6 +337,8 @@ if command -v qmllint >/dev/null 2>&1; then
         "$DOTZ_DIR"/services/*.qml \
         "$DOTZ_DIR"/theme/*.qml \
         "$DOTZ_DIR"/components/*.qml \
+        "$DOTZ_DIR"/core/kit/*.qml \
+        "$DOTZ_DIR"/core/surfaces/*.qml \
         "$DOTZ_DIR"/plugins/ui/*/*.qml \
         "$DOTZ_DIR"/plugins/ui/*/components/*.qml \
         "$DOTZ_DIR"/plugins/widgets/*/*.qml \
