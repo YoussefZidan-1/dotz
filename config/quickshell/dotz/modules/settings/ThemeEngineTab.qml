@@ -102,8 +102,8 @@ Item {
     readonly property var doctorSummary: tabRoot.buildDoctorGroups()
     property bool _discoveryRanOnce: false
 
-    onVisibleChanged: {
-        if (visible && !tabRoot._discoveryRanOnce) {
+    Component.onCompleted: {
+        if (!tabRoot._discoveryRanOnce) {
             tabRoot._discoveryRanOnce = true
             ThemeEngine.refreshDiscovery()
         }
@@ -871,6 +871,61 @@ Item {
                         popOut: false; quiet: true; fontSize: 10; barHeight: 22; hPadding: 10; minWidth: 62
                         slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
                         onClicked: { ThemeEngine.refreshDiscovery(); tabRoot.host.flashSaved() }
+                    }
+                }
+
+                // Actionable 3-state target diagnostics from dotz-theme doctor
+                Column {
+                    visible: Array.isArray(ThemeEngine.doctor.targets) && ThemeEngine.doctor.targets.length > 0
+                    width: parent.width
+                    spacing: 6
+                    Text {
+                        text: "TARGET WIRING STATUS"
+                        color: Theme.uiTextSub
+                        font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
+                    }
+                    Repeater {
+                        model: Array.isArray(ThemeEngine.doctor.targets) ? ThemeEngine.doctor.targets : []
+                        Rectangle {
+                            id: dtRow
+                            required property var modelData
+                            readonly property string st: String(modelData.state || "unavailable")
+                            readonly property color stCol: st === "active" ? Theme.green : (st === "staged" ? Theme.gold : Theme.red)
+                            width: parent.width
+                            height: Math.max(26, dtCol.implicitHeight + 8)
+                            radius: Theme.chromeIsSlanted ? 0 : 4
+                            color: Qt.alpha(stCol, 0.10)
+                            border.color: stCol
+                            border.width: 1
+                            Row {
+                                id: dtCol
+                                anchors.left: parent.left; anchors.leftMargin: 8
+                                anchors.right: parent.right; anchors.rightMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 8
+                                Text {
+                                    width: 82
+                                    text: String(dtRow.modelData.id || "").toUpperCase()
+                                    color: Theme.uiText
+                                    font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
+                                    elide: Text.ElideRight
+                                }
+                                Text {
+                                    width: 78
+                                    text: dtRow.st.toUpperCase()
+                                    color: dtRow.stCol
+                                    font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
+                                }
+                                Text {
+                                    width: Math.max(60, parent.width - 176)
+                                    text: dtRow.st === "active" ? "Synced & wired" : String(dtRow.modelData.hint || "")
+                                    color: Theme.uiTextSub
+                                    font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                                    elide: Text.ElideRight
+                                    textFormat: Text.PlainText
+                                }
+                            }
+                        }
                     }
                 }
 
