@@ -34,6 +34,7 @@
 #include <fcntl.h>
 #include <math.h>
 #include <png.h>
+#include <setjmp.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -1043,7 +1044,7 @@ static void apply_cursors(const Settings *s) {
         run_bg(argv);
     }
 
-    /* xsettingsd (live GTK / XWayland updates without relogin!) */
+    /* xsettingsd (non-destructive managed block preserves custom user settings!) */
     snprintf(path, sizeof(path), "%s/xsettingsd/xsettingsd.conf", g_cfg);
     snprintf(buf, sizeof(buf),
         "Net/ThemeName \"%s\"\n"
@@ -1053,7 +1054,7 @@ static void apply_cursors(const Settings *s) {
         "Gtk/FontName \"%s %d\"\n",
         s->gtk_theme, s->icon_theme, s->cursor_theme, s->cursor_size, s->ui_font, s->font_size
     );
-    write_atomic(path, buf);
+    update_managed_block(path, "# >>> dotz-theme >>>", "# <<< dotz-theme <<<", buf);
     if (has_bin("pkill")) {
         char *argv[] = { "pkill", "-HUP", "-x", "xsettingsd", NULL };
         run_bg(argv);
@@ -1127,7 +1128,7 @@ static void apply_gtk(const Palette *p, const Settings *s) {
     snprintf(path, sizeof(path), "%s/gtk-4.0/gtk.css", g_cfg);
     write_atomic(path, css);
 
-    /* GTK 2 */
+    /* GTK 2 (non-destructive managed block preserves user overrides!) */
     snprintf(path, sizeof(path), "%s/.gtkrc-2.0", g_home);
     snprintf(buf, sizeof(buf),
         "gtk-theme-name=\"%s\"\n"
@@ -1137,7 +1138,7 @@ static void apply_gtk(const Palette *p, const Settings *s) {
         "gtk-cursor-theme-size=%d\n",
         s->gtk_theme, s->icon_theme, font_full, s->cursor_theme, s->cursor_size
     );
-    write_atomic(path, buf);
+    update_managed_block(path, "# >>> dotz-theme >>>", "# <<< dotz-theme <<<", buf);
 
     /* gsettings (updates xdg-desktop-portal -> browsers, Electron, Flatpak, libadwaita LIVE!) */
     if (has_bin("gsettings")) {
@@ -1297,12 +1298,36 @@ static void apply_kvantum(const Palette *p, const Settings *s) {
     write_atomic(path, "[General]\ntheme=dotz\n");
 }
 
+/* Bounds-safe dynamic append helper for ini_merge (zero truncation/overflow!). */
+static bool buf_append_mem(char **out, size_t *pos, size_t *cap, const char *s, size_t n) {
+    if (*pos + n + 1 > *cap) {
+        size_t ncap = (*cap ? *cap * 2 : 1024);
+        while (ncap < *pos + n + 1) ncap *= 2;
+        char *nb = (char *)realloc(*out, ncap);
+        if (!nb) return false;
+        *out = nb;
+        *cap = ncap;
+    }
+    memcpy(*out + *pos, s, n);
+    *pos += n;
+    (*out)[*pos] = '\0';
+    return true;
+}
+
+static bool buf_append_kv(char **out, size_t *pos, size_t *cap, const char *k, const char *v) {
+    return buf_append_mem(out, pos, cap, k, strlen(k))
+        && buf_append_mem(out, pos, cap, "=", 1)
+        && buf_append_mem(out, pos, cap, v, strlen(v))
+        && buf_append_mem(out, pos, cap, "\n", 1);
+}
+
 /* Non-destructive INI group/key upsert: preserves all unrelated user groups & keys! */
 
 static char *ini_merge(const char *existing, const IniEntry *entries, int nentries) {
-    size_t cap = (existing ? strlen(existing) : 0) + (size_t)nentries * 320 + 256;
+    size_t cap = (existing ? strlen(existing) : 0) + (size_t)nentries * 128 + 256;
     char *out = (char *)malloc(cap);
     if (!out) return NULL;
+    out[0] = '\0';
     size_t pos = 0;
     bool *written = (bool *)calloc((size_t)(nentries > 0 ? nentries : 1), sizeof(bool));
     if (!written) { free(out); return NULL; }
@@ -1312,43 +1337,44 @@ static char *ini_merge(const char *existing, const IniEntry *entries, int nentri
     while (*p) {
         const char *nl = strchr(p, '\n');
         size_t len = nl ? (size_t)(nl - p) : strlen(p);
-        char line[1024];
-        if (len >= sizeof(line)) len = sizeof(line) - 1;
-        memcpy(line, p, len);
-        line[len] = '\0';
-        if (len > 0 && line[len - 1] == '\r') line[--len] = '\0';
+        while (len > 0 && p[len - 1] == '\r') len--;
 
-        if (line[0] == '[') {
-            /* Flush any remaining managed keys for the section we are leaving */
+        if (len > 0 && p[0] == '[') {
             if (cur_grp[0]) {
                 for (int i = 0; i < nentries; i++) {
                     if (!written[i] && strcmp(entries[i].group, cur_grp) == 0) {
-                        pos += (size_t)snprintf(out + pos, cap - pos, "%s=%s\n", entries[i].key, entries[i].value);
+                        if (!buf_append_kv(&out, &pos, &cap, entries[i].key, entries[i].value)) {
+                            free(written); free(out); return NULL;
+                        }
                         written[i] = true;
                     }
                 }
             }
-            const char *rb = strchr(line, ']');
-            if (rb && rb > line + 1) {
-                size_t gl = (size_t)(rb - (line + 1));
+            const char *rb = (const char *)memchr(p, ']', len);
+            if (rb && rb > p + 1) {
+                size_t gl = (size_t)(rb - (p + 1));
                 if (gl >= sizeof(cur_grp)) gl = sizeof(cur_grp) - 1;
-                memcpy(cur_grp, line + 1, gl);
+                memcpy(cur_grp, p + 1, gl);
                 cur_grp[gl] = '\0';
             } else {
                 cur_grp[0] = '\0';
             }
-            pos += (size_t)snprintf(out + pos, cap - pos, "%s\n", line);
+            if (!buf_append_mem(&out, &pos, &cap, p, len) || !buf_append_mem(&out, &pos, &cap, "\n", 1)) {
+                free(written); free(out); return NULL;
+            }
         } else {
             bool replaced = false;
-            const char *eq = strchr(line, '=');
+            const char *eq = (const char *)memchr(p, '=', len);
             if (eq && cur_grp[0]) {
-                size_t kl = (size_t)(eq - line);
-                while (kl > 0 && (line[kl - 1] == ' ' || line[kl - 1] == '\t')) kl--;
+                size_t kl = (size_t)(eq - p);
+                while (kl > 0 && (p[kl - 1] == ' ' || p[kl - 1] == '\t')) kl--;
                 for (int i = 0; i < nentries; i++) {
                     if (strcmp(entries[i].group, cur_grp) == 0 &&
                         strlen(entries[i].key) == kl &&
-                        strncmp(entries[i].key, line, kl) == 0) {
-                        pos += (size_t)snprintf(out + pos, cap - pos, "%s=%s\n", entries[i].key, entries[i].value);
+                        strncmp(entries[i].key, p, kl) == 0) {
+                        if (!buf_append_kv(&out, &pos, &cap, entries[i].key, entries[i].value)) {
+                            free(written); free(out); return NULL;
+                        }
                         written[i] = true;
                         replaced = true;
                         break;
@@ -1356,7 +1382,9 @@ static char *ini_merge(const char *existing, const IniEntry *entries, int nentri
                 }
             }
             if (!replaced) {
-                pos += (size_t)snprintf(out + pos, cap - pos, "%s\n", line);
+                if (!buf_append_mem(&out, &pos, &cap, p, len) || !buf_append_mem(&out, &pos, &cap, "\n", 1)) {
+                    free(written); free(out); return NULL;
+                }
             }
         }
         p = nl ? nl + 1 : p + len;
@@ -1366,7 +1394,9 @@ static char *ini_merge(const char *existing, const IniEntry *entries, int nentri
     if (cur_grp[0]) {
         for (int i = 0; i < nentries; i++) {
             if (!written[i] && strcmp(entries[i].group, cur_grp) == 0) {
-                pos += (size_t)snprintf(out + pos, cap - pos, "%s=%s\n", entries[i].key, entries[i].value);
+                if (!buf_append_kv(&out, &pos, &cap, entries[i].key, entries[i].value)) {
+                    free(written); free(out); return NULL;
+                }
                 written[i] = true;
             }
         }
@@ -1376,10 +1406,17 @@ static char *ini_merge(const char *existing, const IniEntry *entries, int nentri
     for (int i = 0; i < nentries; i++) {
         if (written[i]) continue;
         const char *g = entries[i].group;
-        pos += (size_t)snprintf(out + pos, cap - pos, "%s[%s]\n", pos > 0 ? "\n" : "", g);
+        if (pos > 0 && !buf_append_mem(&out, &pos, &cap, "\n", 1)) { free(written); free(out); return NULL; }
+        if (!buf_append_mem(&out, &pos, &cap, "[", 1) ||
+            !buf_append_mem(&out, &pos, &cap, g, strlen(g)) ||
+            !buf_append_mem(&out, &pos, &cap, "]\n", 2)) {
+            free(written); free(out); return NULL;
+        }
         for (int j = i; j < nentries; j++) {
             if (!written[j] && strcmp(entries[j].group, g) == 0) {
-                pos += (size_t)snprintf(out + pos, cap - pos, "%s=%s\n", entries[j].key, entries[j].value);
+                if (!buf_append_kv(&out, &pos, &cap, entries[j].key, entries[j].value)) {
+                    free(written); free(out); return NULL;
+                }
                 written[j] = true;
             }
         }
@@ -2089,6 +2126,8 @@ static void apply_editors(const Palette *p) {
                 if (strncmp(re->d_name, "nvim.", 5) == 0) {
                     char sock[MAX_PATH];
                     snprintf(sock, sizeof(sock), "%s/%s", rdir, re->d_name);
+                    struct stat sst;
+                    if (stat(sock, &sst) != 0 || !S_ISSOCK(sst.st_mode)) continue;
                     char *nargv[] = { "nvim", "--server", sock, "--remote-expr",
                         "luaeval(\"pcall(function() package.loaded.dotz_theme=nil require('dotz_theme').apply() end)\")", NULL };
                     run_bg(nargv);
@@ -2453,6 +2492,35 @@ static bool render_xcursor_to_png(const char *xcur_path, const char *png_path) {
 static bool extract_hlc_svg(const char *hlc_path, const char *svg_path) {
     ensure_parent_dir(svg_path);
     if (!has_bin("unzip")) return false;
+    /* List entries first so we extract strictly the FIRST SVG instead of concatenating multiples! */
+    int lp[2];
+    if (pipe(lp) != 0) return false;
+    pid_t lpid = fork();
+    if (lpid == 0) {
+        dup2(lp[1], STDOUT_FILENO);
+        int devnull = open("/dev/null", O_WRONLY);
+        if (devnull >= 0) { dup2(devnull, STDERR_FILENO); close(devnull); }
+        close(lp[0]); close(lp[1]);
+        char *largv[] = { "unzip", "-Z1", (char *)hlc_path, "*.svg", NULL };
+        execvp("unzip", largv);
+        _exit(127);
+    }
+    close(lp[1]);
+    char first_svg[512] = "";
+    FILE *lf = fdopen(lp[0], "r");
+    if (lf) {
+        if (fgets(first_svg, (int)sizeof(first_svg), lf)) {
+            size_t fl = strlen(first_svg);
+            while (fl > 0 && (first_svg[fl - 1] == '\n' || first_svg[fl - 1] == '\r')) first_svg[--fl] = '\0';
+        }
+        fclose(lf);
+    } else {
+        close(lp[0]);
+    }
+    int lstatus = 0;
+    if (lpid > 0) waitpid(lpid, &lstatus, 0);
+    if (!first_svg[0]) return false;
+
     pid_t pid = fork();
     if (pid == 0) {
         int out_fd = open(svg_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
@@ -2461,7 +2529,7 @@ static bool extract_hlc_svg(const char *hlc_path, const char *svg_path) {
         dup2(out_fd, STDOUT_FILENO);
         if (devnull >= 0) { dup2(devnull, STDERR_FILENO); close(devnull); }
         close(out_fd);
-        char *argv[] = { "unzip", "-p", (char *)hlc_path, "*.svg", NULL };
+        char *argv[] = { "unzip", "-p", (char *)hlc_path, first_svg, NULL };
         execvp("unzip", argv);
         _exit(127);
     }
@@ -2677,12 +2745,30 @@ static RGB *sample_png(const char *path, int *out_n) {
     return samples;
 }
 
+struct ThemeJpegErr {
+    struct jpeg_error_mgr pub;
+    jmp_buf env;
+};
+
+static void theme_jpeg_err_exit(j_common_ptr cinfo) {
+    longjmp(((struct ThemeJpegErr *)cinfo->err)->env, 1);
+}
+
 static RGB *sample_jpeg(const char *path, int *out_n) {
     FILE *fp = fopen(path, "rb");
     if (!fp) return NULL;
     struct jpeg_decompress_struct cinfo;
-    struct jpeg_error_mgr jerr;
-    cinfo.err = jpeg_std_error(&jerr);
+    struct ThemeJpegErr jerr;
+    RGB *samples = NULL;
+    cinfo.err = jpeg_std_error(&jerr.pub);
+    jerr.pub.error_exit = theme_jpeg_err_exit;
+    if (setjmp(jerr.env)) {
+        free(samples);
+        jpeg_destroy_decompress(&cinfo);
+        fclose(fp);
+        *out_n = 0;
+        return NULL;
+    }
     jpeg_create_decompress(&cinfo);
     jpeg_stdio_src(&cinfo, fp);
     if (jpeg_read_header(&cinfo, TRUE) != JPEG_HEADER_OK) {
@@ -2696,7 +2782,13 @@ static RGB *sample_jpeg(const char *path, int *out_n) {
     jpeg_start_decompress(&cinfo);
 
     int cap = 4096, cnt = 0;
-    RGB *samples = (RGB *)malloc(sizeof(RGB) * (size_t)cap);
+    samples = (RGB *)malloc(sizeof(RGB) * (size_t)cap);
+    if (!samples) {
+        jpeg_finish_decompress(&cinfo);
+        jpeg_destroy_decompress(&cinfo);
+        fclose(fp);
+        return NULL;
+    }
     int w = (int)cinfo.output_width, h = (int)cinfo.output_height;
     int step_y = h > 64 ? h / 64 : 1;
     int step_x = w > 64 ? w / 64 : 1;
@@ -3072,8 +3164,8 @@ static void cmd_snapshot(bool restore) {
         "nvim/lua/dotz_theme.lua",
         "yazi/theme.toml",
         "lazygit/dotz-theme.yml",
-        "tmux/dotz.conf",
-        "rofi/dotz.rasi",
+        "tmux/dotz-theme.conf",
+        "rofi/dotz-theme.rasi",
         NULL
     };
     int count = 0;
@@ -3081,6 +3173,22 @@ static void cmd_snapshot(bool restore) {
         char a[MAX_PATH], b[MAX_PATH];
         snprintf(a, sizeof(a), "%s/%s", g_cfg, rels[i]);
         snprintf(b, sizeof(b), "%s/%s", sdir, rels[i]);
+        if (!restore) { if (file_exists(a)) { copy_file_simple(a, b); count++; } }
+        else          { if (file_exists(b)) { copy_file_simple(b, a); count++; } }
+    }
+    const char *home_rels[] = { ".Xresources", ".gtkrc-2.0", ".icons/default/index.theme", NULL };
+    for (int i = 0; home_rels[i]; i++) {
+        char a[MAX_PATH], b[MAX_PATH];
+        snprintf(a, sizeof(a), "%s/%s", g_home, home_rels[i]);
+        snprintf(b, sizeof(b), "%s/home/%s", sdir, home_rels[i]);
+        if (!restore) { if (file_exists(a)) { copy_file_simple(a, b); count++; } }
+        else          { if (file_exists(b)) { copy_file_simple(b, a); count++; } }
+    }
+    const char *data_rels[] = { "color-schemes/Dotz.colors", "icons/default/index.theme", "themes/dotz-gtk/index.theme", NULL };
+    for (int i = 0; data_rels[i]; i++) {
+        char a[MAX_PATH], b[MAX_PATH];
+        snprintf(a, sizeof(a), "%s/%s", g_data, data_rels[i]);
+        snprintf(b, sizeof(b), "%s/data/%s", sdir, data_rels[i]);
         if (!restore) { if (file_exists(a)) { copy_file_simple(a, b); count++; } }
         else          { if (file_exists(b)) { copy_file_simple(b, a); count++; } }
     }
@@ -3176,7 +3284,9 @@ static void cmd_doctor(const Settings *s) {
     snprintf(p_nvim, sizeof(p_nvim), "%s/nvim/lua/dotz_theme.lua", g_cfg);
     snprintf(p_yazi, sizeof(p_yazi), "%s/yazi/theme.toml", g_cfg);
     snprintf(p_lg, sizeof(p_lg), "%s/lazygit/dotz-theme.yml", g_cfg);
-    snprintf(p_snap, sizeof(p_snap), "%s/.local/state/dotz/theme-snapshot/dotz/theme-engine.json", g_home);
+    const char *xdg_st = getenv("XDG_STATE_HOME");
+    if (xdg_st && xdg_st[0]) snprintf(p_snap, sizeof(p_snap), "%.450s/dotz/theme-snapshot/dotz/theme-engine.json", xdg_st);
+    else snprintf(p_snap, sizeof(p_snap), "%.450s/.local/state/dotz/theme-snapshot/dotz/theme-engine.json", g_home);
     char p_coll_d[MAX_PATH], p_coll_l[MAX_PATH];
     snprintf(p_coll_d, sizeof(p_coll_d), "%s/Kvantum/Colloid/ColloidDark.svg", g_cfg);
     snprintf(p_coll_l, sizeof(p_coll_l), "%s/Kvantum/Colloid/Colloid.svg", g_cfg);
