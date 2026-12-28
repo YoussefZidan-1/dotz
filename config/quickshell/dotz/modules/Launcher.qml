@@ -40,10 +40,18 @@ Item {
         onTriggered: win.suppressRowStagger = false
     }
 
+    Timer {
+        id: quietRebuildTimer
+        interval: 30
+        onTriggered: {
+            win.suppressRowStagger = true
+            win.rebuild()
+            staggerResetTimer.restart()
+        }
+    }
+
     function quietRebuild() {
-        win.suppressRowStagger = true
-        win.rebuild()
-        staggerResetTimer.restart()
+        quietRebuildTimer.restart()
     }
 
     readonly property bool showResults: win.query.trim().length > 0 || win.browseAll
