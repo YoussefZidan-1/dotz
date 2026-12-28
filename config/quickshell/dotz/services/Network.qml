@@ -42,10 +42,41 @@ Singleton {
 
     readonly property bool online: root.ethernetConnected || root.connectedSsid.length > 0
 
-    Timer {
-        interval: root.activePanel ? 4000 : 25000
-        repeat: true
+    // Event-driven NetworkManager monitor: 0% CPU and 0 wakeups when idle!
+    Process {
+        id: nmMonitor
+        command: ["nmcli", "monitor"]
         running: true
+        stdout: SplitParser {
+            splitMarker: "\n"
+            onRead: () => {
+                nmDebounce.restart()
+            }
+        }
+        onExited: (code) => {
+            if (code !== 127 && !nmRetry.running) nmRetry.restart()
+        }
+    }
+
+    Timer { id: nmDebounce; interval: 220; onTriggered: root.refreshStatus() }
+    Timer { id: nmRetry; interval: 15000; onTriggered: { if (!nmMonitor.running) nmMonitor.running = true } }
+
+    onActivePanelChanged: {
+        if (!activePanel) {
+            root.networks = []
+            root.btDevices = []
+        } else {
+            root.refreshStatus()
+        }
+    }
+
+    Component.onCompleted: root.refreshStatus()
+
+    // Fallback poll only while ControlCenter is open or if nmcli monitor isn't running
+    Timer {
+        interval: root.activePanel ? 4000 : 60000
+        repeat: true
+        running: root.activePanel || !nmMonitor.running
         triggeredOnStart: true
         onTriggered: root.refreshStatus()
     }
