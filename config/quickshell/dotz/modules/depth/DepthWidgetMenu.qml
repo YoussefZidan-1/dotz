@@ -257,35 +257,45 @@ Slant {
                                 onClicked: Depth.selectedWidgetId = aRow.modelData.id
                             }
 
-                            Row {
+                            Item {
                                 anchors.fill: parent
-                                spacing: 8
                                 z: 2
 
-                                Rectangle {
-                                    width: 10; height: 10; radius: 5
+                                Row {
+                                    id: leftInfo
+                                    anchors.left: parent.left
                                     anchors.verticalCenter: parent.verticalCenter
-                                    color: aRow.modelData.color || Theme.white
-                                    border.color: Theme.ink; border.width: 1
-                                }
-                                Rectangle {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: catLbl.implicitWidth + 10
-                                    height: 18; radius: 3
-                                    color: Qt.alpha(menu.categoryColor(aRow.cat), 0.22)
-                                    border.color: menu.categoryColor(aRow.cat)
-                                    border.width: 1
-                                    Text {
-                                        id: catLbl
-                                        anchors.centerIn: parent
-                                        text: aRow.cat.toUpperCase()
-                                        color: menu.categoryColor(aRow.cat)
-                                        font.family: Theme.monoFamily
-                                        font.pixelSize: 10
+                                    spacing: 8
+
+                                    Rectangle {
+                                        width: 10; height: 10; radius: 5
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        color: aRow.modelData.color || Theme.white
+                                        border.color: Theme.ink; border.width: 1
+                                    }
+                                    Rectangle {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: catLbl.implicitWidth + 10
+                                        height: 18; radius: 3
+                                        color: Qt.alpha(menu.categoryColor(aRow.cat), 0.22)
+                                        border.color: menu.categoryColor(aRow.cat)
+                                        border.width: 1
+                                        Text {
+                                            id: catLbl
+                                            anchors.centerIn: parent
+                                            text: aRow.cat.toUpperCase()
+                                            color: menu.categoryColor(aRow.cat)
+                                            font.family: Theme.monoFamily
+                                            font.pixelSize: 10
+                                        }
                                     }
                                 }
+
                                 Text {
-                                    width: Math.max(60, parent.width - 216)
+                                    anchors.left: leftInfo.right
+                                    anchors.leftMargin: 8
+                                    anchors.right: rightBtns.left
+                                    anchors.rightMargin: 8
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: aRow.modelData.name
                                     elide: Text.ElideRight
@@ -293,28 +303,37 @@ Slant {
                                     font.family: Theme.uiMonoFamily
                                     font.pixelSize: 11
                                     font.bold: aRow.sel
+                                    textFormat: Text.PlainText
                                 }
-                                ManiaButton {
+
+                                Row {
+                                    id: rightBtns
+                                    anchors.right: parent.right
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: aRow.on ? "ON" : "OFF"
-                                    accent: aRow.on
-                                    quiet: !aRow.on
-                                    fontSize: 10; barHeight: 20; popRoom: 5; minWidth: 42; slant: 5; shadowSize: 1
-                                    onClicked: Depth.toggleWidgetEnabled(aRow.modelData.id)
-                                }
-                                ManiaButton {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: ""
-                                    iconKind: "gear"
-                                    fontSize: 11; barHeight: 20; popRoom: 5; minWidth: 32; slant: 5; shadowSize: 1
-                                    onClicked: Depth.openInspector(aRow.modelData.id)
-                                }
-                                ManiaButton {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: "X"
-                                    danger: true
-                                    fontSize: 10; barHeight: 20; popRoom: 5; minWidth: 28; slant: 5; shadowSize: 1
-                                    onClicked: Depth.removeWidget(aRow.modelData.id)
+                                    spacing: 6
+
+                                    ManiaButton {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: aRow.on ? "ON" : "OFF"
+                                        accent: aRow.on
+                                        quiet: !aRow.on
+                                        fontSize: 10; barHeight: 20; popRoom: 5; minWidth: 42; slant: 5; shadowSize: 1
+                                        onClicked: Depth.toggleWidgetEnabled(aRow.modelData.id)
+                                    }
+                                    ManiaButton {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: ""
+                                        iconKind: "gear"
+                                        fontSize: 11; barHeight: 20; popRoom: 5; minWidth: 32; slant: 5; shadowSize: 1
+                                        onClicked: Depth.openInspector(aRow.modelData.id)
+                                    }
+                                    ManiaButton {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: "X"
+                                        danger: true
+                                        fontSize: 10; barHeight: 20; popRoom: 5; minWidth: 28; slant: 5; shadowSize: 1
+                                        onClicked: Depth.removeWidget(aRow.modelData.id)
+                                    }
                                 }
                             }
                         }
