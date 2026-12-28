@@ -196,12 +196,25 @@ Singleton {
     readonly property color spaceBottom: get("colors.spaceBottom", "#120B4D")
     readonly property color cavaIdle: get("colors.cavaIdle", "#181C34")
 
+    // ---- raw font requests (gated FontLoaders avoid loading unused Mania fonts on other skins!) ----
+    readonly property string _reqTitle: String(get("fonts.title", "Sonic Mania EggTV"))
+    readonly property string _reqZone: String(get("fonts.zone", "Mania Zone Card"))
+    readonly property string _reqLogo: String(get("fonts.logo", "Sonic Mania"))
+    readonly property string _reqDisplay: String(get("fonts.display", "Sonic Mania"))
+    readonly property string _reqBody: String(get("fonts.body", "Mania UISmallFont"))
+    readonly property string _reqMono: String(get("fonts.mono", "Mania UISmallFont"))
+
+    function _usesFont(family) {
+        return _reqTitle === family || _reqZone === family || _reqLogo === family
+            || _reqDisplay === family || _reqBody === family || _reqMono === family
+    }
+
     // ---- bundled FontLoaders ----
-    FontLoader { id: maniaMainLoader; source: Qt.resolvedUrl("fonts/sonic-mania.otf") }
-    FontLoader { id: maniaEggTvLoader; source: Qt.resolvedUrl("fonts/sonic-mania-eggtvv.otf") }
-    FontLoader { id: maniaZoneLoader; source: Qt.resolvedUrl("fonts/mania-zone-cardd.otf") }
-    FontLoader { id: maniaLeadLoader; source: Qt.resolvedUrl("fonts/mania.ttf") }
-    FontLoader { id: maniaSmallLoader; source: Qt.resolvedUrl("fonts/Mani.ttf") }
+    FontLoader { id: maniaMainLoader; source: root._usesFont("Sonic Mania") ? Qt.resolvedUrl("fonts/sonic-mania.otf") : "" }
+    FontLoader { id: maniaEggTvLoader; source: root._usesFont("Sonic Mania EggTV") ? Qt.resolvedUrl("fonts/sonic-mania-eggtvv.otf") : "" }
+    FontLoader { id: maniaZoneLoader; source: root._usesFont("Mania Zone Card") ? Qt.resolvedUrl("fonts/mania-zone-cardd.otf") : "" }
+    FontLoader { id: maniaLeadLoader; source: root._usesFont("Sonic Mania Leaderboard Font") ? Qt.resolvedUrl("fonts/mania.ttf") : "" }
+    FontLoader { id: maniaSmallLoader; source: root._usesFont("Mania UISmallFont") ? Qt.resolvedUrl("fonts/Mani.ttf") : "" }
 
     function resolveFont(req) {
         if (req === "Sonic Mania EggTV" && maniaEggTvLoader.status === FontLoader.Ready) return maniaEggTvLoader.name
@@ -213,12 +226,12 @@ Singleton {
     }
 
     // ---- fonts ----
-    readonly property string titleFamily: resolveFont(get("fonts.title", "Sonic Mania EggTV"))
-    readonly property string zoneFamily: resolveFont(get("fonts.zone", "Mania Zone Card"))
-    readonly property string logoFamily: resolveFont(get("fonts.logo", "Sonic Mania"))
-    readonly property string displayFamily: resolveFont(get("fonts.display", "Sonic Mania"))
-    readonly property string bodyFamily: resolveFont(get("fonts.body", "Mania UISmallFont"))
-    readonly property string monoFamily: resolveFont(get("fonts.mono", "Mania UISmallFont"))
+    readonly property string titleFamily: resolveFont(_reqTitle)
+    readonly property string zoneFamily: resolveFont(_reqZone)
+    readonly property string logoFamily: resolveFont(_reqLogo)
+    readonly property string displayFamily: resolveFont(_reqDisplay)
+    readonly property string bodyFamily: resolveFont(_reqBody)
+    readonly property string monoFamily: resolveFont(_reqMono)
     readonly property string uiMonoFamily: get("fonts.uiMono", "JetBrainsMono Nerd Font")
     readonly property int weightBold: get("fonts.weightBold", 400)
     readonly property int weightHeavy: get("fonts.weightHeavy", 400)
