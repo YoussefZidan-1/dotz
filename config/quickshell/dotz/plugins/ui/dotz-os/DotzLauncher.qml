@@ -19,6 +19,41 @@ PanelWindow {
     property string mode: "apps"
     property int selected: 0
     property var results: []
+    property bool pwOpen: false
+    property int pwTargetId: -1
+    property string pwError: ""
+
+    function openPwPrompt(id) {
+        win.pwTargetId = id
+        win.pwError = ""
+        pwInput.text = ""
+        win.pwOpen = true
+        pwInput.forceActiveFocus()
+    }
+
+    function closePwPrompt() {
+        win.pwOpen = false
+        win.pwTargetId = -1
+        win.pwError = ""
+        pwInput.text = ""
+        searchInput.forceActiveFocus()
+    }
+
+    function submitPwPrompt() {
+        const id = win.pwTargetId
+        const pw = pwInput.text
+        if (id < 0) return
+        SpotlightEngine.submitVaultPasswordAsync("unlock", id, pw, function(r) {
+            if (r && r.ok) {
+                win.closePwPrompt()
+                win.rebuild()
+            } else {
+                win.pwError = (r && r.error) ? r.error : "Wrong password"
+                pwInput.selectAll()
+                pwInput.forceActiveFocus()
+            }
+        })
+    }
 
     function prefixedQuery(txt) {
         const raw = String(txt || "")
@@ -39,9 +74,9 @@ PanelWindow {
         if (win.results.length === 0) return
         const row = win.results[Math.max(0, Math.min(win.selected, win.results.length - 1))]
         if (!row) return
-        const stayOpen = SpotlightEngine.activate(row, function() {})
-        if (!stayOpen && win.mode !== "clipboard" && win.mode !== "fav") ShellState.closePanel()
-        else win.rebuild()
+        const stayOpen = SpotlightEngine.activate(row, function(id) { win.openPwPrompt(id) })
+        if (!stayOpen && win.mode !== "clipboard" && win.mode !== "fav" && !win.pwOpen) ShellState.closePanel()
+        else if (!win.pwOpen) win.rebuild()
     }
 
     Component.onCompleted: {
@@ -100,7 +135,10 @@ PanelWindow {
                     verticalAlignment: Text.AlignVCenter; clip: true
                     color: Theme.uiText; font.family: Theme.bodyFamily; font.pixelSize: 16
                     onTextChanged: win.rebuild()
-                    Keys.onEscapePressed: ShellState.closePanel()
+                    Keys.onEscapePressed: {
+                        if (win.pwOpen) win.closePwPrompt()
+                        else ShellState.closePanel()
+                    }
                     Keys.onReturnPressed: win.activateCurrent()
                     Keys.onDownPressed: { if (win.results.length > 0) win.selected = (win.selected + 1) % win.results.length }
                     Keys.onUpPressed: { if (win.results.length > 0) win.selected = (win.selected - 1 + win.results.length) % win.results.length }
@@ -143,10 +181,78 @@ PanelWindow {
                 }
             }
 
+            // Inline frosted glass Vault password bar
+            Rectangle {
+                visible: win.pwOpen
+                width: parent.width
+                height: 40
+                radius: 10
+                color: Qt.alpha(Theme.surfaceDark, 0.92)
+                border.color: win.pwError.length > 0 ? Theme.red : Theme.blue
+                border.width: 1
+
+                Row {
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 8
+                    spacing: 8
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Vault"
+                        color: Theme.gold
+                        font.family: Theme.bodyFamily
+                        font.pixelSize: 12
+                        font.weight: Font.Medium
+                    }
+
+                    TextInput {
+                        id: pwInput
+                        width: Math.max(80, parent.width - 170)
+                        height: parent.height
+                        verticalAlignment: Text.AlignVCenter
+                        echoMode: TextInput.Password
+                        passwordCharacter: "●"
+                        color: Theme.uiText
+                        font.family: Theme.bodyFamily
+                        font.pixelSize: 13
+                        clip: true
+                        onAccepted: win.submitPwPrompt()
+                        Keys.onEscapePressed: (e) => { win.closePwPrompt(); e.accepted = true }
+
+                        Text {
+                            anchors.left: parent.left
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: pwInput.text.length === 0
+                            text: win.pwError.length > 0 ? win.pwError : "Enter vault password..."
+                            color: win.pwError.length > 0 ? Theme.red : Theme.textPlaceholder
+                            font.family: Theme.bodyFamily
+                            font.pixelSize: 12
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 56; height: 26; radius: 7
+                        color: Theme.blue
+                        Text { anchors.centerIn: parent; text: "Unlock"; color: Theme.white; font.family: Theme.bodyFamily; font.pixelSize: 11; font.weight: Font.Medium }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.submitPwPrompt() }
+                    }
+
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 52; height: 26; radius: 7
+                        color: Qt.alpha(Theme.tagFill, 0.85)
+                        Text { anchors.centerIn: parent; text: "Cancel"; color: Theme.uiTextSub; font.family: Theme.bodyFamily; font.pixelSize: 11 }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.closePwPrompt() }
+                    }
+                }
+            }
+
             // Results list
             ListView {
                 width: parent.width
-                height: Math.max(48, parent.height - 86)
+                height: Math.max(48, parent.height - (win.pwOpen ? 136 : 86))
                 clip: true
                 model: win.results
                 currentIndex: win.selected
