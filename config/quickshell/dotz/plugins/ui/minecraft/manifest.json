@@ -38,6 +38,17 @@
     "useCutoutText": false,
     "showRings": false
   },
+  "fonts": {
+    "title": "JetBrainsMono Nerd Font",
+    "zone": "JetBrainsMono Nerd Font",
+    "logo": "JetBrainsMono Nerd Font",
+    "display": "JetBrainsMono Nerd Font",
+    "body": "JetBrainsMono Nerd Font",
+    "mono": "JetBrainsMono Nerd Font",
+    "uiMono": "JetBrainsMono Nerd Font",
+    "weightBold": 600,
+    "weightHeavy": 700
+  },
   "preview": {
     "bg": "#C6C6C6",
     "surface": "#8B8B8B",
