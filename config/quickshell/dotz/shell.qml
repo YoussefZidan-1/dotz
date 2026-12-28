@@ -142,10 +142,19 @@ ShellRoot {
     Timer { id: wpPickerUnload; interval: 260; onTriggered: { if (!ShellState.wallpaperPickerOpen) root.holdWallpaperPicker = false } }
     Timer { id: thPickerUnload; interval: 260; onTriggered: { if (!ShellState.themePickerOpen) root.holdThemePicker = false } }
 
-    // Deferred V4 JS garbage collection strictly AFTER heavy overlays close
+    // Two-pass deferred V4 JS garbage collection strictly AFTER heavy overlays close
+    // (pass 1 clears cyclic refs with finalizers; pass 2 120ms later reclaims them).
     Timer {
         id: idleGcTimer
         interval: Config.idleGcDelayMs
+        onTriggered: {
+            gc()
+            idleGcPass2.restart()
+        }
+    }
+    Timer {
+        id: idleGcPass2
+        interval: 120
         onTriggered: gc()
     }
     Connections {
