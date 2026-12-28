@@ -12,7 +12,7 @@ Singleton {
 
     property bool active: false
     property bool depthActive: false
-    readonly property bool shouldRun: (active || depthActive) && !ShellState.locked
+    readonly property bool shouldRun: (active || depthActive) && !ShellState.locked && !(Compositor.focusedFullscreen && !ShellState.panel && !Depth.editMode)
 
     property int barCount: 28
     readonly property int rawBinCount: 48
@@ -169,6 +169,7 @@ Singleton {
                 const raw = root._rawBuf
                 let maxVal = 0
                 let pos = 0
+                let dirty = false
 
                 for (let i = 0; i < rn; i++) {
                     let nv = 0
@@ -185,7 +186,10 @@ Singleton {
                         }
                         if (hasDigit) nv = acc >= 100 ? 1.0 : (acc * 0.01)
                     }
-                    raw[i] = nv
+                    if (nv !== raw[i]) {
+                        raw[i] = nv
+                        dirty = true
+                    }
                     if (nv > maxVal) maxVal = nv
                 }
 
@@ -199,6 +203,8 @@ Singleton {
                     root._silentTicks = 0
                     root.hasSignal = true
                 }
+
+                if (!dirty) return
 
                 if (root.active) {
                     const bn = root.barCount
