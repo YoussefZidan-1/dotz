@@ -748,6 +748,7 @@ static void scan_plugin_kind(const char *builtin_root, const char *user_root, co
             buf_append(&eb, ",\"kit\":"); append_raw_or(&eb, root, "kit", "{}");
             buf_append(&eb, ",\"surfaces\":"); append_raw_or(&eb, root, "surfaces", "{}");
             buf_append(&eb, ",\"fonts\":"); append_raw_or(&eb, root, "fonts", "{}");
+            buf_append(&eb, ",\"fontFiles\":"); append_raw_or(&eb, root, "fontFiles", "{}");
             buf_append(&eb, "}");
 
             PluginEntry pe;
@@ -1058,6 +1059,7 @@ static int cmd_validate_manifests(int argc, char **argv) {
                 validate_subpath_map(root, "kit", pdir, pid, false, &failures);
                 validate_subpath_map(root, "surfaces", pdir, pid, false, &failures);
                 validate_subpath_map(root, "fonts", pdir, pid, true, &failures);
+                validate_subpath_map(root, "fontFiles", pdir, pid, true, &failures);
                 free(raw);
             }
             closedir(dp);
