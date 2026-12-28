@@ -133,6 +133,8 @@ Item {
         win.statusText = "ENTER PASSWORD"
         win.statusError = false
         win.failCount = 0
+        win.ambientIdle = false
+        idleTimer.restart()
         glyphModel.clear()
         if (pam.active) pam.abort()
     }
@@ -400,6 +402,7 @@ Item {
                 Behavior on scale { NumberAnimation { duration: 480; easing.type: Easing.OutExpo } }
 
                 Keys.onPressed: (ev) => {
+                    win.bumpActivity()
                     if (ev.key === Qt.Key_CapsLock) {
                         Compositor.queryKeyboardState()
                         ev.accepted = true
@@ -577,7 +580,10 @@ Item {
                 // Click anywhere to keep keyboard focus locked on keySink
                 MouseArea {
                     anchors.fill: parent
-                    onClicked: keySink.forceActiveFocus()
+                    onClicked: {
+                        win.bumpActivity()
+                        keySink.forceActiveFocus()
+                    }
                 }
 
                 // Top status strip (battery only if present — real hardware data!)
