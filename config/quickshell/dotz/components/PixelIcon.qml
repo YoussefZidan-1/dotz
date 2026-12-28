@@ -57,13 +57,14 @@ Item {
 
     Image {
         anchors.fill: parent
-        source: Qt.resolvedUrl("icons/" + root._spriteName + ".svg")
+        source: Qt.resolvedUrl("icons/" + root._spriteName + ".png")
         fillMode: Image.PreserveAspectFit
         smooth: false
         mipmap: false
         cache: true
-        sourceSize.width: Math.max(20, Math.round(root.size))
-        sourceSize.height: Math.max(20, Math.round(root.size))
+        // Single shared 40x40 (2x exact 20x20) texture across all icon sizes
+        sourceSize.width: 40
+        sourceSize.height: 40
     }
 
     // Smooth GPU eclipse disc for "sun" (0 repaints during brightness drags)
