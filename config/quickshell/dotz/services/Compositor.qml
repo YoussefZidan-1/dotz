@@ -29,6 +29,9 @@ Singleton {
             if (!ev || !ev.name) return
             const n = String(ev.name)
             root.rawEvent(n)
+            if (n === "fullscreen" || n === "workspacev2" || n === "activewindowv2" || n === "closewindow") {
+                fsCheckTimer.restart()
+            }
             if (n === "activelayout" && ev.data) {
                 const parts = String(ev.data).split(",")
                 const rawLay = (parts.length >= 2 ? parts[1] : parts[0]).trim()
@@ -46,6 +49,34 @@ Singleton {
     property string kbLayout: ""
     property bool pollKeyboard: false
     property int nightLightTemp: 4200
+    property bool focusedFullscreen: false
+
+    Timer {
+        id: fsCheckTimer
+        interval: 60
+        onTriggered: if (!fsProc.running) fsProc.running = true
+    }
+
+    Process {
+        id: fsProc
+        command: ["hyprctl", "-j", "activewindow"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const raw = (this.text || "").trim()
+                if (!raw || raw === "{}") {
+                    root.focusedFullscreen = false
+                    return
+                }
+                try {
+                    const win = JSON.parse(raw)
+                    // Hyprland fullscreen: 0=none, 1=maximized, 2=true fullscreen (3=both)
+                    root.focusedFullscreen = (Number(win && win.fullscreen) || 0) >= 2
+                } catch (e) {
+                    root.focusedFullscreen = false
+                }
+            }
+        }
+    }
 
     function switchLayout() {
         Quickshell.execDetached(["sh", "-c", "hyprctl switchxkblayout current next >/dev/null 2>&1 || true"])
