@@ -220,8 +220,8 @@ Slant {
                 scale: bellMouse.containsMouse ? 1.16 : 1.0
                 kind: "bell"
                 size: 21
-                color: (ShellState.panel === "notifications" || Notifs.unreadCount > 0) ? Theme.gold : Theme.white
-                accentColor: Theme.goldDeep
+                color: Notifs.dnd ? Theme.red : ((ShellState.panel === "notifications" || Notifs.unreadCount > 0) ? Theme.gold : Theme.white)
+                accentColor: Notifs.dnd ? Theme.crimson : Theme.goldDeep
 
                 Behavior on anchors.verticalCenterOffset { SpringAnimation { spring: 6.0; damping: 0.34 } }
                 Behavior on scale { SpringAnimation { spring: 6.0; damping: 0.32 } }
@@ -264,8 +264,13 @@ Slant {
                 id: bellMouse
                 anchors.fill: parent
                 hoverEnabled: true
+                acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                 cursorShape: Qt.PointingHandCursor
-                onClicked: ShellState.togglePanel("notifications")
+                onClicked: (m) => {
+                    if (m.button === Qt.MiddleButton) Notifs.toggleDnd()
+                    else if (m.button === Qt.RightButton) Notifs.markAllRead()
+                    else ShellState.togglePanel("notifications")
+                }
             }
         }
     }
