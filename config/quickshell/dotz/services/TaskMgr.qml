@@ -356,7 +356,6 @@ Singleton {
         root.prevProcTicks = nextTicks
         root.processes = procs
 
-        const nowMs = Date.now()
         const rebuildAux = (root._lastAuxSortMs === 0) || (nowMs - root._lastAuxSortMs >= 5000)
         if (rebuildAux) {
             root._lastAuxSortMs = nowMs
