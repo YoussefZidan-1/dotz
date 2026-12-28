@@ -44,6 +44,13 @@
     "weightBold": 400,
     "weightHeavy": 400
   },
+  "fontFiles": {
+    "Sonic Mania": "fonts/sonic-mania.otf",
+    "Sonic Mania EggTV": "fonts/sonic-mania-eggtvv.otf",
+    "Mania Zone Card": "fonts/mania-zone-cardd.otf",
+    "Sonic Mania Leaderboard Font": "fonts/mania.ttf",
+    "Mania UISmallFont": "fonts/Mani.ttf"
+  },
   "preview": {
     "bg": "#161D3A",
     "surface": "#111730",
