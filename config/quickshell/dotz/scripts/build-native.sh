@@ -24,6 +24,7 @@ build dotz-vault    "$SCRIPT_DIR/dotz-vault/dotz-vault"     "$SCRIPT_DIR/dotz-va
 build dotz-palette  "$SCRIPT_DIR/extract-palette/dotz-palette" "$SCRIPT_DIR/extract-palette/dotz-palette.c" -lpng -ljpeg -lwebp -lm
 build dotz-mask     "$SCRIPT_DIR/depth-mask/dotz-mask"      "$SCRIPT_DIR/depth-mask/dotz-mask.c" -lpng -ljpeg -lwebp -lm
 build dotz-clip     "$SCRIPT_DIR/dotz-clip/dotz-clip"       "$SCRIPT_DIR/dotz-clip/dotz-clip.c" -lpng -ljpeg -lwebp -lsodium -lm
+build dotz-discover "$SCRIPT_DIR/dotz-discover/dotz-discover" "$SCRIPT_DIR/dotz-discover/dotz-discover.c" -lm
 
 if pkg-config --exists libcurl 2>/dev/null; then
   build dotz-link "$SCRIPT_DIR/dotz-link/dotz-link" "$SCRIPT_DIR/dotz-link/dotz-link.c" -lcurl -lpng -ljpeg -lwebp -lsodium -lm
