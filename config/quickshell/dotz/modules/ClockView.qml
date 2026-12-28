@@ -17,7 +17,10 @@ Item {
     property var nowDate: new Date()
 
     // Custom alarm picker state (defaults to +5 min from now for quick testing)
-    property int pickHour: (new Date().getHours())
+    property int pickHour: {
+        const d = new Date()
+        return (d.getHours() + (d.getMinutes() + 5 >= 60 ? 1 : 0)) % 24
+    }
     property int pickMin: ((new Date().getMinutes() + 5) % 60)
 
     // Shared stopwatch state lives in Pomodoro singleton so tab/close never resets it.
