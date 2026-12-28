@@ -1,0 +1,12 @@
+module qs.core.kit
+DotzPanel 1.0 DotzPanel.qml
+DotzCard 1.0 DotzCard.qml
+DotzButton 1.0 DotzButton.qml
+DotzSlider 1.0 DotzSlider.qml
+DotzToggle 1.0 DotzToggle.qml
+DotzHeader 1.0 DotzHeader.qml
+DotzBadge 1.0 DotzBadge.qml
+DotzScrollBar 1.0 DotzScrollBar.qml
+DotzMeter 1.0 DotzMeter.qml
+DotzTooltip 1.0 DotzTooltip.qml
+DotzIcon 1.0 DotzIcon.qml
