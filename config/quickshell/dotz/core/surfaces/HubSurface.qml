@@ -48,25 +48,30 @@ DotzPanel {
             width: parent.width
             height: Math.max(120, parent.height - 40)
 
-            CalendarView {
-                visible: root.tab === "calendar"
+            Loader {
                 anchors.fill: parent
+                active: root.tab === "calendar"
+                sourceComponent: Component { CalendarView {} }
             }
-            NotesView {
-                visible: root.tab === "notes"
+            Loader {
                 anchors.fill: parent
+                active: root.tab === "notes"
+                sourceComponent: Component { NotesView {} }
             }
-            PomodoroView {
-                visible: root.tab === "pomodoro"
+            Loader {
                 anchors.fill: parent
+                active: root.tab === "pomodoro"
+                sourceComponent: Component { PomodoroView {} }
             }
-            ClockView {
-                visible: root.tab === "clock"
+            Loader {
                 anchors.fill: parent
+                active: root.tab === "clock"
+                sourceComponent: Component { ClockView {} }
             }
-            MediaView {
-                visible: root.tab === "media"
+            Loader {
                 anchors.fill: parent
+                active: root.tab === "media"
+                sourceComponent: Component { MediaView {} }
             }
         }
     }
