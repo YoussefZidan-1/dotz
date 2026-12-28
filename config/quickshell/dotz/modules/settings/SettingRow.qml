@@ -2,8 +2,8 @@ import QtQuick
 import qs.theme
 
 // Responsive title + description + control row for Settings pages.
-// Automatically stacks controls below the label when narrow (< 560px) or when
-// wrapControls is true. Supports search jump highlight glow & per-row reset.
+// Automatically stacks controls cleanly below the label whenever narrow OR when
+// controls would crowd the text. Never lets controls collide with titles.
 Rectangle {
     id: sr
 
@@ -17,12 +17,27 @@ Rectangle {
 
     signal resetRequested()
 
-    readonly property bool stacked: sr.wrapControls || sr.width < 560
+    // Measure natural single-row width of controls from implicitWidth (zero binding loops!)
+    readonly property real naturalCtrlW: {
+        let w = sr.modified ? 32 : 0
+        const kids = ctrlSlot.visibleChildren
+        let count = 0
+        for (let i = 0; i < kids.length; i++) {
+            const kw = kids[i].implicitWidth > 0 ? kids[i].implicitWidth : kids[i].width
+            if (count > 0) w += ctrlSlot.spacing
+            w += kw
+            count++
+        }
+        return w
+    }
+    readonly property bool stacked: sr.wrapControls
+        || sr.width < 560
+        || (sr.naturalCtrlW > Math.max(150, sr.width * 0.45))
 
     width: parent ? parent.width : 400
     height: sr.stacked
-        ? (textCol.implicitHeight + ctrlRowWrap.implicitHeight + 14)
-        : Math.max(40, textCol.implicitHeight + 10, ctrlRowWrap.implicitHeight + 8)
+        ? (textCol.implicitHeight + ctrlArea.height + 20)
+        : Math.max(44, textCol.implicitHeight + 12, ctrlArea.height + 10)
     radius: Theme.chromeIsSlanted ? 0 : 6
     color: sr.highlighted ? Qt.alpha(Theme.gold, 0.14) : "transparent"
     border.color: sr.highlighted ? Theme.gold : "transparent"
@@ -35,15 +50,15 @@ Rectangle {
         id: textCol
         anchors.left: parent.left
         anchors.leftMargin: sr.highlighted ? 8 : 0
-        anchors.right: sr.stacked ? parent.right : ctrlRowWrap.left
+        anchors.right: sr.stacked ? parent.right : ctrlArea.left
         anchors.rightMargin: sr.stacked ? (sr.highlighted ? 8 : 0) : 16
-        y: sr.stacked ? 4 : Math.round((parent.height - implicitHeight) / 2)
+        y: sr.stacked ? 6 : Math.round((parent.height - implicitHeight) / 2)
         spacing: 2
 
         Text {
             width: parent.width
             text: sr.title
-            elide: Text.ElideRight
+            wrapMode: Text.Wrap
             color: sr.highlighted ? Theme.gold : Theme.uiText
             font.family: Theme.uiMonoFamily
             font.pixelSize: 13
@@ -62,20 +77,27 @@ Rectangle {
         }
     }
 
-    Row {
-        id: ctrlRowWrap
-        anchors.right: sr.stacked ? undefined : parent.right
-        anchors.rightMargin: sr.highlighted && !sr.stacked ? 8 : 0
+    Item {
+        id: ctrlArea
+        anchors.right: parent.right
+        anchors.rightMargin: sr.highlighted ? 8 : 0
         anchors.left: sr.stacked ? parent.left : undefined
         anchors.leftMargin: sr.stacked && sr.highlighted ? 8 : 0
-        y: sr.stacked ? (textCol.y + textCol.implicitHeight + 8) : Math.round((parent.height - implicitHeight) / 2)
-        spacing: 8
+        width: sr.stacked
+            ? Math.max(0, sr.width - (sr.highlighted ? 16 : 0))
+            : Math.min(Math.max(0, sr.width * 0.56), sr.naturalCtrlW)
+        height: Math.max(sr.modified ? 24 : 0, ctrlSlot.implicitHeight)
+        y: sr.stacked
+            ? (textCol.y + textCol.implicitHeight + 8)
+            : Math.round((parent.height - height) / 2)
 
         Rectangle {
+            id: rstBtn
             visible: sr.modified
             width: 24
             height: 24
             radius: Theme.chromeIsSlanted ? 0 : 4
+            anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
             color: rstM.containsMouse ? Theme.surfaceHover : "transparent"
             border.color: rstM.containsMouse ? Theme.gold : Theme.gridLine
@@ -96,9 +118,13 @@ Rectangle {
             }
         }
 
-        Row {
+        Flow {
             id: ctrlSlot
+            anchors.left: sr.modified ? rstBtn.right : parent.left
+            anchors.leftMargin: sr.modified ? 8 : 0
+            anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
+            layoutDirection: sr.stacked ? Qt.LeftToRight : Qt.RightToLeft
             spacing: 8
         }
     }
