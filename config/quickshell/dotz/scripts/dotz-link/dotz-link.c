@@ -1376,74 +1376,199 @@ static void parse_html_info(const char *html, size_t len, const char *base_url, 
     if (hi->icon_count > 1) qsort(hi->icons, (size_t)hi->icon_count, sizeof(RankedCand), cmp_ranked_desc);
 }
 
-/* Simple manifest icon extractor (finds "src":"..." + "sizes":"..." objects) */
+/* ---- Minimal escape/depth-aware JSON reader (with \uXXXX UTF-8 unescape) ---- */
+static const char *json_skip_ws(const char *p) {
+    while (p && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')) p++;
+    return p;
+}
+
+static bool json_hex4(const char *p, unsigned long *out) {
+    unsigned long v = 0;
+    for (int i = 0; i < 4; i++) {
+        unsigned char c = (unsigned char)p[i];
+        v <<= 4;
+        if (c >= '0' && c <= '9') v |= (unsigned long)(c - '0');
+        else if (c >= 'a' && c <= 'f') v |= (unsigned long)(c - 'a' + 10);
+        else if (c >= 'A' && c <= 'F') v |= (unsigned long)(c - 'A' + 10);
+        else return false;
+    }
+    *out = v;
+    return true;
+}
+
+static bool json_parse_str(const char *p, char *out, size_t osz, const char **end_out) {
+    if (!p || *p != '"') return false;
+    p++;
+    size_t j = 0;
+    while (*p && *p != '"') {
+        if (*p == '\\') {
+            p++;
+            if (!*p) return false;
+            switch (*p) {
+                case '"': case '\\': case '/':
+                    if (out && j + 1 < osz) out[j++] = *p;
+                    p++;
+                    break;
+                case 'b': if (out && j + 1 < osz) out[j++] = '\b'; p++; break;
+                case 'f': if (out && j + 1 < osz) out[j++] = '\f'; p++; break;
+                case 'n': if (out && j + 1 < osz) out[j++] = '\n'; p++; break;
+                case 'r': if (out && j + 1 < osz) out[j++] = '\r'; p++; break;
+                case 't': if (out && j + 1 < osz) out[j++] = '\t'; p++; break;
+                case 'u': {
+                    unsigned long cp = 0;
+                    if (!json_hex4(p + 1, &cp)) return false;
+                    p += 5;
+                    if (cp >= 0xD800UL && cp <= 0xDBFFUL && p[0] == '\\' && p[1] == 'u') {
+                        unsigned long lo = 0;
+                        if (json_hex4(p + 2, &lo) && lo >= 0xDC00UL && lo <= 0xDFFFUL) {
+                            cp = 0x10000UL + (((cp - 0xD800UL) << 10) | (lo - 0xDC00UL));
+                            p += 6;
+                        }
+                    }
+                    if (out && osz > 0) append_utf8(cp, out, osz, &j);
+                    break;
+                }
+                default:
+                    if (out && j + 1 < osz) out[j++] = *p;
+                    p++;
+                    break;
+            }
+        } else {
+            if (out && j + 1 < osz) out[j++] = *p;
+            p++;
+        }
+    }
+    if (*p != '"') return false;
+    if (out && osz > 0) out[j] = '\0';
+    if (end_out) *end_out = p + 1;
+    return true;
+}
+
+static const char *json_skip_value(const char *p, int depth) {
+    if (!p || depth > 64) return NULL;
+    p = json_skip_ws(p);
+    if (!*p) return NULL;
+    if (*p == '"') {
+        const char *end = NULL;
+        return json_parse_str(p, NULL, 0, &end) ? end : NULL;
+    }
+    if (*p == '{' || *p == '[') {
+        char close_ch = (*p == '{') ? '}' : ']';
+        p++;
+        for (;;) {
+            p = json_skip_ws(p);
+            if (!*p) return NULL;
+            if (*p == close_ch) return p + 1;
+            if (close_ch == '}') {
+                if (*p != '"') return NULL;
+                const char *ke = NULL;
+                if (!json_parse_str(p, NULL, 0, &ke)) return NULL;
+                p = json_skip_ws(ke);
+                if (*p != ':') return NULL;
+                p++;
+            }
+            p = json_skip_value(p, depth + 1);
+            if (!p) return NULL;
+            p = json_skip_ws(p);
+            if (*p == ',') { p++; continue; }
+            if (*p == close_ch) return p + 1;
+            return NULL;
+        }
+    }
+    while (*p && *p != ',' && *p != '}' && *p != ']' &&
+           *p != ' ' && *p != '\t' && *p != '\r' && *p != '\n') p++;
+    return p;
+}
+
+static const char *json_find_obj_key(const char *json, const char *key) {
+    const char *p = json_skip_ws(json);
+    if (!p || *p != '{') return NULL;
+    p++;
+    char kbuf[128];
+    for (;;) {
+        p = json_skip_ws(p);
+        if (!*p || *p == '}') return NULL;
+        if (*p != '"') return NULL;
+        const char *ke = NULL;
+        if (!json_parse_str(p, kbuf, sizeof(kbuf), &ke)) return NULL;
+        p = json_skip_ws(ke);
+        if (*p != ':') return NULL;
+        p = json_skip_ws(p + 1);
+        if (strcmp(kbuf, key) == 0) return p;
+        p = json_skip_value(p, 1);
+        if (!p) return NULL;
+        p = json_skip_ws(p);
+        if (*p == ',') { p++; continue; }
+        if (*p == '}') return NULL;
+        return NULL;
+    }
+}
+
+/* Object/array-aware manifest icon extractor (skips monochrome, ranks sizes/SVG) */
 static void parse_manifest_icons(CURL *curl, const char *manifest_url, HtmlInfo *hi) {
     Buffer b;
     char final_u[MAX_URL_LEN];
     if (!fetch_url(curl, manifest_url, MAX_MANIFEST_BYTES, "application/manifest+json,application/json,*/*;q=0.5", 3, false, &b, final_u, sizeof(final_u))) {
         return;
     }
-    const char *p = strstr((const char *)b.data, "\"icons\"");
-    if (p) {
-        while ((p = strstr(p, "\"src\"")) != NULL) {
-            p += 5;
-            while (*p && (*p == ' ' || *p == ':' || *p == '\t')) p++;
-            if (*p != '"') continue;
-            p++;
-            char src[MAX_URL_LEN];
-            size_t k = 0;
-            while (*p && *p != '"' && k + 1 < sizeof(src)) {
-                if (*p == '\\' && p[1]) { p++; }
-                src[k++] = *p++;
+    const char *p = json_find_obj_key((const char *)b.data, "icons");
+    if (p && *p == '[') {
+        p++;
+        for (;;) {
+            p = json_skip_ws(p);
+            if (!*p || *p == ']') break;
+            if (*p == '{') {
+                const char *src_v = json_find_obj_key(p, "src");
+                const char *sizes_v = json_find_obj_key(p, "sizes");
+                const char *type_v = json_find_obj_key(p, "type");
+                const char *purp_v = json_find_obj_key(p, "purpose");
+
+                char src[MAX_URL_LEN] = "", sizes[64] = "", type[64] = "", purp[64] = "";
+                if (src_v) (void)json_parse_str(src_v, src, sizeof(src), NULL);
+                if (sizes_v) (void)json_parse_str(sizes_v, sizes, sizeof(sizes), NULL);
+                if (type_v) (void)json_parse_str(type_v, type, sizeof(type), NULL);
+                if (purp_v) (void)json_parse_str(purp_v, purp, sizeof(purp), NULL);
+
+                bool is_mono = purp[0] && ci_contains(purp, strlen(purp), "monochrome") &&
+                               !ci_contains(purp, strlen(purp), "any");
+                if (!is_mono && src[0]) {
+                    char resolved[MAX_URL_LEN];
+                    resolve_url(final_u, src, resolved, sizeof(resolved));
+                    if (resolved[0]) {
+                        int area = parse_sizes_area(sizes);
+                        bool is_svg = ci_contains(type, strlen(type), "svg") || ends_with_ci(resolved, ".svg");
+                        int score = is_svg ? 920000 : (area >= 64 * 64 ? 880000 + area : 780000 + area);
+                        add_ranked_icon(hi, score, resolved);
+                    }
+                }
             }
-            src[k] = '\0';
-            char resolved[MAX_URL_LEN];
-            resolve_url(final_u, src, resolved, sizeof(resolved));
-            if (resolved[0]) add_ranked_icon(hi, 900000, resolved);
-            if (hi->icon_count >= MAX_CANDIDATES) break;
+            p = json_skip_value(p, 1);
+            if (!p) break;
+            p = json_skip_ws(p);
+            if (*p == ',') { p++; continue; }
+            break;
         }
         if (hi->icon_count > 1) qsort(hi->icons, (size_t)hi->icon_count, sizeof(RankedCand), cmp_ranked_desc);
     }
     free(b.data);
 }
 
-/* Minimal JSON string field reader for our own cache files */
 static bool read_json_str(const char *json, const char *key, char *out, size_t osz) {
-    char pat[64];
-    snprintf(pat, sizeof(pat), "\"%s\"", key);
-    const char *p = strstr(json, pat);
-    if (!p) return false;
-    p += strlen(pat);
-    while (*p && (*p == ' ' || *p == '\t' || *p == ':')) p++;
-    if (*p != '"') return false;
-    p++;
-    size_t k = 0;
-    while (*p && *p != '"' && k + 1 < osz) {
-        if (*p == '\\' && p[1]) { p++; }
-        out[k++] = *p++;
-    }
-    out[k] = '\0';
-    return true;
+    const char *v = json_find_obj_key(json, key);
+    if (!v || *v != '"') return false;
+    return json_parse_str(v, out, osz, NULL);
 }
 
 static bool read_json_bool(const char *json, const char *key) {
-    char pat[64];
-    snprintf(pat, sizeof(pat), "\"%s\"", key);
-    const char *p = strstr(json, pat);
-    if (!p) return false;
-    p += strlen(pat);
-    while (*p && (*p == ' ' || *p == '\t' || *p == ':')) p++;
-    return strncmp(p, "true", 4) == 0;
+    const char *v = json_find_obj_key(json, key);
+    return v && strncmp(v, "true", 4) == 0 &&
+           (v[4] == '\0' || v[4] == ',' || v[4] == '}' || isspace((unsigned char)v[4]));
 }
 
 static long read_json_long(const char *json, const char *key) {
-    char pat[64];
-    snprintf(pat, sizeof(pat), "\"%s\"", key);
-    const char *p = strstr(json, pat);
-    if (!p) return 0;
-    p += strlen(pat);
-    while (*p && (*p == ' ' || *p == '\t' || *p == ':')) p++;
-    return strtol(p, NULL, 10);
+    const char *v = json_find_obj_key(json, key);
+    if (!v) return 0;
+    return strtol(v, NULL, 10);
 }
 
 typedef struct { time_t mtime; size_t size; char path[1280]; } CacheEnt;
