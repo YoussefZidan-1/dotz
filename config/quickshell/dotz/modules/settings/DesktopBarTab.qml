@@ -383,11 +383,7 @@ Item {
                                                     onClicked: {
                                                         const order = ["left", "center", "right"]
                                                         const nextSec = order[(order.indexOf(secRow.modelData) + 1) % 3]
-                                                        const srcArr = secRow.items.slice(); srcArr.splice(wChip.index, 1)
-                                                        const dstArr = ((PluginManager.activeLayout && PluginManager.activeLayout[nextSec]) || []).slice()
-                                                        dstArr.push(wChip.modelData)
-                                                        PluginManager.setLayout(secRow.modelData, srcArr)
-                                                        PluginManager.setLayout(nextSec, dstArr)
+                                                        PluginManager.moveWidget(secRow.modelData, wChip.index, nextSec)
                                                         tabRoot.host.flashSaved()
                                                     }
                                                 }
@@ -418,6 +414,7 @@ Item {
                 titleColor: Theme.uiTextSub
                 collapsible: true
                 expanded: tabRoot.showAdvBar
+                onExpandedChanged: tabRoot.showAdvBar = expanded
                 SettingRow {
                     rowId: "bar_reserve"
                     highlighted: tabRoot.host.highlightRowId === "bar_reserve"
@@ -584,7 +581,7 @@ Item {
                                 MouseArea {
                                     anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                                     onClicked: {
-                                        while (Time.styleIdx !== modelData.idx) Time.cycleStyle()
+                                        Time.setStyle(modelData.idx)
                                         tabRoot.host.flashSaved()
                                     }
                                 }
@@ -613,6 +610,7 @@ Item {
                 titleColor: Theme.uiTextSub
                 collapsible: true
                 expanded: tabRoot.showExtensions
+                onExpandedChanged: tabRoot.showExtensions = expanded
                 rowId: "extensions_drawer"
                 highlighted: tabRoot.host.highlightRowId === "extensions_drawer"
 
@@ -656,6 +654,39 @@ Item {
                             width: wtLbl.implicitWidth + 16; height: 22
                             color: Qt.alpha(Theme.green, 0.18); border.color: Theme.green; border.width: 1
                             Text { id: wtLbl; anchors.centerIn: parent; text: modelData.name; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                        }
+                    }
+                }
+
+                Column {
+                    visible: Array.isArray(PluginManager.scanErrors) && PluginManager.scanErrors.length > 0
+                    width: parent.width
+                    spacing: 4
+                    Text {
+                        text: "MANIFEST ERRORS (" + PluginManager.scanErrors.length + ")"
+                        color: Theme.red
+                        font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
+                    }
+                    Repeater {
+                        model: Array.isArray(PluginManager.scanErrors) ? PluginManager.scanErrors : []
+                        Rectangle {
+                            required property string modelData
+                            width: parent.width
+                            height: Math.max(24, errTxt.implicitHeight + 8)
+                            color: Qt.alpha(Theme.red, 0.12)
+                            border.color: Theme.red
+                            border.width: 1
+                            Text {
+                                id: errTxt
+                                anchors.left: parent.left; anchors.leftMargin: 8
+                                anchors.right: parent.right; anchors.rightMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                wrapMode: Text.Wrap
+                                text: modelData
+                                color: Theme.uiText
+                                font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                                textFormat: Text.PlainText
+                            }
                         }
                     }
                 }
