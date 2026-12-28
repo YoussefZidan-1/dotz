@@ -552,9 +552,9 @@ static const char *strip_hash(const char *hex) {
 static void load_col(const char *colors_json, const char *key, const char *fallback, char *dst) {
     char tmp[32] = {0};
     if (colors_json && json_get_str(colors_json, key, tmp, sizeof(tmp)) && is_valid_hex(tmp)) {
-        snprintf(dst, 16, "%s", tmp);
+        snprintf(dst, 16, "%.15s", tmp);
     } else {
-        snprintf(dst, 16, "%s", fallback);
+        snprintf(dst, 16, "%.15s", fallback);
     }
 }
 
@@ -562,14 +562,14 @@ static void load_col(const char *colors_json, const char *key, const char *fallb
 static void load_col2(const char *colors_json, const char *v2_key, const char *v1_key, const char *fallback, char *dst) {
     char tmp[32] = {0};
     if (colors_json && v2_key && json_get_str(colors_json, v2_key, tmp, sizeof(tmp)) && is_valid_hex(tmp)) {
-        snprintf(dst, 16, "%s", tmp);
+        snprintf(dst, 16, "%.15s", tmp);
         return;
     }
     if (colors_json && v1_key && json_get_str(colors_json, v1_key, tmp, sizeof(tmp)) && is_valid_hex(tmp)) {
-        snprintf(dst, 16, "%s", tmp);
+        snprintf(dst, 16, "%.15s", tmp);
         return;
     }
-    snprintf(dst, 16, "%s", fallback);
+    snprintf(dst, 16, "%.15s", fallback);
 }
 
 static void build_designer_terminal_palette(const char *json, const Settings *s, Palette *p) {
@@ -633,7 +633,7 @@ static void build_designer_terminal_palette(const char *json, const Settings *s,
         load_col(term_json, "foreground", p->term_fg, p->term_fg);
         load_col(term_json, "cursor", p->term_cursor, p->term_cursor);
         for (int i = 0; i < 16; i++) {
-            char k[16];
+            char k[24];
             snprintf(k, sizeof(k), "color%d", i);
             load_col(term_json, k, p->ansi[i], p->ansi[i]);
         }
@@ -1847,9 +1847,9 @@ static void apply_browser_profiles_in(const char *root_dir, const Palette *p) {
         if (!*cur || line[0] == '[') {
             if (prof_rel[0]) {
                 char pdir[MAX_PATH];
-                if (is_rel) snprintf(pdir, sizeof(pdir), "%s/%s", root_dir, prof_rel);
-                else snprintf(pdir, sizeof(pdir), "%s", prof_rel);
-                if (dir_exists(pdir)) {
+                int pdn = is_rel ? snprintf(pdir, sizeof(pdir), "%s/%s", root_dir, prof_rel)
+                                 : snprintf(pdir, sizeof(pdir), "%s", prof_rel);
+                if (pdn > 0 && (size_t)pdn < sizeof(pdir) && dir_exists(pdir)) {
                     snprintf(path, sizeof(path), "%s/chrome/dotz-theme.css", pdir);
                     write_atomic(path, css);
                 }
@@ -3315,10 +3315,12 @@ static bool check_browser_userchrome_in(const char *root_dir) {
         if (!*cur || line[0] == '[') {
             if (prof_rel[0]) {
                 char pdir[MAX_PATH], uchrome[MAX_PATH + 64];
-                if (is_rel) snprintf(pdir, sizeof(pdir), "%s/%s", root_dir, prof_rel);
-                else snprintf(pdir, sizeof(pdir), "%s", prof_rel);
-                snprintf(uchrome, sizeof(uchrome), "%s/chrome/userChrome.css", pdir);
-                if (file_contains(uchrome, "dotz-theme.css")) wired = true;
+                int pdn = is_rel ? snprintf(pdir, sizeof(pdir), "%s/%s", root_dir, prof_rel)
+                                 : snprintf(pdir, sizeof(pdir), "%s", prof_rel);
+                if (pdn > 0 && (size_t)pdn < sizeof(pdir)) {
+                    snprintf(uchrome, sizeof(uchrome), "%s/chrome/userChrome.css", pdir);
+                    if (file_contains(uchrome, "dotz-theme.css")) wired = true;
+                }
                 prof_rel[0] = '\0';
                 is_rel = 1;
             }
