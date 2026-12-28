@@ -7,13 +7,11 @@ import qs.services
 import "settings"
 import "../utils/settingsRegistry.js" as SettingsRegistry
 
-// Floating, movable, resizable Sonic Mania Settings App.
-// Features:
-//   - Dedicated THEMES gallery with 21 color-only palettes, live mini-UI swatches,
-//     Dark/Light filters, search, Random button & instant zero-restart hot reload.
-//   - Global live search (Ctrl+F) jumping straight to any setting across all tabs.
-//   - Clean anchored sidebar, auto-scroll-to-top on tab switch, subtle SAVED pulse,
-//     10px+ font floor, calm 6px card slants & Escape to clear/close.
+// Redesigned, chrome-adaptive, zero-hardcode dotz Settings application.
+// - 4 calm sidebar groups / 9 pages driven by utils/settingsRegistry.js
+// - Responsive rail (< 920px collapses to 64px icons) down to 780x520
+// - Unified Ctrl+F search with keyword matching, Up/Down/Enter nav & jump-to-row pulse
+// - Strict lazy tab Loaders + calm GPU rings + preview cache release on close
 FloatingWindow {
     id: win
 
@@ -21,11 +19,13 @@ FloatingWindow {
     readonly property int availW: Math.max(780, (Quickshell.screens[0] ? Quickshell.screens[0].width : 1280) - 32)
     readonly property int availH: Math.max(460, (Quickshell.screens[0] ? Quickshell.screens[0].height : 720) - Config.barReserveHeight - 24)
     property bool _sizeArmed: false
-    implicitWidth: Math.max(780, Math.min(availW, Math.round(Number(Config.get("settings.windowWidth", 1040)) || 1040)))
-    implicitHeight: Math.max(460, Math.min(availH, Math.round(Number(Config.get("settings.windowHeight", 620)) || 620)))
+    implicitWidth: Math.max(780, Math.min(availW, Math.round(Number(Config.get("settings.windowWidth", 1060)) || 1060)))
+    implicitHeight: Math.max(460, Math.min(availH, Math.round(Number(Config.get("settings.windowHeight", 660)) || 660)))
     minimumSize: Qt.size(780, Math.min(520, availH))
     color: Theme.canvas
     visible: ShellState.settingsOpen
+
+    readonly property bool compactRail: win.width < 920
 
     onWidthChanged: if (win.visible && win._sizeArmed && win.width >= 780) sizeSaveTimer.restart()
     onHeightChanged: if (win.visible && win._sizeArmed && win.height >= 460) sizeSaveTimer.restart()
@@ -53,67 +53,87 @@ FloatingWindow {
             armSizeTimer.restart()
             win.pageToken++
             win.scanWallpapers()
-            if (!ShellState.settingsSectionExplicit) {
-                const savedSec = String(Config.get("settings.lastSection", ""))
-                if (savedSec && win.navItems.some(n => n.id === savedSec))
-                    ShellState.settingsSection = savedSec
-                else if (!win.navItems.some(n => n.id === ShellState.settingsSection))
-                    ShellState.settingsSection = "themes"
+            if (ShellState.settingsSectionExplicit) {
+                const resolved = SettingsRegistry.resolveSection(ShellState.settingsSection)
+                ShellState.settingsSection = resolved
+                if (ShellState.settingsTargetRow.length > 0) {
+                    win.triggerHighlight(ShellState.settingsTargetRow, ShellState.settingsExpandAdvanced)
+                }
+            } else {
+                const savedSec = SettingsRegistry.resolveSection(String(Config.get("settings.lastSection", "home")))
+                ShellState.settingsSection = savedSec
             }
             ShellState.settingsSectionExplicit = false
+            ShellState.settingsTargetRow = ""
+            ShellState.settingsExpandAdvanced = false
             const savedFilt = String(Config.get("settings.themeFilter", "all"))
-            if (savedFilt === "all" || savedFilt === "dark" || savedFilt === "light")
+            if (savedFilt === "all" || savedFilt === "dark" || savedFilt === "light" || savedFilt === "custom")
                 win.themeFilter = savedFilt
-        } else if (ShellState.settingsOpen) {
+        } else {
             win._sizeArmed = false
-            ShellState.settingsOpen = false
+            win.clearSearch()
+            if (typeof ThemeEngine.releasePreviewCaches === "function") ThemeEngine.releasePreviewCaches()
+            if (ShellState.settingsOpen) ShellState.settingsOpen = false
         }
     }
 
     property int pageToken: 0
     property var wallpaperList: []
-    property string themeFilter: "all"       // "all" | "dark" | "light"
+    property string themeFilter: "all"       // "all" | "dark" | "light" | "custom"
     onThemeFilterChanged: if (win.visible) Config.setValue("settings.themeFilter", win.themeFilter)
     property string searchQuery: ""
+    property int searchIdx: 0
     property bool savedFlash: false
+    property string highlightRowId: ""
+    property bool expandAdvanced: false
 
     readonly property string activeThemeId: Config.activeTheme === "" ? "mania" : Config.activeTheme
     readonly property string shellWallDir: Qt.resolvedUrl("../wallpapers/").toString().replace(/^file:\/\//, "")
     readonly property string userWallDir: (Quickshell.env("HOME") || "") + "/Wallpapers"
 
+    readonly property var navGroups: SettingsRegistry.navGroups()
     readonly property var navItems: SettingsRegistry.navItems()
-
-    // Dynamic theme catalog auto-discovered from theme/themes/ and ~/.config/dotz/themes/
     readonly property var themeCatalog: Theme.catalog
-
-    // Quick search index covering every setting across all 7 tabs
-    readonly property var searchIndex: SettingsRegistry.searchIndex(win.themeCatalog.length)
+    readonly property var activePluginSettings: (PluginManager.activeUi && Array.isArray(PluginManager.activeUi.settings))
+        ? PluginManager.activeUi.settings
+        : []
+    readonly property var searchIndex: SettingsRegistry.searchIndex(win.themeCatalog.length, win.activePluginSettings)
 
     readonly property var filteredThemes: {
         const q = win.searchQuery.trim().toLowerCase()
         return win.themeCatalog.filter(t => {
-            if (win.themeFilter !== "all" && t.kind !== win.themeFilter) return false
+            if (win.themeFilter === "dark" && t.kind !== "dark") return false
+            if (win.themeFilter === "light" && t.kind !== "light") return false
             if (!q) return true
-            return t.name.toLowerCase().includes(q)
-                || t.id.toLowerCase().includes(q)
-                || t.desc.toLowerCase().includes(q)
-                || t.kind.toLowerCase().includes(q)
+            return String(t.name || "").toLowerCase().includes(q)
+                || String(t.id || "").toLowerCase().includes(q)
+                || String(t.desc || "").toLowerCase().includes(q)
+                || String(t.kind || "").toLowerCase().includes(q)
         })
     }
 
     readonly property var globalMatches: {
         const q = win.searchQuery.trim().toLowerCase()
         if (!q) return []
+        const terms = q.split(/\s+/).filter(s => s.length > 0)
         const out = []
         for (let i = 0; i < win.searchIndex.length; i++) {
             const it = win.searchIndex[i]
-            if (it.title.toLowerCase().includes(q) || it.desc.toLowerCase().includes(q) || it.section.toLowerCase().includes(q))
-                out.push(it)
+            const kw = Array.isArray(it.keywords) ? it.keywords.join(" ") : ""
+            const hay = (String(it.title || "") + " " + String(it.desc || "") + " " + String(it.section || "") + " " + kw).toLowerCase()
+            let ok = true
+            for (let t = 0; t < terms.length; t++) {
+                if (hay.indexOf(terms[t]) < 0) { ok = false; break }
+            }
+            if (ok) out.push(it)
+            if (out.length >= 16) break
         }
         return out
     }
 
-    readonly property int themeCols: flick.width >= 690 ? 3 : 2
+    onGlobalMatchesChanged: win.searchIdx = 0
+
+    readonly property int themeCols: contentCol.width >= 690 ? 3 : 2
     readonly property int darkCount: themeCatalog.filter(t => t.kind === "dark").length
     readonly property int lightCount: themeCatalog.filter(t => t.kind === "light").length
 
@@ -141,21 +161,50 @@ FloatingWindow {
 
     function clearSearch() {
         win.searchQuery = ""
+        win.searchIdx = 0
         if (searchInput.text.length > 0) searchInput.text = ""
     }
 
-    function switchSection(id) {
+    function triggerHighlight(rowId, expandAdv) {
+        if (expandAdv) win.expandAdvanced = true
+        win.highlightRowId = String(rowId || "")
+        if (win.highlightRowId.length > 0) {
+            highlightTimer.restart()
+        }
+    }
+
+    function jumpToResult(it) {
+        if (!it) return
+        const targetSec = SettingsRegistry.resolveSection(it.section)
         win.clearSearch()
-        if (ShellState.settingsSection === id) {
+        win.expandAdvanced = !!it.advanced
+        if (ShellState.settingsSection !== targetSec) {
+            ShellState.settingsSection = targetSec
+            Config.setValue("settings.lastSection", targetSec)
+            win.pageToken++
+            if (targetSec === "wallpaper") win.scanWallpapers()
+            if (targetSec === "themes") Theme.refreshCatalog()
+        }
+        flick.contentY = 0
+        win.triggerHighlight(it.rowId || "", !!it.advanced)
+        keyScope.forceActiveFocus()
+    }
+
+    function switchSection(id) {
+        const target = SettingsRegistry.resolveSection(id)
+        win.clearSearch()
+        win.expandAdvanced = false
+        win.highlightRowId = ""
+        if (ShellState.settingsSection === target) {
             flick.contentY = 0
             return
         }
-        ShellState.settingsSection = id
-        Config.setValue("settings.lastSection", id)
+        ShellState.settingsSection = target
+        Config.setValue("settings.lastSection", target)
         flick.contentY = 0
         win.pageToken++
-        if (id === "depth") win.scanWallpapers()
-        if (id === "themes") Theme.refreshCatalog()
+        if (target === "wallpaper") win.scanWallpapers()
+        if (target === "themes") Theme.refreshCatalog()
     }
 
     function scanWallpapers() {
@@ -165,11 +214,10 @@ FloatingWindow {
 
     Component.onCompleted: {
         armSizeTimer.restart()
-        const savedSec = String(Config.get("settings.lastSection", ""))
-        if (savedSec && win.navItems.some(n => n.id === savedSec))
-            ShellState.settingsSection = savedSec
+        const savedSec = SettingsRegistry.resolveSection(String(Config.get("settings.lastSection", "home")))
+        ShellState.settingsSection = savedSec
         const savedFilt = String(Config.get("settings.themeFilter", "all"))
-        if (savedFilt === "all" || savedFilt === "dark" || savedFilt === "light")
+        if (savedFilt === "all" || savedFilt === "dark" || savedFilt === "light" || savedFilt === "custom")
             win.themeFilter = savedFilt
     }
 
@@ -179,12 +227,18 @@ FloatingWindow {
         onTriggered: win.savedFlash = false
     }
 
+    Timer {
+        id: highlightTimer
+        interval: 1850
+        onTriggered: win.highlightRowId = ""
+    }
+
     Process {
         id: wallScan
         command: [
             "sh", "-c",
             "for d in \"$1\" \"$2\"; do " +
-            "[ -d \"$d\" ] && find \"$d\" -maxdepth 1 -type f \\( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \\) ! -iname '*.fg.png' ! -iname '*_fg.png' ! -iname '*-fg.png'; " +
+            "[ -d \"$d\" ] && find \"$d\" -maxdepth 2 -type f \\( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \\) ! -iname '*.fg.png' ! -iname '*_fg.png' ! -iname '*-fg.png'; " +
             "done | sort -u",
             "sh", win.shellWallDir, win.userWallDir
         ]
@@ -194,7 +248,6 @@ FloatingWindow {
             }
         }
     }
-
 
     // ==================== ROOT LAYOUT ====================
     Item {
@@ -220,13 +273,13 @@ FloatingWindow {
 
         PanelFrame {
             anchors.fill: parent
-            showRings: true
-            animActive: win.visible
-            padding: 16
+            showRings: !Config.reducedMotion
+            animActive: win.visible && win.active
+            padding: 14
             borderWidth: 0
             showShadow: false
 
-            // Sonic Mania Zone-Warp ribbon sweep when switching themes!
+            // Zone-Warp ribbon sweep on theme switch
             Item {
                 id: themeSweep
                 anchors.fill: parent
@@ -247,183 +300,201 @@ FloatingWindow {
                     id: sweepAnim
                     target: themeSweep
                     property: "prog"
-                    from: 0.0
-                    to: 1.0
-                    duration: 500
+                    from: 0.0; to: 1.0; duration: 480
                     easing.type: Easing.OutExpo
                 }
 
                 Item {
                     readonly property real bandW: 260
                     x: -bandW - 180 + (themeSweep.width + bandW + 380) * themeSweep.prog
-                    y: -60
-                    width: bandW
-                    height: themeSweep.height + 120
+                    y: -60; width: bandW; height: themeSweep.height + 120
                     rotation: 16
-                    opacity: Math.sin(themeSweep.prog * Math.PI) * 0.42
-
-                    Rectangle { x: 0;   width: 44;  height: parent.height; color: Theme.blue }
-                    Rectangle { x: 52;  width: 68;  height: parent.height; color: Theme.gold }
-                    Rectangle { x: 128; width: 42;  height: parent.height; color: Theme.cyan }
-                    Rectangle { x: 178; width: 28;  height: parent.height; color: Theme.red }
+                    opacity: Math.sin(themeSweep.prog * Math.PI) * 0.36
+                    Rectangle { x: 0;   width: 44; height: parent.height; color: Theme.blue }
+                    Rectangle { x: 52;  width: 68; height: parent.height; color: Theme.gold }
+                    Rectangle { x: 128; width: 42; height: parent.height; color: Theme.cyan }
+                    Rectangle { x: 178; width: 28; height: parent.height; color: Theme.red }
                 }
             }
 
-        // Left anchored sidebar
+            // ==================== GROUPED RESPONSIVE SIDEBAR ====================
             Rectangle {
                 id: sidebar
                 anchors.left: parent.left
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
-                width: 222
+                width: win.compactRail ? 64 : 216
+                radius: Theme.chromeIsSlanted ? 0 : 10
                 color: Theme.surfaceNav
                 border.color: Theme.ink
-                border.width: 3
+                border.width: Theme.chromeIsSlanted ? 3 : 1.5
                 Behavior on color { enabled: !Config.reducedMotion; ColorAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                Behavior on width { enabled: !Config.reducedMotion; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
 
-                // Header + navigation list
-                Column {
+                Flickable {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.top: parent.top
                     anchors.bottom: sideFooter.top
-                    anchors.margins: 12
-                    anchors.bottomMargin: 8
-                    spacing: 7
+                    anchors.margins: win.compactRail ? 8 : 10
+                    anchors.bottomMargin: 6
+                    contentHeight: navCol.implicitHeight
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
 
-                    ManiaHeader {
+                    Column {
+                        id: navCol
                         width: parent.width
-                        text: "SETTINGS"
-                        ribbonHeight: 36
-                        pointSize: 18
-                        sidePadding: 20
-                        minRibbonWidth: 140
-                        maxRibbonWidth: parent.width
-                        fontSize: 20
-                    }
+                        spacing: 4
 
-                    Item { width: 1; height: 4 }
-
-                    Repeater {
-                        model: win.navItems
-                        Slant {
-                            id: navBtn
-                            required property var modelData
-                            readonly property bool active: ShellState.settingsSection === modelData.id
+                        Text {
+                            visible: !win.compactRail
                             width: parent.width
-                            height: 38
-                            slant: 6
-                            fill: active ? Theme.blue : (navM.containsMouse ? Theme.surfaceHover : "transparent")
-                            borderColor: active ? Theme.gold : "transparent"
-                            borderWidth: active ? 2 : 0
-                            shadowVisible: active
-                            shadowColor: Theme.crimson
-                            shadowX: 3
-                            shadowY: 3
-                            padLeft: 10
-                            padRight: 8
+                            leftPadding: 6
+                            bottomPadding: 4
+                            text: "DOTZ SETTINGS"
+                            color: Theme.gold
+                            font.family: Theme.displayFamily
+                            font.pixelSize: 16
+                            font.bold: true
+                            elide: Text.ElideRight
+                        }
 
-                            Row {
-                                anchors.fill: parent
-                                spacing: 9
-                                PixelIcon {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    kind: navBtn.modelData.icon
-                                    size: 18
-                                    color: navBtn.active ? Theme.gold : Theme.uiText
-                                    accentColor: navBtn.active ? Theme.goldDeep : Theme.cyanDeep
-                                }
+                        Repeater {
+                            model: win.navGroups
+                            Column {
+                                id: grpCol
+                                required property var modelData
+                                width: navCol.width
+                                spacing: 3
+                                topPadding: 6
+
                                 Text {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: navBtn.modelData.label
-                                    color: navBtn.active ? Theme.gold : Theme.uiText
-                                    font.family: Theme.displayFamily
-                                    font.pixelSize: 13
+                                    visible: !win.compactRail
+                                    leftPadding: 8
+                                    bottomPadding: 2
+                                    text: grpCol.modelData.label
+                                    color: Theme.uiTextDim
+                                    font.family: Theme.uiMonoFamily
+                                    font.pixelSize: 10
+                                    font.bold: true
                                 }
-                            }
 
-                            Text {
-                                visible: navBtn.modelData.id === "themes"
-                                anchors.right: parent.right
-                                anchors.rightMargin: 10
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: String(win.themeCatalog.length)
-                                color: navBtn.active ? Theme.gold : Theme.textSub
-                                font.family: Theme.uiMonoFamily
-                                font.pixelSize: 10
-                                font.bold: true
-                            }
+                                Repeater {
+                                    model: grpCol.modelData.items
+                                    Rectangle {
+                                        id: navBtn
+                                        required property var modelData
+                                        readonly property bool active: ShellState.settingsSection === modelData.id
+                                        width: grpCol.width
+                                        height: 34
+                                        radius: Theme.chromeIsSlanted ? 0 : 6
+                                        color: active ? Theme.blue : (navM.containsMouse ? Theme.surfaceHover : "transparent")
+                                        border.color: active ? Theme.gold : "transparent"
+                                        border.width: active ? 1.5 : 0
 
-                            MouseArea {
-                                id: navM
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: win.switchSection(navBtn.modelData.id)
+                                        Row {
+                                            anchors.centerIn: win.compactRail ? parent : undefined
+                                            anchors.left: win.compactRail ? undefined : parent.left
+                                            anchors.leftMargin: 10
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            spacing: 9
+
+                                            PixelIcon {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                kind: navBtn.modelData.icon
+                                                size: 16
+                                                color: navBtn.active ? Theme.gold : Theme.uiText
+                                                accentColor: navBtn.active ? Theme.goldDeep : Theme.cyanDeep
+                                            }
+                                            Text {
+                                                visible: !win.compactRail
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: navBtn.modelData.label
+                                                color: navBtn.active ? Theme.gold : Theme.uiText
+                                                font.family: Theme.uiMonoFamily
+                                                font.pixelSize: 12
+                                                font.bold: navBtn.active
+                                                elide: Text.ElideRight
+                                                width: Math.max(40, navBtn.width - (navBtn.modelData.id === "themes" ? 72 : 44))
+                                            }
+                                        }
+
+                                        Text {
+                                            visible: !win.compactRail && navBtn.modelData.id === "themes"
+                                            anchors.right: parent.right
+                                            anchors.rightMargin: 8
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: String(win.themeCatalog.length)
+                                            color: navBtn.active ? Theme.gold : Theme.uiTextSub
+                                            font.family: Theme.uiMonoFamily
+                                            font.pixelSize: 10
+                                            font.bold: true
+                                        }
+
+                                        MouseArea {
+                                            id: navM
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: win.switchSection(navBtn.modelData.id)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
 
-                // Clean bottom-pinned footer (zero fragile height math!)
+                // Bottom-pinned sidebar footer
                 Column {
                     id: sideFooter
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
-                    anchors.margins: 12
-                    spacing: 8
+                    anchors.margins: win.compactRail ? 8 : 10
+                    spacing: 7
 
                     Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
 
-                    // Active theme mini swatch badge
                     Rectangle {
+                        visible: !win.compactRail
                         width: parent.width
-                        height: 36
+                        height: 32
+                        radius: Theme.chromeIsSlanted ? 0 : 6
                         color: Theme.surfaceDeep
-                        border.color: Theme.gridLine
-                        border.width: 1.5
+                        border.color: Theme.gridLine; border.width: 1
                         Row {
-                            anchors.fill: parent
-                            anchors.leftMargin: 9
-                            anchors.rightMargin: 9
-                            spacing: 6
+                            anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8; spacing: 6
                             Row {
-                                anchors.verticalCenter: parent.verticalCenter
-                                spacing: 3
-                                Rectangle { width: 8; height: 16; color: Theme.canvas; border.color: Theme.ink; border.width: 1 }
-                                Rectangle { width: 8; height: 16; color: Theme.blue; border.color: Theme.ink; border.width: 1 }
-                                Rectangle { width: 8; height: 16; color: Theme.gold; border.color: Theme.ink; border.width: 1 }
-                                Rectangle { width: 8; height: 16; color: Theme.cyan; border.color: Theme.ink; border.width: 1 }
+                                anchors.verticalCenter: parent.verticalCenter; spacing: 2
+                                Rectangle { width: 7; height: 14; color: Theme.canvas; border.color: Theme.ink; border.width: 1 }
+                                Rectangle { width: 7; height: 14; color: Theme.blue; border.color: Theme.ink; border.width: 1 }
+                                Rectangle { width: 7; height: 14; color: Theme.gold; border.color: Theme.ink; border.width: 1 }
+                                Rectangle { width: 7; height: 14; color: Theme.cyan; border.color: Theme.ink; border.width: 1 }
                             }
                             Text {
-                                width: Math.max(40, parent.width - 52)
+                                width: Math.max(40, parent.width - 44)
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: Theme.name.toUpperCase()
+                                text: Theme.name
                                 elide: Text.ElideRight
                                 color: Theme.gold
-                                font.family: Theme.uiMonoFamily
-                                font.pixelSize: 10
-                                font.bold: true
+                                font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
                             }
                         }
                         MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                             onClicked: win.switchSection("themes")
                         }
                     }
 
                     ManiaButton {
                         width: parent.width
-                        text: "EDIT MODE"
+                        text: win.compactRail ? "" : "Edit Desktop"
                         iconKind: "gear"
                         accent: true
-                        fontSize: 11
-                        barHeight: 28
-                        popRoom: 6
-                        slant: 6
-                        shadowSize: 2
+                        popOut: false
+                        fontSize: 11; barHeight: 26; minWidth: 40; slant: Theme.chromeIsSlanted ? 5 : 0; shadowSize: 1
                         onClicked: {
                             if (!Depth.enabled) Depth.toggle()
                             ShellState.settingsOpen = false
@@ -432,9 +503,10 @@ FloatingWindow {
                     }
 
                     Text {
+                        visible: !win.compactRail
                         width: parent.width
                         horizontalAlignment: Text.AlignHCenter
-                        text: "SUPER + SHIFT + E  •  CTRL+F"
+                        text: "Ctrl+F to search"
                         color: Theme.uiTextSub
                         font.family: Theme.uiMonoFamily
                         font.pixelSize: 10
@@ -445,35 +517,33 @@ FloatingWindow {
             // ==================== TOP SEARCH & STATUS BAR ====================
             Rectangle {
                 id: topBar
+                z: 40
                 anchors.left: sidebar.right
-                anchors.leftMargin: 18
+                anchors.leftMargin: 16
                 anchors.right: parent.right
                 anchors.top: parent.top
-                height: 42
+                height: 40
+                radius: Theme.chromeIsSlanted ? 0 : 8
                 color: Theme.surfaceDark
                 border.color: searchInput.activeFocus ? Theme.gold : Theme.ink
-                border.width: 2
+                border.width: Theme.chromeIsSlanted ? 2 : 1.5
 
                 Row {
-                    anchors.left: parent.left
-                    anchors.leftMargin: 12
-                    anchors.right: savedBadge.left
-                    anchors.rightMargin: 10
+                    anchors.left: parent.left; anchors.leftMargin: 12
+                    anchors.right: savedBadge.left; anchors.rightMargin: 10
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 10
 
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: ">"
+                        text: "⌕"
                         color: Theme.gold
-                        font.family: Theme.uiMonoFamily
                         font.pixelSize: 14
-                        font.bold: true
                     }
 
                     Item {
                         width: Math.max(120, parent.width - 54)
-                        height: 30
+                        height: 28
                         anchors.verticalCenter: parent.verticalCenter
 
                         TextInput {
@@ -486,14 +556,30 @@ FloatingWindow {
                             font.family: Theme.uiMonoFamily
                             font.pixelSize: 12
                             onTextChanged: win.searchQuery = text
+                            Keys.onDownPressed: (ev) => {
+                                if (win.globalMatches.length > 0) {
+                                    win.searchIdx = (win.searchIdx + 1) % win.globalMatches.length
+                                    ev.accepted = true
+                                }
+                            }
+                            Keys.onUpPressed: (ev) => {
+                                if (win.globalMatches.length > 0) {
+                                    win.searchIdx = (win.searchIdx - 1 + win.globalMatches.length) % win.globalMatches.length
+                                    ev.accepted = true
+                                }
+                            }
+                            Keys.onReturnPressed: (ev) => {
+                                if (win.globalMatches.length > 0 && win.searchIdx >= 0 && win.searchIdx < win.globalMatches.length) {
+                                    win.jumpToResult(win.globalMatches[win.searchIdx])
+                                    ev.accepted = true
+                                }
+                            }
                         }
 
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: searchInput.text.length === 0
-                            text: ShellState.settingsSection === "themes"
-                                ? "Search " + win.themeCatalog.length + " color themes (e.g. mania, tokyo, mocha, light)..."
-                                : "Search settings or jump to any tab (Ctrl+F)..."
+                            text: "Search any setting, theme, or shortcut (Ctrl+F)..."
                             color: Theme.textPlaceholder
                             font.family: Theme.uiMonoFamily
                             font.pixelSize: 11
@@ -506,14 +592,12 @@ FloatingWindow {
                         visible: win.searchQuery.length > 0
                         anchors.verticalCenter: parent.verticalCenter
                         width: 22; height: 22
+                        radius: Theme.chromeIsSlanted ? 0 : 4
                         color: clrM.containsMouse ? Theme.red : Theme.tagFill
                         border.color: Theme.ink; border.width: 1
-                        Text { anchors.centerIn: parent; text: "X"; color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                        Text { anchors.centerIn: parent; text: "×"; color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
                         MouseArea {
-                            id: clrM
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
+                            id: clrM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onClicked: { win.clearSearch(); keyScope.forceActiveFocus() }
                         }
                     }
@@ -521,23 +605,107 @@ FloatingWindow {
 
                 Rectangle {
                     id: savedBadge
-                    anchors.right: parent.right
-                    anchors.rightMargin: 10
+                    anchors.right: parent.right; anchors.rightMargin: 10
                     anchors.verticalCenter: parent.verticalCenter
-                    width: svTxt.implicitWidth + 16
-                    height: 24
+                    width: svTxt.implicitWidth + 14; height: 22
+                    radius: Theme.chromeIsSlanted ? 0 : 4
                     color: win.savedFlash ? Theme.green : Theme.surfaceDeep
                     border.color: win.savedFlash ? Theme.gold : Theme.gridLine
-                    border.width: 1.5
+                    border.width: 1
                     Behavior on color { enabled: !Config.reducedMotion; ColorAnimation { duration: 150 } }
                     Text {
-                        id: svTxt
-                        anchors.centerIn: parent
+                        id: svTxt; anchors.centerIn: parent
                         text: win.savedFlash ? "SAVED!" : "AUTO-SAVE"
                         color: win.savedFlash ? Theme.white : Theme.uiTextSub
-                        font.family: Theme.uiMonoFamily
-                        font.pixelSize: 10
-                        font.bold: true
+                        font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
+                    }
+                }
+            }
+
+            // ==================== UNIFIED FLOATING SEARCH DROPDOWN ====================
+            Rectangle {
+                id: searchDrop
+                z: 45
+                visible: win.searchQuery.trim().length > 0
+                anchors.left: topBar.left
+                anchors.right: topBar.right
+                anchors.top: topBar.bottom
+                anchors.topMargin: 4
+                height: Math.min(360, dropList.contentHeight + 16)
+                radius: Theme.chromeIsSlanted ? 0 : 8
+                color: Theme.surfaceDark
+                border.color: Theme.gold
+                border.width: 2
+                clip: true
+
+                Text {
+                    visible: win.globalMatches.length === 0
+                    anchors.centerIn: parent
+                    text: "No matching settings. Try \"24h\", \"blur\", \"minecraft\", \"cursor\", \"ocr\", or \"battery\"."
+                    color: Theme.uiTextSub
+                    font.family: Theme.uiMonoFamily
+                    font.pixelSize: 11
+                }
+
+                ListView {
+                    id: dropList
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    clip: true
+                    spacing: 4
+                    model: win.globalMatches
+                    currentIndex: win.searchIdx
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    delegate: Rectangle {
+                        id: sRow
+                        required property var modelData
+                        required property int index
+                        readonly property bool isSel: index === win.searchIdx || sRowM.containsMouse
+                        width: dropList.width
+                        height: 44
+                        radius: Theme.chromeIsSlanted ? 0 : 5
+                        color: isSel ? Theme.surfaceHover : Theme.surfaceDeep
+                        border.color: isSel ? Theme.gold : Theme.gridLine
+                        border.width: 1
+
+                        Row {
+                            anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12; spacing: 10
+                            Column {
+                                width: Math.max(80, parent.width - 134)
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 1
+                                Text {
+                                    width: parent.width; elide: Text.ElideRight
+                                    text: sRow.modelData.title
+                                    color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true
+                                    textFormat: Text.PlainText
+                                }
+                                Text {
+                                    width: parent.width; elide: Text.ElideRight
+                                    text: sRow.modelData.desc
+                                    color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                                    textFormat: Text.PlainText
+                                }
+                            }
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 112; height: 20
+                                radius: Theme.chromeIsSlanted ? 0 : 4
+                                color: Theme.blue; border.color: Theme.ink; border.width: 1
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: SettingsRegistry.sectionMeta(sRow.modelData.section).label
+                                    color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
+                                }
+                            }
+                        }
+
+                        MouseArea {
+                            id: sRowM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onEntered: win.searchIdx = sRow.index
+                            onClicked: win.jumpToResult(sRow.modelData)
+                        }
                     }
                 }
             }
@@ -546,10 +714,10 @@ FloatingWindow {
             Flickable {
                 id: flick
                 anchors.left: sidebar.right
-                anchors.leftMargin: 18
+                anchors.leftMargin: 16
                 anchors.right: parent.right
                 anchors.top: topBar.bottom
-                anchors.topMargin: 14
+                anchors.topMargin: 12
                 anchors.bottom: parent.bottom
                 contentWidth: width
                 contentHeight: contentCol.implicitHeight + 36
@@ -558,136 +726,54 @@ FloatingWindow {
 
                 Column {
                     id: contentCol
-                    width: flick.width - 12
+                    width: Math.min(860, Math.max(240, flick.width - 14))
+                    x: Math.max(0, Math.floor((flick.width - 14 - width) / 2))
                     spacing: 14
 
-                    // -------- GLOBAL SEARCH JUMP RESULTS (outside Themes tab) --------
-                    SettingCard {
-                        visible: win.searchQuery.trim().length > 0 && ShellState.settingsSection !== "themes"
-                        Text {
-                            text: "SEARCH RESULTS (" + win.globalMatches.length + ")"
-                            color: Theme.gold
-                            font.family: Theme.displayFamily
-                            font.pixelSize: 13
-                        }
-                        Text {
-                            visible: win.globalMatches.length === 0
-                            text: "No matching settings found. Try \"theme\", \"clock\", \"motion\", \"emoji\", or \"fps\"."
-                            color: Theme.textSub
-                            font.family: Theme.uiMonoFamily
-                            font.pixelSize: 11
-                        }
-                        Repeater {
-                            model: win.globalMatches
-                            Rectangle {
-                                id: sRow
-                                required property var modelData
-                                width: parent.width
-                                height: 46
-                                color: sRowM.containsMouse ? Theme.surfaceHover : Theme.surfaceDeep
-                                border.color: sRowM.containsMouse ? Theme.gold : Theme.gridLine
-                                border.width: 1.5
-                                Row {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 12; anchors.rightMargin: 12
-                                    spacing: 10
-                                    Column {
-                                        width: parent.width - 102
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        spacing: 2
-                                        Text {
-                                            text: sRow.modelData.title
-                                            color: Theme.gold
-                                            font.family: Theme.uiMonoFamily
-                                            font.pixelSize: 12; font.bold: true
-                                        }
-                                        Text {
-                                            width: parent.width; elide: Text.ElideRight
-                                            text: sRow.modelData.desc
-                                            color: Theme.textSub
-                                            font.family: Theme.uiMonoFamily
-                                            font.pixelSize: 10
-                                        }
-                                    }
-                                    Rectangle {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: 86; height: 22
-                                        color: Theme.blue
-                                        border.color: Theme.ink; border.width: 1
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: sRow.modelData.section.toUpperCase()
-                                            color: Theme.white
-                                            font.family: Theme.uiMonoFamily
-                                            font.pixelSize: 10; font.bold: true
-                                        }
-                                    }
-                                }
-                                MouseArea {
-                                    id: sRowM
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: win.switchSection(sRow.modelData.section)
-                                }
-                            }
-                        }
-                    }
-
-
                     Loader {
-                        width: contentCol.width
-                        visible: active
+                        width: contentCol.width; visible: active
+                        active: ShellState.settingsSection === "home"
+                        sourceComponent: HomeTab { host: win }
+                    }
+                    Loader {
+                        width: contentCol.width; visible: active
                         active: ShellState.settingsSection === "themes"
                         sourceComponent: ThemesTab { host: win }
                     }
                     Loader {
-                        width: contentCol.width
-                        visible: active
-                        active: ShellState.settingsSection === "themeengine"
+                        width: contentCol.width; visible: active
+                        active: ShellState.settingsSection === "desktop_bar"
+                        sourceComponent: DesktopBarTab { host: win }
+                    }
+                    Loader {
+                        width: contentCol.width; visible: active
+                        active: ShellState.settingsSection === "wallpaper"
+                        sourceComponent: WallpaperTab { host: win }
+                    }
+                    Loader {
+                        width: contentCol.width; visible: active
+                        active: ShellState.settingsSection === "system_apps"
                         sourceComponent: ThemeEngineTab { host: win }
                     }
                     Loader {
-                        width: contentCol.width
-                        visible: active
-                        active: ShellState.settingsSection === "plugins"
-                        sourceComponent: PluginsTab { host: win }
-                    }
-                    Loader {
-                        width: contentCol.width
-                        visible: active
-                        active: ShellState.settingsSection === "appearance"
-                        sourceComponent: AppearanceTab { host: win }
-                    }
-                    Loader {
-                        width: contentCol.width
-                        visible: active
-                        active: ShellState.settingsSection === "clock"
-                        sourceComponent: ClockTab { host: win }
-                    }
-                    Loader {
-                        width: contentCol.width
-                        visible: active
-                        active: ShellState.settingsSection === "depth"
-                        sourceComponent: DepthTab { host: win }
-                    }
-                    Loader {
-                        width: contentCol.width
-                        visible: active
-                        active: ShellState.settingsSection === "spotlight"
+                        width: contentCol.width; visible: active
+                        active: ShellState.settingsSection === "launcher"
                         sourceComponent: SpotlightTab { host: win }
                     }
                     Loader {
-                        width: contentCol.width
-                        visible: active
-                        active: ShellState.settingsSection === "alerts"
+                        width: contentCol.width; visible: active
+                        active: ShellState.settingsSection === "notifications"
                         sourceComponent: AlertsTab { host: win }
                     }
                     Loader {
-                        width: contentCol.width
-                        visible: active
+                        width: contentCol.width; visible: active
                         active: ShellState.settingsSection === "performance"
                         sourceComponent: PerformanceTab { host: win }
+                    }
+                    Loader {
+                        width: contentCol.width; visible: active
+                        active: ShellState.settingsSection === "shortcuts"
+                        sourceComponent: ShortcutsTab { host: win }
                     }
                 }
             }
