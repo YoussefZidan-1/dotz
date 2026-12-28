@@ -47,8 +47,7 @@ Item {
 
     readonly property var selDateObj: new Date(selYear, selMonth, selDay)
     readonly property int dayOfYear: {
-        const start = new Date(selYear, 0, 0)
-        return Math.floor((selDateObj - start) / 86400000)
+        return Math.floor((Date.UTC(selYear, selMonth, selDay) - Date.UTC(selYear, 0, 0)) / 86400000)
     }
     readonly property int daysInYear: ((selYear % 4 === 0 && selYear % 100 !== 0) || selYear % 400 === 0) ? 366 : 365
     readonly property int daysLeft: Math.max(0, daysInYear - dayOfYear)
