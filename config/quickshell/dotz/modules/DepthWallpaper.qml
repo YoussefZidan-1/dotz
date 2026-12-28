@@ -36,25 +36,29 @@ PanelWindow {
     Component { id: hitRegionComp; Region {} }
     property var _hitRegions: []
     function _syncHitRegions() {
-        const old = win._hitRegions
-        const next = []
+        const pool = win._hitRegions.slice()
+        const wanted = []
         if (!Depth.editMode) {
             for (let j = 0; j < hitRepeater.count; j++) {
                 const it = hitRepeater.itemAt(j)
-                if (!it) continue
-                const r = hitRegionComp.createObject(dynamicMask, { item: it })
-                if (r) next.push(r)
+                if (it) wanted.push(it)
             }
         }
-        win._hitRegions = next
-        dynamicMask.regions = next
-        if (old && old.length > 0) {
-            Qt.callLater(() => {
-                for (let i = 0; i < old.length; i++) {
-                    if (old[i] && old[i].destroy) old[i].destroy()
-                }
-            })
+        // Reuse existing Region objects in-place; grow/shrink only on count delta
+        while (pool.length < wanted.length) {
+            const r = hitRegionComp.createObject(dynamicMask)
+            if (!r) break
+            pool.push(r)
         }
+        while (pool.length > wanted.length) {
+            const dead = pool.pop()
+            if (dead && dead.destroy) dead.destroy()
+        }
+        for (let k = 0; k < pool.length; k++) {
+            if (pool[k].item !== wanted[k]) pool[k].item = wanted[k]
+        }
+        win._hitRegions = pool
+        dynamicMask.regions = pool
     }
     Connections {
         target: Depth
