@@ -9,6 +9,9 @@ import qs.services
 Slant {
     id: utilityDock
     property bool hasTray: false
+    property bool showControl: true
+    property bool showVolume: true
+    property bool showNotifs: true
     property var hoveredTrayKeys: ({})
     readonly property bool hovered: Object.keys(hoveredTrayKeys).length > 0 || volMouse.containsMouse || bellMouse.containsMouse
 
@@ -98,7 +101,7 @@ Slant {
 
         // Subtle divider between tray icons and mute icon
         Rectangle {
-            visible: utilityDock.hasTray
+            visible: utilityDock.hasTray && (utilityDock.showControl || utilityDock.showVolume || utilityDock.showNotifs)
             width: 2
             height: 16
             color: Theme.ringSlate
@@ -109,6 +112,7 @@ Slant {
         // Crisp 16-bit pixel Control Center icon (matches speaker & bell sprites!)
         Item {
             id: netWrap
+            visible: utilityDock.showControl
             width: 26
             height: 26
             anchors.verticalCenter: parent.verticalCenter
@@ -160,6 +164,7 @@ Slant {
         // Crisp pixel speaker / mute icon (click = mute, wheel = volume)
         Item {
             id: volWrap
+            visible: utilityDock.showVolume
             width: 26
             height: 26
             anchors.verticalCenter: parent.verticalCenter
@@ -204,6 +209,7 @@ Slant {
         // Notification Center bell icon + unread badge
         Item {
             id: bellWrap
+            visible: utilityDock.showNotifs
             width: 26
             height: 26
             anchors.verticalCenter: parent.verticalCenter

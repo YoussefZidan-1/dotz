@@ -165,6 +165,9 @@ PanelWindow {
     readonly property bool showMeters: !!PluginManager.getSetting("mania", "showMeters", true)
     readonly property bool showWorkspaces: PluginManager.hasWidget("workspaces")
     readonly property bool showClock: PluginManager.hasWidget("clock")
+    readonly property bool showVolume: PluginManager.hasWidget("volume")
+    readonly property bool showControl: PluginManager.hasWidget("control")
+    readonly property bool showNotifs: PluginManager.hasWidget("notifications")
     readonly property bool compactMedia: barWidth < Config.barCompactMediaWidth
     readonly property var workspaces: Workspaces.all
     readonly property var battery: UPower.displayDevice
@@ -490,7 +493,11 @@ PanelWindow {
                 // Unified right-end dock: Tray icons (WiFi, USB, etc.) + Mute/Speaker + Bell
                 BarUtilityDock {
                     anchors.verticalCenter: parent.verticalCenter
+                    visible: win.hasTray || win.showControl || win.showVolume || win.showNotifs
                     hasTray: win.hasTray
+                    showControl: win.showControl
+                    showVolume: win.showVolume
+                    showNotifs: win.showNotifs
                     onTrayClicked: (item, sx, sy) => win.openTrayMenu(item, sx, sy)
                 }
             }
