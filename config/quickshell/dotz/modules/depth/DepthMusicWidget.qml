@@ -349,7 +349,12 @@ Item {
                         vizHeight: 64,
                         barCount: Math.min(18, Number(root.widget.barCount) || 12),
                         segments: 7,
-                        barGap: 4
+                        barGap: 4,
+                        customWidth: 0,
+                        customHeight: 0,
+                        bgEnabled: false,
+                        bgBlur: 0,
+                        shadowEnabled: false
                     })
                 }
             }
@@ -404,7 +409,12 @@ Item {
                 type: "cava_bars",
                 vizWidth: Math.max(240, Number(root.widget.vizWidth) || 396),
                 vizHeight: Math.max(32, Math.min(120, Number(root.widget.vizHeight) || 52)),
-                segments: Number(root.widget.segments) || 8
+                segments: Number(root.widget.segments) || 8,
+                customWidth: 0,
+                customHeight: 0,
+                bgEnabled: false,
+                bgBlur: 0,
+                shadowEnabled: false
             })
         }
     }
