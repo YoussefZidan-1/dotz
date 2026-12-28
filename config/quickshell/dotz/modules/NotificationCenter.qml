@@ -293,7 +293,6 @@ Item {
                         readonly property bool urgent: urgency === 2
                         property bool dragging: false
                         property bool exiting: false
-                        property real dragStartX: 0
                         property real dragOffset: 0
                         property real cardX: 0
                         property real shadowX: 0
@@ -406,44 +405,37 @@ Item {
                             padTop: 14
                             padBottom: 12
 
-                            // Swipe right with mouse to delete saved notification!
-                            MouseArea {
-                                anchors.fill: parent
-                                preventStealing: true
-                                acceptedButtons: Qt.LeftButton
+                            // Swipe right horizontally to delete (yAxis disabled so vertical scrolling works!)
+                            HoverHandler {
                                 cursorShape: itemWrap.dragging ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-
-                                onPressed: (m) => {
+                            }
+                            DragHandler {
+                                target: null
+                                xAxis.enabled: true
+                                yAxis.enabled: false
+                                acceptedButtons: Qt.LeftButton
+                                onActiveChanged: {
                                     if (itemWrap.exiting) return
-                                    itemWrap.dragging = true
-                                    itemWrap.dragStartX = mapToItem(itemWrap, m.x, m.y).x
-                                    itemWrap.dragOffset = 0
+                                    if (active) {
+                                        itemWrap.dragging = true
+                                        itemWrap.dragOffset = 0
+                                    } else {
+                                        itemWrap.dragging = false
+                                        if (itemWrap.dragOffset >= 85) {
+                                            itemWrap.removeSwiped()
+                                        } else {
+                                            itemWrap.cardX = 0
+                                            itemWrap.shadowX = 0
+                                        }
+                                    }
                                 }
-                                onPositionChanged: (m) => {
-                                    if (!itemWrap.dragging || itemWrap.exiting) return
-                                    const curX = mapToItem(itemWrap, m.x, m.y).x
-                                    const raw = curX - itemWrap.dragStartX
+                                onTranslationChanged: {
+                                    if (!active || itemWrap.exiting) return
+                                    const raw = translation.x
                                     const dx = raw >= 0 ? raw : raw * 0.25
                                     itemWrap.dragOffset = dx
                                     itemWrap.cardX = dx
                                     itemWrap.shadowX = dx * 0.72
-                                }
-                                onReleased: {
-                                    if (!itemWrap.dragging) return
-                                    itemWrap.dragging = false
-                                    if (itemWrap.dragOffset >= 85) {
-                                        itemWrap.removeSwiped()
-                                    } else {
-                                        itemWrap.cardX = 0
-                                        itemWrap.shadowX = 0
-                                    }
-                                }
-                                onCanceled: {
-                                    itemWrap.dragging = false
-                                    if (!itemWrap.exiting) {
-                                        itemWrap.cardX = 0
-                                        itemWrap.shadowX = 0
-                                    }
                                 }
                             }
 
