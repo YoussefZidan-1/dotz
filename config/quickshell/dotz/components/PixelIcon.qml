@@ -46,6 +46,7 @@ Item {
             case "bell":
             case "ring":
             case "note":
+            case "clipboard":
             case "control":
             case "wifi":
             case "bluetooth":
