@@ -7,11 +7,22 @@ import qs.core.kit
 Item {
     id: root
 
-    property int newHour: Time.now.getHours()
+    property int newHour: (Time.now.getHours() + (Time.now.getMinutes() + 5 >= 60 ? 1 : 0)) % 24
     property int newMin: (Time.now.getMinutes() + 5) % 60
+    property real swNowMs: Date.now()
+    readonly property real liveSwMs: Pomodoro.swRunning
+        ? Math.max(0, Pomodoro.swBaseMs + (root.swNowMs - Pomodoro.swStartMs))
+        : Pomodoro.swElapsedMs
 
     implicitWidth: 460
     implicitHeight: mainCol.implicitHeight
+
+    Timer {
+        interval: 50
+        repeat: true
+        running: root.visible && Pomodoro.swRunning
+        onTriggered: root.swNowMs = Date.now()
+    }
 
     function fmtSw(ms) {
         const total = Math.max(0, Math.floor((ms || 0) / 1000))
@@ -67,24 +78,49 @@ Item {
             }
         }
 
-        // Stopwatch card
+        // Stopwatch card (live 50ms updates while running!)
         DotzCard {
             width: parent.width
             padding: 12
-            Row {
+            Item {
                 width: parent.width
-                spacing: 10
+                height: Math.max(swLbl.implicitHeight, swBtns.implicitHeight)
                 Text {
+                    id: swLbl
+                    anchors.left: parent.left
+                    anchors.right: swBtns.left
+                    anchors.rightMargin: 10
                     anchors.verticalCenter: parent.verticalCenter
-                    text: root.fmtSw(Pomodoro.swElapsedMs)
+                    text: root.fmtSw(root.liveSwMs)
                     color: Theme.uiText
                     font.family: Theme.uiMonoFamily
                     font.pixelSize: 18
                     font.bold: true
+                    textFormat: Text.PlainText
                 }
-                Item { width: Math.max(8, parent.width - 280); height: 1 }
-                DotzButton { text: Pomodoro.swRunning ? "Stop" : "Start"; compact: true; variant: "primary"; onClicked: Pomodoro.swToggle() }
-                DotzButton { text: "Reset"; compact: true; onClicked: Pomodoro.swReset() }
+                Row {
+                    id: swBtns
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 6
+                    DotzButton {
+                        text: Pomodoro.swRunning ? "Stop" : "Start"
+                        compact: true
+                        variant: "primary"
+                        onClicked: {
+                            root.swNowMs = Date.now()
+                            Pomodoro.swToggle()
+                        }
+                    }
+                    DotzButton {
+                        text: "Reset"
+                        compact: true
+                        onClicked: {
+                            root.swNowMs = Date.now()
+                            Pomodoro.swReset()
+                        }
+                    }
+                }
             }
         }
 
@@ -122,12 +158,17 @@ Item {
                 Repeater {
                     model: Alarms.model
                     Rectangle {
-                        required property var model
+                        id: alRow
+                        required property int id
+                        required property int hour
+                        required property int minute
+                        required property string label
+                        required property bool enabled
                         width: parent.width
                         height: 36
                         radius: 6
                         color: Theme.surface
-                        border.color: model.enabled ? Theme.accent : Theme.border
+                        border.color: alRow.enabled ? Theme.accent : Theme.border
                         border.width: 1
 
                         Row {
@@ -137,7 +178,7 @@ Item {
                             spacing: 8
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: Alarms.pad2(model.hour) + ":" + Alarms.pad2(model.minute)
+                                text: Alarms.pad2(alRow.hour) + ":" + Alarms.pad2(alRow.minute)
                                 color: Theme.uiText
                                 font.family: Theme.uiMonoFamily
                                 font.pixelSize: 13
@@ -147,22 +188,23 @@ Item {
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: Math.max(40, parent.width - 170)
                                 elide: Text.ElideRight
-                                text: model.label || "Alarm"
+                                text: alRow.label || "Alarm"
                                 color: Theme.uiTextSub
                                 font.family: Theme.uiMonoFamily
                                 font.pixelSize: 11
+                                textFormat: Text.PlainText
                             }
                             DotzToggle {
                                 anchors.verticalCenter: parent.verticalCenter
-                                checked: !!model.enabled
-                                onToggled: Alarms.toggleAlarm(model.id)
+                                checked: alRow.enabled
+                                onToggled: Alarms.toggleAlarm(alRow.id)
                             }
                             DotzButton {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: "×"
                                 compact: true
                                 variant: "danger"
-                                onClicked: Alarms.removeAlarm(model.id)
+                                onClicked: Alarms.removeAlarm(alRow.id)
                             }
                         }
                     }
