@@ -272,7 +272,7 @@ Item {
                     spacing: 16
                     model: Notifs.historyModel
                     boundsBehavior: Flickable.StopAtBounds
-                    header: Item { height: 12 }
+                    header: Item { height: 28 }
                     footer: Item { height: 12 }
 
                     delegate: Item {
