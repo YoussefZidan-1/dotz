@@ -40,8 +40,13 @@ PanelWindow {
     }
 
     function popSubmenu() {
-        if (win.stackDepth > 0) win.stackDepth--
-        else ShellState.closePanel()
+        if (win.stackDepth > 0) {
+            win.stackDepth--
+            win.submenuHandles = win.submenuHandles.slice(0, win.stackDepth)
+            win.submenuTitles = win.submenuTitles.slice(0, win.stackDepth)
+        } else {
+            ShellState.closePanel()
+        }
     }
 
     Component.onCompleted: keyScope.forceActiveFocus()
@@ -214,7 +219,7 @@ PanelWindow {
                                             Text {
                                                 visible: !!(mRow.modelData && mRow.modelData.hasChildren)
                                                 text: "›"
-                                                color: rowBtn.blueState ? "#FFFFFF" : Theme.goldDeep
+                                                color: rowBtn.accentState ? "#FFFFFF" : Theme.goldDeep
                                                 font.family: Theme.uiMonoFamily
                                                 font.pixelSize: 12
                                                 font.bold: true
