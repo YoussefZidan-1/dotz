@@ -192,6 +192,17 @@ Singleton {
         const ui = root.activeUi
         Theme.pluginChrome = (ui && ui.chrome && typeof ui.chrome === "object") ? ui.chrome : ({})
         Theme.pluginFonts = (ui && ui.fonts && typeof ui.fonts === "object") ? ui.fonts : ({})
+        const resolved = ({})
+        const ff = (ui && ui.fontFiles && typeof ui.fontFiles === "object") ? ui.fontFiles : null
+        if (ff && ui.dir) {
+            for (const fam in ff) {
+                const rel = String(ff[fam] || "")
+                if (rel.length > 0 && rel.indexOf("..") < 0 && rel.charAt(0) !== "/") {
+                    resolved[fam] = root.fileUrl(String(ui.dir) + "/" + rel)
+                }
+            }
+        }
+        Theme.pluginFontFiles = resolved
     }
 
     onActiveUiChanged: root._syncThemePluginMetadata()
