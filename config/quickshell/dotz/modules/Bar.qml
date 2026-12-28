@@ -8,6 +8,7 @@ import Quickshell.Widgets
 import qs.theme
 import qs.components
 import qs.services
+import qs.core.behaviors
 import "bar"
 
 // Split Sonic Mania top bar + lazy full-screen expanding Hub overlay:
@@ -20,7 +21,7 @@ Item {
     required property ShellScreen modelData
 
     readonly property real barWidth: Math.min(1380, modelData.width - 40)
-    readonly property int barSurfaceH: Math.max(82, Config.barReserveHeight + 10)
+    readonly property int barSurfaceH: Math.max(106, Config.barReserveHeight + 34)
     readonly property bool isActiveScreen: (ShellState.screen === modelData) || (!ShellState.screen && modelData === Quickshell.screens[0])
     readonly property bool hubOpen: isActiveScreen && ShellState.panel === "dashboard"
     readonly property real expandTargetH: Math.min(680, Math.max(460, modelData.height - 104))
@@ -431,6 +432,8 @@ Item {
                 width: host.barWidth
                 height: parent.height
                 anchors.horizontalCenter: parent.horizontalCenter
+                focus: host.hubOpen
+                Keys.onEscapePressed: ShellState.closePanel()
 
                 // Crimson trailing backing
                 Rectangle {
