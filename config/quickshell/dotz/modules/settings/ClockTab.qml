@@ -67,7 +67,7 @@ Item {
                         onToggled: {
                             const next = !Config.get("bar.autoHide", false)
                             Config.setValue("bar.autoHide", next)
-                            PluginManager.setSetting("minecraft", "autoHide", next)
+                            PluginManager.setSetting(PluginManager.activeUiId, "autoHide", next)
                             tabRoot.host.flashSaved()
                         }
                     }
