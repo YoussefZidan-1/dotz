@@ -402,7 +402,35 @@ assert.strictEqual(nlp.evalNlp("0b101101 in hex").value, "0x2D");
 assert.strictEqual(nlp.evalNlp("remind me in 20m to test").minutes, 20);
 assert.strictEqual(nlp.evalNlp("alarm at 07:30 wake").hour, 7);
 assert.strictEqual(nlp.evalNlp("days until 2027-01-01", new Date(2026, 11, 28)).value, "4");
+assert.strictEqual(nlp.evalNlp("what is half of 350?").value, "175");
+assert.strictEqual(nlp.evalNlp("avg 10, 20, 30, 40").value, "25");
+assert.strictEqual(nlp.evalNlp("is 97 prime").value, "YES");
+assert.strictEqual(nlp.evalNlp("factors of 84").value, "2 × 2 × 3 × 7");
+assert.strictEqual(nlp.evalNlp("gcd 48 18").value, "6");
+assert.strictEqual(nlp.evalNlp("lcm 12 18").value, "36");
+assert.strictEqual(nlp.evalNlp("percent change 120 to 150").value, "+25%");
+assert.strictEqual(nlp.evalNlp("loan 20000 at 6% for 5 years").value, "386.66");
+assert.strictEqual(nlp.evalNlp("bmi 75 180").title.includes("Healthy"), true);
+assert.strictEqual(nlp.evalNlp("quad 1 -5 6").value, "3, 2");
+assert.strictEqual(nlp.evalNlp("download 50gb at 100mbps").value, "1h 6m");
+assert.strictEqual(nlp.evalNlp("chmod 755").value, "rwxr-xr-x");
+assert.strictEqual(nlp.evalNlp("chmod rwxr-xr--").value, "754");
+assert.strictEqual(nlp.evalNlp("cidr /24").value, "255.255.255.0");
+assert.strictEqual(nlp.evalNlp("http 418").value, "418 I'm a teapot");
+assert.strictEqual(nlp.evalNlp("roman 2026").value, "MMXXVI");
+assert.strictEqual(nlp.evalNlp("MMXXVI to dec").value, "2026");
+assert.strictEqual(nlp.evalNlp("1920x1080 rgba").value, "7.9102 MB");
+assert.strictEqual(nlp.evalNlp("speed of light").value, "299792458 m/s");
 assert.strictEqual(nlp.evalNlp("random words here"), null);
+
+// math.js new functions & units
+const mth = loadPragmaLib("math.js");
+assert.strictEqual(mth.evalMath("7!"), "5040");
+assert.strictEqual(mth.evalMath("cbrt(27)"), "3");
+assert.strictEqual(mth.evalMath("log2(1024)"), "10");
+assert.ok(mth.evalMath("100 km/h to mph").startsWith("62.13"));
+assert.strictEqual(mth.evalMath("1000 ml to l"), "1 l");
+assert.strictEqual(mth.evalMath("1 atm to kpa"), "101.325 kpa");
 
 // fuzzy.js acronym bonus
 const fz = loadPragmaLib("fuzzy.js");
