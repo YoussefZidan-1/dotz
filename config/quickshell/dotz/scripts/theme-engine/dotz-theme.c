@@ -3443,6 +3443,15 @@ int main(int argc, char **argv) {
     if (strcmp(cmd, "list-icons") == 0)      { scan_icon_kind(false); return 0; }
     if (strcmp(cmd, "icon-previews") == 0)   { scan_icon_previews(); return 0; }
     if (strcmp(cmd, "list-gtk") == 0)        { scan_gtk_themes(); return 0; }
+    if (strcmp(cmd, "discover") == 0) {
+        fputs("{\"cursors\":", stdout);        scan_icon_kind(true);
+        fputs(",\"cursorPreviews\":", stdout); scan_cursor_previews();
+        fputs(",\"icons\":", stdout);          scan_icon_kind(false);
+        fputs(",\"iconPreviews\":", stdout);   scan_icon_previews();
+        fputs(",\"gtk\":", stdout);            scan_gtk_themes();
+        puts("}");
+        return 0;
+    }
     if (strcmp(cmd, "snapshot") == 0)        { cmd_snapshot(false); return 0; }
     if (strcmp(cmd, "rollback") == 0)        { cmd_snapshot(true); return 0; }
     if (strcmp(cmd, "extract") == 0 && argc >= 3) {

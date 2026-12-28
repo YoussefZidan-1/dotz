@@ -339,65 +339,19 @@ Singleton {
     }
 
     Process {
-        id: curProc
-        command: [root.binPath, "list-cursors"]
+        id: discoverProc
+        command: [root.binPath, "discover"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
-                    const arr = JSON.parse((this.text || "[]").trim())
-                    if (Array.isArray(arr)) root.cursors = arr
-                } catch (e) {}
-            }
-        }
-    }
-
-    Process {
-        id: curPrevProc
-        command: [root.binPath, "cursor-previews"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    const obj = JSON.parse((this.text || "{}").trim())
-                    if (obj && typeof obj === "object") root.cursorPreviews = obj
-                } catch (e) {}
-            }
-        }
-    }
-
-    Process {
-        id: iconProc
-        command: [root.binPath, "list-icons"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    const arr = JSON.parse((this.text || "[]").trim())
-                    if (Array.isArray(arr)) root.icons = arr
-                } catch (e) {}
-            }
-        }
-    }
-
-    Process {
-        id: iconPrevProc
-        command: [root.binPath, "icon-previews"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    const obj = JSON.parse((this.text || "{}").trim())
-                    if (obj && typeof obj === "object") root.iconPreviews = obj
-                } catch (e) {}
-            }
-        }
-    }
-
-    Process {
-        id: gtkProc
-        command: [root.binPath, "list-gtk"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    const arr = JSON.parse((this.text || "[]").trim())
-                    if (Array.isArray(arr)) root.gtkThemes = arr
+                    const d = JSON.parse((this.text || "{}").trim())
+                    if (d && typeof d === "object") {
+                        if (Array.isArray(d.cursors)) root.cursors = d.cursors
+                        if (d.cursorPreviews && typeof d.cursorPreviews === "object") root.cursorPreviews = d.cursorPreviews
+                        if (Array.isArray(d.icons)) root.icons = d.icons
+                        if (d.iconPreviews && typeof d.iconPreviews === "object") root.iconPreviews = d.iconPreviews
+                        if (Array.isArray(d.gtk)) root.gtkThemes = d.gtk
+                    }
                 } catch (e) {}
             }
         }
@@ -636,11 +590,7 @@ Singleton {
     }
 
     function refreshDiscovery() {
-        if (!curProc.running) curProc.running = true
-        if (!curPrevProc.running) curPrevProc.running = true
-        if (!iconProc.running) iconProc.running = true
-        if (!iconPrevProc.running) iconPrevProc.running = true
-        if (!gtkProc.running) gtkProc.running = true
+        if (!discoverProc.running) discoverProc.running = true
         root.refreshCursorStrip()
         root.runDoctor()
         root.refreshPreview()
