@@ -494,7 +494,7 @@ FloatingWindow {
                         iconKind: "gear"
                         accent: true
                         popOut: false
-                        fontSize: 11; barHeight: 26; minWidth: 40; slant: Theme.chromeIsSlanted ? 5 : 0; shadowSize: 1
+                        fontSize: 11; barHeight: 26; hPadding: win.compactRail ? 6 : 10; minWidth: 40; slant: Theme.chromeIsSlanted ? 5 : 0; shadowSize: 1
                         onClicked: {
                             if (!Depth.enabled) Depth.toggle()
                             ShellState.settingsOpen = false
@@ -542,7 +542,7 @@ FloatingWindow {
                     }
 
                     Item {
-                        width: Math.max(120, parent.width - 54)
+                        width: Math.max(80, parent.width - (win.searchQuery.length > 0 ? 64 : 30))
                         height: 28
                         anchors.verticalCenter: parent.verticalCenter
 
