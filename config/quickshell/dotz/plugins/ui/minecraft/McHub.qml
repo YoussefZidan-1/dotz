@@ -4,12 +4,12 @@ import Quickshell.Services.UPower
 import Quickshell.Wayland
 import qs.theme
 import qs.services
-import qs.modules
+import qs.core.surfaces
 import "components"
 
-// Authentic Minecraft Classic Main Menu / Hub (replaces Sonic Mania Dashboard!).
-// Hosts ALL dotz productivity views natively inside McPanel:
-//   Home  |  Calendar  |  Notes  |  Pomodoro  |  Clocks  |  Sound Test (Media + CAVA)
+// Minecraft Classic Main Menu / Hub.
+// Hosts shared skin-neutral dotz productivity views natively inside McPanel
+// with ZERO cross-plugin dependencies!
 PanelWindow {
     id: win
     screen: ShellState.overlayScreen()
@@ -131,16 +131,16 @@ PanelWindow {
                         anchors.margins: 8
                         spacing: 14
 
-                        // Obsidian hero banner with clock & date
+                        // Hero banner with clock & date (theme-reactive!)
                         Rectangle {
                             width: parent.width
                             height: 112
-                            color: "#212121"
-                            border.color: "#000000"
+                            color: Theme.surfaceDeep
+                            border.color: Theme.borderStrong
                             border.width: 2
                             Rectangle {
                                 anchors.fill: parent; anchors.margins: 2
-                                color: "transparent"; border.color: "#555555"; border.width: 2
+                                color: "transparent"; border.color: Theme.border; border.width: 2
                             }
                             Column {
                                 anchors.centerIn: parent
@@ -148,8 +148,8 @@ PanelWindow {
                                 Text {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     text: Time.timeDisplay
-                                    color: "#FFFF55"
-                                    style: Text.Outline; styleColor: "#000000"
+                                    color: Theme.secondary
+                                    style: Text.Outline; styleColor: Theme.shadow
                                     font.family: Theme.uiMonoFamily
                                     font.pixelSize: 42
                                     font.bold: true
@@ -157,7 +157,7 @@ PanelWindow {
                                 Text {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     text: Time.dateLong + "   •   UP " + SysStats.uptimeText
-                                    color: "#80FF20"
+                                    color: Theme.success
                                     font.family: Theme.uiMonoFamily
                                     font.pixelSize: 11
                                     font.bold: true
@@ -165,7 +165,7 @@ PanelWindow {
                             }
                         }
 
-                        // System Vitality bars (XP / Health / Armor vibe!)
+                        // System Vitality bars (theme-reactive bevels!)
                         Row {
                             width: parent.width
                             spacing: 12
@@ -174,36 +174,36 @@ PanelWindow {
                             // CPU
                             Rectangle {
                                 width: parent.cardW; height: 84; color: Theme.surfaceDeep
-                                Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: Theme.isDark ? "#0D0D0D" : "#373737" }
-                                Rectangle { x: 0; y: 0; width: 2; height: parent.height; color: Theme.isDark ? "#0D0D0D" : "#373737" }
-                                Rectangle { x: 0; y: parent.height - 2; width: parent.width; height: 2; color: Theme.isDark ? "#525252" : "#FFFFFF" }
-                                Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: Theme.isDark ? "#525252" : "#FFFFFF" }
+                                Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: Theme.insetLight }
+                                Rectangle { x: 0; y: 0; width: 2; height: parent.height; color: Theme.insetLight }
+                                Rectangle { x: 0; y: parent.height - 2; width: parent.width; height: 2; color: Theme.insetDark }
+                                Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: Theme.insetDark }
                                 Column {
                                     anchors.fill: parent; anchors.margins: 12; spacing: 8
-                                    Text { text: "CPU  —  " + Math.round(SysStats.cpu * 100) + "%"; color: "#FFFFFF"; style: Text.Raised; styleColor: "#222222"; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
+                                    Text { text: "CPU  —  " + Math.round(SysStats.cpu * 100) + "%"; color: Theme.uiText; style: Text.Raised; styleColor: Theme.textShadow; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
                                     Rectangle {
-                                        width: parent.width; height: 14; color: "#222222"; border.color: "#000000"; border.width: 2
-                                        Rectangle { x: 2; y: 2; height: parent.height - 4; width: Math.max(0, (parent.width - 4) * Math.max(0, Math.min(1, SysStats.cpu))); color: "#55FFFF" }
+                                        width: parent.width; height: 14; color: Theme.track; border.color: Theme.borderStrong; border.width: 2
+                                        Rectangle { x: 2; y: 2; height: parent.height - 4; width: Math.max(0, (parent.width - 4) * Math.max(0, Math.min(1, SysStats.cpu))); color: Theme.info }
                                     }
-                                    Text { text: "Processor load"; color: "#E0E0E0"; font.family: Theme.uiMonoFamily; font.pixelSize: 10 }
+                                    Text { text: "Processor load"; color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10 }
                                 }
                             }
 
                             // RAM
                             Rectangle {
                                 width: parent.cardW; height: 84; color: Theme.surfaceDeep
-                                Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: Theme.isDark ? "#0D0D0D" : "#373737" }
-                                Rectangle { x: 0; y: 0; width: 2; height: parent.height; color: Theme.isDark ? "#0D0D0D" : "#373737" }
-                                Rectangle { x: 0; y: parent.height - 2; width: parent.width; height: 2; color: Theme.isDark ? "#525252" : "#FFFFFF" }
-                                Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: Theme.isDark ? "#525252" : "#FFFFFF" }
+                                Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: Theme.insetLight }
+                                Rectangle { x: 0; y: 0; width: 2; height: parent.height; color: Theme.insetLight }
+                                Rectangle { x: 0; y: parent.height - 2; width: parent.width; height: 2; color: Theme.insetDark }
+                                Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: Theme.insetDark }
                                 Column {
                                     anchors.fill: parent; anchors.margins: 12; spacing: 8
-                                    Text { text: "RAM  —  " + Math.round(SysStats.mem * 100) + "%"; color: "#FFFFFF"; style: Text.Raised; styleColor: "#222222"; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
+                                    Text { text: "RAM  —  " + Math.round(SysStats.mem * 100) + "%"; color: Theme.uiText; style: Text.Raised; styleColor: Theme.textShadow; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
                                     Rectangle {
-                                        width: parent.width; height: 14; color: "#222222"; border.color: "#000000"; border.width: 2
-                                        Rectangle { x: 2; y: 2; height: parent.height - 4; width: Math.max(0, (parent.width - 4) * Math.max(0, Math.min(1, SysStats.mem))); color: "#80FF20" }
+                                        width: parent.width; height: 14; color: Theme.track; border.color: Theme.borderStrong; border.width: 2
+                                        Rectangle { x: 2; y: 2; height: parent.height - 4; width: Math.max(0, (parent.width - 4) * Math.max(0, Math.min(1, SysStats.mem))); color: Theme.success }
                                     }
-                                    Text { text: SysStats.memText; color: "#E0E0E0"; font.family: Theme.uiMonoFamily; font.pixelSize: 10 }
+                                    Text { text: SysStats.memText; color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10 }
                                 }
                             }
 
@@ -211,18 +211,18 @@ PanelWindow {
                             Rectangle {
                                 visible: win.hasBat
                                 width: visible ? parent.cardW : 0; height: 84; color: Theme.surfaceDeep
-                                Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: Theme.isDark ? "#0D0D0D" : "#373737" }
-                                Rectangle { x: 0; y: 0; width: 2; height: parent.height; color: Theme.isDark ? "#0D0D0D" : "#373737" }
-                                Rectangle { x: 0; y: parent.height - 2; width: parent.width; height: 2; color: Theme.isDark ? "#525252" : "#FFFFFF" }
-                                Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: Theme.isDark ? "#525252" : "#FFFFFF" }
+                                Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: Theme.insetLight }
+                                Rectangle { x: 0; y: 0; width: 2; height: parent.height; color: Theme.insetLight }
+                                Rectangle { x: 0; y: parent.height - 2; width: parent.width; height: 2; color: Theme.insetDark }
+                                Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: Theme.insetDark }
                                 Column {
                                     anchors.fill: parent; anchors.margins: 12; spacing: 8
-                                    Text { text: "PWR  —  " + Math.round(win.bat.percentage * 100) + "%"; color: "#FFFFFF"; style: Text.Raised; styleColor: "#222222"; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
+                                    Text { text: "PWR  —  " + Math.round(win.bat.percentage * 100) + "%"; color: Theme.uiText; style: Text.Raised; styleColor: Theme.textShadow; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
                                     Rectangle {
-                                        width: parent.width; height: 14; color: "#222222"; border.color: "#000000"; border.width: 2
-                                        Rectangle { x: 2; y: 2; height: parent.height - 4; width: Math.max(0, (parent.width - 4) * Math.max(0, Math.min(1, win.bat.percentage))); color: win.charging ? "#55FFFF" : (win.bat.percentage > 0.25 ? "#FFFF55" : "#FF5555") }
+                                        width: parent.width; height: 14; color: Theme.track; border.color: Theme.borderStrong; border.width: 2
+                                        Rectangle { x: 2; y: 2; height: parent.height - 4; width: Math.max(0, (parent.width - 4) * Math.max(0, Math.min(1, win.bat.percentage))); color: win.charging ? Theme.info : (win.bat.percentage > 0.25 ? Theme.secondary : Theme.danger) }
                                     }
-                                    Text { text: win.charging ? "Charging" : "Discharging"; color: "#E0E0E0"; font.family: Theme.uiMonoFamily; font.pixelSize: 10 }
+                                    Text { text: win.charging ? "Charging" : "Discharging"; color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10 }
                                 }
                             }
                         }
@@ -266,64 +266,44 @@ PanelWindow {
                         }
                     }
 
-                    // 2) CALENDAR
+                    // 2) CALENDAR (skin-neutral core/surfaces)
                     Loader {
                         anchors.fill: parent
+                        anchors.margins: 8
                         active: win.tab === "calendar"
-                        sourceComponent: CalendarView {
-                            framePadding: 14
-                            token: win.tabToken
-                            dir: 1
-                            active: true
-                        }
+                        sourceComponent: CalendarView {}
                     }
 
-                    // 3) NOTES
+                    // 3) NOTES (skin-neutral core/surfaces)
                     Loader {
                         anchors.fill: parent
+                        anchors.margins: 8
                         active: win.tab === "notes"
-                        sourceComponent: NotesView {
-                            framePadding: 14
-                            token: win.tabToken
-                            dir: 1
-                            active: true
-                        }
+                        sourceComponent: NotesView {}
                     }
 
-                    // 4) POMODORO
+                    // 4) POMODORO (skin-neutral core/surfaces)
                     Loader {
                         anchors.fill: parent
+                        anchors.margins: 8
                         active: win.tab === "pomodoro"
-                        sourceComponent: PomodoroView {
-                            framePadding: 14
-                            token: win.tabToken
-                            dir: 1
-                            active: true
-                        }
+                        sourceComponent: PomodoroView {}
                     }
 
-                    // 5) CLOCKS
+                    // 5) CLOCKS (skin-neutral core/surfaces)
                     Loader {
                         anchors.fill: parent
+                        anchors.margins: 8
                         active: win.tab === "clock"
-                        sourceComponent: ClockView {
-                            framePadding: 14
-                            token: win.tabToken
-                            dir: 1
-                            active: true
-                        }
+                        sourceComponent: ClockView {}
                     }
 
-                    // 6) SOUND TEST (MEDIA + REAL CAVA)
+                    // 6) MEDIA (skin-neutral core/surfaces)
                     Loader {
                         anchors.fill: parent
+                        anchors.margins: 8
                         active: win.tab === "media"
-                        sourceComponent: MediaView {
-                            framePadding: 14
-                            token: win.tabToken
-                            dir: 1
-                            active: true
-                        }
+                        sourceComponent: MediaView {}
                     }
                 }
             }
