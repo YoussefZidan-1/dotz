@@ -19,11 +19,11 @@ Item {
     property bool showCustomNote: false
 
     readonly property var schemes: SettingsRegistry.paletteSchemes()
-    readonly property int customCount: tabRoot.host.themeCatalog.filter(t => t.source === "user" || String(t.path || "").indexOf("/.config/dotz/themes/") >= 0).length
+    readonly property int customCount: tabRoot.host.themeCatalog.filter(t => t.source === "user" || t.source === "user-legacy" || String(t.path || "").indexOf("/.config/dotz/themes/") >= 0).length
     readonly property var displayedThemes: {
         const filt = tabRoot.host.themeFilter
         if (filt === "custom") {
-            return tabRoot.host.filteredThemes.filter(t => t.source === "user" || String(t.path || "").indexOf("/.config/dotz/themes/") >= 0)
+            return tabRoot.host.filteredThemes.filter(t => t.source === "user" || t.source === "user-legacy" || String(t.path || "").indexOf("/.config/dotz/themes/") >= 0)
         }
         return tabRoot.host.filteredThemes
     }
