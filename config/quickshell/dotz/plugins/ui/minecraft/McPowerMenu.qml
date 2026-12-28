@@ -17,17 +17,41 @@ PanelWindow {
     WlrLayershell.namespace: "dotz-mc-pause"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
+    property string armedAction: ""
+
+    function triggerConfirmed(action, label) {
+        if (win.armedAction !== action) {
+            win.armedAction = action
+            confirmResetTimer.restart()
+            return
+        }
+        confirmResetTimer.stop()
+        win.armedAction = ""
+        ShellState.closePanel()
+        if (action === "logout") Compositor.exitSession()
+        else ShellState.runPowerAction(action, label)
+    }
+
+    Timer {
+        id: confirmResetTimer
+        interval: 4000
+        onTriggered: win.armedAction = ""
+    }
+
     Component.onCompleted: keyScope.forceActiveFocus()
 
     Rectangle {
         anchors.fill: parent; color: "#000000"; opacity: 0.62
-        MouseArea { anchors.fill: parent; onClicked: ShellState.closePanel() }
+        MouseArea { anchors.fill: parent; onClicked: { win.armedAction = ""; ShellState.closePanel() } }
     }
 
     Item {
         id: keyScope
         anchors.fill: parent; focus: true
-        Keys.onEscapePressed: ShellState.closePanel()
+        Keys.onEscapePressed: {
+            if (win.armedAction.length > 0) win.armedAction = ""
+            else ShellState.closePanel()
+        }
 
         Column {
             anchors.centerIn: parent
@@ -49,19 +73,27 @@ PanelWindow {
             Row {
                 width: parent.width; spacing: 8
                 McButton { width: (parent.width - 8) / 2; barHeight: 34; darkMode: true; text: "Lock"; onClicked: ShellState.lockScreen() }
-                McButton { width: (parent.width - 8) / 2; barHeight: 34; darkMode: true; text: "Suspend"; onClicked: { ShellState.closePanel(); Quickshell.execDetached(["systemctl", "suspend"]) } }
+                McButton { width: (parent.width - 8) / 2; barHeight: 34; darkMode: true; text: "Suspend"; onClicked: { ShellState.closePanel(); ShellState.runPowerAction("suspend", "SUSPEND") } }
             }
 
             Row {
                 width: parent.width; spacing: 8
-                McButton { width: (parent.width - 8) / 2; barHeight: 34; darkMode: true; text: "Reboot"; onClicked: Quickshell.execDetached(["systemctl", "reboot"]) }
-                McButton { width: (parent.width - 8) / 2; barHeight: 34; darkMode: true; text: "Log Out"; onClicked: Compositor.exitSession() }
+                McButton {
+                    width: (parent.width - 8) / 2; barHeight: 34; darkMode: true
+                    text: win.armedAction === "reboot" ? "Confirm Reboot?" : "Reboot"
+                    onClicked: win.triggerConfirmed("reboot", "REBOOT")
+                }
+                McButton {
+                    width: (parent.width - 8) / 2; barHeight: 34; darkMode: true
+                    text: win.armedAction === "logout" ? "Confirm Logout?" : "Log Out"
+                    onClicked: win.triggerConfirmed("logout", "LOG OUT")
+                }
             }
 
             McButton {
                 width: parent.width; barHeight: 34; darkMode: true
-                text: "Save and Quit (Power Off)"
-                onClicked: Quickshell.execDetached(["systemctl", "poweroff"])
+                text: win.armedAction === "poweroff" ? "Click Again to Power Off" : "Save and Quit (Power Off)"
+                onClicked: win.triggerConfirmed("poweroff", "POWER OFF")
             }
         }
     }
