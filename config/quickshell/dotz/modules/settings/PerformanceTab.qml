@@ -118,14 +118,15 @@ Item {
                             required property var modelData
                             readonly property bool active: tabRoot.isPresetActive(modelData)
                             width: presetFlow.pW
-                            height: 82
+                            height: Math.max(82, pColInner.implicitHeight + 24)
                             radius: Theme.chromeIsSlanted ? 0 : 7
                             color: pCard.active ? Qt.alpha(Theme.blue, 0.34) : Theme.surfaceDeep
                             border.color: pCard.active ? Theme.gold : (pmM.containsMouse ? Theme.cyan : Theme.gridLine)
                             border.width: pCard.active ? 2 : 1.5
 
                             Column {
-                                anchors.fill: parent; anchors.margins: 12; spacing: 4
+                                id: pColInner
+                                anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 12; spacing: 4
                                 Row {
                                     width: parent.width; spacing: 6
                                     Text {
@@ -177,21 +178,39 @@ Item {
 
                 SettingRow {
                     title: "One-Click Eco Profile (Low RAM / CPU)"
-                    desc: "Disables Depth wallpaper, clock seconds (unlocks 60s timer rollover), ambient rings, link previews, auto-OCR; reduces motion; caps clipboard to 100; 4s meter refresh.\nTrade-offs: no depth parallax, no live seconds, simpler transitions, shorter clipboard history, no link banners or auto-OCR."
+                    desc: "Disables Depth wallpaper, clock seconds (60s rollover), ambient rings, link previews, and auto-OCR; reduces motion; caps clipboard to 100; 4s meter refresh."
                     ConfirmButton {
                         text: "Apply Eco Profile"
                         confirmText: "Confirm Eco Profile"
                         onConfirmed: tabRoot.applyEcoProfile()
                     }
                 }
+                Text {
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    text: "Trade-offs: no depth parallax, no live clock seconds, reduced animations, shorter clipboard history (100), and no auto link banners or OCR."
+                    color: Theme.gold
+                    font.family: Theme.uiMonoFamily
+                    font.pixelSize: 10
+                    textFormat: Text.PlainText
+                }
                 Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
                 SettingRow {
                     title: "Ultra-Low VRAM Mode (Basic Render Loop)"
-                    desc: "Sets QSG_RENDER_LOOP=basic on next start.\nMeasured gain: dedicated VRAM ~49 -> ~26 MB (-47%), -2 threads, -2 FDs.\nDownfalls: +15 MB more Private_Dirty RAM, +14 MB GTT, and possible frame hitching during heavy simultaneous animations (Hub drop, Spotlight spring, Depth Cava). Requires shell restart."
+                    desc: "Sets QSG_RENDER_LOOP=basic on next start (~49 MB to ~26 MB VRAM, -47%, -2 threads, -2 FDs)."
                     TogglePill {
                         checked: tabRoot.lowVramOn
                         onToggled: tabRoot.setLowVram(!tabRoot.lowVramOn)
                     }
+                }
+                Text {
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    text: "Downfalls: +15 MB more Private_Dirty RAM, +14 MB GTT, and possible frame hitching during heavy simultaneous animations (Hub drop, Spotlight spring, Depth Cava). Requires shell restart."
+                    color: Theme.gold
+                    font.family: Theme.uiMonoFamily
+                    font.pixelSize: 10
+                    textFormat: Text.PlainText
                 }
                 Rectangle {
                     visible: tabRoot.lowVramDirty
