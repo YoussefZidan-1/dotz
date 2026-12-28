@@ -4,20 +4,67 @@ import qs.services
 import qs.core.kit
 
 // Skin-neutral Notes & countdown timers surface powered by core/kit.
+// Uses typed ListModel roles (timerDueAt) and debounced disk persistence.
 Item {
     id: root
 
-    property string searchQuery: ""
-    readonly property var currentNote: Notes.getSelected()
+    property bool _syncing: false
+    property int _loadedId: -1
+    property double _loadedTimerDueAt: 0
 
     implicitWidth: 520
     implicitHeight: 340
+
+    function loadSelected() {
+        const n = Notes.getSelected()
+        root._syncing = true
+        if (n) {
+            root._loadedId = n.id
+            root._loadedTimerDueAt = Number(n.timerDueAt) || 0
+            titleEdit.text = String(n.title || "")
+            bodyEdit.text = String(n.body || "")
+        } else {
+            root._loadedId = -1
+            root._loadedTimerDueAt = 0
+            titleEdit.text = ""
+            bodyEdit.text = ""
+        }
+        root._syncing = false
+    }
+
+    function flushSave() {
+        if (saveTimer.running) {
+            saveTimer.stop()
+            if (root._loadedId >= 0) Notes.updateNote(root._loadedId, titleEdit.text, bodyEdit.text)
+        }
+    }
+
+    Timer {
+        id: saveTimer
+        interval: 350
+        repeat: false
+        onTriggered: {
+            if (root._loadedId >= 0) Notes.updateNote(root._loadedId, titleEdit.text, bodyEdit.text)
+        }
+    }
+
+    Connections {
+        target: Notes
+        function onSelectedIdChanged() {
+            root.flushSave()
+            root.loadSelected()
+        }
+    }
+
+    Component.onCompleted: root.loadSelected()
+    onVisibleChanged: if (!visible) root.flushSave()
+    Component.onDestruction: root.flushSave()
 
     Row {
         anchors.fill: parent
         spacing: 12
 
-        // Left: note list + search + new button
+        // Left: note list + new button
         DotzCard {
             width: Math.min(200, Math.max(140, parent.width * 0.36))
             height: parent.height
@@ -33,6 +80,7 @@ Item {
                     variant: "primary"
                     compact: true
                     onClicked: {
+                        root.flushSave()
                         Notes.createNote("New Note", "")
                     }
                 }
@@ -41,6 +89,7 @@ Item {
                     id: noteFlick
                     width: parent.width
                     height: Math.max(40, parent.height - 36)
+                    contentWidth: width
                     contentHeight: noteListCol.implicitHeight
                     clip: true
 
@@ -52,8 +101,12 @@ Item {
                         Repeater {
                             model: Notes.model
                             Rectangle {
-                                required property var model
-                                readonly property bool sel: Notes.selectedId === model.id
+                                id: noteRow
+                                required property int id
+                                required property string title
+                                required property string body
+                                required property double timerDueAt
+                                readonly property bool sel: Notes.selectedId === noteRow.id
                                 width: parent.width
                                 height: 44
                                 radius: 6
@@ -68,7 +121,7 @@ Item {
                                     Text {
                                         width: parent.width
                                         elide: Text.ElideRight
-                                        text: model.title || "Untitled"
+                                        text: noteRow.title || "Untitled"
                                         color: Theme.uiText
                                         font.family: Theme.uiMonoFamily
                                         font.pixelSize: 11
@@ -78,10 +131,10 @@ Item {
                                     Text {
                                         width: parent.width
                                         elide: Text.ElideRight
-                                        text: model.dueAt > 0
-                                            ? Notes.formatRemaining(Notes.remainingMs(model.dueAt))
-                                            : (String(model.body || "").split("\n")[0] || "Empty note")
-                                        color: model.dueAt > 0 ? Theme.warning : Theme.uiTextSub
+                                        text: noteRow.timerDueAt > 0
+                                            ? Notes.formatRemaining(Notes.remainingMs(noteRow.timerDueAt))
+                                            : (String(noteRow.body || "").split("\n")[0] || "Empty note")
+                                        color: noteRow.timerDueAt > 0 ? Theme.warning : Theme.uiTextSub
                                         font.family: Theme.uiMonoFamily
                                         font.pixelSize: 10
                                         textFormat: Text.PlainText
@@ -91,7 +144,7 @@ Item {
                                 MouseArea {
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: Notes.selectedId = model.id
+                                    onClicked: Notes.selectedId = noteRow.id
                                 }
                             }
                         }
@@ -109,7 +162,7 @@ Item {
             padding: 12
 
             Text {
-                visible: !root.currentNote
+                visible: root._loadedId < 0
                 anchors.centerIn: parent
                 text: "Select or create a note."
                 color: Theme.uiTextSub
@@ -118,7 +171,7 @@ Item {
             }
 
             Column {
-                visible: !!root.currentNote
+                visible: root._loadedId >= 0
                 anchors.fill: parent
                 spacing: 8
 
@@ -140,10 +193,7 @@ Item {
                         font.family: Theme.uiMonoFamily
                         font.pixelSize: 12
                         font.bold: true
-                        text: root.currentNote ? String(root.currentNote.title || "") : ""
-                        onTextEdited: {
-                            if (root.currentNote) Notes.updateNote(root.currentNote.id, text, bodyEdit.text)
-                        }
+                        onTextChanged: if (!root._syncing && root._loadedId >= 0) saveTimer.restart()
                     }
                 }
 
@@ -159,6 +209,7 @@ Item {
                     Flickable {
                         anchors.fill: parent
                         anchors.margins: 8
+                        contentWidth: width
                         contentHeight: Math.max(height, bodyEdit.implicitHeight)
                         TextEdit {
                             id: bodyEdit
@@ -167,12 +218,7 @@ Item {
                             color: Theme.uiText
                             font.family: Theme.uiMonoFamily
                             font.pixelSize: 11
-                            text: root.currentNote ? String(root.currentNote.body || "") : ""
-                            onTextChanged: {
-                                if (activeFocus && root.currentNote) {
-                                    Notes.updateNote(root.currentNote.id, titleEdit.text, text)
-                                }
-                            }
+                            onTextChanged: if (!root._syncing && root._loadedId >= 0) saveTimer.restart()
                         }
                     }
                 }
@@ -183,25 +229,48 @@ Item {
                     DotzButton {
                         text: "+5m"
                         compact: true
-                        onClicked: if (root.currentNote) Notes.setNoteTimer(root.currentNote.id, 5)
+                        onClicked: {
+                            if (root._loadedId >= 0) {
+                                root.flushSave()
+                                Notes.setNoteTimer(root._loadedId, 5)
+                                root.loadSelected()
+                            }
+                        }
                     }
                     DotzButton {
                         text: "+15m"
                         compact: true
-                        onClicked: if (root.currentNote) Notes.setNoteTimer(root.currentNote.id, 15)
+                        onClicked: {
+                            if (root._loadedId >= 0) {
+                                root.flushSave()
+                                Notes.setNoteTimer(root._loadedId, 15)
+                                root.loadSelected()
+                            }
+                        }
                     }
                     DotzButton {
-                        visible: !!(root.currentNote && root.currentNote.dueAt > 0)
+                        visible: root._loadedTimerDueAt > 0
                         text: "Clear Timer"
                         compact: true
                         variant: "ghost"
-                        onClicked: if (root.currentNote) Notes.clearNoteTimer(root.currentNote.id)
+                        onClicked: {
+                            if (root._loadedId >= 0) {
+                                Notes.clearNoteTimer(root._loadedId)
+                                root.loadSelected()
+                            }
+                        }
                     }
                     DotzButton {
                         text: "Delete"
                         compact: true
                         variant: "danger"
-                        onClicked: if (root.currentNote) Notes.removeNote(root.currentNote.id)
+                        onClicked: {
+                            if (root._loadedId >= 0) {
+                                saveTimer.stop()
+                                Notes.removeNote(root._loadedId)
+                                root.loadSelected()
+                            }
+                        }
                     }
                 }
             }
