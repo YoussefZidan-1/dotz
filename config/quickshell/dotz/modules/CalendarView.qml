@@ -1,6 +1,7 @@
 import QtQuick
 import qs.theme
 import qs.components
+import qs.services
 
 // Authentic Sonic Mania Calendar view:
 // Left starry viewport shows the selected date hero & year stats.
