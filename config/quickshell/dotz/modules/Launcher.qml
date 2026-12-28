@@ -446,8 +446,8 @@ Item {
                             if (e.key === Qt.Key_Escape) {
                                 if (win.actionPanelOpen) { win.actionPanelOpen = false; input.forceActiveFocus() }
                                 else if (win.pwModalOpen) win.closePwModal()
-                                else if (win.isClipMode && (clipPrev.editMode || clipPrev.tagMode || clipPrev.diffMode || clipPrev.qrPath)) {
-                                    clipPrev.editMode = false; clipPrev.tagMode = false; clipPrev.diffMode = false; clipPrev.qrPath = ""
+                                else if (win.isClipMode && clipPrevLoader.item && (clipPrevLoader.item.editMode || clipPrevLoader.item.tagMode || clipPrevLoader.item.diffMode || clipPrevLoader.item.qrPath)) {
+                                    clipPrevLoader.item.editMode = false; clipPrevLoader.item.tagMode = false; clipPrevLoader.item.diffMode = false; clipPrevLoader.item.qrPath = ""
                                     input.forceActiveFocus()
                                 } else if (win.quickLookOpen) win.quickLookOpen = false
                                 else if (win.query.length > 0) win.setQuickMode("")
@@ -506,10 +506,10 @@ Item {
                                 if (e.key === Qt.Key_Space && cur.kind === "clip") { Clipboard.toggleStack(cur.id); e.accepted = true }
                                 else if (e.key === Qt.Key_S && cur.kind === "clip") { Clipboard.toggleFavorite(cur.id); e.accepted = true }
                                 else if (e.key === Qt.Key_L && cur.kind === "clip") { win.openPwModal(cur.locked ? (cur.unlocked ? "removelock" : "unlock") : "set", cur.id); e.accepted = true }
-                                else if (e.key === Qt.Key_E && win.isClipMode) { clipPrev.toggleEdit(); e.accepted = true }
-                                else if (e.key === Qt.Key_T && win.isClipMode) { clipPrev.toggleTag(); e.accepted = true }
-                                else if (e.key === Qt.Key_M && cur.kind === "clip") { if (Clipboard.diffMarkId >= 0 && Clipboard.diffMarkId !== cur.id) clipPrev.toggleDiff(); else Clipboard.toggleDiffMark(cur.id); e.accepted = true }
-                                else if (e.key === Qt.Key_R && win.isClipMode && cur.kind === "clip") { if (cur.isImage) Clipboard.runOcr(cur.id, null); else clipPrev.toggleQr(); e.accepted = true }
+                                else if (e.key === Qt.Key_E && win.isClipMode && clipPrevLoader.item) { clipPrevLoader.item.toggleEdit(); e.accepted = true }
+                                else if (e.key === Qt.Key_T && win.isClipMode && clipPrevLoader.item) { clipPrevLoader.item.toggleTag(); e.accepted = true }
+                                else if (e.key === Qt.Key_M && cur.kind === "clip") { if (Clipboard.diffMarkId >= 0 && Clipboard.diffMarkId !== cur.id && clipPrevLoader.item) clipPrevLoader.item.toggleDiff(); else Clipboard.toggleDiffMark(cur.id); e.accepted = true }
+                                else if (e.key === Qt.Key_R && win.isClipMode && cur.kind === "clip") { if (cur.isImage) Clipboard.runOcr(cur.id, null); else if (clipPrevLoader.item) clipPrevLoader.item.toggleQr(); e.accepted = true }
                                 else if (e.key === Qt.Key_O && cur.kind === "clip" && cur.isUrl && cur.unlocked && cur.text) { Clipboard.openUrl(cur.text); ShellState.closePanel(); e.accepted = true }
                                 else if (e.key === Qt.Key_D) {
                                     if (cur.kind === "clip") Clipboard.removeEntry(cur.id)
@@ -728,7 +728,7 @@ Item {
                     spacing: 10
 
                     ClipboardListPane {
-                        width: Math.floor((parent.width - 10) * 0.56)
+                        width: Config.clipboardPreviewPane ? Math.floor((parent.width - 10) * 0.56) : parent.width
                         height: parent.height
                         items: win.isClipMode ? win.results : []
                         selectedIndex: win.selected
@@ -740,16 +740,22 @@ Item {
                             for (let i = 0; i < win.results.length; i++) {
                                 if (win.results[i].id === id) { win.selected = i; break }
                             }
-                            clipPrev.toggleEdit()
+                            if (clipPrevLoader.item) clipPrevLoader.item.toggleEdit()
                         }
                     }
 
-                    ClipboardPreviewPane {
-                        id: clipPrev
+                    Loader {
+                        id: clipPrevLoader
+                        active: win.isClipMode && Config.clipboardPreviewPane
+                        visible: active
                         width: Math.floor((parent.width - 10) * 0.44)
                         height: parent.height
-                        item: win.isClipMode ? win.currentItem : null
-                        onRequestPwModal: (k, tid) => win.openPwModal(k, tid)
+                        sourceComponent: Component {
+                            ClipboardPreviewPane {
+                                item: win.isClipMode ? win.currentItem : null
+                                onRequestPwModal: (k, tid) => win.openPwModal(k, tid)
+                            }
+                        }
                     }
                 }
 
