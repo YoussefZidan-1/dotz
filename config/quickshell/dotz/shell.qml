@@ -13,6 +13,7 @@ import Quickshell.Wayland
 import qs.theme
 import qs.services
 import qs.modules
+import qs.core.surfaces
 
 // dotz Core Desktop Shell Host (skin-agnostic renderer!).
 // Owns ONLY shared desktop infrastructure: edge reserve, wallpaper/depth layer,
@@ -72,17 +73,24 @@ ShellRoot {
         }
     }
 
-    // Dynamic UI Shell Plugin Host — Mania, Minecraft Classic, and every user
-    // drop-in UI plugin load through this ONE single slot!
+    // Dynamic UI Shell Plugin Host — all UI plugins load through this single slot.
+    // Falls back cleanly to built-in neutral RecoveryShell on crash/error/empty plugins/ui/.
     Loader {
         id: uiPluginLoader
-        active: PluginManager.activeUiEntry.length > 0
-        source: PluginManager.activeUiEntry.length > 0 ? ("file://" + PluginManager.activeUiEntry) : ""
+        active: !PluginManager.safeMode && PluginManager.activeUiEntry.length > 0
+        source: (!PluginManager.safeMode && PluginManager.activeUiEntry.length > 0) ? ("file://" + PluginManager.activeUiEntry) : ""
         onStatusChanged: {
-            if (status === Loader.Error && PluginManager.activeUiId !== "mania") {
-                console.warn("dotz: UI plugin failed to load, falling back to mania:", source)
-                PluginManager.setUiPlugin("mania")
+            if (status === Loader.Error) {
+                console.warn("dotz: UI plugin failed to load:", source)
+                PluginManager.enterSafeMode("Failed to load UI plugin '" + PluginManager.activeUiId + "' (" + source + ").")
             }
+        }
+    }
+
+    LazyLoader {
+        active: PluginManager.safeMode || (PluginManager.loaded && PluginManager.activeUiEntry.length === 0)
+        RecoveryShell {
+            errorText: PluginManager.safeModeReason
         }
     }
 
