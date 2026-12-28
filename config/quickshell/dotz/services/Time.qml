@@ -41,6 +41,19 @@ Singleton {
     readonly property string year: String(now.getFullYear())
     readonly property string date: weekdayShort + " " + day + " " + month + " " + year
     readonly property string dateLong: weekday + ", " + day + " " + month + " " + year
+    readonly property string minuteKey: hh + ":" + mm
+    readonly property string dayKey: year + "-" + pad(now.getMonth() + 1) + "-" + day
+    property int secondConsumers: 0
+    readonly property bool needSeconds: root.showSec || root.secondConsumers > 0
+
+    onNeedSecondsChanged: {
+        const d = new Date()
+        root.now = d
+        clockTick.interval = root.needSeconds
+            ? Math.max(50, 1015 - (d.getTime() % 1000))
+            : Math.max(50, 60015 - (d.getTime() % 60000))
+        clockTick.restart()
+    }
 
     function pad(n) {
         return n < 10 ? "0" + n : String(n)
@@ -113,8 +126,7 @@ Singleton {
         if (!root.prefsLoaded) root.loadPrefs()
     }
 
-    // Wall-clock-aligned tick: fires once per second right after rollover
-    // (4x fewer wakeups than polling at 250ms, and zero drift!).
+    // Wall-clock-aligned tick: 1s when seconds needed, 60s rollover otherwise (60x fewer wakeups!)
     Timer {
         id: clockTick
         interval: 1000
@@ -123,12 +135,16 @@ Singleton {
         onTriggered: {
             const d = new Date()
             root.now = d
-            interval = Math.max(50, 1015 - (d.getTime() % 1000))
+            interval = root.needSeconds
+                ? Math.max(50, 1015 - (d.getTime() % 1000))
+                : Math.max(50, 60015 - (d.getTime() % 60000))
             restart()
         }
         Component.onCompleted: {
-            const ms = Date.now() % 1000
-            interval = Math.max(50, 1015 - ms)
+            const ms = Date.now()
+            interval = root.needSeconds
+                ? Math.max(50, 1015 - (ms % 1000))
+                : Math.max(50, 60015 - (ms % 60000))
         }
     }
 }
