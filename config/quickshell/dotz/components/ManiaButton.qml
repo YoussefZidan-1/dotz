@@ -86,9 +86,11 @@ Item {
         transformOrigin: Item.Bottom
 
         Behavior on y {
+            enabled: !Config.reducedMotion
             SpringAnimation { spring: 6.2; damping: 0.34; mass: 0.6 }
         }
         Behavior on scale {
+            enabled: !Config.reducedMotion
             SpringAnimation { spring: 6.0; damping: 0.32 }
         }
 
@@ -107,10 +109,10 @@ Item {
             color: root.elevated && !root.danger ? Theme.gold : root.fgColor
             outlineColor: Theme.ink
             shadowColor: Theme.ink
-            outlineWidth: 2.5
-            shadowX: 1.5
-            shadowY: 2.5
-            shadowSteps: 2
+            outlineWidth: root.fontSize >= 18 ? 2.5 : 1.6
+            shadowX: root.fontSize >= 18 ? 1.5 : 1
+            shadowY: root.fontSize >= 18 ? 2.5 : 1.5
+            shadowSteps: root.fontSize >= 18 ? 2 : 1
             font.family: Theme.logoFamily
             font.pixelSize: root.fontSize
             anchors.verticalCenter: parent.verticalCenter
@@ -124,10 +126,10 @@ Item {
             bottomColor: (root.elevated && !root.danger) || (root.accent && !root.danger) ? Theme.goldDeep : "transparent"
             outlineColor: Theme.ink
             shadowColor: Theme.ink
-            outlineWidth: 2.8
-            shadowX: 2
-            shadowY: 3
-            shadowSteps: 2
+            outlineWidth: root.fontSize >= 18 ? 2.8 : 1.8
+            shadowX: root.fontSize >= 18 ? 2 : 1
+            shadowY: root.fontSize >= 18 ? 3 : 1.5
+            shadowSteps: root.fontSize >= 18 ? 2 : 1
             font.family: Theme.displayFamily
             font.pixelSize: root.fontSize
             font.weight: Theme.weightHeavy
