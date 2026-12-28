@@ -207,7 +207,7 @@ Item {
                         id: notesList
                         anchors.fill: parent
                         clip: true
-                        spacing: 12
+                        spacing: 0
                         model: Notes.model
                         boundsBehavior: Flickable.StopAtBounds
                         header: Item { height: 6 }
@@ -248,7 +248,7 @@ Item {
                             || (row.body || "").toLowerCase().indexOf(_fq) >= 0
                         visible: matchesFilter
                         width: notesList.width
-                        height: matchesFilter ? 56 : 0
+                        height: matchesFilter ? 68 : 0
                         transformOrigin: Item.Center
 
                         Slant {
