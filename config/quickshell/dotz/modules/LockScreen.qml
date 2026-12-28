@@ -28,6 +28,21 @@ Item {
     readonly property var battery: UPower.displayDevice
     readonly property bool hasBattery: battery !== null && battery.isPresent && battery.percentage >= 0
     readonly property bool charging: hasBattery && (battery.state === 1 || battery.state === 5)
+    readonly property bool onBattery: hasBattery && !charging && UPower.onBattery
+    property bool ambientIdle: false
+    readonly property bool ambientAnimOn: !Config.reducedMotion && !win.onBattery && !win.ambientIdle
+
+    function bumpActivity() {
+        win.ambientIdle = false
+        idleTimer.restart()
+    }
+
+    Timer {
+        id: idleTimer
+        interval: 60000
+        running: win.isLocked && !win.ambientIdle
+        onTriggered: win.ambientIdle = true
+    }
 
     // Shared auth & glyph state (lives above per-monitor lock surfaces)
     property string password: ""
@@ -133,6 +148,7 @@ Item {
 
     function appendText(txt) {
         if (win.authenticating || win.unlocking) return
+        win.bumpActivity()
         if (clearDelay.running) {
             clearDelay.stop()
             glyphModel.clear()
@@ -158,6 +174,7 @@ Item {
 
     function backspace() {
         if (win.authenticating || win.unlocking || win.password.length === 0) return
+        win.bumpActivity()
         win.password = win.password.slice(0, -1)
         if (glyphModel.count > 0) {
             glyphModel.remove(glyphModel.count - 1)
@@ -462,7 +479,7 @@ Item {
                             opacity: 0.25
                             SequentialAnimation on opacity {
                                 loops: Animation.Infinite
-                                running: surf.visible && !Config.reducedMotion
+                                running: surf.visible && win.ambientAnimOn
                                 PauseAnimation { duration: (index * 211) % 1800 }
                                 NumberAnimation { to: 0.95; duration: 680 + (index * 97) % 700; easing.type: Easing.InOutSine }
                                 NumberAnimation { to: 0.18; duration: 760 + (index * 131) % 700; easing.type: Easing.InOutSine }
@@ -500,7 +517,7 @@ Item {
                         }
                         RotationAnimation on rotation {
                             from: 0; to: 360; duration: 42000; loops: Animation.Infinite
-                            running: surf.visible && !Config.reducedMotion
+                            running: surf.visible && win.ambientAnimOn
                         }
                     }
 
@@ -521,7 +538,7 @@ Item {
                         }
                         RotationAnimation on rotation {
                             from: 360; to: 0; duration: 24000; loops: Animation.Infinite
-                            running: surf.visible && !Config.reducedMotion
+                            running: surf.visible && win.ambientAnimOn
                         }
                     }
 
@@ -544,7 +561,7 @@ Item {
                             }
                             RotationAnimation on rotation {
                                 from: index * 90; to: index * 90 + 360; duration: 28000; loops: Animation.Infinite
-                                running: surf.visible && !Config.reducedMotion
+                                running: surf.visible && win.ambientAnimOn
                             }
                         }
                     }
