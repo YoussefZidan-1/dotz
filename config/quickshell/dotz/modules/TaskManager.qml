@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Widgets
 import qs.theme
@@ -483,71 +484,82 @@ FloatingWindow {
         return m + ":" + (r < 10 ? "0" : "") + r
     }
 
-    component PerfGraph: Canvas {
+    component PerfGraph: Rectangle {
+        id: pg
         property var samples: []
         property color strokeColor: Theme.cyan
         property color fillColor: Qt.alpha(Theme.cyan, 0.20)
         property int tick: TaskMgr.histTick
         property bool showGrid: true
 
-        onTickChanged: requestPaint()
-        onSamplesChanged: requestPaint()
-        onWidthChanged: requestPaint()
-        onHeightChanged: requestPaint()
+        color: Theme.surfaceDeep
+        border.color: Theme.ink
+        border.width: 2
+        clip: true
 
-        onPaint: {
-            const ctx = getContext("2d")
-            const w = width
-            const h = height
-            ctx.reset()
-            if (w <= 4 || h <= 4) return
-
-            ctx.fillStyle = Theme.surfaceDeep
-            ctx.fillRect(0, 0, w, h)
-
-            if (showGrid) {
-                ctx.strokeStyle = Theme.gridLine
-                ctx.lineWidth = 1
-                for (let gx = 1; gx < 10; gx++) {
-                    const x = Math.round((w * gx) / 10) + 0.5
-                    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke()
-                }
-                for (let gy = 1; gy < 4; gy++) {
-                    const y = Math.round((h * gy) / 4) + 0.5
-                    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke()
-                }
+        readonly property string gridPath: {
+            const w = pg.width, h = pg.height
+            if (!pg.showGrid || w <= 4 || h <= 4) return ""
+            let d = ""
+            for (let gx = 1; gx < 10; gx++) {
+                const x = Math.round((w * gx) / 10) + 0.5
+                d += "M" + x + " 0L" + x + " " + h
             }
+            for (let gy = 1; gy < 4; gy++) {
+                const y = Math.round((h * gy) / 4) + 0.5
+                d += "M0 " + y + "L" + w + " " + y
+            }
+            return d
+        }
 
-            const arr = samples
-            if (!arr || arr.length < 2) return
+        readonly property string linePath: {
+            const _t = pg.tick
+            const arr = pg.samples
+            const w = pg.width, h = pg.height
+            if (!arr || arr.length < 2 || w <= 4 || h <= 4) return ""
             const step = w / (arr.length - 1)
-
-            ctx.beginPath()
-            ctx.moveTo(0, h)
+            let d = ""
             for (let i = 0; i < arr.length; i++) {
                 const v = Math.max(0, Math.min(100, Number(arr[i]) || 0))
-                ctx.lineTo(i * step, h - (v / 100) * (h - 4) - 2)
+                const px = (i * step).toFixed(1)
+                const py = (h - (v / 100) * (h - 4) - 2).toFixed(1)
+                d += (i === 0 ? "M" : "L") + px + " " + py
             }
-            ctx.lineTo(w, h)
-            ctx.closePath()
-            ctx.fillStyle = fillColor
-            ctx.fill()
+            return d
+        }
 
-            ctx.beginPath()
-            for (let i = 0; i < arr.length; i++) {
-                const v = Math.max(0, Math.min(100, Number(arr[i]) || 0))
-                const px = i * step
-                const py = h - (v / 100) * (h - 4) - 2
-                if (i === 0) ctx.moveTo(px, py)
-                else ctx.lineTo(px, py)
+        readonly property string areaPath: {
+            const lp = pg.linePath
+            if (lp.length === 0) return ""
+            return "M0 " + pg.height.toFixed(1) + "L" + lp.slice(1) + "L" + pg.width.toFixed(1) + " " + pg.height.toFixed(1) + "Z"
+        }
+
+        Shape {
+            anchors.fill: parent
+            visible: pg.gridPath.length > 0
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: Theme.gridLine
+                strokeWidth: 1
+                PathSvg { path: pg.gridPath }
             }
-            ctx.strokeStyle = strokeColor
-            ctx.lineWidth = 2.5
-            ctx.stroke()
+        }
 
-            ctx.strokeStyle = Theme.ink
-            ctx.lineWidth = 2
-            ctx.strokeRect(0, 0, w, h)
+        Shape {
+            anchors.fill: parent
+            visible: pg.linePath.length > 0
+            ShapePath {
+                fillColor: pg.fillColor
+                strokeWidth: 0
+                PathSvg { path: pg.areaPath }
+            }
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: pg.strokeColor
+                strokeWidth: 2.5
+                joinStyle: ShapePath.MiterJoin
+                PathSvg { path: pg.linePath }
+            }
         }
     }
 
