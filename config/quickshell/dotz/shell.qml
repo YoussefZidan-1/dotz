@@ -78,7 +78,7 @@ ShellRoot {
     Loader {
         id: uiPluginLoader
         active: !PluginManager.safeMode && PluginManager.activeUiEntry.length > 0
-        source: (!PluginManager.safeMode && PluginManager.activeUiEntry.length > 0) ? ("file://" + PluginManager.activeUiEntry) : ""
+        source: (!PluginManager.safeMode && PluginManager.activeUiEntry.length > 0) ? PluginManager.fileUrl(PluginManager.activeUiEntry) : ""
         onStatusChanged: {
             if (status === Loader.Error) {
                 console.warn("dotz: UI plugin failed to load:", source)
