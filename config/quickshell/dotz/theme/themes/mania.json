@@ -1,5 +1,6 @@
 {
   "name": "Mania",
+  "kind": "dark",
   "version": 5,
   "colors": {
     "ink": "#000000",

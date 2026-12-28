@@ -134,7 +134,8 @@ Singleton {
     readonly property color uiTextSub: isDark ? textSub : "#3A3A3A"
     readonly property color uiTextDim: isDark ? textDim : "#555555"
     readonly property color uiOnAccent: "#FFFFFF"
-    readonly property bool isDark: (canvas.r * 0.299 + canvas.g * 0.587 + canvas.b * 0.114) < 0.48
+    readonly property bool isCanvasDark: (canvas.r * 0.299 + canvas.g * 0.587 + canvas.b * 0.114) < 0.48
+    readonly property bool isDark: (surfaceDark.r * 0.299 + surfaceDark.g * 0.587 + surfaceDark.b * 0.114) < 0.48
     readonly property string kind: {
         const k = String(get("kind", "")).toLowerCase()
         if (k === "dark" || k === "light") return k

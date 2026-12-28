@@ -1,5 +1,6 @@
 {
   "name": "Mania Night",
+  "kind": "dark",
   "version": 1,
   "colors": {
     "ink": "#0A0C16",
