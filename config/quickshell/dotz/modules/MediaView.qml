@@ -325,6 +325,7 @@ Item {
                             onReleased: (m) => {
                                 Media.seekFraction(Math.max(0, Math.min(1, m.x / Math.max(1, seekBar.width))))
                             }
+                            onCanceled: Media.cancelSeekHold()
                         }
                     }
 
