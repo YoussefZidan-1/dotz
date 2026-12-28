@@ -245,6 +245,7 @@ Item {
                     }
 
                     Row {
+                        id: statusLeftRow
                         anchors.left: parent.left
                         anchors.leftMargin: 8
                         anchors.verticalCenter: parent.verticalCenter
@@ -270,16 +271,19 @@ Item {
                             width: Math.min(270, implicitWidth)
                             textFormat: Text.PlainText
                         }
+                    }
 
-                        MouseArea {
-                            anchors.fill: parent
-                            enabled: Network.ipAddress.length > 0
-                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                            onClicked: {
-                                Clipboard.copyText(Network.ipAddress, "IPv4", false)
-                                win.ipCopiedFlash = true
-                                ipFlashTimer.restart()
-                            }
+                    MouseArea {
+                        x: statusLeftRow.x
+                        y: statusLeftRow.y
+                        width: statusLeftRow.width
+                        height: statusLeftRow.height
+                        enabled: Network.ipAddress.length > 0
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: {
+                            Clipboard.copyText(Network.ipAddress, "IPv4", false)
+                            win.ipCopiedFlash = true
+                            ipFlashTimer.restart()
                         }
                     }
 
