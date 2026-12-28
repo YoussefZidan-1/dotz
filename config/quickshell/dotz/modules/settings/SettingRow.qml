@@ -54,15 +54,15 @@ Rectangle {
 
     Column {
         id: textCol
-        anchors.left: parent.left
-        anchors.leftMargin: sr.highlighted ? 8 : 0
-        anchors.right: sr.stacked ? parent.right : ctrlArea.left
-        anchors.rightMargin: sr.stacked ? (sr.highlighted ? 8 : 0) : 16
+        x: sr.highlighted ? 8 : 0
+        width: sr.stacked
+            ? Math.max(40, sr.width - (sr.highlighted ? 16 : 0))
+            : Math.max(40, sr.width - ctrlArea.width - 18 - (sr.highlighted ? 16 : 0))
         y: sr.stacked ? 6 : Math.round((parent.height - implicitHeight) / 2)
         spacing: 2
 
         Text {
-            width: parent.width
+            width: textCol.width
             text: sr.title
             wrapMode: Text.WordWrap
             color: sr.highlighted ? Theme.gold : Theme.uiText
@@ -73,7 +73,7 @@ Rectangle {
         }
         Text {
             visible: sr.desc.length > 0
-            width: parent.width
+            width: textCol.width
             text: sr.desc
             wrapMode: Text.WordWrap
             color: Theme.uiTextSub
@@ -85,13 +85,12 @@ Rectangle {
 
     Item {
         id: ctrlArea
-        anchors.right: parent.right
-        anchors.rightMargin: sr.highlighted ? 8 : 0
-        anchors.left: sr.stacked ? parent.left : undefined
-        anchors.leftMargin: sr.stacked && sr.highlighted ? 8 : 0
         width: sr.stacked
             ? Math.max(0, sr.width - (sr.highlighted ? 16 : 0))
-            : Math.min(Math.max(0, sr.width * 0.56), sr.naturalCtrlW)
+            : Math.min(Math.max(0, sr.width * 0.56), Math.max(sr.naturalCtrlW, ctrlSlot.implicitWidth))
+        x: sr.stacked
+            ? (sr.highlighted ? 8 : 0)
+            : Math.max(0, sr.width - width - (sr.highlighted ? 8 : 0))
         height: Math.max(sr.modified ? 24 : 0, ctrlSlot.implicitHeight)
         y: sr.stacked
             ? (textCol.y + textCol.implicitHeight + 8)
