@@ -369,6 +369,16 @@ Item {
                             font.pixelSize: 18
                             textFormat: Text.PlainText
                         }
+
+                        Rectangle {
+                            visible: dayTile.isToday && Alarms.hasEnabledAlarm
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 4
+                            width: 6; height: 6; radius: 3
+                            color: Theme.gold
+                            border.color: Theme.ink; border.width: 1
+                        }
                     }
 
                     MouseArea {
