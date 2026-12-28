@@ -251,7 +251,7 @@ Rectangle {
                 Image {
                     anchors.fill: parent
                     anchors.margins: 6
-                    source: root.qrPath.length > 0 ? ("file://" + root.qrPath) : ""
+                    source: root.qrPath.length > 0 ? PluginManager.fileUrl(root.qrPath) : ""
                     fillMode: Image.PreserveAspectFit
                     smooth: false
                     cache: true
@@ -288,7 +288,7 @@ Rectangle {
                 Image {
                     anchors.fill: parent
                     anchors.margins: 6
-                    source: (root.isImg && root.item.thumbPath) ? ("file://" + root.item.thumbPath) : ""
+                    source: (root.isImg && root.item.thumbPath) ? PluginManager.fileUrl(root.item.thumbPath) : ""
                     sourceSize.width: 480
                     sourceSize.height: 360
                     fillMode: Image.PreserveAspectFit
@@ -462,7 +462,7 @@ Rectangle {
 
                 Image {
                     anchors.fill: parent
-                    source: (root.isUrl && root.item.linkPreviewPath) ? ("file://" + root.item.linkPreviewPath) : ""
+                    source: (root.isUrl && root.item.linkPreviewPath) ? PluginManager.fileUrl(root.item.linkPreviewPath) : ""
                     sourceSize.width: 520
                     sourceSize.height: 300
                     fillMode: Image.PreserveAspectCrop
@@ -485,7 +485,12 @@ Rectangle {
                     Image {
                         anchors.fill: parent
                         anchors.margins: 3
-                        source: (root.isUrl && root.item.previewPath) ? ("file://" + root.item.previewPath) : ""
+                        source: (root.isUrl && root.item.previewPath) ? PluginManager.fileUrl(root.item.previewPath) : ""
+                        onStatusChanged: {
+                            if (status === Image.Error && root.isUrl && root.item && root.item.previewPath) {
+                                Clipboard.markPreviewMissing(root.item.id)
+                            }
+                        }
                         fillMode: Image.PreserveAspectFit
                         smooth: true
                         mipmap: true
@@ -598,7 +603,7 @@ Rectangle {
                         Text {
                             visible: bodyCol.fullLen > 4000
                             width: parent.width
-                            text: "TRUNCATED (4,000 / " + bodyCol.fullLen.toLocaleString() + " chars)"
+                            text: "TRUNCATED (4,000 / " + String(bodyCol.fullLen).replace(/\B(?=(\d{3})+(?!\d))/g, ",") + " chars)"
                             color: Theme.gold
                             font.family: Theme.uiMonoFamily
                             font.pixelSize: 9
