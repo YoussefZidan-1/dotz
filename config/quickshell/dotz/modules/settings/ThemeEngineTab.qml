@@ -20,7 +20,6 @@ Item {
     property string extractScheme: "tonal"   // "tonal" | "vibrant" | "pastel" | "monochrome" | "fidelity"
     readonly property var themeIds: Theme.catalog.map(t => t.id)
 
-    Component.onCompleted: ThemeEngine.refreshDiscovery()
     onVisibleChanged: if (visible) ThemeEngine.refreshDiscovery()
 
     ManiaSlideItem {
