@@ -89,7 +89,7 @@ PanelWindow {
                         McButton { width: parent.width; barHeight: 26; fontSize: 10; text: "Task Manager"; onClicked: { win.closeRequested(); ShellState.toggleTaskManager() } }
                         McButton { width: parent.width; barHeight: 26; fontSize: 10; text: "Full Settings"; onClicked: { win.closeRequested(); ShellState.openSettings("plugins") } }
                         Item { width: 1; height: 2 }
-                        McButton { width: parent.width; barHeight: 26; fontSize: 10; darkMode: true; text: "Back to Mania"; onClicked: { win.closeRequested(); PluginManager.setUiPlugin("mania") } }
+                        McButton { width: parent.width; barHeight: 26; fontSize: 10; darkMode: true; text: "Switch Skin"; onClicked: { win.closeRequested(); ShellState.openSettings("desktop_bar") } }
                     }
 
                     Rectangle { width: 2; height: parent.height; color: Theme.gridLine }
