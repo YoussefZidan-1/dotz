@@ -40,8 +40,8 @@ except Exception:
 
 
 INSTALL_HINT = (
-    "python3 -m venv ~/.local/share/dotz/depth-venv && "
-    "~/.local/share/dotz/depth-venv/bin/pip install 'rembg[cpu,cli]'"
+    "python3 -m venv ~/.local/share/dotz-venv && "
+    "~/.local/share/dotz-venv/bin/pip install 'rembg[cpu,cli]'"
 )
 
 
