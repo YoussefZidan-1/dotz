@@ -8,7 +8,8 @@
   "barPosition": "top",
   "reserveHeight": 0,
   "entry": "DotzShell.qml",
-  "theme": "theme.json",
+  "status": "experimental",
+  "recommendedColorTheme": "dotz-glass-dark",
   "layout": {
     "left": ["hub", "workspaces", "title"],
     "center": ["clock"],
