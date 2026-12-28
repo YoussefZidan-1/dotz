@@ -47,7 +47,7 @@ Item {
 
                 Text {
                     anchors.centerIn: parent
-                    text: eCell.modelData.kind === "kaomoji" ? eCell.modelData.kaomoji : eCell.modelData.emoji
+                    text: String(eCell.modelData.kind === "kaomoji" ? (eCell.modelData.kaomoji || "") : (eCell.modelData.emoji || ""))
                     font.pixelSize: eCell.modelData.kind === "kaomoji" ? 11 : 24
                     color: Theme.uiText
                     elide: Text.ElideRight
@@ -102,7 +102,7 @@ Item {
                     Text {
                         id: kTxt
                         anchors.centerIn: parent
-                        text: kChip.modelData.kaomoji || kChip.modelData.name
+                        text: String(kChip.modelData.kaomoji || kChip.modelData.name || "")
                         color: kChip.sel ? Theme.onAccent : Theme.uiText
                         font.pixelSize: 12
                         textFormat: Text.PlainText
