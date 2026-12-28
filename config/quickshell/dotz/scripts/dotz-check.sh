@@ -388,6 +388,7 @@ if command -v qmllint >/dev/null 2>&1; then
         "$DOTZ_DIR"/plugins/widgets/*/*.qml \
         "$DOTZ_DIR"/modules/*.qml \
         "$DOTZ_DIR"/modules/bar/*.qml \
+        "$DOTZ_DIR"/modules/controlcenter/*.qml \
         "$DOTZ_DIR"/modules/launcher/*.qml \
         "$DOTZ_DIR"/modules/lock/*.qml \
         "$DOTZ_DIR"/modules/depth/*.qml \
