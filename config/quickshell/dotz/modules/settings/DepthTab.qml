@@ -130,7 +130,7 @@ Item {
                 Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
                 SettingRow {
                     title: "Actions"
-                    desc: Depth.generating ? "Generating foreground cutout..." : ("Active: " + (Depth.wallpaperPath ? Depth.wallpaperPath.split("/").pop() : "None"))
+                    desc: Depth.generating ? "Generating foreground cutout..." : ("Active: " + (Depth.wallpaperPath ? Depth.wallpaperPath.split("/").pop() : "None") + "  ·  Tip: triple-click a desktop widget to enter Edit Mode.")
                     Row {
                         spacing: 8
                         ManiaButton {
