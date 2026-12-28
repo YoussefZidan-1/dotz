@@ -434,8 +434,36 @@ Singleton {
         return arr
     }
 
-    function ensureEmojisLoaded() { if (!root._emojisLoaded) root._emojisLoaded = true }
-    function ensureKaomojisLoaded() { if (!root._kaomojisLoaded) root._kaomojisLoaded = true }
+    function ensureEmojisLoaded() {
+        if (!root._emojisLoaded) root._emojisLoaded = true
+        emojiEvictTimer.restart()
+    }
+    function ensureKaomojisLoaded() {
+        if (!root._kaomojisLoaded) root._kaomojisLoaded = true
+        emojiEvictTimer.restart()
+    }
+
+    // Evict 3,516 parsed emoji/kaomoji rows after 5m idle while Launcher is closed
+    Timer {
+        id: emojiEvictTimer
+        interval: 300000
+        onTriggered: {
+            if (ShellState.panel === "launcher") {
+                emojiEvictTimer.restart()
+                return
+            }
+            if (root._emojisLoaded || root.allEmojis.length > 0) {
+                root.allEmojis = []
+                root._emojisLoaded = false
+                root.emojisReady = false
+            }
+            if (root._kaomojisLoaded || root.allKaomojis.length > 0) {
+                root.allKaomojis = []
+                root._kaomojisLoaded = false
+                root.kaomojisReady = false
+            }
+        }
+    }
 
     FileView {
         id: emojiFile
