@@ -72,12 +72,12 @@ Singleton {
     property bool keepTerminalsDark: false
     property int terminalOpacity: 100
 
-    // Day / Night auto-scheduler
+    // Day / Night auto-scheduler (defaults resolved dynamically from catalog if unset)
     property bool autoSchedule: false
     property int dayStartHour: 7
     property int nightStartHour: 19
-    property string dayTheme: "catppuccin-latte"
-    property string nightTheme: "mania-enhanced"
+    property string dayTheme: ""
+    property string nightTheme: ""
 
     // Smart Moods (per-wallpaper theme pairing) + Live Media Accent Sync
     property var wallpaperMoods: ({})
@@ -454,8 +454,17 @@ Singleton {
             const isDay = (root.dayStartHour < root.nightStartHour)
                 ? (h >= root.dayStartHour && h < root.nightStartHour)
                 : (h >= root.dayStartHour || h < root.nightStartHour)
-            const target = isDay ? root.dayTheme : root.nightTheme
-            const cur = Config.activeTheme === "" ? "mania" : Config.activeTheme
+            const pickByKind = (wantKind) => {
+                const cat = Theme.catalog || []
+                for (let i = 0; i < cat.length; i++) {
+                    if (cat[i] && cat[i].kind === wantKind && cat[i].id) return String(cat[i].id)
+                }
+                return Theme.requested
+            }
+            const target = isDay
+                ? (root.dayTheme || pickByKind("light"))
+                : (root.nightTheme || pickByKind("dark"))
+            const cur = Theme.requested
             if (target && target !== cur) {
                 Config.setValue("theme.active", target)
             }
