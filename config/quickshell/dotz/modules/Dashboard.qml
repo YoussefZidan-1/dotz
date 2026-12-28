@@ -599,33 +599,60 @@ Item {
 
                                 Row {
                                     anchors.centerIn: parent
-                                    spacing: 16
+                                    spacing: 10
 
                                     ManiaButton {
                                         text: "SETTINGS"
                                         iconKind: "star"
                                         accent: true
-                                        fontSize: frame.compact ? 17 : 20
-                                        barHeight: frame.compact ? 34 : 38
-                                        popRoom: 16
-                                        hPadding: 24
-                                        minWidth: 184
-                                        slant: 14
-                                        shadowSize: 6
+                                        fontSize: frame.compact ? 14 : 16
+                                        barHeight: frame.compact ? 32 : 36
+                                        popRoom: 14
+                                        hPadding: 14
+                                        minWidth: 122
+                                        slant: 10
+                                        shadowSize: 4
                                         onClicked: ShellState.openSettings("appearance")
+                                    }
+
+                                    ManiaButton {
+                                        text: "CONTROLS"
+                                        iconKind: "control"
+                                        quiet: true
+                                        fontSize: frame.compact ? 14 : 16
+                                        barHeight: frame.compact ? 32 : 36
+                                        popRoom: 14
+                                        hPadding: 14
+                                        minWidth: 122
+                                        slant: 10
+                                        shadowSize: 4
+                                        onClicked: ShellState.openPanel("controlCenter")
+                                    }
+
+                                    ManiaButton {
+                                        text: "SHOT"
+                                        quiet: true
+                                        fontSize: frame.compact ? 14 : 16
+                                        barHeight: frame.compact ? 32 : 36
+                                        popRoom: 14
+                                        hPadding: 14
+                                        minWidth: 82
+                                        slant: 10
+                                        shadowSize: 4
+                                        onClicked: { ShellState.closePanel(); Screenshot.captureDelayed("region", 250) }
                                     }
 
                                     ManiaButton {
                                         text: "POWER"
                                         iconKind: "power"
                                         danger: true
-                                        fontSize: frame.compact ? 17 : 20
-                                        barHeight: frame.compact ? 34 : 38
-                                        popRoom: 16
-                                        hPadding: 24
-                                        minWidth: 172
-                                        slant: 14
-                                        shadowSize: 6
+                                        fontSize: frame.compact ? 14 : 16
+                                        barHeight: frame.compact ? 32 : 36
+                                        popRoom: 14
+                                        hPadding: 14
+                                        minWidth: 112
+                                        slant: 10
+                                        shadowSize: 4
                                         onClicked: ShellState.openPanel("power")
                                     }
                                 }
