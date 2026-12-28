@@ -2,9 +2,10 @@ import QtQuick
 import Quickshell.Io
 import Quickshell.Widgets
 import qs.theme
+import qs.components
 import qs.services
 
-// Ctrl+Y Quick Look side preview pane for Files, Images, Notes, Windows, and Settings.
+// Expressive Sonic Mania Ctrl+Y Quick Look side preview pane.
 // Zero network requests, clamped image sourceSize (480x360, cache: false), bounded text read.
 Rectangle {
     id: ql
@@ -16,10 +17,10 @@ Rectangle {
     }
     readonly property bool isTextFile: !!item && item.kind === "file" && !isImageFile
 
-    color: Theme.surfaceDark
-    border.color: Theme.gridLine
-    border.width: 1.5
-    radius: Theme.chromeIsSlanted ? 0 : 8
+    color: Theme.ink
+    border.color: Theme.blue
+    border.width: 2.5
+    radius: 0
     clip: true
 
     FileView {
@@ -31,39 +32,54 @@ Rectangle {
 
     Column {
         anchors.fill: parent
-        anchors.margins: 12
+        anchors.margins: 10
         spacing: 8
 
-        Text {
+        Slant {
+            height: 20
+            width: qTag.implicitWidth + 16
+            slant: 6
+            fill: Theme.gold
+            borderColor: Theme.ink
+            borderWidth: 1
+            shadowVisible: false
+            Text {
+                id: qTag
+                anchors.centerIn: parent
+                text: ql.item ? String(ql.item.kind || "ITEM").toUpperCase() + " · QUICK LOOK" : "QUICK LOOK"
+                color: Theme.ink
+                font.family: Theme.monoFamily
+                font.pixelSize: 9
+                font.bold: true
+            }
+        }
+
+        CutoutText {
             width: parent.width
-            text: ql.item ? String(ql.item.kind || "ITEM").toUpperCase() + "  ·  QUICK LOOK" : "QUICK LOOK"
+            text: ql.item ? String(ql.item.name || "") : "SELECT ITEM"
             color: Theme.gold
-            font.family: Theme.uiMonoFamily
-            font.pixelSize: 10
-            font.bold: true
-        }
-
-        Text {
-            width: parent.width
-            text: ql.item ? String(ql.item.name || "") : "Select an item"
-            color: Theme.uiText
-            font.family: Theme.uiMonoFamily
-            font.pixelSize: 13
-            font.bold: true
+            bottomColor: Theme.goldDeep
+            outlineColor: Theme.ink
+            shadowColor: Theme.ink
+            outlineWidth: 2
+            shadowX: 1.5
+            shadowY: 2
+            shadowSteps: 1
+            font.family: Theme.displayFamily
+            font.pixelSize: 16
             elide: Text.ElideRight
-            textFormat: Text.PlainText
         }
 
-        Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
+        Rectangle { width: parent.width; height: 2; color: Theme.blue }
 
         // Image file preview
         Rectangle {
             visible: ql.isImageFile
             width: parent.width
             height: Math.max(120, parent.height - 96)
-            color: Theme.ink
-            border.color: Theme.gridLine
-            border.width: 1
+            color: Theme.surfaceDeep
+            border.color: Theme.gold
+            border.width: 1.5
             Image {
                 anchors.fill: parent; anchors.margins: 4
                 source: ql.isImageFile ? PluginManager.fileUrl(ql.item.path) : ""
@@ -92,7 +108,7 @@ Rectangle {
                     const t = String(filePeek.text() || "")
                     return t ? t.slice(0, 8192) : "(empty or binary file)"
                 }
-                color: Theme.uiText
+                color: Theme.white
                 font.family: Theme.uiMonoFamily
                 font.pixelSize: 10
                 textFormat: Text.PlainText
@@ -112,7 +128,7 @@ Rectangle {
                 width: parent.width
                 wrapMode: Text.Wrap
                 text: (ql.item && ql.item.body) ? String(ql.item.body) : "(empty note)"
-                color: Theme.uiText
+                color: Theme.white
                 font.family: Theme.uiMonoFamily
                 font.pixelSize: 11
                 textFormat: Text.PlainText
@@ -123,20 +139,20 @@ Rectangle {
         Column {
             visible: !!ql.item && !ql.isImageFile && !ql.isTextFile && ql.item.kind !== "note"
             width: parent.width
-            spacing: 6
+            spacing: 8
 
             IconImage {
                 visible: !!(ql.item && ql.item.icon)
                 source: (ql.item && ql.item.icon) ? SpotlightEngine.iconSource(ql.item.icon) : ""
-                implicitSize: 42
+                implicitSize: 44
             }
 
             Text {
                 width: parent.width
                 wrapMode: Text.Wrap
                 text: ql.item ? String(ql.item.sub || "") : ""
-                color: Theme.uiTextSub
-                font.family: Theme.uiMonoFamily
+                color: Theme.muted
+                font.family: Theme.bodyFamily
                 font.pixelSize: 11
                 textFormat: Text.PlainText
             }
