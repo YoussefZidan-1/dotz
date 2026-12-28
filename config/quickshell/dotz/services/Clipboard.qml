@@ -36,8 +36,10 @@ Singleton {
     readonly property string storePath: storeDir + "/clipboard.json"
     readonly property string cacheDir: (Quickshell.env("XDG_CACHE_HOME") || (Quickshell.env("HOME") + "/.cache")) + "/dotz"
     readonly property string vaultBin: Qt.resolvedUrl("../scripts/dotz-vault/dotz-vault").toString().replace(/^file:\/\//, "")
+    readonly property string clipBin: Qt.resolvedUrl("../scripts/dotz-clip/dotz-clip").toString().replace(/^file:\/\//, "")
     readonly property string previewScript: Qt.resolvedUrl("../scripts/fetch-link-preview.py").toString().replace(/^file:\/\//, "")
     readonly property string helperScript: Qt.resolvedUrl("../scripts/clip-helper.py").toString().replace(/^file:\/\//, "")
+    property bool _usePyHelperFallback: false
     readonly property int maxEntries: Config.clipboardMaxEntries
     property bool vaultBusy: false
     property bool ocrBusy: false
@@ -207,7 +209,7 @@ Singleton {
         }
     }
 
-    // Capture raw image bytes straight from wl-paste -> clip-helper.py (zero binary in QML!)
+    // Capture raw image bytes straight from wl-paste -> native C11 dotz-clip (fallback: clip-helper.py)
     Process {
         id: imgReadProc
         command: [
@@ -218,8 +220,13 @@ Singleton {
             "  printf '%s\\n' \"$types\" | grep -qxF \"$m\" && { mime=\"$m\"; break; }; " +
             "done; " +
             "[ -n \"$mime\" ] || exit 0; " +
-            "wl-paste --no-newline --type \"$mime\" 2>/dev/null | python3 \"$1\" save-image \"$mime\"",
+            "if [ -x \"$1\" ]; then " +
+            "  wl-paste --no-newline --type \"$mime\" 2>/dev/null | \"$1\" save-image \"$mime\"; " +
+            "else " +
+            "  wl-paste --no-newline --type \"$mime\" 2>/dev/null | python3 \"$2\" save-image \"$mime\"; " +
+            "fi",
             "sh",
+            root.clipBin,
             root.helperScript
         ]
         stdout: StdioCollector {
@@ -262,7 +269,10 @@ Singleton {
                 if (root.ocrQueue.length > 0) ocrPumpTimer.restart()
             }
         }
-        onExited: {
+        onExited: (code) => {
+            if (code === 127 && !root._usePyHelperFallback) {
+                root._usePyHelperFallback = true
+            }
             if (root.ocrBusy) {
                 root.ocrBusy = false
                 root.pendingOcrId = -1
@@ -292,6 +302,9 @@ Singleton {
             }
             qrProc.stdinEnabled = false
         }
+        onExited: (code) => {
+            if (code === 127) root._usePyHelperFallback = true
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 const cb = root._qrCb
@@ -314,6 +327,9 @@ Singleton {
                 pruneProc.pendingInput = ""
             }
             pruneProc.stdinEnabled = false
+        }
+        onExited: (code) => {
+            if (code === 127) root._usePyHelperFallback = true
         }
     }
     Timer {
@@ -908,6 +924,12 @@ Singleton {
         root.pumpPreviewQueue()
     }
 
+    function _helperCmd(subArgs) {
+        return root._usePyHelperFallback
+            ? ["python3", root.helperScript].concat(subArgs)
+            : [root.clipBin].concat(subArgs)
+    }
+
     function pumpOcrQueue() {
         if (ocrProc.running || root.ocrQueue.length === 0) return
         const job = root.ocrQueue.shift()
@@ -915,7 +937,7 @@ Singleton {
         root.ocrBusy = true
         root.pendingOcrId = job.id
         root._ocrCb = job.cb || null
-        ocrProc.command = ["python3", root.helperScript, "ocr", job.path]
+        ocrProc.command = root._helperCmd(["ocr", job.path])
         ocrProc.running = true
     }
 
@@ -939,7 +961,7 @@ Singleton {
         root._qrCb = cb || null
         qrProc.pendingInput = s
         qrProc.stdinEnabled = true
-        qrProc.command = ["python3", root.helperScript, "qr", outPath]
+        qrProc.command = root._helperCmd(["qr", outPath])
         qrProc.running = true
     }
 
@@ -953,7 +975,7 @@ Singleton {
         }
         pruneProc.pendingInput = JSON.stringify(keep)
         pruneProc.stdinEnabled = true
-        pruneProc.command = ["python3", root.helperScript, "prune"]
+        pruneProc.command = root._helperCmd(["prune"])
         pruneProc.running = true
     }
 
