@@ -30,7 +30,7 @@ PanelWindow {
 
     Rectangle {
         anchors.fill: parent
-        color: "#000000"
+        color: Theme.scrim
         opacity: 0.52
         MouseArea { anchors.fill: parent; onClicked: win.closeRequested() }
     }
