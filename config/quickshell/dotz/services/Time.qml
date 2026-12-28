@@ -101,6 +101,13 @@ Singleton {
         root.savePrefs()
     }
 
+    function setStyle(idx) {
+        const next = Math.max(0, Math.min(2, Math.floor(Number(idx) || 0)))
+        if (root.styleIdx === next) return
+        root.styleIdx = next
+        root.savePrefs()
+    }
+
     Component.onCompleted: {
         Quickshell.execDetached(["mkdir", "-p", root.prefsDir])
         if (!root.prefsLoaded) root.loadPrefs()
