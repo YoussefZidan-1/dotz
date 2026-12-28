@@ -71,7 +71,9 @@ def main() -> int:
     )
 
     found = {}
-    plugins_root = os.path.join(os.path.dirname(os.path.dirname(builtin_dir.rstrip("/"))), "plugins") if builtin_dir else ""
+    plugins_root = sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] else (
+        os.path.join(os.path.dirname(os.path.dirname(builtin_dir.rstrip("/"))), "plugins") if builtin_dir else ""
+    )
     sources = [("builtin", builtin_dir), ("user", user_dir)]
     for source, folder in sources:
         if not folder or not os.path.isdir(folder):
