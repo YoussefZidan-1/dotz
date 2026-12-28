@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # Lossless PNG screenshot & gpu-screen-recorder wrapper for dotz.
-# Modes: region | screen | window | record-toggle
+# Modes: region | screen | window | record-toggle [fps] [audio:none|output|both] | delete <path> | reveal <path>
 set -eu
 
 mode="${1:-region}"
@@ -57,9 +57,22 @@ case "$mode" in
             rm -f "$pid_file"
         fi
         command -v gpu-screen-recorder >/dev/null 2>&1 || { echo '{"ok":false,"error":"gsr_missing"}'; exit 1; }
+        fps="${2:-60}"
+        audio="${3:-output}"
+        case "$fps" in 30|60) ;; *) fps="60" ;; esac
         mkdir -p "$vid_dir"
         out="$vid_dir/rec-$stamp.mp4"
-        gpu-screen-recorder -w screen -f 60 -a default_output -o "$out" >/dev/null 2>&1 &
+        case "$audio" in
+            none)
+                gpu-screen-recorder -w screen -f "$fps" -o "$out" >/dev/null 2>&1 &
+                ;;
+            both)
+                gpu-screen-recorder -w screen -f "$fps" -a "default_output|default_input" -o "$out" >/dev/null 2>&1 &
+                ;;
+            *)
+                gpu-screen-recorder -w screen -f "$fps" -a default_output -o "$out" >/dev/null 2>&1 &
+                ;;
+        esac
         rpid="$!"
         sleep 0.35
         if ! kill -0 "$rpid" 2>/dev/null; then
@@ -67,10 +80,35 @@ case "$mode" in
             exit 1
         fi
         echo "$rpid" > "$pid_file"
-        printf '{"ok":true,"recording":true,"path":"%s"}\n' "$(json_esc "$out")"
+        printf '{"ok":true,"recording":true,"fps":%s,"path":"%s"}\n' "$fps" "$(json_esc "$out")"
+        ;;
+    delete)
+        target="${2:-}"
+        case "$target" in
+            "$pic_dir"/*.png)
+                if [ -f "$target" ]; then
+                    rm -f "$target"
+                    echo '{"ok":true,"deleted":true}'
+                else
+                    echo '{"ok":false,"error":"not_found"}'
+                fi
+                ;;
+            *)
+                echo '{"ok":false,"error":"invalid_path"}'
+                exit 1
+                ;;
+        esac
+        ;;
+    reveal)
+        target="${2:-$pic_dir}"
+        dir="$target"
+        [ -f "$target" ] && dir="$(dirname "$target")"
+        mkdir -p "$dir"
+        setsid -f xdg-open "$dir" >/dev/null 2>&1
+        echo '{"ok":true}'
         ;;
     *)
-        echo "usage: dotz-shot.sh <region|screen|window|record-toggle>" >&2
+        echo "usage: dotz-shot.sh <region|screen|window|record-toggle [fps] [audio]|delete <path>|reveal <path>>" >&2
         exit 2
         ;;
 esac
