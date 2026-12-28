@@ -317,7 +317,9 @@ Singleton {
                         if (root._pendingNotify) {
                             Notifs.pushTest("THEME ENGINE", "SYSTEM SYNCED", String(res.theme) + " → " + root.lastTargets + " targets (" + root.lastApplyMs.toFixed(1) + " ms)", 1)
                         }
-                        root.runDoctor()
+                        if (ShellState.settingsOpen && ShellState.settingsSection === "themeengine") {
+                            root.runDoctor()
+                        }
                     } else {
                         root.lastStatus = "ERROR: " + String(res.error || "failed")
                     }
@@ -447,7 +449,9 @@ Singleton {
                             ? (verb + res.files + " FILES")
                             : (verb + res.files + " FILES)")
                         Notifs.pushTest("THEME ENGINE", res.action === "rollback" ? "ROLLED BACK" : "SNAPSHOT SAVED", res.files + " config files", 1)
-                        root.runDoctor()
+                        if (ShellState.settingsOpen && ShellState.settingsSection === "themeengine") {
+                            root.runDoctor()
+                        }
                         if (res.action === "rollback") {
                             cfgFile.reload()
                             root.refreshPreview()
@@ -600,28 +604,29 @@ Singleton {
         }
     }
 
-    Timer {
-        id: mediaArtPoll
-        interval: 2500
-        repeat: true
-        running: root.loaded && root.mediaAccentSync
-        onTriggered: {
-            const url = (typeof Media !== "undefined" && Media.playing && Media.artUrl) ? String(Media.artUrl) : ""
-            if (!url || !url.startsWith("file://")) {
-                if (root._lastArtPath !== "") {
-                    root._lastArtPath = ""
-                    root._mediaAccentOverride = ""
-                    root._applyLightMode = true
-                    if (root.enabled) applyDebounce.restart()
-                }
-                return
+    function syncMediaAccent() {
+        if (!root.loaded || !root.mediaAccentSync) return
+        const url = (typeof Media !== "undefined" && Media.playing && Media.artUrl) ? String(Media.artUrl) : ""
+        if (!url || !url.startsWith("file://")) {
+            if (root._lastArtPath !== "") {
+                root._lastArtPath = ""
+                root._mediaAccentOverride = ""
+                root._applyLightMode = true
+                if (root.enabled) applyDebounce.restart()
             }
-            const p = url.replace(/^file:\/\//, "")
-            if (p === root._lastArtPath || mediaAccProc.running) return
-            root._lastArtPath = p
-            mediaAccProc.command = [root.binPath, "extract-accent", p]
-            mediaAccProc.running = true
+            return
         }
+        const p = url.replace(/^file:\/\//, "")
+        if (p === root._lastArtPath || mediaAccProc.running) return
+        root._lastArtPath = p
+        mediaAccProc.command = [root.binPath, "extract-accent", p]
+        mediaAccProc.running = true
+    }
+
+    Connections {
+        target: Media
+        function onArtUrlChanged() { root.syncMediaAccent() }
+        function onPlayingChanged() { root.syncMediaAccent() }
     }
 
     function releasePreviewCaches() {
