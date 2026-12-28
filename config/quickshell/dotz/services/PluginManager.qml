@@ -185,6 +185,7 @@ Singleton {
     }
 
     function registerWidgetManifests() {
+        if (typeof WidgetRegistry.reset === "function") WidgetRegistry.reset()
         for (let i = 0; i < widgetPlugins.length; i++) {
             const w = widgetPlugins[i]
             const v = WidgetRegistry.validate({
