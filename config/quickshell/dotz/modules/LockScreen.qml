@@ -69,10 +69,10 @@ Item {
 
     // Color & shape palette for ○ (0), × (1), □ (2), △ (3)
     readonly property var shapePalette: [
-        { fill: "#FF2848", shadow: "#C80800" }, // ○ Circle
-        { fill: "#28D8FF", shadow: "#0028D8" }, // × Cross
-        { fill: "#FF52C8", shadow: "#A80078" }, // □ Square
-        { fill: "#20E860", shadow: "#007828" }  // △ Triangle
+        { fill: Theme.danger,    shadow: Theme.dangerDeep },    // ○ Circle
+        { fill: Theme.info,      shadow: Theme.accent },        // × Cross
+        { fill: Theme.secondary, shadow: Theme.secondaryDeep }, // □ Square
+        { fill: Theme.success,   shadow: Theme.successDeep }    // △ Triangle
     ]
 
     ListModel {
@@ -428,9 +428,9 @@ Item {
                 Rectangle {
                     anchors.fill: parent
                     gradient: Gradient {
-                        GradientStop { position: 0.0; color: "#03031A" }
-                        GradientStop { position: 0.52; color: "#080C3A" }
-                        GradientStop { position: 1.0; color: "#050424" }
+                        GradientStop { position: 0.0; color: Theme.bgAlt }
+                        GradientStop { position: 0.52; color: Theme.spaceTop }
+                        GradientStop { position: 1.0; color: Theme.spaceBottom }
                     }
                 }
 
@@ -775,7 +775,7 @@ Item {
                                 anchors.centerIn: parent
                                 visible: glyphModel.count === 0 && !win.authenticating && !win.unlocking
                                 text: "TYPE PASSWORD..."
-                                color: "#8A98C4"
+                                color: Theme.textPlaceholder
                                 outlineColor: Theme.ink
                                 shadowColor: Theme.ink
                                 outlineWidth: 1.8
