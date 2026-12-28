@@ -3,7 +3,7 @@ import Quickshell
 import Quickshell.Wayland
 import qs.theme
 import qs.services
-import qs.components
+import qs.core.kit
 
 // Authentic Minecraft "Advancement Made!" Top-Right Toasts!
 // Replaces Sonic Mania NotificationLayer completely inside Minecraft Classic shell.
@@ -60,7 +60,7 @@ PanelWindow {
                 Rectangle {
                     width: 34; height: 34; anchors.verticalCenter: parent.verticalCenter
                     color: "#8B8B8B"; border.color: "#373737"; border.width: 2
-                    PixelIcon { anchors.centerIn: parent; kind: "star"; size: 22 }
+                    DotzIcon { anchors.centerIn: parent; kind: "star"; size: 22; color: Theme.secondary }
                 }
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
