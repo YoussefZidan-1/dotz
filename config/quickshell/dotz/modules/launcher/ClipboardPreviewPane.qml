@@ -6,640 +6,524 @@ import qs.components
 import qs.services
 import "../../utils/clipUtils.js" as ClipUtils
 
-// Rich live preview pane for the selected Clipboard item (Image, Link + og:image,
-// Color swatch converter, Code/Text transforms, OCR extractor, and inline QR code).
+// Rich Next-Level Clipboard Studio Inspector:
+//   - Secret Shield 1-click LOCK NOW banner
+//   - Inline Edit mode (Ctrl+E) + Save as Snippet
+//   - Tag Picker (Ctrl+T)
+//   - Color-coded Line Diff viewer (Ctrl+M)
+//   - Image preview + OCR + Dominant color copy
+//   - Link og:image + Favicon + Interactive Query Param cleaner
+//   - Color swatch + WCAG AA/AAA contrast badges + 5-step clickable shade strip
+//   - JWT offline Header/Payload decoder + exp badge
+//   - Unix Epoch converter (local / UTC ISO / relative)
+//   - Code/Text transforms (Sort, Dedupe, MD->Plain, JSON, B64, URL, QR, Create Note)
 Rectangle {
     id: root
+
     property var item: null
+    property bool editMode: false
+    property bool tagMode: false
+    property bool diffMode: false
+    property string qrPath: ""
+    property bool qrBusy: false
+    property var _skipParams: ({})
+
     signal requestPwModal(string kind, int targetId)
 
-    property string qrPath: ""
-    property bool qrLoading: false
-    property bool ocrLoading: false
-    property string ocrStatus: ""
-    property int _lastItemId: -1
-
     readonly property bool hasItem: !!root.item
-    readonly property bool isLockedMasked: hasItem && !!item.locked && !item.unlocked
-    readonly property bool isImg: hasItem && !!item.isImage
-    readonly property bool isUrl: hasItem && !!item.isUrl && !isLockedMasked
-    readonly property bool isColor: hasItem && item.clipType === "color" && !!item.colorInfo && !isLockedMasked
-    readonly property bool isJson: hasItem && item.clipType === "json" && !isLockedMasked
-    readonly property var textStats: (!isImg && !isLockedMasked && hasItem) ? ClipUtils.statsFor(String(item.text || "")) : ({ chars: 0, words: 0, lines: 0 })
-
-    color: Theme.ink
-    border.color: (hasItem && item.sensitive && !isLockedMasked) ? Theme.red : (hasItem && item.favorite ? Theme.gold : Theme.blue)
-    border.width: 2
-    radius: 0
-    clip: true
+    readonly property bool lockedMasked: hasItem && !!item.locked && !item.unlocked
+    readonly property bool isImg: hasItem && !lockedMasked && !!item.isImage
+    readonly property bool isUrl: hasItem && !lockedMasked && !!item.isUrl && !isImg
+    readonly property bool isColor: hasItem && !lockedMasked && item.clipType === "color" && !!item.colorInfo
+    readonly property bool isJwt: hasItem && !lockedMasked && item.clipType === "jwt"
+    readonly property bool isEpoch: hasItem && !lockedMasked && item.clipType === "epoch"
+    readonly property string rawText: (hasItem && !lockedMasked && !isImg) ? String(item.text || "") : ""
+    readonly property var jwtInfo: isJwt ? ClipUtils.decodeJwt(rawText) : null
+    readonly property var epochInfo: isEpoch ? ClipUtils.parseEpoch(rawText) : null
+    readonly property var queryParams: isUrl ? ClipUtils.parseQueryParams(rawText) : []
+    readonly property var wcagInfo: isColor ? ClipUtils.wcagBadges(item.colorInfo) : null
+    readonly property var shades: isColor ? ClipUtils.colorShades(item.colorInfo) : []
+    readonly property var textStats: (!isImg && !lockedMasked) ? ClipUtils.statsFor(rawText) : ({ chars: 0, words: 0, lines: 0 })
+    readonly property var diffLines: {
+        if (!root.diffMode || !root.hasItem || root.lockedMasked || root.isImg) return []
+        const mid = Clipboard.diffMarkId
+        if (mid < 0 || mid === root.item.id) return []
+        const idx = Clipboard.indexOfId(mid)
+        if (idx < 0) return []
+        const r = Clipboard.model.get(idx)
+        const aTxt = r.locked ? (Clipboard.unlockedText(mid) || "") : String(r.text || "")
+        return ClipUtils.computeLineDiff(aTxt, root.rawText)
+    }
 
     onItemChanged: {
-        const curId = root.item ? Number(root.item.id) : -1
-        if (curId !== root._lastItemId) {
-            root._lastItemId = curId
-            root.qrPath = ""
-            root.qrLoading = false
-            root.ocrLoading = false
-            root.ocrStatus = ""
+        root.qrPath = ""
+        root.editMode = false
+        root.tagMode = false
+        root._skipParams = ({})
+        if (Clipboard.diffMarkId < 0 || (root.item && Clipboard.diffMarkId === root.item.id)) root.diffMode = false
+    }
+
+    color: Theme.surfaceDark
+    border.color: Theme.gridLine
+    border.width: 1.5
+    radius: Theme.chromeIsSlanted ? 0 : 8
+    clip: true
+
+    function toggleEdit() {
+        if (!root.hasItem || root.lockedMasked || root.isImg) return
+        root.editMode = !root.editMode
+        if (root.editMode) {
+            editBox.text = root.rawText
+            editBox.forceActiveFocus()
+        }
+    }
+
+    function toggleTag() {
+        if (!root.hasItem) return
+        root.tagMode = !root.tagMode
+        if (root.tagMode) tagIn.forceActiveFocus()
+    }
+
+    function toggleDiff() {
+        if (Clipboard.diffMarkId >= 0 && root.item && Clipboard.diffMarkId !== root.item.id) {
+            root.diffMode = !root.diffMode
         }
     }
 
     function toggleQr() {
-        if (!root.item || root.isImg || root.isLockedMasked) return
-        if (root.qrPath.length > 0) {
-            root.qrPath = ""
-            return
-        }
-        const txt = String(root.item.text || "")
-        if (!txt) return
-        root.qrLoading = true
-        Clipboard.generateQr(txt, function(res) {
-            root.qrLoading = false
-            if (res && res.ok && res.path) {
-                root.qrPath = String(res.path)
-            } else {
-                Notifs.notifySystem("CLIPBOARD", "QR ERROR", "qrencode unavailable or text too long.", 1)
-            }
+        if (root.qrPath) { root.qrPath = ""; return }
+        if (!root.rawText) return
+        root.qrBusy = true
+        Clipboard.generateQr(root.rawText, (res) => {
+            root.qrBusy = false
+            if (res && res.ok && res.path) root.qrPath = String(res.path)
         })
     }
 
-    function triggerOcr() {
-        if (!root.item || !root.isImg || root.ocrLoading) return
-        root.ocrLoading = true
-        root.ocrStatus = "SCANNING..."
-        Clipboard.runOcr(root.item.id, function(res) {
-            root.ocrLoading = false
-            if (res && res.ok) {
-                const t = String(res.text || "").trim()
-                root.ocrStatus = t.length > 0 ? "" : "NO TEXT FOUND"
-            } else {
-                root.ocrStatus = (res && res.error === "tesseract_missing") ? "INSTALL TESSERACT" : "OCR FAILED"
-            }
-        })
-    }
-
-    // Small reusable inline action pill
-    component ActionPill: Rectangle {
+    component PillBtn: Rectangle {
+        id: pb
         property string label: ""
-        property color bg: Theme.tagFill
-        property color fg: Theme.white
-        property color borderCol: Theme.cyan
-        signal triggered()
-
-        width: pTxt.implicitWidth + 14
+        property bool active: false
+        property bool danger: false
+        signal clicked()
         height: 22
-        radius: 3
-        color: pMouse.containsMouse ? Theme.gold : bg
-        border.color: pMouse.containsMouse ? Theme.ink : borderCol
+        width: pbTxt.implicitWidth + 12
+        radius: Theme.chromeIsSlanted ? 0 : 4
+        color: pb.danger ? Theme.red : (pb.active ? Theme.gold : (pbM.containsMouse ? Theme.surfaceHover : Theme.tagFill))
+        border.color: pb.danger ? Theme.crimson : (pb.active ? Theme.ink : Theme.gridLine)
         border.width: 1
-
         Text {
-            id: pTxt
+            id: pbTxt
             anchors.centerIn: parent
-            text: parent.label
-            color: pMouse.containsMouse ? Theme.ink : parent.fg
-            font.family: Theme.monoFamily
+            text: pb.label
+            color: pb.danger ? Theme.onDanger : (pb.active ? Theme.onSecondary : Theme.uiText)
+            font.family: Theme.uiMonoFamily
             font.pixelSize: 9
             font.bold: true
         }
-        MouseArea {
-            id: pMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: parent.triggered()
-        }
+        MouseArea { id: pbM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pb.clicked() }
     }
 
-    // Empty fallback
+    // Empty state
     Text {
         visible: !root.hasItem
         anchors.centerIn: parent
-        text: "SELECT AN ITEM"
-        color: Theme.muted
-        font.family: Theme.monoFamily
+        text: "Select a clipboard item to inspect."
+        color: Theme.uiTextSub
+        font.family: Theme.uiMonoFamily
         font.pixelSize: 11
     }
 
+    // Locked Vault state
     Column {
-        visible: root.hasItem
-        anchors.fill: parent
-        anchors.margins: 10
-        spacing: 8
-
-        // ---- Header badge strip ----
-        Row {
-            width: parent.width
-            spacing: 6
-
-            Rectangle {
-                height: 18
-                width: typeTxt.implicitWidth + 12
-                radius: 2
-                color: {
-                    if (!root.hasItem) return Theme.blue
-                    if (root.isLockedMasked) return Theme.red
-                    if (root.isImg) return Theme.green
-                    if (root.isColor) return root.item.colorInfo.hex
-                    if (root.isUrl) return Theme.cyan
-                    if (root.item.clipType === "code" || root.item.clipType === "json") return Theme.gold
-                    return Theme.blue
-                }
-                border.color: Theme.ink
-                border.width: 1
-
-                Text {
-                    id: typeTxt
-                    anchors.centerIn: parent
-                    text: {
-                        if (!root.hasItem) return ""
-                        if (root.isLockedMasked) return "LOCKED"
-                        if (root.isImg) return (root.item.imgFormat || "IMAGE")
-                        if (root.isColor) return "COLOR"
-                        if (root.isUrl) return "LINK"
-                        if (root.item.codeLang) return root.item.codeLang
-                        return String(root.item.clipType || "TEXT").toUpperCase()
-                    }
-                    color: (root.isColor && !root.item.colorInfo.isLight) ? Theme.white : Theme.ink
-                    font.family: Theme.monoFamily
-                    font.pixelSize: 9
-                    font.bold: true
-                }
-            }
-
-            Rectangle {
-                visible: root.hasItem && root.item.sensitive && !root.isLockedMasked
-                height: 18
-                width: sTxt.implicitWidth + 10
-                radius: 2
-                color: Theme.red
-                Text {
-                    id: sTxt
-                    anchors.centerIn: parent
-                    text: "SECRET?"
-                    color: Theme.white
-                    font.family: Theme.monoFamily
-                    font.pixelSize: 9
-                    font.bold: true
-                }
-            }
-
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: root.hasItem ? (root.item.timestamp > 0 ? ClipUtils.relativeTime(root.item.timestamp, Date.now()) : String(root.item.stamp || "")) : ""
-                color: Theme.muted
-                font.family: Theme.monoFamily
-                font.pixelSize: 9
-            }
+        visible: root.lockedMasked
+        anchors.centerIn: parent
+        spacing: 10
+        width: parent.width - 32
+        Text { anchors.horizontalCenter: parent.horizontalCenter; text: "🔒"; font.pixelSize: 32 }
+        Text { anchors.horizontalCenter: parent.horizontalCenter; text: "ARGON2ID + XCHACHA20 LOCKED"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
+        PillBtn {
+            anchors.horizontalCenter: parent.horizontalCenter
+            label: "UNLOCK FOR SESSION"
+            active: true
+            onClicked: root.requestPwModal("unlock", root.item.id)
         }
+    }
 
-        // ---- LOCKED VAULT VIEW ----
+    // Main inspector scroll
+    Flickable {
+        id: pFlick
+        visible: root.hasItem && !root.lockedMasked
+        anchors.fill: parent
+        anchors.margins: 12
+        contentWidth: width
+        contentHeight: pCol.implicitHeight + 12
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+
         Column {
-            visible: root.isLockedMasked
+            id: pCol
             width: parent.width
             spacing: 10
 
-            Item { width: 1; height: 22 }
-            PixelIcon {
-                anchors.horizontalCenter: parent.horizontalCenter
-                kind: "lock"
-                size: 46
-                color: Theme.red
-                accentColor: Theme.crimson
-            }
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: "ENCRYPTED VAULT ITEM"
-                color: Theme.gold
-                font.family: Theme.uiMonoFamily
-                font.pixelSize: 12
-                font.bold: true
-            }
-            Text {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: "Protected with Argon2id + XChaCha20-Poly1305. Unlock to inspect or copy."
-                color: Theme.muted
-                font.family: Theme.bodyFamily
-                font.pixelSize: 10
-            }
-            ActionPill {
-                anchors.horizontalCenter: parent.horizontalCenter
-                label: "UNLOCK"
-                bg: Theme.red
-                fg: Theme.white
-                borderCol: Theme.gold
-                onTriggered: root.requestPwModal("unlock", root.item.id)
-            }
-        }
-
-        // ---- QR CODE OVERLAY ----
-        Column {
-            visible: root.qrPath.length > 0 && !root.isLockedMasked
-            width: parent.width
-            spacing: 8
-
+            // ---- Secret Shield Banner ----
             Rectangle {
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: Math.min(parent.width - 20, 176)
-                height: width
-                color: "#FFFFFF"
-                border.color: Theme.gold
-                border.width: 2
-
-                Image {
-                    anchors.fill: parent
-                    anchors.margins: 6
-                    source: root.qrPath.length > 0 ? PluginManager.fileUrl(root.qrPath) : ""
-                    fillMode: Image.PreserveAspectFit
-                    smooth: false
-                    cache: true
-                }
-            }
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: "SCAN TO SEND TO PHONE"
-                color: Theme.gold
-                font.family: Theme.monoFamily
-                font.pixelSize: 9
-                font.bold: true
-            }
-            ActionPill {
-                anchors.horizontalCenter: parent.horizontalCenter
-                label: "BACK TO PREVIEW"
-                onTriggered: root.qrPath = ""
-            }
-        }
-
-        // ---- IMAGE PREVIEW ----
-        Column {
-            visible: root.isImg && root.qrPath.length === 0
-            width: parent.width
-            spacing: 8
-
-            Rectangle {
+                visible: root.hasItem && !root.lockedMasked && !!root.item.sensitive && !root.item.locked
                 width: parent.width
-                height: Math.max(120, root.height - (root.item && root.item.ocrText ? 185 : 132))
-                color: "#0F111A"
-                border.color: Theme.gridLine
-                border.width: 1
-
-                Image {
-                    anchors.fill: parent
-                    anchors.margins: 6
-                    source: (root.isImg && root.item.thumbPath) ? PluginManager.fileUrl(root.item.thumbPath) : ""
-                    sourceSize.width: 480
-                    sourceSize.height: 360
-                    fillMode: Image.PreserveAspectFit
-                    smooth: true
-                    mipmap: true
-                    asynchronous: true
-                    cache: true
-                }
-            }
-
-            Row {
-                spacing: 8
-                Rectangle {
-                    visible: root.isImg && root.item.dominantColor && root.item.dominantColor.length > 0
-                    width: 12; height: 12; radius: 6
-                    anchors.verticalCenter: parent.verticalCenter
-                    color: (root.isImg && root.item.dominantColor) ? root.item.dominantColor : "transparent"
-                    border.color: Theme.white; border.width: 1
-                }
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: root.isImg
-                        ? ((root.item.imgWidth && root.item.imgHeight ? (root.item.imgWidth + "×" + root.item.imgHeight + "  •  ") : "") + ClipUtils.formatBytes(root.item.imgBytes))
-                        : ""
-                    color: Theme.gold
-                    font.family: Theme.monoFamily
-                    font.pixelSize: 10
-                    font.bold: true
-                }
-                Text {
-                    visible: root.ocrStatus.length > 0
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "• " + root.ocrStatus
-                    color: Theme.cyan
-                    font.family: Theme.monoFamily
-                    font.pixelSize: 9
-                }
-            }
-
-            Rectangle {
-                visible: root.isImg && root.item.ocrText && String(root.item.ocrText).trim().length > 0
-                width: parent.width
-                height: 56
-                color: "#141826"
-                border.color: Theme.gridLine
-                border.width: 1
-                clip: true
-
-                Text {
-                    anchors.fill: parent
-                    anchors.margins: 6
-                    text: (root.isImg && root.item.ocrText) ? String(root.item.ocrText).trim() : ""
-                    color: Theme.white
-                    font.family: Theme.uiMonoFamily
-                    font.pixelSize: 9
-                    wrapMode: Text.Wrap
-                    elide: Text.ElideRight
-                    textFormat: Text.PlainText
-                }
-            }
-
-            Flow {
-                width: parent.width
-                spacing: 5
-
-                ActionPill {
-                    label: "COPY IMG"
-                    bg: Theme.blue
-                    borderCol: Theme.gold
-                    onTriggered: Clipboard.copyImage(root.item.id)
-                }
-                ActionPill {
-                    label: root.ocrLoading ? "..." : "OCR"
-                    onTriggered: root.triggerOcr()
-                }
-                ActionPill {
-                    visible: root.isImg && root.item.ocrText && String(root.item.ocrText).trim().length > 0
-                    label: "COPY OCR"
-                    bg: Theme.green
-                    fg: Theme.ink
-                    borderCol: Theme.ink
-                    onTriggered: Clipboard.copyText(String(root.item.ocrText), "OCR TEXT", false)
-                }
-                ActionPill {
-                    label: "SAVE"
-                    onTriggered: Clipboard.saveImageToPictures(root.item.id)
-                }
-                ActionPill {
-                    label: "OPEN"
-                    onTriggered: Clipboard.openFile(root.item.imagePath)
-                }
-            }
-        }
-
-        // ---- COLOR SWATCH PREVIEW ----
-        Column {
-            visible: root.isColor && root.qrPath.length === 0
-            width: parent.width
-            spacing: 8
-
-            Rectangle {
-                width: parent.width
-                height: 92
-                color: root.isColor ? root.item.colorInfo.hex : "transparent"
-                border.color: Theme.white
-                border.width: 2
-
-                Column {
-                    anchors.centerIn: parent
-                    spacing: 2
+                height: 30
+                radius: 4
+                color: Qt.alpha(Theme.red, 0.24)
+                border.color: Theme.red; border.width: 1
+                Row {
+                    anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 6; spacing: 6
                     Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: root.isColor ? root.item.colorInfo.hex : ""
-                        color: (root.isColor && root.item.colorInfo.isLight) ? "#111111" : "#FFFFFF"
-                        font.family: Theme.uiMonoFamily
-                        font.pixelSize: 22
-                        font.bold: true
+                        width: Math.max(60, parent.width - 82)
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "⚠ Potential API key / secret detected"
+                        color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 9; font.bold: true
+                        elide: Text.ElideRight
                     }
-                    Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: root.isColor ? (root.item.colorInfo.isLight ? "LIGHT • USE DARK TEXT" : "DARK • USE LIGHT TEXT") : ""
-                        color: (root.isColor && root.item.colorInfo.isLight) ? "#222222" : "#E6E6E6"
-                        font.family: Theme.monoFamily
-                        font.pixelSize: 9
-                        font.bold: true
+                    PillBtn {
+                        anchors.verticalCenter: parent.verticalCenter
+                        label: "LOCK NOW"; danger: true
+                        onClicked: root.requestPwModal("set", root.item.id)
                     }
                 }
             }
 
+            // ---- Tag Picker (Ctrl+T) ----
             Column {
-                width: parent.width
-                spacing: 4
-                Text {
-                    text: root.isColor ? ("HEX   " + root.item.colorInfo.hex) : ""
-                    color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                visible: root.tagMode && root.hasItem
+                width: parent.width; spacing: 6
+                Text { text: "TAGS / COLLECTIONS"; color: Theme.cyan; font.family: Theme.uiMonoFamily; font.pixelSize: 9; font.bold: true }
+                Flow {
+                    width: parent.width; spacing: 4
+                    Repeater {
+                        model: root.hasItem ? Clipboard.tagsOf(root.item.id) : []
+                        PillBtn {
+                            required property string modelData
+                            label: "#" + modelData + " ×"
+                            active: true
+                            onClicked: Clipboard.removeTag(root.item.id, modelData)
+                        }
+                    }
                 }
-                Text {
-                    text: root.isColor ? ("RGB   " + root.item.colorInfo.rgb) : ""
-                    color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 10
-                }
-                Text {
-                    text: root.isColor ? ("HSL   " + root.item.colorInfo.hsl) : ""
-                    color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 10
-                }
-            }
-
-            Flow {
-                width: parent.width
-                spacing: 5
-                ActionPill { label: "COPY HEX"; bg: Theme.blue; borderCol: Theme.gold; onTriggered: Clipboard.copyText(root.item.colorInfo.hex, "HEX", false) }
-                ActionPill { label: "COPY RGB"; onTriggered: Clipboard.copyText(root.item.colorInfo.rgb, "RGB", false) }
-                ActionPill { label: "COPY HSL"; onTriggered: Clipboard.copyText(root.item.colorInfo.hsl, "HSL", false) }
-            }
-        }
-
-        // ---- URL / RICH LINK CARD PREVIEW ----
-        Column {
-            visible: root.isUrl && root.qrPath.length === 0
-            width: parent.width
-            spacing: 8
-
-            // Aspect-preserved og:image banner (NEVER cropped into a circle!)
-            Rectangle {
-                visible: root.isUrl && root.item.linkPreviewPath && root.item.linkPreviewPath.length > 0
-                width: parent.width
-                height: 112
-                color: "#0F111A"
-                border.color: Theme.gridLine
-                border.width: 1
-                clip: true
-
-                Image {
-                    anchors.fill: parent
-                    source: (root.isUrl && root.item.linkPreviewPath) ? PluginManager.fileUrl(root.item.linkPreviewPath) : ""
-                    sourceSize.width: 520
-                    sourceSize.height: 300
-                    fillMode: Image.PreserveAspectCrop
-                    smooth: true
-                    mipmap: true
-                    asynchronous: true
-                    cache: true
+                Row {
+                    width: parent.width; spacing: 6
+                    Rectangle {
+                        width: Math.max(80, parent.width - 62); height: 24
+                        color: Theme.ink; border.color: Theme.gridLine; border.width: 1
+                        TextInput {
+                            id: tagIn
+                            anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 6
+                            verticalAlignment: Text.AlignVCenter
+                            color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                            onAccepted: { Clipboard.addTag(root.item.id, text); text = "" }
+                            Text { visible: !parent.text; anchors.verticalCenter: parent.verticalCenter; text: "Add tag (work, code...)"; color: Theme.textPlaceholder; font.family: Theme.uiMonoFamily; font.pixelSize: 9 }
+                        }
+                    }
+                    PillBtn { label: "ADD"; onClicked: { Clipboard.addTag(root.item.id, tagIn.text); tagIn.text = "" } }
                 }
             }
 
-            Row {
-                width: parent.width
-                spacing: 8
-
+            // ---- Inline Edit Mode (Ctrl+E) ----
+            Column {
+                visible: root.editMode && !root.isImg
+                width: parent.width; spacing: 8
+                Text { text: "INLINE EDIT"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
                 Rectangle {
-                    width: 28; height: 28; radius: 6
-                    color: (root.isUrl && root.item.darkIcon) ? "#F4F6FA" : Theme.tagFill
-                    border.color: Theme.cyan; border.width: 1
+                    width: parent.width; height: 180
+                    color: Theme.ink; border.color: Theme.gold; border.width: 1.5
+                    Flickable {
+                        anchors.fill: parent; anchors.margins: 8
+                        contentWidth: width; contentHeight: Math.max(height, editBox.implicitHeight)
+                        clip: true
+                        TextEdit {
+                            id: editBox
+                            width: parent.width; wrapMode: TextEdit.Wrap
+                            color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                        }
+                    }
+                }
+                Row {
+                    spacing: 6
+                    PillBtn { label: "SAVE UPDATE"; active: true; onClicked: { Clipboard.updateEntryText(root.item.id, editBox.text); root.editMode = false } }
+                    PillBtn { label: "SAVE AS SNIPPET"; onClicked: { Clipboard.addSnippet("snip" + root.item.id, "Saved Clip", editBox.text); Notifs.notifySystem("SNIPPET", "SAVED", "Use s  in Spotlight", 1); root.editMode = false } }
+                    PillBtn { label: "CANCEL"; onClicked: root.editMode = false }
+                }
+            }
 
+            // ---- Diff Mode (Ctrl+M) ----
+            Column {
+                visible: root.diffMode && root.diffLines.length > 0
+                width: parent.width; spacing: 4
+                Row {
+                    width: parent.width; spacing: 6
+                    Text { text: "LINE DIFF (MARKED → SELECTED)"; color: Theme.green; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                    PillBtn { label: "CLOSE DIFF"; onClicked: root.diffMode = false }
+                }
+                Repeater {
+                    model: root.diffLines
+                    Rectangle {
+                        required property var modelData
+                        width: parent.width
+                        height: dlTxt.implicitHeight + 4
+                        color: modelData.op === "add" ? Qt.alpha(Theme.green, 0.20) : (modelData.op === "del" ? Qt.alpha(Theme.red, 0.22) : "transparent")
+                        Text {
+                            id: dlTxt
+                            width: parent.width - 8; x: 4; y: 2; wrapMode: Text.WrapAnywhere
+                            text: (modelData.op === "add" ? "+ " : (modelData.op === "del" ? "- " : "  ")) + modelData.text
+                            color: modelData.op === "add" ? Theme.green : (modelData.op === "del" ? Theme.red : Theme.uiTextSub)
+                            font.family: Theme.uiMonoFamily; font.pixelSize: 9
+                            textFormat: Text.PlainText
+                        }
+                    }
+                }
+            }
+
+            // ---- QR Code Overlay ----
+            Column {
+                visible: root.qrPath.length > 0
+                width: parent.width; spacing: 8
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: 176; height: 176; color: Theme.white; border.color: Theme.gold; border.width: 2
+                    Image { anchors.fill: parent; anchors.margins: 6; source: root.qrPath ? PluginManager.fileUrl(root.qrPath) : ""; fillMode: Image.PreserveAspectFit; smooth: false; cache: false }
+                }
+                PillBtn { anchors.horizontalCenter: parent.horizontalCenter; label: "BACK TO PREVIEW"; onClicked: root.qrPath = "" }
+            }
+
+            // ---- IMAGE INSPECTOR ----
+            Column {
+                visible: root.isImg && !root.qrPath
+                width: parent.width; spacing: 8
+                Rectangle {
+                    width: parent.width; height: 196; color: Theme.ink; border.color: Theme.gridLine; border.width: 1
+                    Image {
+                        anchors.fill: parent; anchors.margins: 4
+                        source: (root.isImg && root.item.thumbPath) ? PluginManager.fileUrl(root.item.thumbPath) : ""
+                        sourceSize.width: 480; sourceSize.height: 360
+                        fillMode: Image.PreserveAspectFit; asynchronous: true; cache: false
+                    }
+                }
+                Flow {
+                    width: parent.width; spacing: 6
+                    Rectangle {
+                        visible: !!(root.item && root.item.dominantColor)
+                        width: 22; height: 22; radius: 4; color: (root.item && root.item.dominantColor) ? root.item.dominantColor : "transparent"; border.color: Theme.white; border.width: 1
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Clipboard.copyText(root.item.dominantColor, "COLOR", false) }
+                    }
+                    PillBtn { label: "COPY IMG"; active: true; onClicked: Clipboard.copyImage(root.item.id) }
+                    PillBtn { label: "SAVE"; onClicked: Clipboard.saveImageToPictures(root.item.id) }
+                    PillBtn { label: Clipboard.ocrBusy ? "OCR..." : "RUN OCR"; onClicked: Clipboard.runOcr(root.item.id, null) }
+                    PillBtn { visible: !!(root.item && root.item.ocrText); label: "COPY OCR"; onClicked: Clipboard.copyText(root.item.ocrText, "OCR TEXT", false) }
+                }
+                Text {
+                    visible: !!(root.item && root.item.ocrText)
+                    width: parent.width; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                    text: root.item ? String(root.item.ocrText || "") : ""
+                    color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                }
+            }
+
+            // ---- COLOR INSPECTOR (WCAG + 5-step Shade Strip!) ----
+            Column {
+                visible: root.isColor && !root.editMode && !root.qrPath && !root.diffMode
+                width: parent.width; spacing: 8
+                Rectangle {
+                    width: parent.width; height: 64; radius: 6
+                    color: root.isColor ? root.item.colorInfo.hex : "transparent"
+                    border.color: Theme.white; border.width: 1.5
+                    Text {
+                        anchors.centerIn: parent
+                        text: root.isColor ? root.item.colorInfo.hex : ""
+                        color: root.isColor && root.item.colorInfo.isLight ? Theme.ink : Theme.white
+                        font.family: Theme.uiMonoFamily; font.pixelSize: 16; font.bold: true
+                    }
+                }
+                Flow {
+                    width: parent.width; spacing: 6
+                    PillBtn { label: root.isColor ? root.item.colorInfo.hex : ""; onClicked: Clipboard.copyText(root.item.colorInfo.hex, "HEX", false) }
+                    PillBtn { label: root.isColor ? root.item.colorInfo.rgb : ""; onClicked: Clipboard.copyText(root.item.colorInfo.rgb, "RGB", false) }
+                    PillBtn { label: root.isColor ? root.item.colorInfo.rgba : ""; onClicked: Clipboard.copyText(root.item.colorInfo.rgba, "RGBA", false) }
+                    PillBtn { label: root.isColor ? root.item.colorInfo.hsl : ""; onClicked: Clipboard.copyText(root.item.colorInfo.hsl, "HSL", false) }
+                }
+                Row {
+                    visible: !!root.wcagInfo
+                    spacing: 8
+                    Text { text: root.wcagInfo ? ("vs #FFF: " + root.wcagInfo.whiteRatio + " (" + root.wcagInfo.whiteTag + ")") : ""; color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                    Text { text: root.wcagInfo ? ("vs #000: " + root.wcagInfo.blackRatio + " (" + root.wcagInfo.blackTag + ")") : ""; color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                }
+                Row {
+                    width: parent.width; spacing: 4
+                    readonly property real sw: Math.floor((width - 16) / 5)
+                    Repeater {
+                        model: root.shades
+                        Rectangle {
+                            required property string modelData
+                            width: parent.sw; height: 28; radius: 4; color: modelData; border.color: Theme.ink; border.width: 1
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Clipboard.copyText(modelData, "SHADE", false) }
+                        }
+                    }
+                }
+            }
+
+            // ---- JWT DECODER ----
+            Column {
+                visible: root.isJwt && !!root.jwtInfo && !root.editMode && !root.qrPath
+                width: parent.width; spacing: 6
+                Row {
+                    spacing: 6
+                    PillBtn { label: root.jwtInfo ? ("ALG: " + root.jwtInfo.alg) : ""; active: true }
+                    PillBtn { visible: !!(root.jwtInfo && root.jwtInfo.hasExp); label: root.jwtInfo ? root.jwtInfo.expText : ""; danger: !!(root.jwtInfo && root.jwtInfo.expired) }
+                }
+                Text { text: "PAYLOAD (OFFLINE DECODE)"; color: Theme.cyan; font.family: Theme.uiMonoFamily; font.pixelSize: 9; font.bold: true }
+                Rectangle {
+                    width: parent.width; height: jwtPay.implicitHeight + 12; color: Theme.ink; border.color: Theme.gridLine; border.width: 1
+                    Text { id: jwtPay; anchors.fill: parent; anchors.margins: 6; wrapMode: Text.WrapAnywhere; text: root.jwtInfo ? root.jwtInfo.payloadJson : ""; color: Theme.green; font.family: Theme.uiMonoFamily; font.pixelSize: 9; textFormat: Text.PlainText }
+                }
+            }
+
+            // ---- EPOCH CONVERTER ----
+            Column {
+                visible: root.isEpoch && !!root.epochInfo && !root.editMode
+                width: parent.width; spacing: 6
+                Text { text: root.epochInfo ? root.epochInfo.relative : ""; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 13; font.bold: true }
+                Text { text: root.epochInfo ? ("UTC: " + root.epochInfo.iso) : ""; color: Theme.cyan; font.family: Theme.uiMonoFamily; font.pixelSize: 10 }
+                Text { text: root.epochInfo ? ("Local: " + root.epochInfo.local) : ""; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 10 }
+                Row {
+                    spacing: 6
+                    PillBtn { label: "COPY ISO"; onClicked: Clipboard.copyText(root.epochInfo.iso, "ISO", false) }
+                    PillBtn { label: "COPY LOCAL"; onClicked: Clipboard.copyText(root.epochInfo.local, "LOCAL TIME", false) }
+                }
+            }
+
+            // ---- LINK INSPECTOR + INTERACTIVE QUERY PARAMS ----
+            Column {
+                visible: root.isUrl && !root.editMode && !root.qrPath && !root.diffMode
+                width: parent.width; spacing: 8
+                Rectangle {
+                    visible: !!(root.item && root.item.linkPreviewPath)
+                    width: parent.width; height: 112; color: Theme.ink; border.color: Theme.gridLine; border.width: 1; clip: true
                     Image {
                         anchors.fill: parent
-                        anchors.margins: 3
-                        source: (root.isUrl && root.item.previewPath) ? PluginManager.fileUrl(root.item.previewPath) : ""
-                        onStatusChanged: {
-                            if (status === Image.Error && root.isUrl && root.item && root.item.previewPath) {
-                                Clipboard.markPreviewMissing(root.item.id)
+                        source: (root.isUrl && root.item.linkPreviewPath) ? PluginManager.fileUrl(root.item.linkPreviewPath) : ""
+                        sourceSize.width: 520; sourceSize.height: 300
+                        fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: false
+                    }
+                }
+                Row {
+                    width: parent.width; spacing: 8
+                    Rectangle {
+                        width: 28; height: 28; radius: 6
+                        color: (root.isUrl && root.item.darkIcon) ? Theme.white : Theme.tagFill
+                        border.color: Theme.cyan; border.width: 1
+                        Image {
+                            anchors.fill: parent; anchors.margins: 3
+                            source: (root.isUrl && root.item.previewPath) ? PluginManager.fileUrl(root.item.previewPath) : ""
+                            fillMode: Image.PreserveAspectFit; asynchronous: true; cache: true
+                            onStatusChanged: if (status === Image.Error && root.isUrl && root.item && root.item.previewPath) Clipboard.markPreviewMissing(root.item.id)
+                        }
+                    }
+                    Column {
+                        width: Math.max(60, parent.width - 36); anchors.verticalCenter: parent.verticalCenter
+                        Text { width: parent.width; elide: Text.ElideRight; text: root.isUrl ? (root.item.linkTitle || root.item.domain || "LINK") : ""; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true; textFormat: Text.PlainText }
+                        Text { width: parent.width; elide: Text.ElideRight; text: root.isUrl ? (root.item.linkSite || root.item.domain || "") : ""; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 9; textFormat: Text.PlainText }
+                    }
+                }
+                // Interactive Query Params table
+                Column {
+                    visible: root.queryParams.length > 0
+                    width: parent.width; spacing: 3
+                    Text { text: "QUERY PARAMS (click to toggle out)"; color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 9; font.bold: true }
+                    Flow {
+                        width: parent.width; spacing: 4
+                        Repeater {
+                            model: root.queryParams
+                            PillBtn {
+                                required property var modelData
+                                readonly property bool skipped: !!root._skipParams[modelData.key]
+                                label: (skipped ? "✕ " : "") + modelData.key
+                                danger: modelData.tracking && !skipped
+                                active: !skipped && !modelData.tracking
+                                onClicked: {
+                                    const next = Object.assign({}, root._skipParams)
+                                    if (next[modelData.key]) delete next[modelData.key]
+                                    else next[modelData.key] = true
+                                    root._skipParams = next
+                                }
                             }
                         }
-                        fillMode: Image.PreserveAspectFit
-                        smooth: true
-                        mipmap: true
-                        asynchronous: true
-                        cache: true
                     }
                 }
-
-                Column {
-                    width: parent.width - 36
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 1
-                    Text {
-                        width: parent.width
-                        text: root.isUrl ? (root.item.linkSite || root.item.domain || "LINK").toUpperCase() : ""
-                        color: Theme.gold
-                        font.family: Theme.monoFamily
-                        font.pixelSize: 10
-                        font.bold: true
-                        elide: Text.ElideRight
-                        textFormat: Text.PlainText
-                    }
-                    Text {
-                        width: parent.width
-                        visible: root.isUrl && root.item.linkTitle && root.item.linkTitle.length > 0
-                        text: root.isUrl ? String(root.item.linkTitle || "") : ""
-                        color: Theme.white
-                        font.family: Theme.bodyFamily
-                        font.pixelSize: 11
-                        font.bold: true
-                        wrapMode: Text.Wrap
-                        maximumLineCount: 2
-                        elide: Text.ElideRight
-                        textFormat: Text.PlainText
-                    }
+                Flow {
+                    spacing: 6
+                    PillBtn { label: "OPEN URL"; active: true; onClicked: { Clipboard.openUrl(root.rawText); ShellState.closePanel() } }
+                    PillBtn { label: "CLEAN URL"; onClicked: Clipboard.copyTransformed(root.rawText, "clean_url", "CLEAN URL") }
+                    PillBtn { visible: Object.keys(root._skipParams).length > 0; label: "COPY FILTERED"; onClicked: Clipboard.copyText(ClipUtils.buildUrlWithoutParams(root.rawText, root._skipParams), "FILTERED URL", false) }
+                    PillBtn { label: "QR"; onClicked: root.toggleQr() }
                 }
             }
 
-            Rectangle {
-                width: parent.width
-                height: Math.min(54, urlText.implicitHeight + 12)
-                color: "#141826"
-                border.color: Theme.gridLine
-                border.width: 1
-                clip: true
+            // ---- TEXT / CODE PREVIEW & TRANSFORMS ----
+            Column {
+                id: bodyCol
+                visible: !root.isImg && !root.editMode && !root.qrPath && !root.diffMode
+                readonly property int fullLen: root.rawText.length
+                width: parent.width; spacing: 8
 
                 Text {
-                    id: urlText
-                    anchors.fill: parent
-                    anchors.margins: 6
-                    text: root.isUrl ? String(root.item.text || "") : ""
-                    color: Theme.cyan
-                    font.family: Theme.uiMonoFamily
-                    font.pixelSize: 9
-                    wrapMode: Text.WrapAnywhere
-                    elide: Text.ElideRight
-                    textFormat: Text.PlainText
+                    text: bodyCol.fullLen + " chars · " + root.textStats.words + " words · " + root.textStats.lines + " lines · ~" + ClipUtils.tokenEstimate(root.rawText) + " tok"
+                    color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 9
                 }
-            }
 
-            Flow {
-                width: parent.width
-                spacing: 5
-                ActionPill { label: "OPEN"; bg: Theme.blue; borderCol: Theme.gold; onTriggered: Clipboard.openUrl(root.item.text) }
-                ActionPill { label: "COPY"; onTriggered: Clipboard.copyText(root.item.text, "LINK", false) }
-                ActionPill { label: "CLEAN URL"; onTriggered: Clipboard.copyTransformed(root.item.text, "clean_url", "CLEAN LINK") }
-                ActionPill { label: root.qrLoading ? "..." : "QR"; onTriggered: root.toggleQr() }
-            }
-        }
-
-        // ---- TEXT / CODE / JSON PREVIEW + TRANSFORMS ----
-        Column {
-            visible: root.hasItem && !root.isImg && !root.isUrl && !root.isColor && !root.isLockedMasked && root.qrPath.length === 0
-            width: parent.width
-            spacing: 8
-
-            Rectangle {
-                width: parent.width
-                height: Math.max(96, root.height - 138)
-                color: "#141826"
-                border.color: Theme.gridLine
-                border.width: 1
-                clip: true
-
-                Flickable {
-                    anchors.fill: parent
-                    anchors.margins: 8
-                    contentWidth: width
-                    contentHeight: bodyCol.implicitHeight
-                    boundsBehavior: Flickable.StopAtBounds
-                    clip: true
-
-                    Column {
-                        id: bodyCol
-                        width: parent.width
-                        spacing: 6
-                        readonly property int fullLen: (root.hasItem && !root.isImg && !root.isLockedMasked) ? String(root.item.text || "").length : 0
-
+                Rectangle {
+                    visible: !root.isColor && !root.isJwt && !root.isEpoch
+                    width: parent.width
+                    height: Math.min(220, Math.max(54, bodyTxt.implicitHeight + 12))
+                    color: Theme.ink; border.color: Theme.gridLine; border.width: 1
+                    Flickable {
+                        anchors.fill: parent; anchors.margins: 6
+                        contentWidth: width; contentHeight: bodyTxt.implicitHeight; clip: true
                         Text {
-                            id: bodyTxt
-                            width: parent.width
-                            text: (root.hasItem && !root.isImg && !root.isLockedMasked) ? String(root.item.text || "").slice(0, 4000) : ""
-                            color: Theme.white
-                            font.family: Theme.uiMonoFamily
-                            font.pixelSize: 10
-                            wrapMode: Text.WrapAnywhere
-                            textFormat: Text.PlainText
-                        }
-
-                        Text {
-                            visible: bodyCol.fullLen > 4000
-                            width: parent.width
-                            text: "TRUNCATED (4,000 / " + String(bodyCol.fullLen).replace(/\B(?=(\d{3})+(?!\d))/g, ",") + " chars)"
-                            color: Theme.gold
-                            font.family: Theme.uiMonoFamily
-                            font.pixelSize: 9
-                            font.bold: true
-                            horizontalAlignment: Text.AlignHCenter
+                            id: bodyTxt; width: parent.width; wrapMode: Text.WrapAnywhere
+                            text: root.rawText.slice(0, 4000)
+                            color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 10
                             textFormat: Text.PlainText
                         }
                     }
                 }
-            }
 
-            Text {
-                text: root.textStats.lines + " LN  •  " + root.textStats.words + " W  •  " + root.textStats.chars + " CH"
-                color: Theme.muted
-                font.family: Theme.monoFamily
-                font.pixelSize: 9
-            }
+                Text {
+                    visible: bodyCol.fullLen > 4000
+                    text: "TRUNCATED (4,000 / " + String(bodyCol.fullLen).replace(/\B(?=(\d{3})+(?!\d))/g, ",") + " chars)"
+                    color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 9; font.bold: true
+                }
 
-            Flow {
-                width: parent.width
-                spacing: 4
-                ActionPill { label: "UPPER"; onTriggered: Clipboard.copyTransformed(root.item.text, "upper", "UPPERCASE") }
-                ActionPill { label: "lower"; onTriggered: Clipboard.copyTransformed(root.item.text, "lower", "lowercase") }
-                ActionPill { label: "1-LINE"; onTriggered: Clipboard.copyTransformed(root.item.text, "strip", "PLAIN LINE") }
-                ActionPill { visible: root.isJson; label: "PRETTY"; bg: Theme.gold; fg: Theme.ink; borderCol: Theme.ink; onTriggered: Clipboard.copyTransformed(root.item.text, "json_pretty", "JSON") }
-                ActionPill { visible: root.isJson; label: "MINI"; onTriggered: Clipboard.copyTransformed(root.item.text, "json_mini", "JSON MINI") }
-                ActionPill { label: "B64+"; onTriggered: Clipboard.copyTransformed(root.item.text, "b64_encode", "BASE64") }
-                ActionPill { label: "B64-"; onTriggered: Clipboard.copyTransformed(root.item.text, "b64_decode", "DECODED") }
-                ActionPill { label: root.qrLoading ? "..." : "QR"; onTriggered: root.toggleQr() }
-                ActionPill {
-                    visible: root.hasItem && root.item.sensitive && !root.item.locked
-                    label: "LOCK!"
-                    bg: Theme.red
-                    fg: Theme.white
-                    borderCol: Theme.gold
-                    onTriggered: root.requestPwModal("set", root.item.id)
+                // Instant Transform Studio Pills
+                Flow {
+                    width: parent.width; spacing: 4
+                    PillBtn { label: "COPY FULL"; active: true; onClicked: Clipboard.copyText(root.rawText, "COPIED", false) }
+                    PillBtn { label: "PASTE"; onClicked: { Clipboard.pasteTextDirect(root.rawText, "PASTED", false); ShellState.closePanel() } }
+                    PillBtn { label: "EDIT"; onClicked: root.toggleEdit() }
+                    PillBtn { label: "TAG"; onClicked: root.toggleTag() }
+                    PillBtn { label: Clipboard.diffMarkId === root.item.id ? "DIFF A ✓" : (Clipboard.diffMarkId >= 0 ? "COMPARE DIFF" : "DIFF A"); onClicked: { if (Clipboard.diffMarkId >= 0 && Clipboard.diffMarkId !== root.item.id) root.diffMode = true; else Clipboard.toggleDiffMark(root.item.id) } }
+                    PillBtn { label: "NOTE"; onClicked: Clipboard.sendToNote(root.item.id) }
+                    PillBtn { label: "QR"; onClicked: root.toggleQr() }
+                    PillBtn { label: "UPPER"; onClicked: Clipboard.copyTransformed(root.rawText, "upper", "UPPERCASE") }
+                    PillBtn { label: "lower"; onClicked: Clipboard.copyTransformed(root.rawText, "lower", "lowercase") }
+                    PillBtn { label: "Title"; onClicked: Clipboard.copyTransformed(root.rawText, "title", "TITLE") }
+                    PillBtn { label: "1-LINE"; onClicked: Clipboard.copyTransformed(root.rawText, "strip", "1-LINE") }
+                    PillBtn { label: "TRIM"; onClicked: Clipboard.copyTransformed(root.rawText, "trim", "TRIMMED") }
+                    PillBtn { label: "SORT"; onClicked: Clipboard.copyTransformed(root.rawText, "sort_lines", "SORTED") }
+                    PillBtn { label: "DEDUPE"; onClicked: Clipboard.copyTransformed(root.rawText, "dedupe_lines", "DEDUPED") }
+                    PillBtn { label: "MD→TXT"; onClicked: Clipboard.copyTransformed(root.rawText, "strip_md", "PLAIN TEXT") }
+                    PillBtn { label: "JSON+"; onClicked: Clipboard.copyTransformed(root.rawText, "json_pretty", "JSON PRETTY") }
+                    PillBtn { label: "JSON-"; onClicked: Clipboard.copyTransformed(root.rawText, "json_mini", "JSON MINI") }
+                    PillBtn { label: "B64+"; onClicked: Clipboard.copyTransformed(root.rawText, "b64_encode", "BASE64") }
+                    PillBtn { label: "B64-"; onClicked: Clipboard.copyTransformed(root.rawText, "b64_decode", "DECODED") }
+                    PillBtn { label: "URL+"; onClicked: Clipboard.copyTransformed(root.rawText, "url_encode", "URL ENC") }
+                    PillBtn { label: "URL-"; onClicked: Clipboard.copyTransformed(root.rawText, "url_decode", "URL DEC") }
                 }
             }
         }
