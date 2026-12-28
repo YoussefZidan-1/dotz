@@ -49,8 +49,15 @@ Singleton {
                     notesModel.setProperty(i, "timerDueAt", 0)
                     notesModel.setProperty(i, "timerTotalMs", 0)
                     dirty = true
-                    Notifs.pushTest("NOTE TIMER", title, "Countdown finished!", 2)
-                    Quickshell.execDetached(["sh", "-c", "command -v pw-play >/dev/null && [ -f /usr/share/sounds/freedesktop/stereo/bell.oga ] && pw-play /usr/share/sounds/freedesktop/stereo/bell.oga"])
+                    Notifs.notifySystem("NOTE TIMER", title, "Countdown finished!", 2)
+                    Quickshell.execDetached([
+                        "sh", "-c",
+                        "f='/usr/share/sounds/freedesktop/stereo/bell.oga'; [ -f \"$f\" ] || exit 0; " +
+                        "if command -v pw-play >/dev/null 2>&1; then exec pw-play \"$f\"; fi; " +
+                        "if command -v paplay >/dev/null 2>&1; then exec paplay \"$f\"; fi; " +
+                        "if command -v canberra-gtk-play >/dev/null 2>&1; then exec canberra-gtk-play -f \"$f\"; fi; " +
+                        "if command -v mpv >/dev/null 2>&1; then exec mpv --no-video --really-quiet \"$f\"; fi"
+                    ])
                 }
             }
             if (dirty) {
