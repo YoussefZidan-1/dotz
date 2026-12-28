@@ -144,6 +144,7 @@ Singleton {
     Process {
         id: copyProc
         property string pendingText: ""
+        property string queuedText: ""
         stdinEnabled: false
         command: ["wl-copy"]
         onStarted: {
@@ -154,8 +155,16 @@ Singleton {
             copyProc.stdinEnabled = false
         }
         onExited: {
-            copyProc.pendingText = ""
             copyProc.stdinEnabled = false
+            if (copyProc.queuedText.length > 0) {
+                const next = copyProc.queuedText
+                copyProc.queuedText = ""
+                copyProc.pendingText = next
+                copyProc.stdinEnabled = true
+                copyProc.running = true
+            } else {
+                copyProc.pendingText = ""
+            }
         }
     }
 
@@ -995,6 +1004,24 @@ Singleton {
         previewProc.running = true
     }
 
+    function markPreviewMissing(id) {
+        const idx = root.indexOfId(id)
+        if (idx < 0) return
+        const r = clipModel.get(idx)
+        if (!r || !r.isUrl || r.isImage || r.locked) return
+        if (String(r.previewPath || "").length === 0) return
+        clipModel.setProperty(idx, "previewPath", "")
+        delete root.failedPreviewIds[id]
+        root.metaVersion++
+        if (Config.clipboardLinkPreviews) {
+            for (let q = 0; q < root.previewQueue.length; q++) {
+                if (root.previewQueue[q].id === id) return
+            }
+            root.previewQueue.push({ id: id, url: String(r.text || "").trim() })
+            root.pumpPreviewQueue()
+        }
+    }
+
     function refreshMissingPreviews() {
         if (!Config.clipboardLinkPreviews) return
         const queued = ({})
@@ -1217,10 +1244,14 @@ Singleton {
         if (s.length === 0) return
         root.lastText = s
         root._lastImageHash = ""
-        if (copyProc.running) copyProc.running = false
-        copyProc.pendingText = s
-        copyProc.stdinEnabled = true
-        copyProc.running = true
+        if (copyProc.running) {
+            copyProc.queuedText = s
+        } else {
+            copyProc.queuedText = ""
+            copyProc.pendingText = s
+            copyProc.stdinEnabled = true
+            copyProc.running = true
+        }
         if (isSecret) {
             root._lastSecretCopied = s
             secretClearTimer.restart()
