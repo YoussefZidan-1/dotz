@@ -447,6 +447,9 @@ ShellRoot {
         function toggleFavorites(): void {
             ShellState.toggleLauncherMode("fav ")
         }
+        function pasteNext(): void {
+            Clipboard.pasteNext()
+        }
         function toggleEmoji(): void {
             ShellState.toggleLauncherMode(":")
         }
