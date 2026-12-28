@@ -198,6 +198,7 @@ run_report() {
       else if (p ~ /\.(qmlc|jsc)$/)            cat = "qmlc/jsc bytecode"
       else if (p ~ /\.(png|jpg|jpeg|webp)$/i)  cat = "mapped images"
       else if (p ~ /\.so(\.[0-9]+)*$/)         cat = "shared libs (.so)"
+      else if (p == "[heap]")                  cat = "[heap] glibc/malloc"
       else if (p == "")                        cat = "[anon] heap/stacks"
       else if (p ~ /deleted/)                  cat = "(deleted) mappings"
     }
@@ -316,8 +317,20 @@ run_report() {
   echo
   echo "[16] AUTO HEALTH FLAGS"
   pd_mb="$(awk '/^Private_Dirty:/{printf "%d", $2/1024}' "/proc/$PID/smaps_rollup" 2>/dev/null || echo 0)"
+  pss_mb="$(awk '/^Pss:/{p=$2} /^SwapPss:/{s=$2} END{printf "%d", (p+s)/1024}' "/proc/$PID/smaps_rollup" 2>/dev/null || echo 0)"
   thp_mb="$(awk '/^AnonHugePages:/{printf "%d", $2/1024}' "/proc/$PID/smaps_rollup" 2>/dev/null || echo 0)"
-  js_mb="$(awk '/memfd:JSGCHeap/{h=1; next} h && /^Rss:/{s+=$2; h=0} END{printf "%d", s/1024}' "/proc/$PID/smaps" 2>/dev/null || echo 0)"
+  js_mb="$(awk '/memfd:JSGCHeap/{h=1; next} h && /^(Rss|Swap):/{s+=$2} h && /^VmFlags:/{h=0} END{printf "%d", s/1024}' "/proc/$PID/smaps" 2>/dev/null || echo 0)"
+  gpu_mb=0
+  seen_gpu=""
+  for f in /proc/"$PID"/fdinfo/*; do
+    cid="$(awk '/^drm-client-id:/{print $2; exit}' "$f" 2>/dev/null || true)"
+    [ -n "$cid" ] || continue
+    case " $seen_gpu " in *" $cid "*) continue ;; esac
+    seen_gpu="$seen_gpu $cid"
+    cm="$(awk '/^drm-memory-vram:/{v=$2} /^drm-memory-gtt:/{g=$2} END{printf "%d", (v+g)/1024}' "$f" 2>/dev/null || echo 0)"
+    gpu_mb=$((gpu_mb + cm))
+  done
+  echo "  Totals     : PSS+SwapPSS=${pss_mb} MB | JSGCHeap(RSS+Swap)=${js_mb} MB | GPU(VRAM+GTT)=${gpu_mb} MB"
   [ "$qs_count" -gt 1 ] && echo "  [WARN] $qs_count quickshell/qs instances running!" || echo "  [OK]   Single qs instance"
   [ "$orphans" -gt 0 ] && echo "  [WARN] $orphans orphaned dotz helper process(es) (PPID=1)" || echo "  [OK]   No orphaned helper processes"
   [ "$clip_watchers" -eq 0 ] && echo "  [WARN] Clipboard watcher (__DOTZ_CLIP__) is NOT running" || echo "  [OK]   Clipboard watcher active ($clip_watchers)"
