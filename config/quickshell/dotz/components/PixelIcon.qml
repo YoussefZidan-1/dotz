@@ -28,9 +28,6 @@ Item {
     }
 
     onKindChanged: canvas.requestPaint()
-    onColorChanged: canvas.requestPaint()
-    onAccentColorChanged: canvas.requestPaint()
-    onOutlineColorChanged: canvas.requestPaint()
     onBiteColorChanged: canvas.requestPaint()
     onLevelChanged: canvas.requestPaint()
     onSizeChanged: canvas.requestPaint()
