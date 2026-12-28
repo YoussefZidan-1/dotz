@@ -18,8 +18,10 @@ PanelWindow {
     WlrLayershell.namespace: "dotz-mc-osd"
 
     readonly property bool isBright: ShellState.osdKind === "bright"
-    readonly property string label: isBright ? "Brightness" : (Audio.muted ? "Muted" : "Volume")
-    readonly property color barCol: isBright ? "#55FFFF" : (Audio.muted ? "#FF5555" : "#80FF20")
+    readonly property bool isMic: ShellState.osdKind === "mic"
+    readonly property bool isLayout: ShellState.osdKind === "layout"
+    readonly property string label: isLayout ? "Layout" : (isMic ? (Audio.micMuted ? "Mic Muted" : "Mic") : (isBright ? "Brightness" : (Audio.muted ? "Muted" : "Volume")))
+    readonly property color barCol: isLayout ? "#FFFF55" : (isBright ? "#55FFFF" : ((isMic ? Audio.micMuted : Audio.muted) ? "#FF5555" : "#80FF20"))
 
     Item {
         anchors.horizontalCenter: parent.horizontalCenter
@@ -55,12 +57,17 @@ PanelWindow {
                     }
                     Text {
                         anchors.right: parent.right
-                        text: Math.round(ShellState.osdValue * 100) + "%"
+                        text: osdWin.isLayout
+                            ? String(ShellState.osdNote || "")
+                            : (ShellState.osdNote && String(ShellState.osdNote).indexOf("%") >= 0
+                                ? String(ShellState.osdNote)
+                                : Math.round(ShellState.osdValue * 100) + "%")
                         color: osdWin.barCol
                         font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true
                     }
                 }
                 Rectangle {
+                    visible: !osdWin.isLayout
                     width: parent.width; height: 8
                     color: "#222222"; border.color: "#000000"; border.width: 1
                     Rectangle {
