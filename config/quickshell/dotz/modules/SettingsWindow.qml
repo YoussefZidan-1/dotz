@@ -53,11 +53,14 @@ FloatingWindow {
             armSizeTimer.restart()
             win.pageToken++
             win.scanWallpapers()
-            const savedSec = String(Config.get("settings.lastSection", ""))
-            if (savedSec && win.navItems.some(n => n.id === savedSec))
-                ShellState.settingsSection = savedSec
-            else if (!win.navItems.some(n => n.id === ShellState.settingsSection))
-                ShellState.settingsSection = "themes"
+            if (!ShellState.settingsSectionExplicit) {
+                const savedSec = String(Config.get("settings.lastSection", ""))
+                if (savedSec && win.navItems.some(n => n.id === savedSec))
+                    ShellState.settingsSection = savedSec
+                else if (!win.navItems.some(n => n.id === ShellState.settingsSection))
+                    ShellState.settingsSection = "themes"
+            }
+            ShellState.settingsSectionExplicit = false
             const savedFilt = String(Config.get("settings.themeFilter", "all"))
             if (savedFilt === "all" || savedFilt === "dark" || savedFilt === "light")
                 win.themeFilter = savedFilt
