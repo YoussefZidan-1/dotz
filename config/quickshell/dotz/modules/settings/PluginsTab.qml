@@ -15,7 +15,6 @@ Item {
     height: implicitHeight
 
     Component.onCompleted: PluginManager.refresh()
-    onVisibleChanged: if (visible) PluginManager.refresh()
 
     ManiaSlideItem {
         id: innerSlide
