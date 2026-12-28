@@ -27,6 +27,37 @@ Singleton {
             if (alarmsModel.get(i).enabled) { found = true; break }
         }
         root.hasEnabledAlarm = found
+        root.armNextTimer()
+    }
+
+    function nextAlarmDueMs() {
+        const now = new Date()
+        const nowMs = now.getTime()
+        const today = root.dateKey(now)
+        let best = 0
+        if (root.snoozeDueAt > 0) best = root.snoozeDueAt
+        for (let i = 0; i < alarmsModel.count; i++) {
+            const r = alarmsModel.get(i)
+            if (!r.enabled) continue
+            const cand = new Date(now.getFullYear(), now.getMonth(), now.getDate(), r.hour, r.minute, 0, 0)
+            if (cand.getTime() <= nowMs - 500 || r.lastFiredDate === today) {
+                cand.setDate(cand.getDate() + 1)
+            }
+            const t = cand.getTime()
+            if (best === 0 || t < best) best = t
+        }
+        return best
+    }
+
+    function armNextTimer() {
+        const due = root.nextAlarmDueMs()
+        if (due <= 0) {
+            alarmShot.stop()
+            return
+        }
+        // Cap at 1h so DST / suspend wakeups always resync accurately
+        alarmShot.interval = Math.max(100, Math.min(3600000, due - Date.now() + 50))
+        alarmShot.restart()
     }
 
     readonly property string storeDir: (Quickshell.env("XDG_DATA_HOME") || (Quickshell.env("HOME") + "/.local/share")) + "/dotz"
@@ -219,20 +250,20 @@ Singleton {
         root.triggerRing(-1, root.pad2(d.getHours()) + ":" + root.pad2(d.getMinutes()), "TEST ALARM")
     }
 
-    // Check every 5s strictly when an alarm is enabled or snoozed (0 wakeups/hr when idle!)
+    // Exact one-shot timer targeting next enabled/snoozed alarm (0 wakeups/hr idle!)
     Timer {
-        interval: 5000
-        repeat: true
-        running: root.snoozeDueAt > 0 || root.hasEnabledAlarm
+        id: alarmShot
+        repeat: false
         onTriggered: {
             const d = new Date()
             const nowMs = d.getTime()
-            if (root.snoozeDueAt > 0 && nowMs >= root.snoozeDueAt) {
+            if (root.snoozeDueAt > 0 && nowMs >= root.snoozeDueAt - 150) {
                 const lbl = root.snoozeLabel || "ALARM"
                 root.snoozeDueAt = 0
                 root.snoozeLabel = ""
                 root.persist()
                 root.triggerRing(-1, root.pad2(d.getHours()) + ":" + root.pad2(d.getMinutes()), lbl)
+                root.armNextTimer()
                 return
             }
             const h = d.getHours()
@@ -254,6 +285,7 @@ Singleton {
                 root.persist()
                 root.triggerRing(firstId, root.pad2(h) + ":" + root.pad2(m), firedLabels.join(" + "))
             }
+            root.armNextTimer()
         }
     }
 
