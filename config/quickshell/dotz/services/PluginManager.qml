@@ -18,35 +18,40 @@ Singleton {
 
     readonly property string builtinRoot: Qt.resolvedUrl("../plugins").toString().replace(/^file:\/\//, "")
     readonly property string userRoot: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/dotz/plugins"
-    readonly property string scanScript: Qt.resolvedUrl("../scripts/list-plugins.py").toString().replace(/^file:\/\//, "")
+    readonly property string discoverBin: Qt.resolvedUrl("../scripts/dotz-discover/dotz-discover").toString().replace(/^file:\/\//, "")
 
     property var uiPlugins: []
     property var colorPlugins: []
     property var widgetPlugins: []
+    property var scanErrors: []
     property bool loaded: false
 
-    readonly property string activeUiId: String(Config.get("plugins.ui", "mania") || "mania")
+    readonly property string activeUiId: {
+        const cfg = String(Config.get("plugins.ui", "") || "")
+        if (cfg.length > 0) return cfg
+        return uiPlugins.length > 0 ? String(uiPlugins[0].id || "") : ""
+    }
     readonly property var activeUi: {
         for (let i = 0; i < uiPlugins.length; i++) {
             if (uiPlugins[i].id === root.activeUiId) return uiPlugins[i]
         }
         return uiPlugins.length > 0 ? uiPlugins[0] : ({
             id: root.activeUiId,
-            name: root.activeUiId,
+            name: root.activeUiId || "Default",
             barPosition: "top",
-            entry: root.builtinRoot + "/ui/mania/ManiaShell.qml",
-            theme: ""
+            entry: "",
+            theme: "",
+            chrome: ({}),
+            fonts: ({})
         })
     }
     readonly property string activeUiEntry: {
         const e = String((root.activeUi && root.activeUi.entry) || "")
         if (e.length > 0) return e
-        // Cold-start cache avoids briefly loading ManiaShell before list-plugins.py finishes!
         const cached = String(Config.get("plugins.cachedEntry", "") || "")
-        if (cached.length > 0) return cached
-        return root.loaded ? (root.builtinRoot + "/ui/mania/ManiaShell.qml") : ""
+        return cached
     }
-    readonly property bool usingCustomShell: activeUiId !== "mania" && String((root.activeUi && root.activeUi.entry) || "").length > 0
+    readonly property bool usingCustomShell: String((root.activeUi && root.activeUi.entry) || "").length > 0
     readonly property string activeBarPosition: String((root.activeUi && root.activeUi.barPosition) || "top")
     readonly property int activeBarReserveHeight: (root.activeUi && root.activeUi.reserveHeight !== undefined && root.activeUi.reserveHeight !== null)
         ? Math.max(0, Math.round(Number(root.activeUi.reserveHeight)))
@@ -136,14 +141,24 @@ Singleton {
         return ""
     }
 
-    function setUiPlugin(id) {
-        const target = String(id || "mania")
+    function _syncThemePluginMetadata() {
+        const ui = root.activeUi
+        Theme.pluginChrome = (ui && ui.chrome && typeof ui.chrome === "object") ? ui.chrome : ({})
+        Theme.pluginFonts = (ui && ui.fonts && typeof ui.fonts === "object") ? ui.fonts : ({})
+    }
+
+    onActiveUiChanged: root._syncThemePluginMetadata()
+
+    function setUiPlugin(id, opts) {
+        const target = String(id || "")
+        if (!target) return
         // Close transient overlays from the previous skin so zero state leaks into the new skin!
         ShellState.panel = ""
         ShellState.launcherPrefix = ""
         ShellState.osdVisible = false
 
-        const patch = { "plugins.ui": target, "plugins.activeThemePath": "" }
+        const applyRec = !!(opts && opts.applyRecommendedColors)
+        const patch = { "plugins.ui": target }
         let matched = null
         for (let i = 0; i < uiPlugins.length; i++) {
             if (uiPlugins[i].id === target) { matched = uiPlugins[i]; break }
@@ -151,19 +166,33 @@ Singleton {
         if (matched && matched.entry) {
             patch["plugins.cachedEntry"] = String(matched.entry)
         }
-        if (matched && matched.theme) {
-            const catId = root._resolveCatalogIdForPath(matched.theme)
-            if (catId.length > 0) {
-                // Use real catalog theme ID so Settings -> Themes & ThemeSelector highlight accurately!
-                patch["theme.active"] = catId
+        // ORTHOGONAL BY DEFAULT: NEVER overwrite theme.active unless explicitly requested!
+        if (applyRec && matched) {
+            const recId = String(matched.recommendedColorTheme || "")
+            if (recId.length > 0) {
+                patch["theme.active"] = recId
                 patch["plugins.activeThemePath"] = ""
-            } else {
-                patch["theme.active"] = "_plugin_"
-                patch["plugins.activeThemePath"] = matched.theme
+            } else if (matched.theme) {
+                const catId = root._resolveCatalogIdForPath(matched.theme)
+                if (catId.length > 0) {
+                    patch["theme.active"] = catId
+                    patch["plugins.activeThemePath"] = ""
+                } else {
+                    patch["theme.active"] = "_plugin_"
+                    patch["plugins.activeThemePath"] = matched.theme
+                }
             }
         }
         Config.setValues(patch)
-        if (ThemeEngine.enabled) ThemeEngine.applyNow(false)
+        root._syncThemePluginMetadata()
+        if (applyRec && ThemeEngine.enabled) ThemeEngine.applyNow(false)
+        if (matched) {
+            const rec = String(matched.recommendedColorTheme || "")
+            const hint = (!applyRec && rec.length > 0)
+                ? ("Your current color palette was kept. Recommended: " + rec + ".")
+                : "Your current color palette was kept."
+            Notifs.notifySystem("SKINS", matched.name, hint, 1)
+        }
     }
 
     function setColorPlugin(id) {
@@ -235,7 +264,7 @@ Singleton {
 
     Process {
         id: scanProc
-        command: ["python3", root.scanScript, root.builtinRoot, root.userRoot]
+        command: [root.discoverBin, "plugins", root.builtinRoot, root.userRoot]
         stdout: StdioCollector {
             onStreamFinished: {
                 const raw = (this.text || "").trim()
@@ -244,12 +273,13 @@ Singleton {
                     const data = JSON.parse(raw)
                     if (Array.isArray(data.ui)) root.uiPlugins = data.ui
                     if (Array.isArray(data.colors)) root.colorPlugins = data.colors
+                    if (Array.isArray(data.errors)) root.scanErrors = data.errors
                     if (Array.isArray(data.widgets)) {
                         root.widgetPlugins = data.widgets
                         root.registerWidgetManifests()
                     }
                     root.loaded = true
-                    // Keep cachedEntry synchronized so next cold boot opens the right skin immediately
+                    root._syncThemePluginMetadata()
                     if (root.activeUi && root.activeUi.entry) {
                         const curCached = String(Config.get("plugins.cachedEntry", "") || "")
                         if (curCached !== String(root.activeUi.entry)) {
