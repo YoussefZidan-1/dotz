@@ -242,19 +242,36 @@ Item {
                         }
                     }
 
-                    ManiaButton {
+                    Row {
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        visible: Notifs.historyModel.count > 0 && !win.clearingAll
-                        text: "CLEAR"
-                        danger: true
-                        fontSize: Math.max(10, Math.round(13 * win.uiScale))
-                        barHeight: Math.max(20, Math.round(24 * win.uiScale))
-                        popRoom: Math.max(9, Math.round(12 * win.uiScale))
-                        hPadding: Math.max(8, Math.round(10 * win.uiScale))
-                        slant: Math.round(8 * win.uiScale)
-                        shadowSize: 3
-                        onClicked: win.clearAllAnimated()
+                        spacing: 8
+
+                        ManiaButton {
+                            text: Notifs.dnd ? "DND ON" : "DND OFF"
+                            accent: Notifs.dnd
+                            quiet: !Notifs.dnd
+                            fontSize: Math.max(10, Math.round(12 * win.uiScale))
+                            barHeight: Math.max(20, Math.round(24 * win.uiScale))
+                            popRoom: Math.max(9, Math.round(12 * win.uiScale))
+                            hPadding: Math.max(8, Math.round(10 * win.uiScale))
+                            slant: Math.round(8 * win.uiScale)
+                            shadowSize: 3
+                            onClicked: Notifs.toggleDnd()
+                        }
+
+                        ManiaButton {
+                            visible: Notifs.historyModel.count > 0 && !win.clearingAll
+                            text: "CLEAR"
+                            danger: true
+                            fontSize: Math.max(10, Math.round(13 * win.uiScale))
+                            barHeight: Math.max(20, Math.round(24 * win.uiScale))
+                            popRoom: Math.max(9, Math.round(12 * win.uiScale))
+                            hPadding: Math.max(8, Math.round(10 * win.uiScale))
+                            slant: Math.round(8 * win.uiScale)
+                            shadowSize: 3
+                            onClicked: win.clearAllAnimated()
+                        }
                     }
                 }
 
@@ -473,6 +490,41 @@ Item {
                                 }
                             }
 
+                            // Compact copy notification text button
+                            Rectangle {
+                                id: copyAppBtn
+                                anchors.right: muteAppBtn.left
+                                anchors.rightMargin: 6
+                                anchors.top: parent.top
+                                anchors.topMargin: -6
+                                width: copyLbl.implicitWidth + 10
+                                height: 18
+                                radius: 4
+                                color: copyMouse.containsMouse ? Theme.blue : Theme.tagFill
+                                border.color: Theme.ink
+                                border.width: 1.5
+
+                                Text {
+                                    id: copyLbl
+                                    anchors.centerIn: parent
+                                    text: "COPY"
+                                    color: Theme.white
+                                    font.family: Theme.uiMonoFamily
+                                    font.pixelSize: 8
+                                    font.bold: true
+                                }
+                                MouseArea {
+                                    id: copyMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        const payload = itemWrap.summary + (itemWrap.body ? ("\n" + itemWrap.body) : "")
+                                        Clipboard.copyText(payload, "NOTIFICATION", false)
+                                    }
+                                }
+                            }
+
                             // Per-app mute toggle button
                             Rectangle {
                                 id: muteAppBtn
@@ -603,7 +655,7 @@ Item {
                                 spacing: 3
 
                                 Text {
-                                    width: Math.max(40, parent.width - tsText.width - muteAppBtn.width - 16)
+                                    width: Math.max(40, parent.width - tsText.width - muteAppBtn.width - copyAppBtn.width - 22)
                                     text: itemWrap.summary
                                     elide: Text.ElideRight
                                     color: Theme.white
