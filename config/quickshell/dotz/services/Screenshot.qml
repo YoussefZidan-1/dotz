@@ -14,11 +14,31 @@ Singleton {
     property string lastShotPath: ""
     property bool busy: false
 
+    property string _delayedMode: ""
+
+    Timer {
+        id: delayTimer
+        interval: 400
+        onTriggered: {
+            const m = root._delayedMode
+            root._delayedMode = ""
+            if (m) root.capture(m)
+        }
+    }
+
     function capture(mode) {
         if (proc.running) return
+        delayTimer.stop()
         root.busy = true
         proc.command = ["sh", root.scriptPath, String(mode || "region")]
         proc.running = true
+    }
+
+    function captureDelayed(mode, delayMs) {
+        if (proc.running) return
+        root._delayedMode = String(mode || "region")
+        delayTimer.interval = Math.max(50, Number(delayMs) || 400)
+        delayTimer.restart()
     }
 
     function captureRegion() { root.capture("region") }

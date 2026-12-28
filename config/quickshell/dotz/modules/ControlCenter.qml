@@ -330,18 +330,20 @@ Item {
                                 id: slCol; width: parent.width; spacing: 10
                                 ManiaSlider {
                                     width: parent.width
+                                    wheelEnabled: false
                                     text: Audio.volume > 1.0 ? "VOL+" : "VOLUME"
                                     iconKind: Audio.muted ? "muted" : "speaker"
-                                    iconLevel: Math.min(1.0, Audio.volume)
-                                    value: Audio.volume / Audio.maxVolume
+                                    iconLevel: Audio.muted ? 0 : Math.min(1.0, Audio.volume)
+                                    value: Audio.muted ? 0 : (Audio.volume / Audio.maxVolume)
                                     valueText: Audio.muted ? "MUTE" : Math.round(Audio.volume * 100) + "%"
                                     accent: Audio.muted || Audio.volume > 1.0 ? Theme.red : Theme.gold
                                     accentDeep: Audio.muted || Audio.volume > 1.0 ? Theme.crimson : Theme.goldDeep
-                                    onMoved: (v) => Audio.setVolume(v * Audio.maxVolume)
+                                    onMoved: (v) => { if (Audio.muted) Audio.setMuted(false); Audio.setVolume(v * Audio.maxVolume) }
                                 }
                                 ManiaSlider {
                                     visible: Brightness.available
                                     width: parent.width
+                                    wheelEnabled: false
                                     text: "BRIGHT"
                                     iconKind: "sun"
                                     value: Brightness.percent
@@ -500,7 +502,14 @@ Item {
                                         }
 
                                         Row {
+                                            id: pwRow
                                             visible: wCard.askingPw
+                                            onVisibleChanged: {
+                                                if (visible) {
+                                                    pwIn.text = ""
+                                                    Qt.callLater(() => pwIn.forceActiveFocus())
+                                                }
+                                            }
                                             width: parent.width; spacing: 6
                                             Rectangle {
                                                 width: parent.width - 66; height: 30; color: Theme.ink
@@ -510,7 +519,7 @@ Item {
                                                     anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
                                                     verticalAlignment: Text.AlignVCenter; echoMode: TextInput.Password
                                                     color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 11
-                                                    onAccepted: { Network.connectWifi(wCard.modelData.ssid, text); win.pwTarget = "" }
+                                                    onAccepted: { Network.connectWifi(wCard.modelData.ssid, text); pwIn.text = ""; win.pwTarget = "" }
                                                     Text {
                                                         visible: pwIn.text.length === 0; anchors.verticalCenter: parent.verticalCenter
                                                         text: "Wi-Fi password..."; color: Theme.textPlaceholder
@@ -521,7 +530,7 @@ Item {
                                             ActionBtn {
                                                 width: 60; height: 30; fontSize: 10
                                                 label: "OK"; active: true
-                                                onClicked: { Network.connectWifi(wCard.modelData.ssid, pwIn.text); win.pwTarget = "" }
+                                                onClicked: { Network.connectWifi(wCard.modelData.ssid, pwIn.text); pwIn.text = ""; win.pwTarget = "" }
                                             }
                                         }
                                     }
@@ -670,6 +679,7 @@ Item {
                                     }
                                     ManiaSlider {
                                         width: parent.width
+                                        wheelEnabled: false
                                         text: Audio.micMuted ? "OFF" : "INPUT"
                                         iconKind: Audio.micMuted ? "muted" : "speaker"
                                         value: Audio.micMuted ? 0 : Audio.micVolume
@@ -725,6 +735,7 @@ Item {
                                             }
                                             ManiaSlider {
                                                 width: parent.width
+                                                wheelEnabled: false
                                                 text: "LEVEL"
                                                 value: (appRow.modelData && appRow.modelData.audio && !appRow.appMuted) ? (appRow.modelData.audio.volume / Audio.maxVolume) : 0
                                                 accent: appRow.appMuted ? Theme.red : Theme.cyan
@@ -852,7 +863,7 @@ Item {
                                             onClicked: {
                                                 ShellState.closePanel()
                                                 if (capCard.modelData.id === "record") Screenshot.toggleRecording()
-                                                else Screenshot.capture(capCard.modelData.id)
+                                                else Screenshot.captureDelayed(capCard.modelData.id, 420)
                                             }
                                         }
                                     }
