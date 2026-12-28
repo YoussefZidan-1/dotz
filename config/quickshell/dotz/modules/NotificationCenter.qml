@@ -339,7 +339,7 @@ Item {
                     anchors.topMargin: 12
                     anchors.bottom: parent.bottom
                     clip: true
-                    spacing: win.filterText.length > 0 ? 4 : 16
+                    spacing: 0
                     model: Notifs.historyModel
                     boundsBehavior: Flickable.StopAtBounds
                     header: Item { height: 28 }
@@ -375,7 +375,7 @@ Item {
                         property real cardOpacity: 1
 
                         width: list.width
-                        height: matchesFilter ? (histCard.height + 16) : 0
+                        height: matchesFilter ? (histCard.height + (win.filterText.length > 0 ? 20 : 32)) : 0
 
                         Behavior on cardX {
                             enabled: !itemWrap.dragging && !histExitAnim.running && !histSwipeExitAnim.running && !histClearAnim.running
