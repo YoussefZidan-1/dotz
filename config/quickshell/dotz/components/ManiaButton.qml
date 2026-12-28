@@ -45,7 +45,7 @@ Item {
         ? ((hovered || danger || Theme.isDark) ? Theme.white : Theme.uiText)
         : ((accent && !danger) ? Theme.gold : Theme.white)
 
-    readonly property real effectiveBarH: barHeight
+    readonly property real effectiveBarH: Math.max(barHeight, (!popOut || !Theme.chromeIsSlanted) ? (row.implicitHeight + 8) : barHeight)
     implicitWidth: Math.max(minWidth, row.implicitWidth + hPadding * 2 + (isBevel ? 6 : (Theme.chromeIsSlanted ? slant * 1.15 : 8)))
     implicitHeight: Math.max(minHeight, effectiveBarH + (popOut && Theme.chromeIsSlanted ? popRoom : 4))
     opacity: enabled ? 1 : 0.45
@@ -133,7 +133,7 @@ Item {
             font.family: Theme.displayFamily
             font.pixelSize: root.fontSize
             font.weight: Theme.weightHeavy
-            font.letterSpacing: 1.5
+            font.letterSpacing: root.fontSize <= 12 ? 0.6 : 1.5
             anchors.verticalCenter: parent.verticalCenter
         }
     }
