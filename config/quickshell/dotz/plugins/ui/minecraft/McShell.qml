@@ -163,9 +163,9 @@ Item {
                         horizontalAlignment: Text.AlignHCenter
                         elide: Text.ElideRight
                         text: Workspaces.activeTitle
-                        color: "#FFFFFF"
+                        color: Theme.white
                         style: Text.Raised
-                        styleColor: "#222222"
+                        styleColor: Theme.textShadow
                         font.family: Theme.uiMonoFamily
                         font.pixelSize: 11
                         font.bold: true
@@ -180,16 +180,16 @@ Item {
 
                         Rectangle {
                             anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-                            height: 8; color: "#222222"; border.color: "#000000"; border.width: 2
+                            height: 8; color: Theme.track; border.color: Theme.outline; border.width: 2
 
                             Rectangle {
                                 x: 2; y: 2; height: parent.height - 4
                                 width: Math.max(0, (parent.width - 4) * hudWin.xpFraction)
-                                color: root.xpSource === "cpu" ? "#55FFFF" : (root.xpSource === "ram" ? "#FFFF55" : "#80FF20")
+                                color: root.xpSource === "cpu" ? Theme.info : (root.xpSource === "ram" ? Theme.warning : Theme.success)
                                 Rectangle {
                                     anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
                                     height: 2
-                                    color: root.xpSource === "cpu" ? "#2A8F99" : (root.xpSource === "ram" ? "#B89818" : "#3C8527")
+                                    color: root.xpSource === "cpu" ? Theme.infoDeep : (root.xpSource === "ram" ? Theme.secondaryDeep : Theme.successDeep)
                                 }
                             }
                             Row {
@@ -204,8 +204,8 @@ Item {
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 4
                             text: String(hudWin.xpLevel)
-                            color: root.xpSource === "cpu" ? "#55FFFF" : (root.xpSource === "ram" ? "#FFFF55" : "#80FF20")
-                            style: Text.Outline; styleColor: "#000000"
+                            color: root.xpSource === "cpu" ? Theme.info : (root.xpSource === "ram" ? Theme.warning : Theme.success)
+                            style: Text.Outline; styleColor: Theme.outline
                             font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true
                         }
                     }
@@ -249,8 +249,8 @@ Item {
                         Text {
                             anchors.centerIn: parent
                             text: "☰"
-                            color: ShellState.panel === "dashboard" ? "#FFFF55" : "#FFFFFF"
-                            style: Text.Outline; styleColor: "#1E1E1E"
+                            color: ShellState.panel === "dashboard" ? Theme.warning : Theme.white
+                            style: Text.Outline; styleColor: Theme.outline
                             font.family: Theme.uiMonoFamily; font.pixelSize: 18; font.bold: true
                         }
                     }
@@ -306,9 +306,9 @@ Item {
                                     anchors.right: wsSlot.showIcon ? parent.right : undefined
                                     anchors.bottom: wsSlot.showIcon ? parent.bottom : undefined
                                     text: String(wsSlot.wsId)
-                                    color: wsSlot.selected ? "#FFFFFF" : (hudWin.hasWindows(wsSlot.wsId) ? "#E8E8E8" : "#555555")
+                                    color: wsSlot.selected ? Theme.white : (hudWin.hasWindows(wsSlot.wsId) ? Theme.uiText : Theme.textDim)
                                     style: wsSlot.showIcon ? Text.Outline : Text.Normal
-                                    styleColor: "#000000"
+                                    styleColor: Theme.outline
                                     font.family: Theme.uiMonoFamily
                                     font.pixelSize: wsSlot.showIcon ? 10 : (wsSlot.selected ? 16 : 13)
                                     font.bold: true
@@ -324,8 +324,8 @@ Item {
                     Rectangle {
                         width: Math.min(156, Math.max(96, mediaRow.implicitWidth + 16))
                         height: 42
-                        color: ShellState.panel === "mediaPopup" ? "#6B74B8" : "#404040"
-                        border.color: ShellState.panel === "mediaPopup" ? "#FFFFFF" : "#1E1E1E"
+                        color: ShellState.panel === "mediaPopup" ? Theme.accent : Theme.track
+                        border.color: ShellState.panel === "mediaPopup" ? Theme.white : Theme.outline
                         border.width: 2
 
                         Row {
@@ -341,15 +341,15 @@ Item {
                                 bars: 4
                                 barWidth: 3
                                 gap: 2
-                                color: "#80FF20"
-                                idleColor: Media.hasPlayer ? "#CCCCCC" : "#666666"
+                                color: Theme.success
+                                idleColor: Media.hasPlayer ? Theme.uiTextSub : Theme.textDim
                                 anchors.verticalCenter: parent.verticalCenter
                             }
                             Text {
                                 width: Math.min(104, implicitWidth)
                                 elide: Text.ElideRight
                                 text: Media.hasPlayer ? (Media.title.length > 0 ? Media.title : "Playing") : "Music"
-                                color: Media.playing ? "#FFFF55" : "#FFFFFF"
+                                color: Media.playing ? Theme.warning : Theme.white
                                 font.family: Theme.uiMonoFamily
                                 font.pixelSize: 10
                                 font.bold: true
@@ -407,8 +407,8 @@ Item {
                         Rectangle {
                             visible: Notifs.unreadCount > 0
                             anchors.right: parent.right; anchors.top: parent.top
-                            width: 12; height: 12; color: "#CC2B2B"; border.color: "#1E1E1E"; border.width: 1
-                            Text { anchors.centerIn: parent; text: Notifs.unreadCount > 9 ? "+" : String(Notifs.unreadCount); color: "#FFFFFF"; font.pixelSize: 8; font.bold: true }
+                            width: 12; height: 12; color: Theme.danger; border.color: Theme.outline; border.width: 1
+                            Text { anchors.centerIn: parent; text: Notifs.unreadCount > 9 ? "+" : String(Notifs.unreadCount); color: Theme.onDanger; font.pixelSize: 8; font.bold: true }
                         }
                     }
                 }
@@ -427,18 +427,18 @@ Item {
                     id: wClock
                     Rectangle {
                         width: (Time.showSec ? 94 : 74) + (Time.ampm.length > 0 ? 22 : 0); height: 42
-                        color: "#404040"; border.color: "#1E1E1E"; border.width: 2
+                        color: Theme.track; border.color: Theme.outline; border.width: 2
                         Column {
                             anchors.centerIn: parent; spacing: 1
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: Time.timeDisplay
-                                color: "#FFFFFF"; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true
+                                color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true
                             }
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: Qt.formatDate(Time.now, "MMM d").toUpperCase()
-                                color: "#80FF20"; font.family: Theme.uiMonoFamily; font.pixelSize: 9; font.bold: true
+                                color: Theme.success; font.family: Theme.uiMonoFamily; font.pixelSize: 9; font.bold: true
                             }
                         }
                         MouseArea {
