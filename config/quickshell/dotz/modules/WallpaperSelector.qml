@@ -64,9 +64,14 @@ PanelWindow {
         ShellState.wallpaperPickerOpen = false
     }
 
+    function encodeFilePath(p) {
+        if (!p) return ""
+        return "file://" + String(p).split("/").map(seg => encodeURIComponent(seg)).join("/")
+    }
+
     function applyPath(p) {
         if (!p) return
-        Depth.setWallpaper(p)
+        Depth.setWallpaper(p, Depth.enabled)
         const mood = ThemeEngine.moodForWallpaper(p)
         if (mood) {
             Config.setValue("theme.active", mood)
@@ -402,7 +407,7 @@ PanelWindow {
 
                             Image {
                                 anchors.fill: parent; anchors.margins: 2
-                                source: "file://" + cell.modelData
+                                source: win.encodeFilePath(cell.modelData)
                                 fillMode: Image.PreserveAspectCrop
                                 asynchronous: true; cache: false
                                 sourceSize.width: 480; sourceSize.height: 270
