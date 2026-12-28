@@ -8,7 +8,7 @@
   "barPosition": "top",
   "reserveHeight": 74,
   "entry": "ManiaShell.qml",
-  "theme": "../../../theme/themes/mania-enhanced.json",
+  "recommendedColorTheme": "mania-enhanced",
   "layout": {
     "left": ["workspaces"],
     "center": ["clock"],
@@ -21,11 +21,28 @@
   },
   "chrome": {
     "style": "mania",
+    "surfaceStyle": "slanted",
+    "slant": 14,
+    "radius": 0,
+    "borderWidth": 3,
+    "shadowOffset": 6,
+    "shadowMode": "hard",
     "buttonStyle": "slanted",
     "headerStyle": "ribbon",
     "usePixelIcons": true,
     "useCutoutText": true,
     "showRings": true
+  },
+  "fonts": {
+    "title": "Sonic Mania EggTV",
+    "zone": "Mania Zone Card",
+    "logo": "Sonic Mania",
+    "display": "Sonic Mania",
+    "body": "Mania UISmallFont",
+    "mono": "Mania UISmallFont",
+    "uiMono": "JetBrainsMono Nerd Font",
+    "weightBold": 400,
+    "weightHeavy": 400
   },
   "preview": {
     "bg": "#161D3A",
