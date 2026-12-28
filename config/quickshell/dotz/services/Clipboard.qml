@@ -44,11 +44,26 @@ Singleton {
     property bool _usePyHelperFallback: false
     property bool _usePyLinkFallback: false
     readonly property int maxEntries: Config.clipboardMaxEntries
+    readonly property int maxTextChars: 256 * 1024
     property bool vaultBusy: false
     property bool ocrBusy: false
     property var _vaultJob: null
     property var _ocrCb: null
     property var _qrCb: null
+    property string _lastQrText: ""
+    property var _lastOcrJob: null
+    property string _lastPruneJson: ""
+    property bool _persistDirty: false
+
+    Timer {
+        id: persistTimer
+        interval: 280
+        onTriggered: root._flushPersist()
+    }
+
+    Component.onDestruction: {
+        if (root._persistDirty) root._flushPersist()
+    }
 
     Process {
         id: vaultProc
@@ -60,6 +75,17 @@ Singleton {
                 vaultProc.pendingInput = ""
             }
             vaultProc.stdinEnabled = false
+        }
+        onExited: (code) => {
+            vaultProc.pendingInput = ""
+            vaultProc.stdinEnabled = false
+            if (code === 127) {
+                const job = root._vaultJob
+                root._vaultJob = null
+                root.vaultBusy = false
+                Notifs.pushTest("VAULT", "BINARY MISSING", "Run ./scripts/build-native.sh to build dotz-vault.", 2)
+                if (job) job.done({ ok: false, error: "vault_missing" })
+            }
         }
         stdout: StdioCollector {
             onStreamFinished: {
@@ -275,7 +301,18 @@ Singleton {
         onExited: (code) => {
             if (code === 127 && !root._usePyHelperFallback) {
                 root._usePyHelperFallback = true
+                if (root._lastOcrJob) {
+                    const retryJob = root._lastOcrJob
+                    root._lastOcrJob = null
+                    root.ocrBusy = false
+                    root.pendingOcrId = -1
+                    root._ocrCb = null
+                    root.ocrQueue.unshift(retryJob)
+                    ocrPumpTimer.restart()
+                    return
+                }
             }
+            root._lastOcrJob = null
             if (root.ocrBusy) {
                 root.ocrBusy = false
                 root.pendingOcrId = -1
@@ -306,7 +343,20 @@ Singleton {
             qrProc.stdinEnabled = false
         }
         onExited: (code) => {
-            if (code === 127) root._usePyHelperFallback = true
+            qrProc.pendingInput = ""
+            qrProc.stdinEnabled = false
+            if (code === 127 && !root._usePyHelperFallback) {
+                root._usePyHelperFallback = true
+                if (root._lastQrText.length > 0) {
+                    const s = root._lastQrText
+                    const cb = root._qrCb
+                    root._lastQrText = ""
+                    root._qrCb = null
+                    Qt.callLater(() => root.generateQr(s, cb))
+                    return
+                }
+            }
+            root._lastQrText = ""
         }
         stdout: StdioCollector {
             onStreamFinished: {
@@ -332,7 +382,16 @@ Singleton {
             pruneProc.stdinEnabled = false
         }
         onExited: (code) => {
-            if (code === 127) root._usePyHelperFallback = true
+            pruneProc.pendingInput = ""
+            pruneProc.stdinEnabled = false
+            if (code === 127 && !root._usePyHelperFallback) {
+                root._usePyHelperFallback = true
+                if (root._lastPruneJson.length > 0) {
+                    pruneTimer.restart()
+                    return
+                }
+            }
+            root._lastPruneJson = ""
         }
     }
     Timer {
@@ -355,28 +414,29 @@ Singleton {
                 if (info && id >= 0) {
                     const idx = root.indexOfId(id)
                     if (idx >= 0) {
+                        const cur = clipModel.get(idx)
                         const iconP = String(info.icon || "")
                         const ogP = String(info.preview || "")
                         const titleS = String(info.title || "")
                         const siteS = String(info.site || "")
                         const darkIc = !!info.darkIcon
-                        let changed = false
-                        if (iconP.length > 0 && clipModel.get(idx).previewPath !== iconP) {
-                            clipModel.setProperty(idx, "previewPath", iconP); changed = true
-                        }
-                        if (ogP.length > 0 && clipModel.get(idx).linkPreviewPath !== ogP) {
-                            clipModel.setProperty(idx, "linkPreviewPath", ogP); changed = true
-                        }
-                        if (titleS.length > 0 && clipModel.get(idx).linkTitle !== titleS) {
-                            clipModel.setProperty(idx, "linkTitle", titleS); changed = true
-                        }
-                        if (siteS.length > 0 && clipModel.get(idx).linkSite !== siteS) {
-                            clipModel.setProperty(idx, "linkSite", siteS); changed = true
-                        }
-                        if (clipModel.get(idx).darkIcon !== darkIc) {
-                            clipModel.setProperty(idx, "darkIcon", darkIc); changed = true
-                        }
+                        const nextIcon = iconP.length > 0 ? iconP : cur.previewPath
+                        const nextOg = ogP.length > 0 ? ogP : cur.linkPreviewPath
+                        const nextTitle = titleS.length > 0 ? titleS : cur.linkTitle
+                        const nextSite = siteS.length > 0 ? siteS : cur.linkSite
+                        const changed = (nextIcon !== cur.previewPath)
+                            || (nextOg !== cur.linkPreviewPath)
+                            || (nextTitle !== cur.linkTitle)
+                            || (nextSite !== cur.linkSite)
+                            || (darkIc !== cur.darkIcon)
                         if (changed) {
+                            clipModel.set(idx, {
+                                previewPath: nextIcon,
+                                linkPreviewPath: nextOg,
+                                linkTitle: nextTitle,
+                                linkSite: nextSite,
+                                darkIcon: darkIc
+                            })
                             root.persist()
                             root.metaVersion++
                         } else if (!info.ok) {
@@ -560,12 +620,20 @@ Singleton {
             root.nextId = Math.max(Number(data.nextId) || 1, maxId + 1)
             if (clipModel.count > 0 && !clipModel.get(0).isImage) root.lastText = clipModel.get(0).text
             root.pumpPreviewQueue()
+            pruneTimer.restart()
         } catch (e) {
             console.warn("dotz: could not parse clipboard.json:", e)
         }
     }
 
     function persist() {
+        root._persistDirty = true
+        persistTimer.restart()
+    }
+
+    function _flushPersist() {
+        root._persistDirty = false
+        persistTimer.stop()
         const items = []
         for (let i = 0; i < clipModel.count; i++) {
             const r = clipModel.get(i)
@@ -610,7 +678,7 @@ Singleton {
             })
         }
         try {
-            storeFile.setText(JSON.stringify({ version: 2, nextId: root.nextId, items: items }, null, 2))
+            storeFile.setText(JSON.stringify({ version: 2, nextId: root.nextId, items: items }))
         } catch (e) {
             console.warn("dotz: failed saving clipboard.json:", e)
         }
@@ -954,6 +1022,7 @@ Singleton {
         root.ocrBusy = true
         root.pendingOcrId = job.id
         root._ocrCb = job.cb || null
+        root._lastOcrJob = job
         ocrProc.command = root._helperCmd(["ocr", job.path])
         ocrProc.running = true
     }
@@ -976,6 +1045,7 @@ Singleton {
         if (!s || qrProc.running) { if (cb) cb({ ok: false, error: "busy_or_empty" }); return }
         const outPath = root.cacheDir + "/clipboard-thumbs/qr-" + root.sha256(s).slice(0, 16) + ".png"
         root._qrCb = cb || null
+        root._lastQrText = s
         qrProc.pendingInput = s
         qrProc.stdinEnabled = true
         qrProc.command = root._helperCmd(["qr", outPath])
@@ -990,7 +1060,9 @@ Singleton {
             if (r.imagePath) keep.push(String(r.imagePath))
             if (r.thumbPath) keep.push(String(r.thumbPath))
         }
-        pruneProc.pendingInput = JSON.stringify(keep)
+        const payload = JSON.stringify(keep)
+        root._lastPruneJson = payload
+        pruneProc.pendingInput = payload
         pruneProc.stdinEnabled = true
         pruneProc.command = root._helperCmd(["prune"])
         pruneProc.running = true
@@ -1072,8 +1144,11 @@ Singleton {
     }
 
     function record(rawText) {
-        const txt = String(rawText || "")
+        let txt = String(rawText || "")
         if (txt.trim().length === 0) return
+        if (txt.length > root.maxTextChars) {
+            txt = txt.slice(0, root.maxTextChars)
+        }
         if (txt === root.lastText) return
         root.lastText = txt
         root._lastImageHash = ""
@@ -1196,16 +1271,31 @@ Singleton {
         Quickshell.execDetached([root.launchScript, "--hint", "file", "--", "xdg-open", p])
     }
 
+    Process {
+        id: saveImgProc
+        property string targetName: ""
+        onExited: (code) => {
+            const fn = saveImgProc.targetName
+            saveImgProc.targetName = ""
+            if (code === 0 && fn.length > 0) {
+                Notifs.pushTest("SAVED", "IMAGE SAVED", "Pictures/Clipboard/" + fn, 1)
+            } else if (fn.length > 0) {
+                Notifs.pushTest("CLIPBOARD", "SAVE FAILED", "Could not write " + fn, 2)
+            }
+        }
+    }
+
     function saveImageToPictures(id) {
         const idx = indexOfId(id)
-        if (idx < 0) return
+        if (idx < 0 || saveImgProc.running) return
         const r = clipModel.get(idx)
         if (!r.isImage || !r.imagePath) return
         const home = Quickshell.env("HOME") || ""
         const outDir = home + "/Pictures/Clipboard"
         const fname = "clip-" + Qt.formatDateTime(new Date(), "yyyyMMdd-HHmmss") + ".png"
-        Quickshell.execDetached(["sh", "-c", "mkdir -p \"$1\" && cp -n \"$2\" \"$1/$3\"", "sh", outDir, String(r.imagePath), fname])
-        Notifs.pushTest("SAVED", "IMAGE SAVED", "Pictures/Clipboard/" + fname, 1)
+        saveImgProc.targetName = fname
+        saveImgProc.command = ["sh", "-c", "mkdir -p \"$1\" && cp -n \"$2\" \"$1/$3\"", "sh", outDir, String(r.imagePath), fname]
+        saveImgProc.running = true
     }
 
     function removeEntry(id) {
@@ -1220,8 +1310,11 @@ Singleton {
         }
         clipModel.remove(idx)
         const nextMap = Object.assign({}, root.unlockedIds)
+        const nextTxt = Object.assign({}, root.unlockedTexts)
         delete nextMap[String(id)]
+        delete nextTxt[String(id)]
         root.unlockedIds = nextMap
+        root.unlockedTexts = nextTxt
         root.unlockVersion++
         root.persist()
         if (wasImg) pruneTimer.restart()
