@@ -274,7 +274,7 @@ PanelWindow {
                             height: 26
                             radius: modelData.isUrl ? 13 : 6
                             anchors.verticalCenter: parent.verticalCenter
-                            color: (modelData.clipType === "color" && modelData.colorInfo) ? modelData.colorInfo.hex : (modelData.isUrl && modelData.darkIcon ? "#F4F6FA" : Qt.alpha(Theme.tagFill, 0.8))
+                            color: (modelData.clipType === "color" && modelData.colorInfo) ? modelData.colorInfo.hex : (modelData.isUrl && modelData.darkIcon ? Theme.white : Qt.alpha(Theme.tagFill, 0.8))
                             border.color: Qt.alpha(Theme.outline, 0.5); border.width: 1
                             clip: true
 
