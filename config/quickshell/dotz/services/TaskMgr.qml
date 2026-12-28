@@ -174,12 +174,22 @@ Singleton {
 
     Process {
         id: watchProc
+        property bool _didStart: false
         running: root.open && root.updateSpeed !== "paused"
         command: root.usePyFallback
             ? ["python3", root.probeScript, "--watch", (root.pollMs / 1000.0).toFixed(2)]
             : [root.probeBin, "--watch", (root.pollMs / 1000.0).toFixed(2)]
+        onStarted: watchProc._didStart = true
+        onRunningChanged: {
+            if (running) {
+                watchProc._didStart = false
+            } else if (!watchProc._didStart && !root.usePyFallback && root.open && root.updateSpeed !== "paused") {
+                console.warn("dotz: taskmgr-probe binary failed to start, falling back to Python probe")
+                root.usePyFallback = true
+            }
+        }
         onExited: (code) => {
-            if (code === 127 && !root.usePyFallback) {
+            if ((code === 127 || !watchProc._didStart) && !root.usePyFallback) {
                 console.warn("dotz: taskmgr-probe binary missing, falling back to Python probe")
                 root.usePyFallback = true
             }
