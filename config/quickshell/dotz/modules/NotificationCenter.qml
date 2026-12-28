@@ -22,6 +22,7 @@ Item {
     property bool keepOpen: false
     property bool clearingAll: false
     property int clearToken: 0
+    property string filterText: ""
 
     function clearAllAnimated() {
         if (win.clearingAll || Notifs.historyModel.count === 0) return
@@ -67,6 +68,7 @@ Item {
     function triggerOpen() {
         closeTimer.stop()
         win.keepOpen = true
+        win.filterText = ""
         Notifs.markAllRead()
         win.entered = false
         enterTimer.restart()
@@ -275,6 +277,57 @@ Item {
                     }
                 }
 
+                // Compact app/text filter bar
+                Rectangle {
+                    id: filterBar
+                    visible: Notifs.historyModel.count > 0
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: actionRow.bottom
+                    anchors.topMargin: 8
+                    height: visible ? 28 : 0
+                    color: Theme.ink
+                    border.color: filterIn.activeFocus ? Theme.gold : Theme.blue
+                    border.width: 1.5
+
+                    TextInput {
+                        id: filterIn
+                        anchors.left: parent.left; anchors.leftMargin: 10
+                        anchors.right: clearFilterBtn.visible ? clearFilterBtn.left : parent.right
+                        anchors.rightMargin: 8
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: Theme.white
+                        font.family: Theme.uiMonoFamily
+                        font.pixelSize: 11
+                        clip: true
+                        text: win.filterText
+                        onTextChanged: win.filterText = text
+
+                        Text {
+                            visible: filterIn.text.length === 0
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Filter by app or text..."
+                            color: Theme.textPlaceholder
+                            font.family: Theme.uiMonoFamily
+                            font.pixelSize: 10
+                        }
+                    }
+
+                    Text {
+                        id: clearFilterBtn
+                        visible: win.filterText.length > 0
+                        anchors.right: parent.right; anchors.rightMargin: 8
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "✕"
+                        color: Theme.red
+                        font.pixelSize: 11
+                        MouseArea {
+                            anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor
+                            onClicked: { filterIn.text = ""; win.filterText = "" }
+                        }
+                    }
+                }
+
                 ManiaScrollBar { flick: list }
 
                 // Scrollable saved notifications list (swipe right or click X to remove)
@@ -282,11 +335,11 @@ Item {
                     id: list
                     anchors.left: parent.left
                     anchors.right: parent.right
-                    anchors.top: actionRow.bottom
-                    anchors.topMargin: 14
+                    anchors.top: filterBar.visible ? filterBar.bottom : actionRow.bottom
+                    anchors.topMargin: 12
                     anchors.bottom: parent.bottom
                     clip: true
-                    spacing: 16
+                    spacing: win.filterText.length > 0 ? 4 : 16
                     model: Notifs.historyModel
                     boundsBehavior: Flickable.StopAtBounds
                     header: Item { height: 28 }
@@ -308,6 +361,12 @@ Item {
                         readonly property string iconUrl: win.iconSource(appIcon)
 
                         readonly property bool urgent: urgency === 2
+                        readonly property string _q: win.filterText.trim().toLowerCase()
+                        readonly property bool matchesFilter: _q.length === 0
+                            || appName.toLowerCase().indexOf(_q) >= 0
+                            || summary.toLowerCase().indexOf(_q) >= 0
+                            || body.toLowerCase().indexOf(_q) >= 0
+                        visible: matchesFilter
                         property bool dragging: false
                         property bool exiting: false
                         property real dragOffset: 0
@@ -316,7 +375,7 @@ Item {
                         property real cardOpacity: 1
 
                         width: list.width
-                        height: histCard.height + 16
+                        height: matchesFilter ? (histCard.height + 16) : 0
 
                         Behavior on cardX {
                             enabled: !itemWrap.dragging && !histExitAnim.running && !histSwipeExitAnim.running && !histClearAnim.running
