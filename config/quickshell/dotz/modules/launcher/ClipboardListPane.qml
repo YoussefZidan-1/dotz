@@ -283,7 +283,7 @@ Item {
                         PixelIcon {
                             visible: !wrap.lockedMasked && !wrap.modelData.isImage && !wrap.modelData.isUrl && wrap.modelData.clipType !== "color"
                             anchors.centerIn: parent
-                            kind: !!wrap.modelData.favorite ? "star" : "note"
+                            kind: !!wrap.modelData.favorite ? "star" : "clipboard"
                             size: 22
                             color: !!wrap.modelData.sensitive ? Theme.red
                                 : (wrap.modelData.clipType === "code" || wrap.modelData.clipType === "json" || wrap.modelData.clipType === "jwt" ? Theme.cyan : Theme.gold)
