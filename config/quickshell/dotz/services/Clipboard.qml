@@ -37,9 +37,11 @@ Singleton {
     readonly property string cacheDir: (Quickshell.env("XDG_CACHE_HOME") || (Quickshell.env("HOME") + "/.cache")) + "/dotz"
     readonly property string vaultBin: Qt.resolvedUrl("../scripts/dotz-vault/dotz-vault").toString().replace(/^file:\/\//, "")
     readonly property string clipBin: Qt.resolvedUrl("../scripts/dotz-clip/dotz-clip").toString().replace(/^file:\/\//, "")
+    readonly property string linkBin: Qt.resolvedUrl("../scripts/dotz-link/dotz-link").toString().replace(/^file:\/\//, "")
     readonly property string previewScript: Qt.resolvedUrl("../scripts/fetch-link-preview.py").toString().replace(/^file:\/\//, "")
     readonly property string helperScript: Qt.resolvedUrl("../scripts/clip-helper.py").toString().replace(/^file:\/\//, "")
     property bool _usePyHelperFallback: false
+    property bool _usePyLinkFallback: false
     readonly property int maxEntries: Config.clipboardMaxEntries
     property bool vaultBusy: false
     property bool ocrBusy: false
@@ -387,6 +389,18 @@ Singleton {
             }
         }
         onExited: (code) => {
+            if (code === 127 && !root._usePyLinkFallback) {
+                root._usePyLinkFallback = true
+                if (root.pendingPreviewId >= 0) {
+                    const retryIdx = root.indexOfId(root.pendingPreviewId)
+                    if (retryIdx >= 0) {
+                        root.previewQueue.unshift({ id: root.pendingPreviewId, url: String(clipModel.get(retryIdx).text || "").trim() })
+                    }
+                    root.pendingPreviewId = -1
+                }
+                previewPumpTimer.restart()
+                return
+            }
             if (code !== 0 && root.pendingPreviewId >= 0) {
                 root.failedPreviewIds[root.pendingPreviewId] = true
                 root.pendingPreviewId = -1
@@ -906,7 +920,9 @@ Singleton {
         const job = root.previewQueue.shift()
         if (!job) return
         root.pendingPreviewId = job.id
-        previewProc.command = ["python3", root.previewScript, "--json", job.url]
+        previewProc.command = root._usePyLinkFallback
+            ? ["python3", root.previewScript, "--json", job.url]
+            : [root.linkBin, "--json", job.url]
         previewProc.running = true
     }
 
