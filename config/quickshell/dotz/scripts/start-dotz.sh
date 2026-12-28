@@ -16,6 +16,19 @@ for p in $(pgrep -x wl-paste 2>/dev/null || true); do
         kill "$p" 2>/dev/null || true
     fi
 done
+# Clean up orphaned cava / taskmgr-probe companion processes (strictly PPID=1 + exact dotz path)
+for p in $(pgrep -x cava 2>/dev/null || true); do
+    if [ "$(awk '/^PPid:/{print $2}' "/proc/$p/status" 2>/dev/null || true)" = "1" ]; then
+        if tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -qF 'dotz-cava.conf'; then
+            kill "$p" 2>/dev/null || true
+        fi
+    fi
+done
+for p in $(pgrep -x taskmgr-probe 2>/dev/null || true); do
+    if [ "$(awk '/^PPid:/{print $2}' "/proc/$p/status" 2>/dev/null || true)" = "1" ]; then
+        kill "$p" 2>/dev/null || true
+    fi
+done
 
 # Native Wi-Fi & Bluetooth Control Center replaces nm-applet (saves ~47 MB RSS!)
 # Native WallpaperLayer / DepthWallpaper replaces awww-daemon!
