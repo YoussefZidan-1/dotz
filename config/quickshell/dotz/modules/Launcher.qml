@@ -489,7 +489,7 @@ Item {
                     ClipboardListPane {
                         width: Math.floor((parent.width - 10) * 0.54)
                         height: parent.height
-                        items: win.results
+                        items: win.isClipMode ? win.results : []
                         selectedIndex: win.selected
                         onRowHovered: (i) => win.selected = i
                         onRowClicked: (i, dp) => win.activateItem(i, { directPaste: dp })
