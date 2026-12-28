@@ -16,6 +16,7 @@
 #include <fcntl.h>
 #include <math.h>
 #include <png.h>
+#include <signal.h>
 #include <sodium.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -27,6 +28,7 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 #include <jpeglib.h>
 #include <setjmp.h>
@@ -531,6 +533,27 @@ static bool is_safe_svg(const unsigned char *data, size_t len) {
     return true;
 }
 
+static int waitpid_timeout(pid_t pid, int timeout_sec, bool *timed_out) {
+    if (timed_out) *timed_out = false;
+    int status = 0;
+    long waited_ms = 0;
+    long limit_ms = (long)timeout_sec * 1000L;
+    for (;;) {
+        pid_t r = waitpid(pid, &status, WNOHANG);
+        if (r == pid) return status;
+        if (r < 0) return -1;
+        if (waited_ms >= limit_ms) {
+            if (timed_out) *timed_out = true;
+            kill(pid, SIGKILL);
+            waitpid(pid, &status, 0);
+            return -1;
+        }
+        struct timespec ts = {0, 20000000L}; /* 20ms */
+        nanosleep(&ts, NULL);
+        waited_ms += 20;
+    }
+}
+
 /* ---- Optional SVG -> PNG via rsvg-convert (temp file stdin prevents pipe deadlock!) ---- */
 static unsigned char *rasterize_svg_via_rsvg(const unsigned char *svg, size_t len, size_t *out_len) {
     if (!is_safe_svg(svg, len)) return NULL;
@@ -575,10 +598,10 @@ static unsigned char *rasterize_svg_via_rsvg(const unsigned char *svg, size_t le
     } else {
         close(out_p[0]);
     }
-    int status = 0;
-    waitpid(pid, &status, 0);
+    bool to = false;
+    int status = waitpid_timeout(pid, 5, &to);
     unlink(in_tmp);
-    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0 || !png || *out_len < 32) {
+    if (to || status < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0 || !png || *out_len < 32) {
         free(png);
         return NULL;
     }
@@ -734,9 +757,14 @@ static int cmd_ocr(const char *image_path) {
     } else {
         close(out_p[0]);
     }
-    int status = 0;
-    waitpid(pid, &status, 0);
-    if (!WIFEXITED(status)) {
+    bool to = false;
+    int status = waitpid_timeout(pid, 15, &to);
+    if (to) {
+        free(txt);
+        puts("{\"ok\":false,\"error\":\"ocr_timeout\"}");
+        return 0;
+    }
+    if (status < 0 || !WIFEXITED(status)) {
         free(txt);
         puts("{\"ok\":false,\"error\":\"ocr_failed\"}");
         return 0;
@@ -818,9 +846,9 @@ static int cmd_qr(const char *out_path) {
     close(in_p[1]);
     free(payload);
 
-    int status = 0;
-    waitpid(pid, &status, 0);
-    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+    bool to = false;
+    int status = waitpid_timeout(pid, 5, &to);
+    if (to || status < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
         unlink(tmp_path);
         puts("{\"ok\":false,\"error\":\"qrencode_failed\"}");
         return 0;
