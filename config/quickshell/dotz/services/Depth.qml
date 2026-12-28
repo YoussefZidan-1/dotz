@@ -184,7 +184,11 @@ Singleton {
     readonly property bool needsCava: {
         const _v = root.widgetsVersion
         if (!root.enabled) return false
-        return WidgetRegistry.anyNeedsCapability(root.widgets || [], "needsCava")
+        const arr = root.widgets || []
+        for (let i = 0; i < arr.length; i++) {
+            if (Presets.widgetNeedsCava(arr[i])) return true
+        }
+        return false
     }
 
     readonly property string storeDir: (Quickshell.env("XDG_DATA_HOME") || (Quickshell.env("HOME") + "/.local/share")) + "/dotz"
