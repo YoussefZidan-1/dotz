@@ -67,8 +67,10 @@ Singleton {
         stdout: StdioCollector {
             onStreamFinished: {
                 const raw = (this.text || "").trim()
+                const wasAvail = root.nmAvailable
                 if (!raw || raw === "NO_NM") { root.nmAvailable = false; return }
                 root.nmAvailable = true
+                if (!wasAvail && root.activePanel) root.scanWifi(false)
                 let eth = false, ssid = "", sig = 0, ip = "", wOn = false
                 const lines = raw.split("\n")
                 for (let i = 0; i < lines.length; i++) {
