@@ -283,7 +283,9 @@ Item {
         Image {
             width: Math.round((root.widget && Number(root.widget.imageSize) > 0 ? Number(root.widget.imageSize) : 160) * root.uiScale)
             height: width
-            source: (root.widget && root.widget.imagePath) ? ("file://" + String(root.widget.imagePath)) : ""
+            source: (root.widget && root.widget.imagePath)
+                ? ("file://" + String(root.widget.imagePath).split("/").map(seg => encodeURIComponent(seg)).join("/"))
+                : ""
             sourceSize.width: Math.max(1, width * 2)
             sourceSize.height: Math.max(1, height * 2)
             fillMode: Image.PreserveAspectFit
