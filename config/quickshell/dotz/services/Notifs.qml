@@ -100,7 +100,26 @@ Singleton {
         }
     }
 
+    property bool _persistDirty: false
+
+    Timer {
+        id: persistTimer
+        interval: 250
+        onTriggered: root._flushPersist()
+    }
+
+    Component.onDestruction: {
+        if (root._persistDirty) root._flushPersist()
+    }
+
     function persist() {
+        root._persistDirty = true
+        persistTimer.restart()
+    }
+
+    function _flushPersist() {
+        root._persistDirty = false
+        persistTimer.stop()
         const items = []
         for (let i = 0; i < historyModel.count; i++) {
             const row = historyModel.get(i)
@@ -123,7 +142,7 @@ Singleton {
             unreadCount: root.unreadCount,
             mutedApps: root.mutedApps,
             items: items
-        }, null, 2)
+        })
         try {
             storeFile.setText(payload)
         } catch (e) {
