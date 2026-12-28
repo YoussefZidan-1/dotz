@@ -11,22 +11,24 @@ Row {
     property real maxVal: 100
     property string suffix: ""
     signal stepped(real newVal)
-    spacing: 6
+    spacing: 5
 
     ManiaButton {
         text: "-"
+        popOut: false
         fontSize: 12
         barHeight: 24
-        popRoom: 6
+        hPadding: 6
         minWidth: 28
-        slant: 5
-        shadowSize: 2
+        slant: 4
+        shadowSize: 1
+        anchors.verticalCenter: parent.verticalCenter
         onClicked: st.stepped(Math.max(st.minVal, Math.round((st.value - st.step) * 100) / 100))
     }
     Slant {
-        width: Math.max(68, valTxt.implicitWidth + 20)
-        height: 24
-        slant: Theme.chromeIsSlanted ? 5 : 0
+        width: Math.max(58, valTxt.implicitWidth + 18)
+        height: 26
+        slant: Theme.chromeIsSlanted ? 4 : 0
         fill: Theme.chromeStepperFill
         borderColor: Theme.chromeIsBevel ? Theme.outline : Theme.gold
         borderWidth: Theme.chromeIsBevel ? Theme.chromeFrameBorder : 1.5
@@ -40,16 +42,19 @@ Row {
             font.family: Theme.uiMonoFamily
             font.pixelSize: 11
             font.bold: true
+            textFormat: Text.PlainText
         }
     }
     ManiaButton {
         text: "+"
+        popOut: false
         fontSize: 12
         barHeight: 24
-        popRoom: 6
+        hPadding: 6
         minWidth: 28
-        slant: 5
-        shadowSize: 2
+        slant: 4
+        shadowSize: 1
+        anchors.verticalCenter: parent.verticalCenter
         onClicked: st.stepped(Math.min(st.maxVal, Math.round((st.value + st.step) * 100) / 100))
     }
 }
