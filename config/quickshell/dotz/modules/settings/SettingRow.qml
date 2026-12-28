@@ -17,19 +17,25 @@ Rectangle {
 
     signal resetRequested()
 
+    property int _ctrlRev: 0
     // Measure natural single-row width of controls from implicitWidth (zero binding loops!)
     readonly property real naturalCtrlW: {
+        const _rev = sr._ctrlRev
         let w = sr.modified ? 32 : 0
-        const kids = ctrlSlot.visibleChildren
+        const kids = ctrlSlot.children
         let count = 0
         for (let i = 0; i < kids.length; i++) {
-            const kw = kids[i].implicitWidth > 0 ? kids[i].implicitWidth : kids[i].width
+            const k = kids[i]
+            if (!k || !k.visible) continue
+            const kw = Math.max(k.implicitWidth || 0, k.width || 0)
             if (count > 0) w += ctrlSlot.spacing
             w += kw
             count++
         }
         return w
     }
+    Component.onCompleted: Qt.callLater(() => sr._ctrlRev++)
+    onWidthChanged: sr._ctrlRev++
     readonly property bool stacked: sr.wrapControls
         || sr.width < 560
         || (sr.naturalCtrlW > Math.max(150, sr.width * 0.45))
@@ -124,6 +130,7 @@ Rectangle {
             anchors.leftMargin: sr.modified ? 8 : 0
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
+            onChildrenChanged: sr._ctrlRev++
             layoutDirection: sr.stacked ? Qt.LeftToRight : Qt.RightToLeft
             spacing: 8
         }
