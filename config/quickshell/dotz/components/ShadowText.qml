@@ -40,11 +40,16 @@ Item {
         textFormat: Text.PlainText
     }
 
+    readonly property bool useTextOutline: root.outlineWidth > 0 && root.outlineWidth < 2.0
+    readonly property int outlineNodes: (root.outlineWidth <= 0 || root.useTextOutline)
+        ? 0
+        : ((txt.font.pixelSize >= 28 && root.outlineWidth >= 2.8) ? 8 : 4)
+
     Repeater {
-        model: root.outlineWidth > 0 ? 8 : 0
+        model: root.outlineNodes
         Text {
             required property int index
-            readonly property real angle: index * Math.PI / 4
+            readonly property real angle: index * (Math.PI * 2 / root.outlineNodes)
             x: root.pad + Math.cos(angle) * root.outlineWidth
             y: root.pad + Math.sin(angle) * root.outlineWidth
             width: root.elided ? Math.max(0, root.width - root.shadowSize - root.pad * 2) : implicitWidth
@@ -67,6 +72,8 @@ Item {
         height: implicitHeight
         text: root.text
         color: root.color
+        style: root.useTextOutline ? Text.Outline : Text.Normal
+        styleColor: root.outlineColor
         elide: root.elide
         horizontalAlignment: root.horizontalAlignment
         verticalAlignment: root.verticalAlignment
