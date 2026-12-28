@@ -1090,6 +1090,48 @@ Item {
                         font.family: Theme.monoFamily
                         font.pixelSize: Math.max(10, Math.round(11 * surf.uiScale))
                     }
+
+                    // Compact Suspend & Ringing Alarm Controls
+                    Row {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        spacing: 10
+
+                        ManiaButton {
+                            text: "SUSPEND"
+                            quiet: true
+                            popOut: false
+                            fontSize: 10
+                            barHeight: 24
+                            minWidth: 88
+                            slant: 6
+                            shadowSize: 2
+                            onClicked: ShellState.runPowerAction("suspend", "SUSPEND")
+                        }
+                        ManiaButton {
+                            visible: Alarms.ringing
+                            text: "SNOOZE 5M"
+                            accent: true
+                            popOut: false
+                            fontSize: 10
+                            barHeight: 24
+                            minWidth: 96
+                            slant: 6
+                            shadowSize: 2
+                            onClicked: Alarms.snooze(5)
+                        }
+                        ManiaButton {
+                            visible: Alarms.ringing
+                            text: "DISMISS ALARM"
+                            danger: true
+                            popOut: false
+                            fontSize: 10
+                            barHeight: 24
+                            minWidth: 118
+                            slant: 6
+                            shadowSize: 2
+                            onClicked: Alarms.stopRinging()
+                        }
+                    }
                 }
 
                 // Giant golden STAGE CLEAR unlock ring burst
