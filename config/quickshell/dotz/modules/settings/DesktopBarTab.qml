@@ -137,6 +137,43 @@ Item {
                     }
                 }
 
+                // Optional orthogonal color suggestion (never auto-clobbers your active color theme!)
+                Rectangle {
+                    readonly property string recId: String((PluginManager.activeUi && PluginManager.activeUi.recommendedColorTheme) || "")
+                    visible: recId.length > 0 && Theme.requested !== recId
+                    width: parent.width
+                    height: Math.max(38, recFlow.implicitHeight + 14)
+                    radius: Theme.chromeIsSlanted ? 0 : 6
+                    color: Theme.surfaceDeep
+                    border.color: Theme.gridLine
+                    border.width: 1
+
+                    Flow {
+                        id: recFlow
+                        anchors.left: parent.left; anchors.leftMargin: 12
+                        anchors.right: parent.right; anchors.rightMargin: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 10
+                        Text {
+                            height: 24; verticalAlignment: Text.AlignVCenter
+                            text: "Recommended palette for " + String((PluginManager.activeUi && PluginManager.activeUi.name) || "this skin") + ": " + parent.parent.recId
+                            color: Theme.uiTextSub
+                            font.family: Theme.uiMonoFamily; font.pixelSize: 11
+                            textFormat: Text.PlainText
+                        }
+                        ManiaButton {
+                            text: "Try Recommended Colors"
+                            popOut: false; accent: true; fontSize: 10; barHeight: 24; hPadding: 10; minWidth: 150
+                            slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
+                            onClicked: {
+                                Config.setValues({ "theme.active": parent.parent.recId, "plugins.activeThemePath": "" })
+                                if (ThemeEngine.enabled) ThemeEngine.applyNow(false)
+                                tabRoot.host.flashSaved()
+                            }
+                        }
+                    }
+                }
+
                 // Active skin manifest settings (auto-generated!)
                 Column {
                     visible: tabRoot.activeSkinSettings.length > 0
