@@ -14,7 +14,7 @@ jobs:
       - name: Install build & lint dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gcc libpng-dev libjpeg-dev libwebp-dev libsodium-dev python3 nodejs
+          sudo apt-get install -y --no-install-recommends gcc libpng-dev libjpeg-dev libwebp-dev libsodium-dev libcurl4-openssl-dev pkg-config python3 nodejs
 
       - name: Run dotz-check.sh
         run: ./config/quickshell/dotz/scripts/dotz-check.sh

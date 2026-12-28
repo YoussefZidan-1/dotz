@@ -39,3 +39,4 @@ config/quickshell/dotz/scripts/dotz-vault/dotz-vault
 config/quickshell/dotz/scripts/extract-palette/dotz-palette
 config/quickshell/dotz/scripts/depth-mask/dotz-mask
 config/quickshell/dotz/scripts/dotz-clip/dotz-clip
+config/quickshell/dotz/scripts/dotz-link/dotz-link
