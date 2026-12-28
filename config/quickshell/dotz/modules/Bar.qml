@@ -249,14 +249,21 @@ Item {
                     Rectangle { width: 48; height: 5; color: Theme.green }
                 }
 
-                // LEFT: Workspaces
-                BarWorkspaces {
+                // LEFT: Workspaces (zero objects & zero event listeners when hidden)
+                Loader {
                     id: leftRow
-                    visible: host.showWorkspaces
+                    active: host.showWorkspaces
+                    visible: active
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
-                    maxWidth: Math.max(64, ((face.width - clockBox.naturalW) / 2) - 34)
-                    workspaces: host.workspaces
+                    width: item ? item.width : 0
+                    height: item ? item.height : 0
+                    sourceComponent: Component {
+                        BarWorkspaces {
+                            maxWidth: Math.max(64, ((face.width - clockBox.naturalW) / 2) - 34)
+                            workspaces: host.workspaces
+                        }
+                    }
                 }
 
                 // RIGHT: Media, Meters & Utility Dock
@@ -266,18 +273,30 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 12
 
-                    BarMediaChip {
-                        visible: host.showMedia
-                        compact: host.compactMedia
-                        animActive: topAutoHide.revealed
+                    Loader {
+                        active: host.showMedia
+                        visible: active
+                        width: item ? item.width : 0
+                        height: item ? item.height : 0
                         anchors.verticalCenter: parent.verticalCenter
+                        sourceComponent: Component {
+                            BarMediaChip {
+                                compact: host.compactMedia
+                                animActive: topAutoHide.revealed
+                            }
+                        }
                     }
 
-                    Item {
-                        visible: host.showMeters && host.metersFit
-                        width: visible ? meters.width : 0
-                        height: 30
+                    Loader {
+                        active: host.showMeters && host.metersFit
+                        visible: active
+                        width: item ? item.width : 0
+                        height: active ? 30 : 0
                         anchors.verticalCenter: parent.verticalCenter
+                        sourceComponent: Component {
+                            Item {
+                                width: meters.width
+                                height: 30
 
                         Row {
                             id: meters
@@ -370,6 +389,8 @@ Item {
                             }
                         }
                     }
+                }
+            }
 
                     BarUtilityDock {
                         anchors.verticalCenter: parent.verticalCenter
