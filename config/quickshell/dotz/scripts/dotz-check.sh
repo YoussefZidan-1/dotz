@@ -51,6 +51,14 @@ else
     err "dotz-mask.c failed strict compile"
 fi
 
+if gcc -std=c11 -O2 -Wall -Wextra -Werror -Wpedantic -D_POSIX_C_SOURCE=200809L \
+    -o /tmp/dotz-check-clip "$DOTZ_DIR/scripts/dotz-clip/dotz-clip.c" -lpng -ljpeg -lwebp -lsodium -lm; then
+    rm -f /tmp/dotz-check-clip
+    ok "dotz-clip.c (-Wall -Wextra -Werror -Wpedantic)"
+else
+    err "dotz-clip.c failed strict compile"
+fi
+
 # 2. JSON validation across all manifests & palettes
 step "JSON manifest & theme validation"
 python3 - "$DOTZ_DIR" <<'PY' || FAIL=1
