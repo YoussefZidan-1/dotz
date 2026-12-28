@@ -601,7 +601,7 @@ Singleton {
     }
 
     function syncMediaAccent() {
-        if (!root.loaded || !root.mediaAccentSync) return
+        if (!root.loaded || !root.enabled || !root.mediaAccentSync) return
         const url = (typeof Media !== "undefined" && Media.playing && Media.artUrl) ? String(Media.artUrl) : ""
         if (!url || !url.startsWith("file://")) {
             if (root._lastArtPath !== "") {
@@ -629,6 +629,10 @@ Singleton {
         root.cursorPreviews = ({})
         root.iconPreviews = ({})
         root.cursorStrip = ({})
+        root.cursors = []
+        root.icons = []
+        root.gtkThemes = []
+        root.doctor = ({})
     }
 
     function refreshDiscovery() {
@@ -651,7 +655,7 @@ Singleton {
         function onRequestedChanged() {
             if (root.loaded && root.enabled) {
                 applyDebounce.restart()
-            } else {
+            } else if (ShellState.settingsOpen && ShellState.settingsSection === "system_apps") {
                 root.refreshPreview()
             }
         }
