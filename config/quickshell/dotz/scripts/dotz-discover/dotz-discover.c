@@ -253,6 +253,45 @@ static const char *json_find_key(const char *obj, const char *key) {
     return NULL;
 }
 
+static int hex4_val(const char *p) {
+    int v = 0;
+    for (int i = 0; i < 4; i++) {
+        unsigned char c = (unsigned char)p[i];
+        int d;
+        if (c >= '0' && c <= '9') d = c - '0';
+        else if (c >= 'a' && c <= 'f') d = c - 'a' + 10;
+        else if (c >= 'A' && c <= 'F') d = c - 'A' + 10;
+        else return -1;
+        v = (v << 4) | d;
+    }
+    return v;
+}
+
+static size_t append_utf8(unsigned int cp, char *out, size_t i, size_t cap) {
+    if (cp < 0x80) {
+        if (i + 1 < cap) out[i++] = (char)cp;
+    } else if (cp < 0x800) {
+        if (i + 2 < cap) {
+            out[i++] = (char)(0xC0 | (cp >> 6));
+            out[i++] = (char)(0x80 | (cp & 0x3F));
+        }
+    } else if (cp < 0x10000) {
+        if (i + 3 < cap) {
+            out[i++] = (char)(0xE0 | (cp >> 12));
+            out[i++] = (char)(0x80 | ((cp >> 6) & 0x3F));
+            out[i++] = (char)(0x80 | (cp & 0x3F));
+        }
+    } else if (cp <= 0x10FFFF) {
+        if (i + 4 < cap) {
+            out[i++] = (char)(0xF0 | (cp >> 18));
+            out[i++] = (char)(0x80 | ((cp >> 12) & 0x3F));
+            out[i++] = (char)(0x80 | ((cp >> 6) & 0x3F));
+            out[i++] = (char)(0x80 | (cp & 0x3F));
+        }
+    }
+    return i;
+}
+
 static bool json_parse_str(const char *val, char *out, size_t cap) {
     if (!val || cap == 0) return false;
     val = skip_ws(val);
@@ -263,13 +302,33 @@ static bool json_parse_str(const char *val, char *out, size_t cap) {
         if (*val == '\\' && val[1]) {
             val++;
             char c = *val;
-            if (c == 'n') c = '\n';
-            else if (c == 'r') c = '\r';
-            else if (c == 't') c = '\t';
-            else if (c == 'b') c = '\b';
-            else if (c == 'f') c = '\f';
-            if (i + 1 < cap) out[i++] = c;
-            val++;
+            if (c == 'n') { if (i + 1 < cap) out[i++] = '\n'; val++; }
+            else if (c == 'r') { if (i + 1 < cap) out[i++] = '\r'; val++; }
+            else if (c == 't') { if (i + 1 < cap) out[i++] = '\t'; val++; }
+            else if (c == 'b') { if (i + 1 < cap) out[i++] = '\b'; val++; }
+            else if (c == 'f') { if (i + 1 < cap) out[i++] = '\f'; val++; }
+            else if (c == 'u' && val[1] && val[2] && val[3] && val[4]) {
+                int cp = hex4_val(val + 1);
+                if (cp < 0) return false;
+                val += 5;
+                if (cp >= 0xD800 && cp <= 0xDBFF) {
+                    if (val[0] == '\\' && val[1] == 'u' && val[2] && val[3] && val[4] && val[5]) {
+                        int low = hex4_val(val + 2);
+                        if (low >= 0xDC00 && low <= 0xDFFF) {
+                            unsigned int full = 0x10000U + (((unsigned int)(cp - 0xD800) << 10) | (unsigned int)(low - 0xDC00));
+                            i = append_utf8(full, out, i, cap);
+                            val += 6;
+                            continue;
+                        }
+                    }
+                    i = append_utf8(0xFFFD, out, i, cap);
+                } else {
+                    i = append_utf8((unsigned int)cp, out, i, cap);
+                }
+            } else {
+                if (i + 1 < cap) out[i++] = c;
+                val++;
+            }
         } else {
             if (i + 1 < cap) out[i++] = *val;
             val++;
@@ -530,7 +589,7 @@ static int cmd_themes(int argc, char **argv) {
 typedef struct {
     char id[128];
     char name[128];
-    char json_blob[16384];
+    char *json_blob;
 } PluginEntry;
 
 typedef struct {
@@ -542,6 +601,7 @@ typedef struct {
 static void pv_push_or_replace(PluginVec *v, const PluginEntry *e) {
     for (size_t i = 0; i < v->len; i++) {
         if (strcmp(v->items[i].id, e->id) == 0) {
+            free(v->items[i].json_blob);
             v->items[i] = *e;
             return;
         }
@@ -549,7 +609,7 @@ static void pv_push_or_replace(PluginVec *v, const PluginEntry *e) {
     if (v->len == v->cap) {
         size_t ncap = v->cap ? v->cap * 2 : 16;
         PluginEntry *p = realloc(v->items, ncap * sizeof(PluginEntry));
-        if (!p) return;
+        if (!p) { free(e->json_blob); return; }
         v->items = p;
         v->cap = ncap;
     }
@@ -641,7 +701,14 @@ static void scan_plugin_kind(const char *builtin_root, const char *user_root, co
                 }
             }
             if (json_get_str(root, "theme", legacy_theme, sizeof(legacy_theme)) && legacy_theme[0]) {
-                if (!path_is_inside(pdir, legacy_theme, theme_abs)) theme_abs[0] = '\0';
+                if (!path_is_inside(pdir, legacy_theme, theme_abs)) {
+                    theme_abs[0] = '\0';
+                    if (*err_count > 0) buf_append(out_errs, ",");
+                    char msg[512];
+                    snprintf(msg, sizeof(msg), "%s: theme '%s' missing or escapes plugin dir", id, legacy_theme);
+                    buf_json_str(out_errs, msg);
+                    (*err_count)++;
+                }
             }
 
             Buf eb;
@@ -687,8 +754,10 @@ static void scan_plugin_kind(const char *builtin_root, const char *user_root, co
             memset(&pe, 0, sizeof(pe));
             snprintf(pe.id, sizeof(pe.id), "%s", id);
             snprintf(pe.name, sizeof(pe.name), "%s", name);
-            if (eb.data && eb.len < sizeof(pe.json_blob)) {
-                memcpy(pe.json_blob, eb.data, eb.len + 1);
+            if (eb.data) {
+                pe.json_blob = eb.data;
+                eb.data = NULL;
+                eb.len = eb.cap = 0;
                 pv_push_or_replace(&vec, &pe);
             }
             buf_free(&eb);
@@ -700,7 +769,8 @@ static void scan_plugin_kind(const char *builtin_root, const char *user_root, co
     if (vec.len > 1) qsort(vec.items, vec.len, sizeof(PluginEntry), cmp_plugin);
     for (size_t i = 0; i < vec.len; i++) {
         if (i > 0) buf_append(out_arr, ",");
-        buf_append(out_arr, vec.items[i].json_blob);
+        if (vec.items[i].json_blob) buf_append(out_arr, vec.items[i].json_blob);
+        free(vec.items[i].json_blob);
     }
     free(vec.items);
 }
@@ -792,12 +862,36 @@ static int cmd_audit_colors(int argc, char **argv) {
             continue;
         }
 
-        char bg[32], surface[32], text[32], text_on_bg[32], accent[32];
-        pick_col_alias(cols, "bg", NULL, "#161D3A", bg);
-        pick_col_alias(cols, "surface", NULL, bg, surface);
-        pick_col_alias(cols, "text", NULL, "#FFFFFF", text);
-        pick_col_alias(cols, "textOnBg", NULL, text, text_on_bg);
-        pick_col_alias(cols, "accent", NULL, "#2149C9", accent);
+        char bg[32] = {0}, surface[32] = {0}, text[32] = {0}, text_on_bg[32] = {0}, text_sub[32] = {0}, accent[32] = {0};
+        if (!json_get_str(cols, "bg", bg, sizeof(bg)) || !bg[0]) {
+            fprintf(stderr, "FAIL %s: missing colors.bg\n", de->d_name);
+            failures++;
+        }
+        if (!json_get_str(cols, "surface", surface, sizeof(surface)) || !surface[0]) {
+            snprintf(surface, sizeof(surface), "%s", bg);
+        }
+        if (!json_get_str(cols, "text", text, sizeof(text)) || !text[0]) {
+            fprintf(stderr, "FAIL %s: missing colors.text\n", de->d_name);
+            failures++;
+        }
+        if (!json_get_str(cols, "textOnBg", text_on_bg, sizeof(text_on_bg)) || !text_on_bg[0]) {
+            snprintf(text_on_bg, sizeof(text_on_bg), "%s", text);
+        }
+        if (!json_get_str(cols, "accent", accent, sizeof(accent)) || !accent[0]) {
+            fprintf(stderr, "FAIL %s: missing colors.accent\n", de->d_name);
+            failures++;
+        }
+        json_get_str(cols, "textSub", text_sub, sizeof(text_sub));
+
+        int tr, tg, tb;
+        bool hex_ok = true;
+        if (bg[0] && !parse_hex_rgb(bg, &tr, &tg, &tb)) { fprintf(stderr, "FAIL %s: invalid hex colors.bg '%s'\n", de->d_name, bg); failures++; hex_ok = false; }
+        if (surface[0] && !parse_hex_rgb(surface, &tr, &tg, &tb)) { fprintf(stderr, "FAIL %s: invalid hex colors.surface '%s'\n", de->d_name, surface); failures++; hex_ok = false; }
+        if (text[0] && !parse_hex_rgb(text, &tr, &tg, &tb)) { fprintf(stderr, "FAIL %s: invalid hex colors.text '%s'\n", de->d_name, text); failures++; hex_ok = false; }
+        if (text_on_bg[0] && !parse_hex_rgb(text_on_bg, &tr, &tg, &tb)) { fprintf(stderr, "FAIL %s: invalid hex colors.textOnBg '%s'\n", de->d_name, text_on_bg); failures++; hex_ok = false; }
+        if (accent[0] && !parse_hex_rgb(accent, &tr, &tg, &tb)) { fprintf(stderr, "FAIL %s: invalid hex colors.accent '%s'\n", de->d_name, accent); failures++; hex_ok = false; }
+        if (text_sub[0] && !parse_hex_rgb(text_sub, &tr, &tg, &tb)) { fprintf(stderr, "FAIL %s: invalid hex colors.textSub '%s'\n", de->d_name, text_sub); failures++; hex_ok = false; }
+        if (!hex_ok || !bg[0] || !text[0] || !accent[0]) { free(raw); continue; }
 
         double cr_surf = wcag_contrast(text, surface);
         double cr_bg = wcag_contrast(text_on_bg, bg);
@@ -817,6 +911,12 @@ static int cmd_audit_colors(int argc, char **argv) {
             fprintf(stderr, "FAIL %s: best onAccent for accent(%s) contrast %.2f < 4.50\n", de->d_name, accent, cr_acc);
             failures++;
         }
+        if (text_sub[0]) {
+            double cr_sub = wcag_contrast(text_sub, surface);
+            if (cr_sub < 3.5) {
+                fprintf(stderr, "WARN %s: textSub(%s) on surface(%s) contrast %.2f < 3.50\n", de->d_name, text_sub, surface, cr_sub);
+            }
+        }
 
         free(raw);
     }
@@ -834,7 +934,16 @@ static int cmd_audit_colors(int argc, char **argv) {
  * Strict Plugin Manifest Validation (`validate-manifests`)
  * Rejects path traversal, missing kit/surfaces/entry files, invalid status.
  * ========================================================================== */
-static void validate_subpath_map(const char *obj, const char *map_key, const char *pdir, const char *pid, int *failures) {
+static bool looks_like_font_path(const char *s) {
+    if (!s || !*s) return false;
+    if (strchr(s, '/') != NULL) return true;
+    size_t n = strlen(s);
+    if (n > 4 && (str_cmp_ci(s + n - 4, ".ttf") == 0 || str_cmp_ci(s + n - 4, ".otf") == 0)) return true;
+    if (n > 6 && str_cmp_ci(s + n - 6, ".woff2") == 0) return true;
+    return false;
+}
+
+static void validate_subpath_map(const char *obj, const char *map_key, const char *pdir, const char *pid, bool only_paths, int *failures) {
     const char *m = json_find_key(obj, map_key);
     if (!m) return;
     const char *p = skip_ws(m);
@@ -856,10 +965,12 @@ static void validate_subpath_map(const char *obj, const char *map_key, const cha
         p = skip_ws(p + 1);
         char rel[256] = {0};
         if (json_parse_str(p, rel, sizeof(rel)) && rel[0]) {
-            char abs_buf[PATH_MAX];
-            if (!path_is_inside(pdir, rel, abs_buf)) {
-                fprintf(stderr, "FAIL %s: %s.%s path '%s' missing or escapes plugin dir\n", pid, map_key, kname, rel);
-                (*failures)++;
+            if (!only_paths || looks_like_font_path(rel)) {
+                char abs_buf[PATH_MAX];
+                if (!path_is_inside(pdir, rel, abs_buf)) {
+                    fprintf(stderr, "FAIL %s: %s.%s path '%s' missing or escapes plugin dir\n", pid, map_key, kname, rel);
+                    (*failures)++;
+                }
             }
         }
         p = skip_json_val(p);
@@ -878,6 +989,8 @@ static int cmd_validate_manifests(int argc, char **argv) {
     for (int r = 0; r < 2; r++) {
         if (!roots[r] || !*roots[r] || !is_dir(roots[r])) continue;
         for (int k = 0; k < 3; k++) {
+            char seen_ids[64][128];
+            size_t n_seen = 0;
             char kdir[PATH_MAX];
             int nk = snprintf(kdir, sizeof(kdir), "%s/%s", roots[r], kinds[k]);
             if (nk < 0 || (size_t)nk >= sizeof(kdir) || !is_dir(kdir)) continue;
@@ -903,12 +1016,21 @@ static int cmd_validate_manifests(int argc, char **argv) {
                     continue;
                 }
                 const char *root = skip_ws(raw);
-                char pid[128] = {0}, name[128] = {0}, entry[256] = {0}, status[32] = {0};
+                char pid[128] = {0}, name[128] = {0}, entry[256] = {0}, theme_rel[256] = {0}, status[32] = {0};
                 if (!json_get_str(root, "id", pid, sizeof(pid)) || !pid[0]) {
                     fprintf(stderr, "FAIL %s: missing required 'id'\n", mpath);
                     failures++;
                     snprintf(pid, sizeof(pid), "%.127s", de->d_name);
                 }
+                for (size_t s = 0; s < n_seen; s++) {
+                    if (strcmp(seen_ids[s], pid) == 0) {
+                        fprintf(stderr, "FAIL %s: duplicate plugin id '%s' in %s/\n", mpath, pid, kinds[k]);
+                        failures++;
+                        break;
+                    }
+                }
+                if (n_seen < 64) snprintf(seen_ids[n_seen++], 128, "%s", pid);
+
                 if (!json_get_str(root, "name", name, sizeof(name)) || !name[0]) {
                     fprintf(stderr, "FAIL %s: missing required 'name'\n", pid);
                     failures++;
@@ -926,8 +1048,16 @@ static int cmd_validate_manifests(int argc, char **argv) {
                         failures++;
                     }
                 }
-                validate_subpath_map(root, "kit", pdir, pid, &failures);
-                validate_subpath_map(root, "surfaces", pdir, pid, &failures);
+                if (json_get_str(root, "theme", theme_rel, sizeof(theme_rel)) && theme_rel[0]) {
+                    char abs_buf[PATH_MAX];
+                    if (!path_is_inside(pdir, theme_rel, abs_buf)) {
+                        fprintf(stderr, "FAIL %s: theme '%s' missing or escapes plugin dir\n", pid, theme_rel);
+                        failures++;
+                    }
+                }
+                validate_subpath_map(root, "kit", pdir, pid, false, &failures);
+                validate_subpath_map(root, "surfaces", pdir, pid, false, &failures);
+                validate_subpath_map(root, "fonts", pdir, pid, true, &failures);
                 free(raw);
             }
             closedir(dp);
@@ -961,6 +1091,20 @@ static bool line_is_comment(const char *line) {
     return (line[0] == '/' && line[1] == '/') || (line[0] == '/' && line[1] == '*') || line[0] == '*';
 }
 
+static void strip_inline_comment(char *line) {
+    bool in_str = false;
+    char quote = '\0';
+    for (char *p = line; *p; p++) {
+        if (in_str) {
+            if (*p == '\\' && p[1]) { p++; continue; }
+            if (*p == quote) in_str = false;
+        } else {
+            if (*p == '"' || *p == '\'') { in_str = true; quote = *p; }
+            else if (*p == '/' && p[1] == '/') { *p = '\0'; return; }
+        }
+    }
+}
+
 static void scan_file_for_hex(const char *path, int *failures) {
     size_t len = 0;
     char *raw = read_file_all(path, &len);
@@ -971,6 +1115,7 @@ static void scan_file_for_hex(const char *path, int *failures) {
         char *nl = strchr(line, '\n');
         if (nl) *nl = '\0';
         if (!line_is_comment(line)) {
+            strip_inline_comment(line);
             for (const char *p = line; *p; p++) {
                 if (*p == '#' && is_hex_color_lit(p)) {
                     fprintf(stderr, "FAIL hex-leak %s:%d: raw color literal found\n", path, ln);
@@ -1117,12 +1262,21 @@ static int cmd_audit_isolation(int argc, char **argv) {
         scan_cross_plugin_dir(pdir, ids[i], ids, n_ids, &failures);
     }
 
-    /* 3. Zero hardcoded UI plugin IDs in core services */
+    /* 3. Zero hardcoded UI plugin IDs in core files & utils */
     static const char *core_files[] = {
+        "shell.qml",
+        "theme/Theme.qml",
+        "theme/Config.qml",
         "services/PluginManager.qml",
         "services/ThemeEngine.qml",
         "services/Notifs.qml",
         "services/Notes.qml",
+        "services/ShellState.qml",
+        "services/SpotlightEngine.qml",
+        "services/Depth.qml",
+        "services/Alarms.qml",
+        "services/Pomodoro.qml",
+        "services/Clipboard.qml",
         NULL
     };
     for (int i = 0; core_files[i]; i++) {
@@ -1130,6 +1284,49 @@ static int cmd_audit_isolation(int argc, char **argv) {
         int nf = snprintf(full, sizeof(full), "%s/%s", root, core_files[i]);
         if (nf > 0 && (size_t)nf < sizeof(full)) {
             scan_hardcoded_names(full, ids, n_ids, &failures);
+        }
+    }
+    char utils_dir[PATH_MAX];
+    int n_ud = snprintf(utils_dir, sizeof(utils_dir), "%s/utils", root);
+    if (n_ud > 0 && (size_t)n_ud < sizeof(utils_dir) && is_dir(utils_dir)) {
+        DIR *udp = opendir(utils_dir);
+        if (udp) {
+            struct dirent *de;
+            while ((de = readdir(udp)) != NULL) {
+                size_t dn = strlen(de->d_name);
+                if (dn > 3 && strcmp(de->d_name + dn - 3, ".js") == 0) {
+                    /* These 3 registries carry legacy saved-data enum values (e.g. cavaColorMode / chrome style) */
+                    if (strcmp(de->d_name, "depthPresets.js") == 0 ||
+                        strcmp(de->d_name, "widgetRegistry.js") == 0 ||
+                        strcmp(de->d_name, "chromeContract.js") == 0) continue;
+                    char full[PATH_MAX];
+                    int nf = snprintf(full, sizeof(full), "%s/%s", utils_dir, de->d_name);
+                    if (nf > 0 && (size_t)nf < sizeof(full)) scan_hardcoded_names(full, ids, n_ids, &failures);
+                }
+            }
+            closedir(udp);
+        }
+    }
+    char core_scan_dir[PATH_MAX];
+    int n_cd = snprintf(core_scan_dir, sizeof(core_scan_dir), "%s/core", root);
+    if (n_cd > 0 && (size_t)n_cd < sizeof(core_scan_dir) && is_dir(core_scan_dir)) {
+        static const char *subdirs[] = { "kit", "behaviors", "surfaces", NULL };
+        for (int s = 0; subdirs[s]; s++) {
+            char sd[PATH_MAX];
+            int ns = snprintf(sd, sizeof(sd), "%s/%s", core_scan_dir, subdirs[s]);
+            if (ns <= 0 || (size_t)ns >= sizeof(sd) || !is_dir(sd)) continue;
+            DIR *cdp = opendir(sd);
+            if (!cdp) continue;
+            struct dirent *de;
+            while ((de = readdir(cdp)) != NULL) {
+                size_t dn = strlen(de->d_name);
+                if (dn > 4 && strcmp(de->d_name + dn - 4, ".qml") == 0) {
+                    char full[PATH_MAX];
+                    int nf = snprintf(full, sizeof(full), "%s/%s", sd, de->d_name);
+                    if (nf > 0 && (size_t)nf < sizeof(full)) scan_hardcoded_names(full, ids, n_ids, &failures);
+                }
+            }
+            closedir(cdp);
         }
     }
 
@@ -1530,9 +1727,17 @@ static int cmd_import_state(int argc, char **argv) {
         free(raw);
         return 1;
     }
+    const char *root = skip_ws(raw);
+    char fmt[64] = {0};
+    int ver = 0;
+    if (!json_get_str(root, "format", fmt, sizeof(fmt)) || strcmp(fmt, "dotz-state") != 0 ||
+        !json_get_int(root, "version", &ver) || ver != 1) {
+        fprintf(stderr, "Invalid state bundle header (expected format=dotz-state, version=1): %s\n", argv[2]);
+        free(raw);
+        return 1;
+    }
     char cfg_dir[PATH_MAX], data_dir[PATH_MAX];
     get_state_dirs(cfg_dir, data_dir);
-    const char *root = skip_ws(raw);
     int n_cfg = import_json_obj(json_find_key(root, "config"), cfg_dir);
     int n_data = import_json_obj(json_find_key(root, "data"), data_dir);
     free(raw);
