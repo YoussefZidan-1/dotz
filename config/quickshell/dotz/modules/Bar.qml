@@ -372,6 +372,7 @@ PanelWindow {
                 BarMediaChip {
                     visible: win.showMedia
                     compact: win.compactMedia
+                    animActive: topAutoHide.revealed
                     anchors.verticalCenter: parent.verticalCenter
                 }
 
@@ -424,6 +425,7 @@ PanelWindow {
                                 borderColor: Theme.ink
                                 value: win.hasBattery ? win.battery.percentage : 0
                                 charging: win.batteryCharging
+                                animActive: topAutoHide.revealed
                                 color: win.batteryCharging ? Theme.green
                                     : (win.battery.percentage > 0.3 ? Theme.green
                                     : (win.battery.percentage > 0.15 ? Theme.goldDeep : Theme.red))
@@ -446,7 +448,7 @@ PanelWindow {
                                     id: boltPulse
                                     property real p: 0
                                     SequentialAnimation on p {
-                                        running: win.batteryCharging && win.visible && !Config.reducedMotion
+                                        running: win.batteryCharging && win.visible && topAutoHide.revealed && !Config.reducedMotion
                                         loops: Animation.Infinite
                                         NumberAnimation { to: 1.0; duration: 480; easing.type: Easing.InOutSine }
                                         NumberAnimation { to: 0.0; duration: 480; easing.type: Easing.InOutSine }

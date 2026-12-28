@@ -6,6 +6,7 @@ Item {
     id: root
 
     property bool playing: false
+    property bool animActive: true
     property color color: Theme.cyan
     property color idleColor: Theme.muted
     property int bars: 4
@@ -31,7 +32,7 @@ Item {
                 opacity: root.playing ? 1 : 0.55
 
                 SequentialAnimation {
-                    running: root.playing && root.visible && !Config.reducedMotion
+                    running: root.playing && root.visible && root.animActive && !Config.reducedMotion
                     loops: Animation.Infinite
                     NumberAnimation {
                         target: bar

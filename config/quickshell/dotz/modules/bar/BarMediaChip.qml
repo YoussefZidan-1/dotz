@@ -9,6 +9,7 @@ import "../../utils/barWidgets.js" as BarWidgets
 Slant {
     id: mediaChip
     property bool compact: false
+    property bool animActive: true
 
     width: compact ? 48 : Math.min(180, mediaRow.width + 28)
     height: 30
@@ -29,6 +30,7 @@ Slant {
             width: implicitWidth
             height: 14
             playing: Media.playing
+            animActive: mediaChip.animActive
             bars: 4
             barWidth: 3
             gap: 2
