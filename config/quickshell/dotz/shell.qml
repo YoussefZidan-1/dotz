@@ -101,11 +101,11 @@ ShellRoot {
         target: Audio
         function onVolumeChanged() {
             if (root.osdArmed && Audio.ready && !Audio.muted && ShellState.panel === "")
-                ShellState.showOsd("volume", Audio.volume, "")
+                ShellState.showOsd("volume", Audio.volume, Audio.volume > 1.0 ? (Math.round(Audio.volume * 100) + "%") : "")
         }
         function onMutedChanged() {
             if (root.osdArmed && Audio.ready && ShellState.panel === "")
-                ShellState.showOsd("volume", Audio.muted ? 0 : Audio.volume, Audio.muted ? "MUTED" : "")
+                ShellState.showOsd("volume", Audio.muted ? 0 : Audio.volume, Audio.muted ? "MUTED" : (Audio.volume > 1.0 ? (Math.round(Audio.volume * 100) + "%") : ""))
         }
     }
 
