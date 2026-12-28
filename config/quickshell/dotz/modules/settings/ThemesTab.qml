@@ -340,7 +340,7 @@ Item {
                 expanded: tabRoot.showCustomNote
                 Text {
                     width: parent.width; wrapMode: Text.Wrap
-                    text: "Copy any palette file from theme/themes/ into ~/.config/dotz/themes/<name>.json. It appears automatically under Custom above and hot-reloads without restarting."
+                    text: "Copy any pure v2 palette file from colors/ into ~/.config/dotz/colors/<name>.json (legacy ~/.config/dotz/themes/ also works). It appears automatically under Custom above and hot-reloads without restarting."
                     color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 11
                 }
             }
