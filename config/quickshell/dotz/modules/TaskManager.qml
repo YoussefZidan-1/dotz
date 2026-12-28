@@ -181,8 +181,10 @@ FloatingWindow {
                 }
             }
         }
-        const keys = Object.keys(win._procMetaCache)
-        if (keys.length >= 256) win._procMetaCache = ({})
+        if (Object.keys(win._procMetaCache).length >= 256) {
+            const cache = win._procMetaCache
+            for (const ck in cache) delete cache[ck]
+        }
         win._procMetaCache[cKey] = res
         return res
     }
@@ -315,6 +317,7 @@ FloatingWindow {
                     key: meta.key,
                     name: meta.name,
                     icon: meta.icon,
+                    iconUrl: meta.iconUrl || "",
                     user: p.user,
                     status: p.status,
                     cpu: 0,
@@ -351,7 +354,7 @@ FloatingWindow {
                     isGroup: false, isChild: false, groupKey: "", childCount: 1, expanded: false,
                     pid: only.pid, pidsCsv: String(only.pid),
                     name: g.name || only.name,
-                    iconUrl: g.icon ? Quickshell.iconPath(g.icon, "") : "",
+                    iconUrl: g.iconUrl,
                     user: only.user, status: only.status,
                     cpu: Number(only.cpu) || 0, memMb: Number(only.memMb) || 0,
                     cmd: String(only.cmd || "")
@@ -375,7 +378,7 @@ FloatingWindow {
                 isGroup: true, isChild: false, groupKey: g.key, childCount: g.children.length, expanded: isExp,
                 pid: g.mainPid, pidsCsv: pidsCsv,
                 name: g.name,
-                iconUrl: g.icon ? Quickshell.iconPath(g.icon, "") : "",
+                iconUrl: g.iconUrl,
                 user: g.user, status: g.status,
                 cpu: Math.round(g.cpu * 10) / 10,
                 memMb: Math.round(g.memMb * 10) / 10,
