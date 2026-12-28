@@ -558,6 +558,20 @@ static void load_col(const char *colors_json, const char *key, const char *fallb
     }
 }
 
+/* Read canonical Color Theme Schema v2 key with automatic legacy v1 fallback */
+static void load_col2(const char *colors_json, const char *v2_key, const char *v1_key, const char *fallback, char *dst) {
+    char tmp[32] = {0};
+    if (colors_json && v2_key && json_get_str(colors_json, v2_key, tmp, sizeof(tmp)) && is_valid_hex(tmp)) {
+        snprintf(dst, 16, "%s", tmp);
+        return;
+    }
+    if (colors_json && v1_key && json_get_str(colors_json, v1_key, tmp, sizeof(tmp)) && is_valid_hex(tmp)) {
+        snprintf(dst, 16, "%s", tmp);
+        return;
+    }
+    snprintf(dst, 16, "%s", fallback);
+}
+
 static void build_designer_terminal_palette(const char *json, const Settings *s, Palette *p) {
     /* 1) Check official curated palette first (exact upstream colors!) */
     const OfficialTerm *hit = NULL;
@@ -660,25 +674,25 @@ static void load_palette(const char *json, const Settings *s, Palette *p) {
     const char *cols = find_json_key(json, "colors");
     if (!cols) cols = json;
 
-    load_col(cols, "ink",           "#0C1020", p->ink);
-    load_col(cols, "outline",       "#080B16", p->outline);
-    load_col(cols, "night",         "#0B0F26", p->night);
-    load_col(cols, "canvas",        "#161D3A", p->canvas);
-    load_col(cols, "surfaceDark",   p->canvas, p->surface_dark);
+    load_col2(cols, "shadow",       "ink",         "#0C1020", p->ink);
+    load_col2(cols, "borderStrong", "outline",     "#080B16", p->outline);
+    load_col2(cols, "bgAlt",        "night",       "#0B0F26", p->night);
+    load_col2(cols, "bg",           "canvas",      "#161D3A", p->canvas);
+    load_col2(cols, "surface",      "surfaceDark", p->canvas, p->surface_dark);
     load_col(cols, "surfaceDeep",   p->ink,    p->surface_deep);
     load_col(cols, "surfaceRow",    p->surface_dark, p->surface_row);
     load_col(cols, "surfaceHover",  "#243263", p->surface_hover);
-    load_col(cols, "gridLine",      "#283766", p->grid);
+    load_col2(cols, "border",       "gridLine",    "#283766", p->grid);
     load_col(cols, "track",         "#1D274A", p->track);
     load_col(cols, "tagFill",       "#232E54", p->tag_fill);
-    load_col(cols, "blue",          "#2149C9", p->blue);
-    load_col(cols, "blueDeep",      "#16318C", p->blue_deep);
-    load_col(cols, "gold",          "#EBC846", p->gold);
-    load_col(cols, "goldDeep",      "#CF7B24", p->gold_deep);
-    load_col(cols, "red",           "#D93E32", p->red);
-    load_col(cols, "crimson",       "#A82626", p->crimson);
-    load_col(cols, "cyan",          "#48CBF2", p->cyan);
-    load_col(cols, "green",         "#28AD5C", p->green);
+    load_col2(cols, "accent",       "blue",        "#2149C9", p->blue);
+    load_col2(cols, "accentDeep",   "blueDeep",    "#16318C", p->blue_deep);
+    load_col2(cols, "secondary",    "gold",        "#EBC846", p->gold);
+    load_col2(cols, "secondaryDeep","goldDeep",    "#CF7B24", p->gold_deep);
+    load_col2(cols, "danger",       "red",         "#D93E32", p->red);
+    load_col2(cols, "dangerDeep",   "crimson",     "#A82626", p->crimson);
+    load_col2(cols, "info",         "cyan",        "#48CBF2", p->cyan);
+    load_col2(cols, "success",      "green",       "#28AD5C", p->green);
     load_col(cols, "white",         "#E8EEF8", p->white);
     load_col(cols, "text",          p->white,  p->text);
     load_col(cols, "textSub",       "#B0C0E4", p->text_sub);
