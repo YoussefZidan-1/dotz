@@ -176,11 +176,16 @@ Item {
         font.weight: Theme.weightHeavy
         font.letterSpacing: 2.5
 
-        SequentialAnimation on anchors.verticalCenterOffset {
+        transform: Translate {
+            id: bobShift
+            y: 0
+        }
+
+        SequentialAnimation {
             loops: Animation.Infinite
             running: root.visible && !Config.reducedMotion
-            NumberAnimation { to: -5.5; duration: 1500; easing.type: Easing.InOutSine }
-            NumberAnimation { to: -1.5; duration: 1500; easing.type: Easing.InOutSine }
+            NumberAnimation { target: bobShift; property: "y"; to: -2.5; duration: 1500; easing.type: Easing.InOutSine }
+            NumberAnimation { target: bobShift; property: "y"; to: 1.5; duration: 1500; easing.type: Easing.InOutSine }
         }
     }
 }
