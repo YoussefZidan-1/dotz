@@ -17,6 +17,12 @@ PanelWindow {
     WlrLayershell.namespace: "dotz-os-cc"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
 
+    Component.onCompleted: {
+        Network.activePanel = true
+        Network.refreshAll()
+    }
+    Component.onDestruction: Network.activePanel = false
+
     MouseArea {
         anchors.fill: parent
         onClicked: ShellState.closePanel()
