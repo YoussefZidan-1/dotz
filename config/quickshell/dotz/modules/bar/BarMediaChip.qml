@@ -11,8 +11,10 @@ Slant {
     property bool compact: false
     property bool animActive: true
 
-    width: compact ? 48 : Math.min(180, mediaRow.width + 28)
-    height: 30
+    implicitWidth: compact ? 48 : Math.min(180, mediaRow.implicitWidth + 28)
+    implicitHeight: 30
+    width: implicitWidth
+    height: implicitHeight
     slant: 9
     fill: Theme.ink
     shadowVisible: mediaMouse.containsMouse || ShellState.panel === "mediaPopup"
