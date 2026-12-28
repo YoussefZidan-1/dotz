@@ -150,14 +150,36 @@ Singleton {
             const kw = a.keywords ? a.keywords.join(" ") : ""
             const nameLower = nm.toLowerCase()
             const fullHay = (nameLower + " " + cm + " " + kw).toLowerCase()
-            out.push({ entry: a, name: nm, sub: cm, icon: a.icon, nameLower: nameLower, fullHay: fullHay })
+            out.push({
+                entry: a,
+                name: nm,
+                sub: cm,
+                icon: a.icon,
+                nameLower: nameLower,
+                nameTokens: Fuzzy.tokenize(nameLower),
+                fullHay: fullHay,
+                fullTokens: Fuzzy.tokenize(fullHay)
+            })
         }
         root._appIndex = out
         root.dataVersion++
     }
 
+    function _prepareCmdIndex() {
+        for (let i = 0; i < root.cmdList.length; i++) {
+            const c = root.cmdList[i]
+            c._shortHay = (c.name + " " + c.id).toLowerCase()
+            c._shortT = Fuzzy.tokenize(c._shortHay)
+            c._hay = (c._shortHay + " " + c.sub).toLowerCase()
+            c._t = Fuzzy.tokenize(c._hay)
+        }
+    }
+
     onAppsChanged: rebuildAppIndex()
-    Component.onCompleted: rebuildAppIndex()
+    Component.onCompleted: {
+        _prepareCmdIndex()
+        rebuildAppIndex()
+    }
 
     function headerFor(mode) {
         if (mode === "emoji") return "EMOJI"
@@ -365,8 +387,8 @@ Singleton {
             const scored = []
             for (let i = 0; i < root.cmdList.length; i++) {
                 const c = root.cmdList[i]
-                const hay = (c.name + " " + c.id + " " + c.sub).toLowerCase()
-                const s = terms.length === 0 ? 100 : Fuzzy.scoreAll(terms, hay, null)
+                const hay = c._hay || (c.name + " " + c.id + " " + c.sub).toLowerCase()
+                const s = terms.length === 0 ? 100 : Fuzzy.scoreAll(terms, hay, c._t || null)
                 if (s > 0) scored.push({ s: s, row: { kind: "cmd", cmd: c, name: c.name, sub: c.sub, icon: c.icon } })
             }
             scored.sort((a, b) => b.s - a.s)
@@ -397,8 +419,8 @@ Singleton {
             const a = src[i]
             let s = 100
             if (terms.length > 0) {
-                s = Fuzzy.scoreAll(terms, a.nameLower, null) * 1.4
-                if (s <= 0) s = Fuzzy.scoreAll(terms, a.fullHay, null)
+                s = Fuzzy.scoreAll(terms, a.nameLower, a.nameTokens) * 1.4
+                if (s <= 0) s = Fuzzy.scoreAll(terms, a.fullHay, a.fullTokens)
                 if (s <= 0) continue
             }
             scoredApps.push({ s: s, row: { kind: "app", entry: a.entry, name: a.name, sub: a.sub, icon: a.icon } })
@@ -407,7 +429,8 @@ Singleton {
             scoredApps.sort((x, y) => (y.s - x.s) || String(x.row.name).localeCompare(String(y.row.name)))
             for (let j = 0; j < root.cmdList.length; j++) {
                 const c = root.cmdList[j]
-                const cs = Fuzzy.scoreAll(terms, (c.name + " " + c.id).toLowerCase(), null)
+                const sh = c._shortHay || (c.name + " " + c.id).toLowerCase()
+                const cs = Fuzzy.scoreAll(terms, sh, c._shortT || null)
                 if (cs > 0) scoredApps.push({ s: cs + 2, row: { kind: "cmd", cmd: c, name: c.name, sub: c.sub, icon: c.icon } })
             }
             scoredApps.sort((x, y) => (y.s - x.s) || String(x.row.name).localeCompare(String(y.row.name)))
