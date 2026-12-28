@@ -87,7 +87,7 @@ FloatingWindow {
     property string highlightRowId: ""
     property bool expandAdvanced: false
 
-    readonly property string activeThemeId: Config.activeTheme === "" ? "mania" : Config.activeTheme
+    readonly property string activeThemeId: Theme.requested
     readonly property string shellWallDir: Qt.resolvedUrl("../wallpapers/").toString().replace(/^file:\/\//, "")
     readonly property string userWallDir: (Quickshell.env("HOME") || "") + "/Wallpapers"
 
@@ -131,6 +131,11 @@ FloatingWindow {
         return out
     }
 
+    onSearchIdxChanged: {
+        if (searchDrop.visible && win.globalMatches.length > 0) {
+            dropList.positionViewAtIndex(win.searchIdx, ListView.Contain)
+        }
+    }
     onGlobalMatchesChanged: win.searchIdx = 0
 
     readonly property int themeCols: contentCol.width >= 690 ? 3 : 2
@@ -165,11 +170,37 @@ FloatingWindow {
         if (searchInput.text.length > 0) searchInput.text = ""
     }
 
+    function findHighlightedItem(node, targetId) {
+        if (!node || !node.visible) return null
+        if (node.rowId === targetId && node.highlighted === true) return node
+        const kids = node.children
+        if (!kids) return null
+        for (let i = 0; i < kids.length; i++) {
+            const hit = win.findHighlightedItem(kids[i], targetId)
+            if (hit) return hit
+        }
+        return null
+    }
+
     function triggerHighlight(rowId, expandAdv) {
         if (expandAdv) win.expandAdvanced = true
         win.highlightRowId = String(rowId || "")
         if (win.highlightRowId.length > 0) {
             highlightTimer.restart()
+            scrollToHighlightTimer.restart()
+        }
+    }
+
+    Timer {
+        id: scrollToHighlightTimer
+        interval: 60
+        onTriggered: {
+            if (!win.highlightRowId) return
+            const target = win.findHighlightedItem(contentCol, win.highlightRowId)
+            if (!target) return
+            const pt = target.mapToItem(contentCol, 0, 0)
+            const maxY = Math.max(0, flick.contentHeight - flick.height)
+            flick.contentY = Math.max(0, Math.min(maxY, pt.y - 24))
         }
     }
 
@@ -619,6 +650,17 @@ FloatingWindow {
                         color: win.savedFlash ? Theme.white : Theme.uiTextSub
                         font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
                     }
+                }
+            }
+
+            // Dismiss search dropdown on outside click (below topBar/searchDrop)
+            MouseArea {
+                visible: searchDrop.visible
+                z: 42
+                anchors.fill: parent
+                onClicked: {
+                    win.clearSearch()
+                    keyScope.forceActiveFocus()
                 }
             }
 
