@@ -257,6 +257,113 @@ Item {
                         }
                     }
                 }
+                Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
+                Repeater {
+                    model: ["left", "center", "right"]
+                    Row {
+                        id: secRow
+                        required property string modelData
+                        readonly property var items: (PluginManager.activeLayout && Array.isArray(PluginManager.activeLayout[modelData]))
+                            ? PluginManager.activeLayout[modelData]
+                            : []
+                        width: parent.width
+                        spacing: 6
+
+                        Text {
+                            width: 54
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: secRow.modelData.toUpperCase()
+                            color: Theme.gold
+                            font.family: Theme.uiMonoFamily
+                            font.pixelSize: 9
+                            font.bold: true
+                        }
+                        Flow {
+                            width: Math.max(80, parent.width - 60)
+                            spacing: 5
+                            Text {
+                                visible: secRow.items.length === 0
+                                text: "(empty)"
+                                color: Theme.textDim
+                                font.family: Theme.uiMonoFamily
+                                font.pixelSize: 9
+                            }
+                            Repeater {
+                                model: secRow.items
+                                Rectangle {
+                                    id: wChip
+                                    required property string modelData
+                                    required property int index
+                                    width: chipRow.implicitWidth + 10
+                                    height: 22
+                                    color: Theme.surfaceDeep
+                                    border.color: Theme.gridLine
+                                    border.width: 1
+                                    Row {
+                                        id: chipRow
+                                        anchors.centerIn: parent
+                                        spacing: 4
+                                        Text {
+                                            visible: wChip.index > 0
+                                            text: "◀"
+                                            color: Theme.cyan
+                                            font.pixelSize: 9
+                                            MouseArea {
+                                                anchors.fill: parent; anchors.margins: -3; cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    const arr = secRow.items.slice()
+                                                    const tmp = arr[wChip.index - 1]
+                                                    arr[wChip.index - 1] = arr[wChip.index]
+                                                    arr[wChip.index] = tmp
+                                                    PluginManager.setLayout(secRow.modelData, arr)
+                                                    tabRoot.host.flashSaved()
+                                                }
+                                            }
+                                        }
+                                        Text {
+                                            text: String(wChip.modelData).toUpperCase()
+                                            color: Theme.white
+                                            font.family: Theme.uiMonoFamily
+                                            font.pixelSize: 9
+                                            font.bold: true
+                                            MouseArea {
+                                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    const order = ["left", "center", "right"]
+                                                    const nextSec = order[(order.indexOf(secRow.modelData) + 1) % 3]
+                                                    const srcArr = secRow.items.slice()
+                                                    srcArr.splice(wChip.index, 1)
+                                                    const dstArr = ((PluginManager.activeLayout && PluginManager.activeLayout[nextSec]) || []).slice()
+                                                    dstArr.push(wChip.modelData)
+                                                    PluginManager.setLayout(secRow.modelData, srcArr)
+                                                    PluginManager.setLayout(nextSec, dstArr)
+                                                    tabRoot.host.flashSaved()
+                                                }
+                                            }
+                                        }
+                                        Text {
+                                            visible: wChip.index < secRow.items.length - 1
+                                            text: "▶"
+                                            color: Theme.cyan
+                                            font.pixelSize: 9
+                                            MouseArea {
+                                                anchors.fill: parent; anchors.margins: -3; cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    const arr = secRow.items.slice()
+                                                    const tmp = arr[wChip.index + 1]
+                                                    arr[wChip.index + 1] = arr[wChip.index]
+                                                    arr[wChip.index] = tmp
+                                                    PluginManager.setLayout(secRow.modelData, arr)
+                                                    tabRoot.host.flashSaved()
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             // 2) COLOR PALETTE PLUGINS
