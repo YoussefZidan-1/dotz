@@ -8,6 +8,7 @@
  *   dotz-discover themes <colors_dir> <user_colors_dir> [legacy_builtin] [legacy_user]
  *   dotz-discover plugins <builtin_root> <user_root>
  *   dotz-discover audit-colors <colors_dir>
+ *   dotz-discover validate-manifests <builtin_root> [user_root]
  */
 #define _XOPEN_SOURCE 700
 
@@ -823,14 +824,127 @@ static int cmd_audit_colors(int argc, char **argv) {
     return 0;
 }
 
+/* ==========================================================================
+ * Strict Plugin Manifest Validation (`validate-manifests`)
+ * Rejects path traversal, missing kit/surfaces/entry files, invalid status.
+ * ========================================================================== */
+static void validate_subpath_map(const char *obj, const char *map_key, const char *pdir, const char *pid, int *failures) {
+    const char *m = json_find_key(obj, map_key);
+    if (!m) return;
+    const char *p = skip_ws(m);
+    if (*p != '{') {
+        fprintf(stderr, "FAIL %s: '%s' must be an object\n", pid, map_key);
+        (*failures)++;
+        return;
+    }
+    p++;
+    while (*p) {
+        p = skip_ws(p);
+        if (*p == '}') break;
+        if (*p == ',') { p++; continue; }
+        if (*p != '"') break;
+        char kname[64] = {0};
+        if (!json_parse_str(p, kname, sizeof(kname))) break;
+        p = skip_ws(skip_json_str(p));
+        if (*p != ':') break;
+        p = skip_ws(p + 1);
+        char rel[256] = {0};
+        if (json_parse_str(p, rel, sizeof(rel)) && rel[0]) {
+            char abs_buf[PATH_MAX];
+            if (!path_is_inside(pdir, rel, abs_buf)) {
+                fprintf(stderr, "FAIL %s: %s.%s path '%s' missing or escapes plugin dir\n", pid, map_key, kname, rel);
+                (*failures)++;
+            }
+        }
+        p = skip_json_val(p);
+    }
+}
+
+static int cmd_validate_manifests(int argc, char **argv) {
+    if (argc < 3) {
+        fprintf(stderr, "Usage: dotz-discover validate-manifests <builtin_root> [user_root]\n");
+        return 2;
+    }
+    const char *roots[2] = { argv[2], (argc > 3) ? argv[3] : "" };
+    const char *kinds[3] = { "ui", "colors", "widgets" };
+    int total = 0, failures = 0;
+
+    for (int r = 0; r < 2; r++) {
+        if (!roots[r] || !*roots[r] || !is_dir(roots[r])) continue;
+        for (int k = 0; k < 3; k++) {
+            char kdir[PATH_MAX];
+            int nk = snprintf(kdir, sizeof(kdir), "%s/%s", roots[r], kinds[k]);
+            if (nk < 0 || (size_t)nk >= sizeof(kdir) || !is_dir(kdir)) continue;
+            DIR *dp = opendir(kdir);
+            if (!dp) continue;
+            struct dirent *de;
+            while ((de = readdir(dp)) != NULL) {
+                if (de->d_name[0] == '.') continue;
+                char pdir[PATH_MAX], mpath[PATH_MAX];
+                int np = snprintf(pdir, sizeof(pdir), "%s/%s", kdir, de->d_name);
+                if (np < 0 || (size_t)np >= sizeof(pdir)) continue;
+                int nm = snprintf(mpath, sizeof(mpath), "%s/manifest.json", pdir);
+                if (nm < 0 || (size_t)nm >= sizeof(mpath)) continue;
+                if (!is_dir(pdir) || !is_file(mpath)) continue;
+                total++;
+
+                size_t mlen = 0;
+                char *raw = read_file_all(mpath, &mlen);
+                if (!raw || *skip_ws(raw) != '{') {
+                    fprintf(stderr, "FAIL %s: invalid JSON manifest\n", mpath);
+                    failures++;
+                    free(raw);
+                    continue;
+                }
+                const char *root = skip_ws(raw);
+                char pid[128] = {0}, name[128] = {0}, entry[256] = {0}, status[32] = {0};
+                if (!json_get_str(root, "id", pid, sizeof(pid)) || !pid[0]) {
+                    fprintf(stderr, "FAIL %s: missing required 'id'\n", mpath);
+                    failures++;
+                    snprintf(pid, sizeof(pid), "%.127s", de->d_name);
+                }
+                if (!json_get_str(root, "name", name, sizeof(name)) || !name[0]) {
+                    fprintf(stderr, "FAIL %s: missing required 'name'\n", pid);
+                    failures++;
+                }
+                if (json_get_str(root, "status", status, sizeof(status)) && status[0]) {
+                    if (strcmp(status, "stable") != 0 && strcmp(status, "experimental") != 0 && strcmp(status, "beta") != 0) {
+                        fprintf(stderr, "FAIL %s: invalid status '%s'\n", pid, status);
+                        failures++;
+                    }
+                }
+                if (json_get_str(root, "entry", entry, sizeof(entry)) && entry[0]) {
+                    char abs_buf[PATH_MAX];
+                    if (!path_is_inside(pdir, entry, abs_buf)) {
+                        fprintf(stderr, "FAIL %s: entry '%s' missing or escapes plugin dir\n", pid, entry);
+                        failures++;
+                    }
+                }
+                validate_subpath_map(root, "kit", pdir, pid, &failures);
+                validate_subpath_map(root, "surfaces", pdir, pid, &failures);
+                free(raw);
+            }
+            closedir(dp);
+        }
+    }
+
+    if (failures > 0) {
+        fprintf(stderr, "validate-manifests: %d failure(s) across %d manifest(s)\n", failures, total);
+        return 1;
+    }
+    printf("validate-manifests: %d/%d plugin manifest(s) valid\n", total, total);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) {
-        fprintf(stderr, "Usage: dotz-discover <themes|plugins|audit-colors> ...\n");
+        fprintf(stderr, "Usage: dotz-discover <themes|plugins|audit-colors|validate-manifests> ...\n");
         return 2;
     }
     if (strcmp(argv[1], "themes") == 0) return cmd_themes(argc, argv);
     if (strcmp(argv[1], "plugins") == 0) return cmd_plugins(argc, argv);
     if (strcmp(argv[1], "audit-colors") == 0) return cmd_audit_colors(argc, argv);
+    if (strcmp(argv[1], "validate-manifests") == 0) return cmd_validate_manifests(argc, argv);
     fprintf(stderr, "Unknown subcommand: %s\n", argv[1]);
     return 2;
 }
