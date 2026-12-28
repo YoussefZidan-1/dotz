@@ -574,19 +574,38 @@ Rectangle {
                     anchors.fill: parent
                     anchors.margins: 8
                     contentWidth: width
-                    contentHeight: bodyTxt.implicitHeight
+                    contentHeight: bodyCol.implicitHeight
                     boundsBehavior: Flickable.StopAtBounds
                     clip: true
 
-                    Text {
-                        id: bodyTxt
+                    Column {
+                        id: bodyCol
                         width: parent.width
-                        text: (root.hasItem && !root.isImg && !root.isLockedMasked) ? String(root.item.text || "").slice(0, 4000) : ""
-                        color: Theme.white
-                        font.family: Theme.uiMonoFamily
-                        font.pixelSize: 10
-                        wrapMode: Text.WrapAnywhere
-                        textFormat: Text.PlainText
+                        spacing: 6
+                        readonly property int fullLen: (root.hasItem && !root.isImg && !root.isLockedMasked) ? String(root.item.text || "").length : 0
+
+                        Text {
+                            id: bodyTxt
+                            width: parent.width
+                            text: (root.hasItem && !root.isImg && !root.isLockedMasked) ? String(root.item.text || "").slice(0, 4000) : ""
+                            color: Theme.white
+                            font.family: Theme.uiMonoFamily
+                            font.pixelSize: 10
+                            wrapMode: Text.WrapAnywhere
+                            textFormat: Text.PlainText
+                        }
+
+                        Text {
+                            visible: bodyCol.fullLen > 4000
+                            width: parent.width
+                            text: "TRUNCATED (4,000 / " + bodyCol.fullLen.toLocaleString() + " chars)"
+                            color: Theme.gold
+                            font.family: Theme.uiMonoFamily
+                            font.pixelSize: 9
+                            font.bold: true
+                            horizontalAlignment: Text.AlignHCenter
+                            textFormat: Text.PlainText
+                        }
                     }
                 }
             }
