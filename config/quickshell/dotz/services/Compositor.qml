@@ -66,6 +66,49 @@ Singleton {
         Hyprland.dispatch("hl.dsp.focus({ workspace = " + id + " })")
     }
 
+    function focusToplevel(tl) {
+        if (!tl) return
+        const addr = String((tl.lastIpcObject && tl.lastIpcObject.address) || "")
+        if (addr) Quickshell.execDetached(["hyprctl", "dispatch", "focuswindow", "address:" + addr])
+        else if (tl.activate) tl.activate()
+    }
+
+    function closeToplevel(tl) {
+        if (!tl) return
+        const addr = String((tl.lastIpcObject && tl.lastIpcObject.address) || "")
+        if (addr) Quickshell.execDetached(["hyprctl", "dispatch", "closewindow", "address:" + addr])
+    }
+
+    function moveToplevelToWorkspace(tl, wsId) {
+        if (!tl) return
+        const addr = String((tl.lastIpcObject && tl.lastIpcObject.address) || "")
+        if (addr) Quickshell.execDetached(["hyprctl", "dispatch", "movetoworkspacesilent", String(wsId) + ",address:" + addr])
+    }
+
+    function toggleToplevelFloating(tl) {
+        if (!tl) return
+        const addr = String((tl.lastIpcObject && tl.lastIpcObject.address) || "")
+        if (addr) Quickshell.execDetached(["hyprctl", "dispatch", "togglefloating", "address:" + addr])
+    }
+
+    function toggleToplevelFullscreen(tl) {
+        if (!tl) return
+        const addr = String((tl.lastIpcObject && tl.lastIpcObject.address) || "")
+        if (addr) Quickshell.execDetached(["hyprctl", "dispatch", "fullscreen", "0"])
+    }
+
+    function pinToplevel(tl) {
+        if (!tl) return
+        const addr = String((tl.lastIpcObject && tl.lastIpcObject.address) || "")
+        if (addr) Quickshell.execDetached(["hyprctl", "dispatch", "pin", "address:" + addr])
+    }
+
+    function killToplevelPid(tl) {
+        if (!tl || !tl.lastIpcObject) return
+        const pid = Number(tl.lastIpcObject.pid) || 0
+        if (pid > 1) Quickshell.execDetached(["kill", "-9", String(pid)])
+    }
+
     function exitSession() {
         Hyprland.dispatch("hl.dsp.exit()")
     }
