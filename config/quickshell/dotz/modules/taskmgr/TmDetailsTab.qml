@@ -23,25 +23,53 @@ Rectangle {
             Text { width: parent.width * 0.27; anchors.verticalCenter: parent.verticalCenter; text: "Command line"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
         }
     }
+    ListModel { id: detModel }
+
+    function syncDetModel() {
+        const src = root.host.filteredProcs || []
+        const n = src.length
+        for (let i = 0; i < n; i++) {
+            const p = src[i]
+            const obj = {
+                pid: p.pid,
+                name: String(p.name || ""),
+                user: String(p.user || ""),
+                status: String(p.status || ""),
+                cpu: Number(p.cpu) || 0,
+                memMb: Number(p.memMb) || 0,
+                cmd: String(p.cmd || ""),
+                iconUrl: root.host.resolveProcIcon(p.name, p.cmd)
+            }
+            if (i < detModel.count) detModel.set(i, obj)
+            else detModel.append(obj)
+        }
+        if (detModel.count > n) detModel.remove(n, detModel.count - n)
+    }
+
+    Component.onCompleted: root.syncDetModel()
+    Connections {
+        target: root.host
+        function onFilteredProcsChanged() { root.syncDetModel() }
+    }
+
     ManiaScrollBar { flick: detList }
     ListView {
         id: detList
         anchors.left: parent.left; anchors.right: parent.right; anchors.top: dHdr.bottom; anchors.bottom: parent.bottom; clip: true
-        model: root.host.filteredProcs
+        model: detModel
         boundsBehavior: Flickable.StopAtBounds
         delegate: Rectangle {
             id: dRow
-            required property var modelData
             required property int index
-            readonly property int pid: modelData.pid
-            readonly property string name: modelData.name
-            readonly property string user: modelData.user
-            readonly property string status: modelData.status
-            readonly property real cpu: modelData.cpu
-            readonly property real memMb: modelData.memMb
-            readonly property string cmd: modelData.cmd
+            required property int pid
+            required property string name
+            required property string user
+            required property string status
+            required property real cpu
+            required property real memMb
+            required property string cmd
+            required property string iconUrl
             readonly property bool sel: root.host.selectedPid === pid
-            readonly property string iconUrl: root.host.resolveProcIcon(name, cmd)
             width: ListView.view.width; height: 28; color: sel ? Theme.blue : (index % 2 === 0 ? Theme.surfaceRow : Theme.surfaceRowAlt)
             Row {
                 anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
