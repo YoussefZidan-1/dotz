@@ -160,6 +160,23 @@ Item {
         height: root.height + 40
         clip: (wsRow.width + root.sidePadL + root.sidePadR) > root.maxWidth
 
+        WheelHandler {
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: (event) => {
+                if (wsModel.count < 2) return
+                let curIdx = -1
+                for (let i = 0; i < wsModel.count; i++) {
+                    if (wsModel.get(i).active) { curIdx = i; break }
+                }
+                if (curIdx < 0) curIdx = 0
+                const dir = event.angleDelta.y > 0 ? -1 : (event.angleDelta.y < 0 ? 1 : 0)
+                if (dir === 0) return
+                const nextIdx = (curIdx + dir + wsModel.count) % wsModel.count
+                ShellState.focusWorkspace(wsModel.get(nextIdx).wsId)
+                event.accepted = true
+            }
+        }
+
         Row {
             id: wsRow
             x: root.sidePadL
