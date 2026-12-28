@@ -2,10 +2,10 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs.services
 
 // Native Wi-Fi (NetworkManager/nmcli), Bluetooth (BlueZ/bluetoothctl),
-// Airplane mode (rfkill), and Night Light (hyprsunset) controller.
-// Replaces `nm-applet` (~47 MB RSS!) with zero background daemons.
+// Airplane mode (rfkill with prior-state restore), and Night Light (hyprsunset) controller.
 Singleton {
     id: root
 
@@ -20,23 +20,28 @@ Singleton {
     property string connectingSsid: ""
     property string wifiError: ""
     property var networks: []          // [{ ssid, signal, security, active, saved }]
+    property var wifiInfo: ({})        // { uuid, band, freq, rate, sec, gw, dns, mac }
 
     // Bluetooth state
     property bool btAvailable: false
     property bool btEnabled: false
     property bool btScanning: false
+    property int btScanRemainingSec: 0
     property string btBusyMac: ""
-    property var btDevices: []         // [{ mac, name, connected, paired }]
+    property string btError: ""
+    property var btDevices: []         // [{ mac, name, icon, battery, connected, paired }]
     property int btConnectedCount: 0
 
     // Quick toggle helpers
     property bool airplaneMode: false
+    property bool _prevWifiBeforeAir: true
+    property bool _prevBtBeforeAir: false
     property bool nightLightOn: false
+    property int nightLightTemp: 4200
     property bool activePanel: false   // true while ControlCenter is open -> faster scan
 
     readonly property bool online: root.ethernetConnected || root.connectedSsid.length > 0
 
-    // ---------- Light periodic status probe (0 heavy scans while idle!) ----------
     Timer {
         interval: root.activePanel ? 4000 : 25000
         repeat: true
@@ -59,6 +64,11 @@ Singleton {
         root.refreshStatus()
         root.scanWifi(false)
         root.refreshBt()
+    }
+
+    function refreshWifiInfo() {
+        if (!root.nmAvailable || !root.connectedSsid || wifiInfoProc.running) return
+        wifiInfoProc.running = true
     }
 
     Process {
@@ -97,12 +107,29 @@ Singleton {
     }
 
     Process {
+        id: wifiInfoProc
+        command: ["sh", root.ctlScript, "wifi-info"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const raw = (this.text || "").trim()
+                if (!raw || raw === "NO_NM") { root.wifiInfo = ({}); return }
+                const info = {}
+                raw.split("\n").forEach(l => {
+                    const idx = l.indexOf(":")
+                    if (idx > 0) info[l.slice(0, idx).toLowerCase()] = l.slice(idx + 1).trim()
+                })
+                root.wifiInfo = info
+            }
+        }
+    }
+
+    Process {
         id: wifiListProc
         stdout: StdioCollector {
             onStreamFinished: {
                 root.wifiScanning = false
                 const raw = (this.text || "").trim()
-                if (!raw) { root.networks = []; return }
+                if (!raw || raw === "NO_NM") { root.networks = []; return }
                 const savedSet = {}
                 const seen = {}
                 const out = []
@@ -110,7 +137,6 @@ Singleton {
                 for (let i = 0; i < lines.length; i++) {
                     const l = lines[i]
                     if (l.startsWith("SAVED:")) { savedSet[l.substr(6).trim()] = true; continue }
-                    // Split from left carefully (SSID may contain escaped \:)
                     const cleaned = l.replace(/\\:/g, "\u0001")
                     const p = cleaned.split(":")
                     if (p.length < 4) continue
@@ -121,8 +147,7 @@ Singleton {
                     if (!ssid) continue
                     const prev = seen[ssid]
                     if (prev && (prev.active || prev.signal >= sig)) continue
-                    const entry = { ssid: ssid, signal: sig, security: sec, active: active, saved: !!savedSet[ssid] }
-                    seen[ssid] = entry
+                    seen[ssid] = { ssid: ssid, signal: sig, security: sec, active: active, saved: !!savedSet[ssid] }
                 }
                 for (const k in seen) out.push(seen[k])
                 out.sort((a, b) => (b.active - a.active) || (b.saved - a.saved) || (b.signal - a.signal))
@@ -140,6 +165,15 @@ Singleton {
 
     Process {
         id: wifiActProc
+        property string pendingInput: ""
+        stdinEnabled: false
+        onStarted: {
+            if (wifiActProc.pendingInput.length > 0) {
+                wifiActProc.write(wifiActProc.pendingInput + "\n")
+                wifiActProc.pendingInput = ""
+            }
+            wifiActProc.stdinEnabled = false
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 const s = (this.text || "").trim()
@@ -154,6 +188,8 @@ Singleton {
         }
         onExited: (code) => {
             wifiActWatchdog.stop()
+            wifiActProc.pendingInput = ""
+            wifiActProc.stdinEnabled = false
             root.connectingSsid = ""
             if (code === 0) root.wifiError = ""
             root.refreshStatus()
@@ -174,12 +210,17 @@ Singleton {
         }
     }
 
-    function _runWifiAction(cmd, connectingLabel) {
-        if (wifiActProc.running) {
-            wifiActProc.running = false
-        }
+    function _runWifiAction(cmd, connectingLabel, stdinSecret) {
+        if (wifiActProc.running) wifiActProc.running = false
         root.wifiError = ""
         root.connectingSsid = connectingLabel || ""
+        if (stdinSecret !== undefined && stdinSecret !== null && String(stdinSecret).length > 0) {
+            wifiActProc.pendingInput = String(stdinSecret)
+            wifiActProc.stdinEnabled = true
+        } else {
+            wifiActProc.pendingInput = ""
+            wifiActProc.stdinEnabled = false
+        }
         wifiActProc.command = cmd
         wifiActProc.running = true
         wifiActWatchdog.restart()
@@ -188,25 +229,68 @@ Singleton {
     function toggleWifi() {
         const next = root.wifiEnabled ? "off" : "on"
         root.wifiEnabled = !root.wifiEnabled
-        root._runWifiAction(["nmcli", "radio", "wifi", next], "")
+        root._runWifiAction(["nmcli", "radio", "wifi", next], "", null)
     }
 
     function connectWifi(ssid, password) {
         if (!ssid) return
         if (password && password.length > 0) {
-            root._runWifiAction(["nmcli", "dev", "wifi", "connect", ssid, "password", password], ssid)
+            // Pipe password via stdin so it never appears in /proc/<pid>/cmdline!
+            root._runWifiAction(["sh", root.ctlScript, "wifi-connect-pw", ssid], ssid, password)
         } else {
-            root._runWifiAction(["sh", root.ctlScript, "wifi-connect", ssid], ssid)
+            root._runWifiAction(["sh", root.ctlScript, "wifi-connect", ssid], ssid, null)
         }
     }
 
-    function disconnectWifi() {
-        root._runWifiAction(["sh", root.ctlScript, "wifi-disconnect"], "")
+    function connectHiddenWifi(ssid, security, password) {
+        const s = String(ssid || "").trim()
+        if (!s) return
+        const sec = security === "open" ? "open" : "wpa"
+        root._runWifiAction(["sh", root.ctlScript, "wifi-hidden", s, sec], s, sec === "open" ? null : String(password || ""))
     }
 
-    function forgetWifi(ssid) {
-        if (!ssid) return
-        root._runWifiAction(["nmcli", "con", "delete", ssid], "")
+    function disconnectWifi() {
+        root._runWifiAction(["sh", root.ctlScript, "wifi-disconnect"], "", null)
+    }
+
+    function forgetWifi(uuidOrSsid) {
+        if (!uuidOrSsid) return
+        root._runWifiAction(["sh", root.ctlScript, "wifi-forget", String(uuidOrSsid)], "", null)
+    }
+
+    // Read saved Wi-Fi QR payload on stdout and pipe straight into Clipboard.generateQr() stdin!
+    property var _qrCb: null
+    Process {
+        id: wifiQrProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const payload = (this.text || "").trim()
+                const cb = root._qrCb
+                root._qrCb = null
+                if (!cb) return
+                if (!payload || payload.indexOf("WIFI:") !== 0) {
+                    cb({ ok: false, error: "Could not read saved Wi-Fi credentials" })
+                    return
+                }
+                Clipboard.generateQr(payload, cb)
+            }
+        }
+        stderr: StdioCollector {
+            onStreamFinished: {
+                const err = (this.text || "").trim()
+                if (err) root.wifiError = err.replace(/^Error:\s*/, "")
+            }
+        }
+    }
+
+    function generateWifiQr(ssid, cb) {
+        if (!ssid || wifiQrProc.running) {
+            if (cb) cb({ ok: false, error: "Busy" })
+            return
+        }
+        root._qrCb = cb || null
+        wifiQrProc.command = ["sh", root.ctlScript, "wifi-qr-payload", String(ssid)]
+        wifiQrProc.running = true
     }
 
     // ---------- Bluetooth (BlueZ via bluetoothctl) ----------
@@ -239,14 +323,17 @@ Singleton {
                 if (!raw) { root.btDevices = []; return }
                 const map = {}
                 raw.split("\n").forEach(l => {
-                    const tag = l.charAt(0)
-                    const rest = l.substr(2)
-                    const sp = rest.indexOf(" ")
-                    if (sp < 1) return
-                    const mac = rest.substr(0, sp).trim()
-                    const name = rest.substr(sp + 1).trim()
+                    const p = l.split("|")
+                    if (p.length < 5) return
+                    const tag = p[0]
+                    const mac = p[1].trim()
+                    const icon = p[2].trim()
+                    const bat = parseInt(p[3], 10)
+                    const name = p.slice(4).join("|").trim()
                     if (!mac || !name) return
-                    if (!map[mac]) map[mac] = { mac: mac, name: name, connected: false, paired: false }
+                    if (!map[mac]) map[mac] = { mac: mac, name: name, icon: "", battery: -1, connected: false, paired: false }
+                    if (icon) map[mac].icon = icon
+                    if (!isNaN(bat) && bat >= 0) map[mac].battery = bat
                     if (tag === "C") { map[mac].connected = true; map[mac].paired = true }
                     if (tag === "P") map[mac].paired = true
                 })
@@ -260,8 +347,15 @@ Singleton {
 
     Process {
         id: btActProc
-        onExited: {
+        stderr: StdioCollector {
+            onStreamFinished: {
+                const s = (this.text || "").trim()
+                if (s) root.btError = s.replace(/^Error:\s*/, "")
+            }
+        }
+        onExited: (code) => {
             root.btBusyMac = ""
+            if (code === 0) root.btError = ""
             root.refreshStatus()
             root.refreshBt()
         }
@@ -282,27 +376,42 @@ Singleton {
     function scanBt() {
         if (root.btScanning || !root.btEnabled) return
         root.btScanning = true
-        Quickshell.execDetached(["sh", "-c", "bluetoothctl --timeout 5 scan on >/dev/null 2>&1"])
-        btScanDone.restart()
+        root.btScanRemainingSec = 8
+        Quickshell.execDetached(["sh", "-c", "bluetoothctl --timeout 8 scan on >/dev/null 2>&1"])
+        btScanTick.restart()
     }
 
     Timer {
-        id: btScanDone
-        interval: 5200
+        id: btScanTick
+        interval: 1000
+        repeat: true
         onTriggered: {
-            root.btScanning = false
-            root.refreshBt()
+            root.btScanRemainingSec = Math.max(0, root.btScanRemainingSec - 1)
+            if (root.btScanRemainingSec === 0) {
+                stop()
+                root.btScanning = false
+                root.refreshBt()
+            }
         }
     }
 
     function toggleBtDevice(mac, connected) {
         if (!mac || btActProc.running) return
+        root.btError = ""
         root.btBusyMac = mac
         btActProc.command = ["sh", root.ctlScript, "bt-toggle", mac, connected ? "connected" : "disconnected"]
         btActProc.running = true
     }
 
-    // ---------- Airplane mode & Night Light (night light delegated to Compositor!) ----------
+    function forgetBtDevice(mac) {
+        if (!mac || btActProc.running) return
+        root.btError = ""
+        root.btBusyMac = mac
+        btActProc.command = ["sh", root.ctlScript, "bt-forget", mac]
+        btActProc.running = true
+    }
+
+    // ---------- Airplane mode & Night Light ----------
     Process {
         id: miscProc
         command: [
@@ -323,15 +432,31 @@ Singleton {
 
     function toggleAirplane() {
         const next = !root.airplaneMode
-        root.airplaneMode = next
-        Quickshell.execDetached(["sh", "-c", next ? "rfkill block all" : "rfkill unblock all"])
+        if (next) {
+            root._prevWifiBeforeAir = root.wifiEnabled
+            root._prevBtBeforeAir = root.btEnabled
+            root.airplaneMode = true
+            Quickshell.execDetached(["sh", "-c", "rfkill block all"])
+        } else {
+            root.airplaneMode = false
+            const cmd = "rfkill unblock all; " +
+                (root._prevWifiBeforeAir ? "nmcli radio wifi on >/dev/null 2>&1; " : "nmcli radio wifi off >/dev/null 2>&1; ") +
+                (root._prevBtBeforeAir ? "bluetoothctl power on >/dev/null 2>&1" : "bluetoothctl power off >/dev/null 2>&1")
+            Quickshell.execDetached(["sh", "-c", cmd])
+        }
         delayedRefresh.restart()
+    }
+
+    function setNightLightTemp(tempK) {
+        const t = Math.max(2500, Math.min(6500, Math.round(Number(tempK) || 4200)))
+        root.nightLightTemp = t
+        if (root.nightLightOn) Compositor.setNightLight(true, t)
     }
 
     function toggleNightLight() {
         const next = !root.nightLightOn
         root.nightLightOn = next
-        Compositor.setNightLight(next, 4200)
+        Compositor.setNightLight(next, root.nightLightTemp)
         delayedRefresh.restart()
     }
 
