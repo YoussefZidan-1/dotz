@@ -72,6 +72,7 @@ Singleton {
     property double prevCpuTotal: -1
     property double prevCpuIdle: -1
     property var prevProcTicks: ({})
+    property double _lastAuxSortMs: 0
     property double prevDiskR: -1
     property double prevDiskW: -1
     property double prevDiskIoMs: -1
@@ -355,19 +356,24 @@ Singleton {
         root.prevProcTicks = nextTicks
         root.processes = procs
 
-        const uList = Object.keys(usersMap).map(k => ({
-            user: usersMap[k].user,
-            procs: usersMap[k].procs,
-            cpu: Math.round(usersMap[k].cpu * 10) / 10,
-            memMb: Math.round(usersMap[k].memMb * 10) / 10
-        }))
-        uList.sort((a, b) => b.memMb - a.memMb)
-        root.users = uList
+        const nowMs = Date.now()
+        const rebuildAux = (root._lastAuxSortMs === 0) || (nowMs - root._lastAuxSortMs >= 5000)
+        if (rebuildAux) {
+            root._lastAuxSortMs = nowMs
+            const uList = Object.keys(usersMap).map(k => ({
+                user: usersMap[k].user,
+                procs: usersMap[k].procs,
+                cpu: Math.round(usersMap[k].cpu * 10) / 10,
+                memMb: Math.round(usersMap[k].memMb * 10) / 10
+            }))
+            uList.sort((a, b) => b.memMb - a.memMb)
+            root.users = uList
+        }
         if (Array.isArray(d.startup)) root.startupApps = d.startup
         if (Array.isArray(d.services)) root.services = d.services
 
-        // Track session app history
-        const hist = Object.assign({}, root.appHistory)
+        // Track session app history (accumulate every tick; sort/slice every 5s)
+        const hist = root.appHistory
         for (let i = 0; i < procs.length; i++) {
             const p = procs[i]
             if (p.cpu < 0.1 && p.memMb < 10) continue
@@ -379,16 +385,16 @@ Singleton {
             cur.samples++
             hist[k] = cur
         }
-        const hlist = Object.keys(hist).map(k => hist[k])
-        hlist.sort((a, b) => b.cpuSum - a.cpuSum)
-        if (hlist.length > 150) {
-            const pruned = ({})
-            for (let i = 0; i < 150; i++) pruned[hlist[i].name] = hlist[i]
-            root.appHistory = pruned
-        } else {
-            root.appHistory = hist
+        if (rebuildAux) {
+            const hlist = Object.keys(hist).map(k => hist[k])
+            hlist.sort((a, b) => b.cpuSum - a.cpuSum)
+            if (hlist.length > 150) {
+                const pruned = ({})
+                for (let i = 0; i < 150; i++) pruned[hlist[i].name] = hlist[i]
+                root.appHistory = pruned
+            }
+            root.appHistoryList = hlist.slice(0, 60)
         }
-        root.appHistoryList = hlist.slice(0, 60)
 
         // Push REAL graph samples:
         // - CPU & Memory & Disk Active: exact 0..100% kernel utilization
