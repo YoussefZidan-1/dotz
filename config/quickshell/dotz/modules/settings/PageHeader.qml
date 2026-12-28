@@ -2,7 +2,8 @@ import QtQuick
 import qs.theme
 import qs.components
 
-// Standard uncluttered page header shared by all Settings sections.
+// Standard responsive page header shared by all Settings sections.
+// Wraps status pill & stacks action buttons cleanly underneath on narrow viewports.
 Item {
     id: hdr
 
@@ -10,22 +11,39 @@ Item {
     property string subtitle: ""
     property string statusText: ""
     property color statusColor: Theme.green
-    default property alias actions: actRow.data
+    default property alias actions: actFlow.data
+
+    readonly property real naturalActionsW: {
+        let w = 0
+        const kids = actFlow.visibleChildren
+        let count = 0
+        for (let i = 0; i < kids.length; i++) {
+            const kw = kids[i].implicitWidth > 0 ? kids[i].implicitWidth : kids[i].width
+            if (count > 0) w += actFlow.spacing
+            w += kw
+            count++
+        }
+        return w
+    }
+    readonly property bool hasActions: actFlow.visibleChildren.length > 0
+    readonly property bool stackActions: hdr.hasActions && (hdr.width < 660 || hdr.naturalActionsW > hdr.width * 0.48)
 
     width: parent ? parent.width : 600
-    height: Math.max(44, textCol.implicitHeight + 6, actRow.implicitHeight + 4)
+    height: hdr.stackActions
+        ? (textCol.implicitHeight + (hdr.hasActions ? actFlow.implicitHeight + 10 : 0) + 6)
+        : Math.max(44, textCol.implicitHeight + 6, actFlow.implicitHeight + 4)
 
     Column {
         id: textCol
         anchors.left: parent.left
-        anchors.right: actRow.left
-        anchors.rightMargin: 12
-        anchors.verticalCenter: parent.verticalCenter
-        spacing: 2
+        anchors.right: hdr.stackActions ? parent.right : (hdr.hasActions ? actFlow.left : parent.right)
+        anchors.rightMargin: hdr.stackActions ? 0 : (hdr.hasActions ? 14 : 0)
+        y: hdr.stackActions ? 2 : Math.round((parent.height - implicitHeight) / 2)
+        spacing: 3
 
-        Row {
-            spacing: 10
+        Flow {
             width: parent.width
+            spacing: 8
 
             Text {
                 text: hdr.title
@@ -33,13 +51,12 @@ Item {
                 font.family: Theme.displayFamily
                 font.pixelSize: 22
                 font.weight: Font.Bold
-                elide: Text.ElideRight
                 textFormat: Text.PlainText
             }
 
             Rectangle {
                 visible: hdr.statusText.length > 0
-                anchors.verticalCenter: parent.verticalCenter
+                y: 3
                 width: stLbl.implicitWidth + 14
                 height: 20
                 radius: Theme.chromeIsSlanted ? 0 : 10
@@ -72,10 +89,13 @@ Item {
         }
     }
 
-    Row {
-        id: actRow
+    Flow {
+        id: actFlow
+        anchors.left: hdr.stackActions ? parent.left : undefined
         anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
+        y: hdr.stackActions ? (textCol.y + textCol.implicitHeight + 10) : Math.round((parent.height - implicitHeight) / 2)
+        width: hdr.stackActions ? parent.width : Math.min(hdr.width * 0.52, hdr.naturalActionsW)
+        layoutDirection: hdr.stackActions ? Qt.LeftToRight : Qt.RightToLeft
         spacing: 8
     }
 }
