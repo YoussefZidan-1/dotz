@@ -59,6 +59,9 @@ Item {
                 readonly property var actionList: Notifs.actionsFor(uid)
 
                 property real remainingMs: Math.max(1500, expireMs)
+                onSummaryChanged: if (!exiting) remainingMs = Math.max(1500, expireMs)
+                onBodyChanged: if (!exiting) remainingMs = Math.max(1500, expireMs)
+                onExpireMsChanged: if (!exiting) remainingMs = Math.max(1500, expireMs)
                 readonly property real ttl: Math.max(0, Math.min(1, remainingMs / Math.max(1500, expireMs)))
                 property bool exiting: false
                 property bool exitExpire: false
