@@ -11,12 +11,15 @@
  *   dotz-discover validate-manifests <builtin_root> [user_root]
  *   dotz-discover audit-isolation <dotz_root>
  *   dotz-discover scaffold <ui|colors|widget|bar-widget> <id> [out_root]
+ *   dotz-discover export-state <out.json>
+ *   dotz-discover import-state <in.json>
  */
 #define _XOPEN_SOURCE 700
 
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <math.h>
 #include <stdbool.h>
@@ -24,6 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #ifndef PATH_MAX
 #define PATH_MAX 4096
@@ -1389,9 +1393,156 @@ static int cmd_scaffold(int argc, char **argv) {
     return 2;
 }
 
+/* ==========================================================================
+ * Tiny User State Export / Import (`export-state`, `import-state`)
+ * Exports ONLY top-level *.json from ~/.config/dotz and ~/.local/share/dotz
+ * (strictly excludes depth-venv, caches, and binary images!). Written 0600.
+ * ========================================================================== */
+static void get_state_dirs(char cfg_dir[PATH_MAX], char data_dir[PATH_MAX]) {
+    const char *xc = getenv("XDG_CONFIG_HOME");
+    const char *xd = getenv("XDG_DATA_HOME");
+    const char *home = getenv("HOME");
+    if (!home || !home[0]) home = ".";
+    if (xc && xc[0]) snprintf(cfg_dir, PATH_MAX, "%.3900s/dotz", xc);
+    else snprintf(cfg_dir, PATH_MAX, "%.3900s/.config/dotz", home);
+    if (xd && xd[0]) snprintf(data_dir, PATH_MAX, "%.3900s/dotz", xd);
+    else snprintf(data_dir, PATH_MAX, "%.3900s/.local/share/dotz", home);
+}
+
+static bool write_text_file_0600(const char *path, const char *content, size_t len) {
+    int fd = open(path, O_CREAT | O_WRONLY | O_TRUNC, 0600);
+    if (fd < 0) return false;
+    size_t off = 0;
+    while (off < len) {
+        ssize_t w = write(fd, content + off, len - off);
+        if (w <= 0) { close(fd); return false; }
+        off += (size_t)w;
+    }
+    close(fd);
+    return true;
+}
+
+static void export_json_dir(Buf *out, const char *dir, bool *first, int *count) {
+    if (!is_dir(dir)) return;
+    DIR *dp = opendir(dir);
+    if (!dp) return;
+    struct dirent *de;
+    while ((de = readdir(dp)) != NULL) {
+        if (de->d_name[0] == '.' || !has_json_ext(de->d_name)) continue;
+        char full[PATH_MAX];
+        int n = snprintf(full, sizeof(full), "%s/%s", dir, de->d_name);
+        if (n < 0 || (size_t)n >= sizeof(full) || !is_file(full)) continue;
+        size_t len = 0;
+        char *raw = read_file_all(full, &len);
+        if (!raw) continue;
+        if (!*first) buf_append(out, ",");
+        *first = false;
+        buf_json_str(out, de->d_name);
+        buf_append(out, ":");
+        buf_json_str(out, raw);
+        free(raw);
+        (*count)++;
+    }
+    closedir(dp);
+}
+
+static int cmd_export_state(int argc, char **argv) {
+    if (argc < 3) {
+        fprintf(stderr, "Usage: dotz-discover export-state <out.json>\n");
+        return 2;
+    }
+    char cfg_dir[PATH_MAX], data_dir[PATH_MAX];
+    get_state_dirs(cfg_dir, data_dir);
+
+    Buf out;
+    buf_init(&out);
+    int n_cfg = 0, n_data = 0;
+    bool first = true;
+    buf_append(&out, "{\"format\":\"dotz-state\",\"version\":1,\"config\":{");
+    export_json_dir(&out, cfg_dir, &first, &n_cfg);
+    first = true;
+    buf_append(&out, "},\"data\":{");
+    export_json_dir(&out, data_dir, &first, &n_data);
+    buf_append(&out, "}}\n");
+
+    if (!out.data || !write_text_file_0600(argv[2], out.data, out.len)) {
+        fprintf(stderr, "Failed writing state bundle to %s\n", argv[2]);
+        buf_free(&out);
+        return 1;
+    }
+    printf("{\"ok\":true,\"path\":");
+    Buf pbuf; buf_init(&pbuf); buf_json_str(&pbuf, argv[2]); fputs(pbuf.data, stdout); buf_free(&pbuf);
+    printf(",\"configFiles\":%d,\"dataFiles\":%d,\"bytes\":%zu}\n", n_cfg, n_data, out.len);
+    buf_free(&out);
+    return 0;
+}
+
+static bool safe_json_filename(const char *fn) {
+    if (!fn || !*fn || !has_json_ext(fn)) return false;
+    if (strchr(fn, '/') || strchr(fn, '\\') || strstr(fn, "..")) return false;
+    return true;
+}
+
+static int import_json_obj(const char *obj, const char *dest_dir) {
+    if (!obj) return 0;
+    const char *p = skip_ws(obj);
+    if (*p != '{') return 0;
+    if (!mkdir_p(dest_dir)) return 0;
+    p++;
+    int restored = 0;
+    while (*p) {
+        p = skip_ws(p);
+        if (*p == '}') break;
+        if (*p == ',') { p++; continue; }
+        if (*p != '"') break;
+        char fname[128] = {0};
+        if (!json_parse_str(p, fname, sizeof(fname))) break;
+        p = skip_ws(skip_json_str(p));
+        if (*p != ':') break;
+        p = skip_ws(p + 1);
+        const char *val_end = skip_json_val(p);
+        if (safe_json_filename(fname) && *p == '"') {
+            size_t cap = (size_t)(val_end - p) + 4;
+            char *decoded = malloc(cap);
+            if (decoded && json_parse_str(p, decoded, cap)) {
+                char out_path[PATH_MAX];
+                int n = snprintf(out_path, sizeof(out_path), "%s/%s", dest_dir, fname);
+                if (n > 0 && (size_t)n < sizeof(out_path)) {
+                    if (write_text_file_0600(out_path, decoded, strlen(decoded))) restored++;
+                }
+            }
+            free(decoded);
+        }
+        p = val_end;
+    }
+    return restored;
+}
+
+static int cmd_import_state(int argc, char **argv) {
+    if (argc < 3) {
+        fprintf(stderr, "Usage: dotz-discover import-state <in.json>\n");
+        return 2;
+    }
+    size_t len = 0;
+    char *raw = read_file_all(argv[2], &len);
+    if (!raw || *skip_ws(raw) != '{') {
+        fprintf(stderr, "Invalid state bundle: %s\n", argv[2]);
+        free(raw);
+        return 1;
+    }
+    char cfg_dir[PATH_MAX], data_dir[PATH_MAX];
+    get_state_dirs(cfg_dir, data_dir);
+    const char *root = skip_ws(raw);
+    int n_cfg = import_json_obj(json_find_key(root, "config"), cfg_dir);
+    int n_data = import_json_obj(json_find_key(root, "data"), data_dir);
+    free(raw);
+    printf("{\"ok\":true,\"restoredConfig\":%d,\"restoredData\":%d}\n", n_cfg, n_data);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) {
-        fprintf(stderr, "Usage: dotz-discover <themes|plugins|audit-colors|validate-manifests|audit-isolation|scaffold> ...\n");
+        fprintf(stderr, "Usage: dotz-discover <themes|plugins|audit-colors|validate-manifests|audit-isolation|scaffold|export-state|import-state> ...\n");
         return 2;
     }
     if (strcmp(argv[1], "themes") == 0) return cmd_themes(argc, argv);
@@ -1400,6 +1551,8 @@ int main(int argc, char **argv) {
     if (strcmp(argv[1], "validate-manifests") == 0) return cmd_validate_manifests(argc, argv);
     if (strcmp(argv[1], "audit-isolation") == 0) return cmd_audit_isolation(argc, argv);
     if (strcmp(argv[1], "scaffold") == 0) return cmd_scaffold(argc, argv);
+    if (strcmp(argv[1], "export-state") == 0) return cmd_export_state(argc, argv);
+    if (strcmp(argv[1], "import-state") == 0) return cmd_import_state(argc, argv);
     fprintf(stderr, "Unknown subcommand: %s\n", argv[1]);
     return 2;
 }
