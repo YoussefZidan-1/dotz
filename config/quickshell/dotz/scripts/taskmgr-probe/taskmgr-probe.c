@@ -142,7 +142,13 @@ static void get_net_io(unsigned long long *rx, unsigned long long *tx, char *bes
         *col = '\0';
         char *iface = line;
         while (*iface == ' ') iface++;
-        if (strcmp(iface, "lo") == 0) continue;
+        if (strcmp(iface, "lo") == 0
+            || strncmp(iface, "docker", 6) == 0
+            || strncmp(iface, "veth", 4) == 0
+            || strncmp(iface, "virbr", 5) == 0
+            || strncmp(iface, "br-", 3) == 0
+            || strncmp(iface, "tun", 3) == 0
+            || strncmp(iface, "tap", 3) == 0) continue;
         unsigned long long irx = 0, itx = 0, sk;
         if (sscanf(col + 1, "%llu %llu %llu %llu %llu %llu %llu %llu %llu",
                    &irx, &sk, &sk, &sk, &sk, &sk, &sk, &sk, &itx) >= 9) {
@@ -282,7 +288,11 @@ static void emit_snapshot(const char *cpu_model, double cpu_ghz, int cpu_cores) 
             if (cn > 0) {
                 for (size_t i = 0; i < cn; i++) if (cbuf[i] == '\0') cbuf[i] = ' ';
                 while (cn > 0 && cbuf[cn - 1] == ' ') cbuf[--cn] = '\0';
-                if (cn > 160) cbuf[160] = '\0';
+                if (cn > 160) {
+                    cn = 160;
+                    while (cn > 0 && ((unsigned char)cbuf[cn] & 0xC0) == 0x80) cn--;
+                    cbuf[cn] = '\0';
+                }
             } else {
                 snprintf(cbuf, sizeof(cbuf), "%s", comm);
             }

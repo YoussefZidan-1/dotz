@@ -123,7 +123,7 @@ def get_net_io():
             continue
         iface, data = line.split(":", 1)
         iface = iface.strip()
-        if iface == "lo":
+        if iface == "lo" or iface.startswith(("docker", "veth", "virbr", "br-", "tun", "tap")):
             continue
         parts = data.split()
         if len(parts) < 16:
