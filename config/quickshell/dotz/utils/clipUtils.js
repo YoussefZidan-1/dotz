@@ -178,12 +178,232 @@ function isSensitiveText(raw) {
     if (/\bsk-[A-Za-z0-9_-]{20,}\b/.test(s)) return true;
     if (/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b/.test(s)) return true;
     if (/\bgithub_pat_[A-Za-z0-9_]{22,}\b/.test(s)) return true;
+    if (/\bglpat-[A-Za-z0-9_-]{20,}\b/.test(s)) return true;
+    if (/\bnpm_[A-Za-z0-9]{20,}\b/.test(s)) return true;
+    if (/\bhf_[A-Za-z0-9]{20,}\b/.test(s)) return true;
     if (/\bAKIA[0-9A-Z]{16}\b/.test(s)) return true;
     if (/\bxox[baprs]-[A-Za-z0-9-]{20,}\b/.test(s)) return true;
     if (/\bAIza[0-9A-Za-z_-]{32,}\b/.test(s)) return true;
     if (/\beyJ[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{12,}\b/.test(s)) return true;
     if (/^Bearer\s+[A-Za-z0-9._-]{24,}$/i.test(s)) return true;
+    if (/^(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\/[^:\s/]+:[^@\s]+@/i.test(s)) return true;
     return false;
+}
+
+function base64UrlDecode(seg) {
+    var s = String(seg || "").replace(/-/g, "+").replace(/_/g, "/");
+    while (s.length % 4 !== 0) s += "=";
+    return base64ToUtf8(s);
+}
+
+function decodeJwt(raw) {
+    var s = String(raw || "").trim();
+    var m = s.match(/^(eyJ[A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]*)$/);
+    if (!m) return null;
+    try {
+        var hStr = base64UrlDecode(m[1]);
+        var pStr = base64UrlDecode(m[2]);
+        if (!hStr || !pStr) return null;
+        var header = JSON.parse(hStr);
+        var payload = JSON.parse(pStr);
+        var exp = (payload && typeof payload.exp === "number") ? payload.exp * 1000 : 0;
+        var expired = exp > 0 ? (Date.now() > exp) : false;
+        var expText = "";
+        if (exp > 0) {
+            var diffSec = Math.round((exp - Date.now()) / 1000);
+            var absS = Math.abs(diffSec);
+            var h = Math.floor(absS / 3600);
+            var min = Math.floor((absS % 3600) / 60);
+            var span = h > 24 ? (Math.floor(h / 24) + "d") : (h > 0 ? (h + "h " + min + "m") : (min + "m"));
+            expText = expired ? ("EXPIRED " + span + " AGO") : ("EXPIRES IN " + span);
+        }
+        return {
+            header: header,
+            payload: payload,
+            headerJson: JSON.stringify(header, null, 2),
+            payloadJson: JSON.stringify(payload, null, 2),
+            alg: String((header && header.alg) || ""),
+            hasExp: exp > 0,
+            expired: expired,
+            expText: expText
+        };
+    } catch (e) {
+        return null;
+    }
+}
+
+function parseEpoch(raw, nowMs) {
+    var s = String(raw || "").trim();
+    if (!/^\d{10}(?:\d{3})?$/.test(s)) return null;
+    var num = Number(s);
+    var ms = s.length === 13 ? num : num * 1000;
+    if (!isFinite(ms) || ms < 946684800000 || ms > 4102444800000) return null;
+    var d = new Date(ms);
+    var now = Number(nowMs) || Date.now();
+    var diffSec = Math.round((ms - now) / 1000);
+    var abs = Math.abs(diffSec);
+    var rel;
+    if (abs < 60) rel = "now";
+    else if (abs < 3600) rel = Math.floor(abs / 60) + "m";
+    else if (abs < 86400) rel = Math.floor(abs / 3600) + "h " + Math.floor((abs % 3600) / 60) + "m";
+    else rel = Math.floor(abs / 86400) + "d";
+    var relText = abs < 60 ? "JUST NOW" : (diffSec > 0 ? ("IN " + rel) : (rel + " AGO"));
+    return {
+        ms: ms,
+        isMs: s.length === 13,
+        iso: d.toISOString(),
+        local: d.toLocaleString(),
+        relative: relText
+    };
+}
+
+function parseQueryParams(raw) {
+    var s = String(raw || "").trim();
+    if (!isUrl(s)) return [];
+    var hashIdx = s.indexOf("#");
+    var base = hashIdx >= 0 ? s.slice(0, hashIdx) : s;
+    var qIdx = base.indexOf("?");
+    if (qIdx < 0) return [];
+    var q = base.slice(qIdx + 1);
+    var out = [];
+    var parts = q.split("&");
+    for (var i = 0; i < parts.length; i++) {
+        if (!parts[i]) continue;
+        var eq = parts[i].indexOf("=");
+        var key = eq >= 0 ? parts[i].slice(0, eq) : parts[i];
+        var val = eq >= 0 ? parts[i].slice(eq + 1) : "";
+        var kl = key.toLowerCase();
+        var tracker = !!(TRACKING_PARAMS[kl] || kl.indexOf("utm_") === 0);
+        out.push({ key: key, val: val, raw: parts[i], tracking: tracker });
+    }
+    return out;
+}
+
+function buildUrlWithoutParams(raw, skipKeys) {
+    var s = String(raw || "").trim();
+    if (!isUrl(s)) return s;
+    var skip = skipKeys || {};
+    var hashIdx = s.indexOf("#");
+    var hash = hashIdx >= 0 ? s.slice(hashIdx) : "";
+    var base = hashIdx >= 0 ? s.slice(0, hashIdx) : s;
+    var qIdx = base.indexOf("?");
+    if (qIdx < 0) return s;
+    var path = base.slice(0, qIdx);
+    var parts = base.slice(qIdx + 1).split("&");
+    var kept = [];
+    for (var i = 0; i < parts.length; i++) {
+        if (!parts[i]) continue;
+        var eq = parts[i].indexOf("=");
+        var key = eq >= 0 ? parts[i].slice(0, eq) : parts[i];
+        if (!skip[key]) kept.push(parts[i]);
+    }
+    return path + (kept.length > 0 ? ("?" + kept.join("&")) : "") + hash;
+}
+
+function sortLines(s) {
+    return String(s || "").split("\n").sort(function(a, b) { return a.localeCompare(b); }).join("\n");
+}
+
+function dedupeLines(s) {
+    var lines = String(s || "").split("\n");
+    var seen = {};
+    var out = [];
+    for (var i = 0; i < lines.length; i++) {
+        if (!seen[lines[i]]) {
+            seen[lines[i]] = true;
+            out.push(lines[i]);
+        }
+    }
+    return out.join("\n");
+}
+
+function stripMarkdown(s) {
+    return String(s || "")
+        .replace(/```[\s\S]*?```/g, function(m) { return m.replace(/```[^\n]*\n?|```/g, ""); })
+        .replace(/`([^`]+)`/g, "$1")
+        .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+        .replace(/^#{1,6}\s+/gm, "")
+        .replace(/\*\*([^*]+)\*\*/g, "$1")
+        .replace(/__([^_]+)__/g, "$1")
+        .replace(/\*([^*]+)\*/g, "$1")
+        .replace(/_([^_]+)_/g, "$1")
+        .replace(/^>\s?/gm, "")
+        .trim();
+}
+
+function computeLineDiff(aRaw, bRaw) {
+    var a = String(aRaw || "").split("\n").slice(0, 120);
+    var b = String(bRaw || "").split("\n").slice(0, 120);
+    var m = a.length, n = b.length;
+    var dp = new Array(m + 1);
+    for (var i = 0; i <= m; i++) {
+        dp[i] = new Array(n + 1);
+        for (var j = 0; j <= n; j++) dp[i][j] = 0;
+    }
+    for (var r = m - 1; r >= 0; r--) {
+        for (var c = n - 1; c >= 0; c--) {
+            dp[r][c] = (a[r] === b[c]) ? (dp[r + 1][c + 1] + 1) : Math.max(dp[r + 1][c], dp[r][c + 1]);
+        }
+    }
+    var out = [];
+    var x = 0, y = 0;
+    while (x < m && y < n) {
+        if (a[x] === b[y]) {
+            out.push({ op: "eq", text: a[x] }); x++; y++;
+        } else if (dp[x + 1][y] >= dp[x][y + 1]) {
+            out.push({ op: "del", text: a[x] }); x++;
+        } else {
+            out.push({ op: "add", text: b[y] }); y++;
+        }
+    }
+    while (x < m) { out.push({ op: "del", text: a[x++] }); }
+    while (y < n) { out.push({ op: "add", text: b[y++] }); }
+    return out;
+}
+
+function _lin(c) {
+    var v = c / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+}
+
+function _wcagRatio(c1, c2) {
+    var l1 = 0.2126 * _lin(c1.r) + 0.7152 * _lin(c1.g) + 0.0722 * _lin(c1.b);
+    var l2 = 0.2126 * _lin(c2.r) + 0.7152 * _lin(c2.g) + 0.0722 * _lin(c2.b);
+    var hi = Math.max(l1, l2), lo = Math.min(l1, l2);
+    return Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100;
+}
+
+function colorShades(info) {
+    if (!info) return [];
+    var hsl = rgbToHsl(info.r, info.g, info.b);
+    var deltas = [-24, -12, 0, 12, 24];
+    var out = [];
+    for (var i = 0; i < deltas.length; i++) {
+        var l = Math.max(4, Math.min(96, hsl.l + deltas[i]));
+        var rgb = hslToRgb(hsl.h, hsl.s, l);
+        out.push("#" + toHex2(rgb.r) + toHex2(rgb.g) + toHex2(rgb.b));
+    }
+    return out;
+}
+
+function wcagBadges(info) {
+    if (!info) return null;
+    var w = _wcagRatio(info, { r: 255, g: 255, b: 255 });
+    var b = _wcagRatio(info, { r: 0, g: 0, b: 0 });
+    function tag(r) { return r >= 7 ? "AAA" : (r >= 4.5 ? "AA" : (r >= 3 ? "AA+" : "FAIL")); }
+    return {
+        whiteRatio: w,
+        whiteTag: tag(w),
+        blackRatio: b,
+        blackTag: tag(b),
+        bestTag: w >= b ? tag(w) : tag(b)
+    };
+}
+
+function tokenEstimate(raw) {
+    var s = String(raw || "");
+    return s.length > 0 ? Math.max(1, Math.ceil(s.length / 4)) : 0;
 }
 
 /**
@@ -194,6 +414,8 @@ function detectType(raw) {
     if (!s) return "text";
     if (isUrl(s)) return "url";
     if (parseColor(s) !== null) return "color";
+    if (decodeJwt(s) !== null) return "jwt";
+    if (parseEpoch(s) !== null) return "epoch";
     if (isEmail(s)) return "email";
     if (isPath(s)) return "path";
     if (isJsonText(s)) return "json";
@@ -311,6 +533,9 @@ function transformText(kind, raw) {
     if (kind === "b64_encode") return utf8ToBase64(s);
     if (kind === "b64_decode") return base64ToUtf8(s);
     if (kind === "clean_url") return cleanTrackingUrl(s);
+    if (kind === "sort_lines") return sortLines(s);
+    if (kind === "dedupe_lines") return dedupeLines(s);
+    if (kind === "strip_md") return stripMarkdown(s);
     return null;
 }
 
