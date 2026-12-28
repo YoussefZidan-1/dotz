@@ -242,7 +242,7 @@ Singleton {
         // Pipe settings straight via stdin ("-") — ZERO 40ms FileView flush race!
         const cmd = [root.binPath, "apply", Theme.activePath, "-"]
         if (root._mediaAccentOverride.length === 7 && root._mediaAccentOverride.startsWith("#")) {
-            cmd.push("--accent-override", root._mediaAccentOverride)
+            cmd.push("--accent-override", root._mediaAccentOverride, "--fast")
         }
         if (root._applyLightMode) {
             cmd.push("--light")
