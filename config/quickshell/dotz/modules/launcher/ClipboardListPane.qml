@@ -117,7 +117,7 @@ ListView {
                     clip: true
 
                     Image {
-                        visible: wrap.modelData.isImage && !wrap.lockedMasked && !!(wrap.modelData.thumbPath)
+                        visible: !!wrap.modelData.isImage && !wrap.lockedMasked && !!(wrap.modelData.thumbPath)
                         anchors.fill: parent
                         source: (wrap.modelData.isImage && wrap.modelData.thumbPath) ? PluginManager.fileUrl(wrap.modelData.thumbPath) : ""
                         sourceSize.width: 96; sourceSize.height: 96
@@ -125,7 +125,7 @@ ListView {
                         asynchronous: true; cache: true
                     }
                     Image {
-                        visible: wrap.modelData.isUrl && !wrap.lockedMasked && !!(wrap.modelData.previewPath)
+                        visible: !!wrap.modelData.isUrl && !wrap.lockedMasked && !!(wrap.modelData.previewPath)
                         anchors.fill: parent; anchors.margins: 4
                         source: (wrap.modelData.isUrl && wrap.modelData.previewPath) ? PluginManager.fileUrl(wrap.modelData.previewPath) : ""
                         sourceSize.width: 64; sourceSize.height: 64
@@ -167,7 +167,7 @@ ListView {
                         color: wrap.lockedMasked ? Theme.red : Theme.uiText
                         font.family: Theme.uiMonoFamily
                         font.pixelSize: 11
-                        font.bold: wrap.sel || wrap.modelData.favorite
+                        font.bold: wrap.sel || !!wrap.modelData.favorite
                     }
 
                     Row {
@@ -186,7 +186,7 @@ ListView {
                             color: wrap.modelData.sensitive && !wrap.lockedMasked ? Theme.red : Theme.uiTextSub
                             font.family: Theme.uiMonoFamily
                             font.pixelSize: 9
-                            font.bold: wrap.modelData.sensitive
+                            font.bold: !!wrap.modelData.sensitive
                         }
                         Text {
                             visible: !!(wrap.modelData.tagsCsv)
