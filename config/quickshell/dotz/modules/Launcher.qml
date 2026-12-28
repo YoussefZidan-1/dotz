@@ -733,123 +733,147 @@ Item {
                                     width: isImgRow ? 42 : (isUrlRow ? Math.max(28, Config.spotlightLinkBadgeSize) : (isColorRow ? 30 : 32))
                                     height: isImgRow ? 36 : (isUrlRow ? Math.max(28, Config.spotlightLinkBadgeSize) : 30)
 
-                                    IconImage {
-                                        visible: rowItem.modelData.kind === "app"
-                                        anchors.centerIn: parent
-                                        source: rowItem.modelData.kind === "app" ? win.iconSource(rowItem.modelData.icon) : ""
-                                        implicitSize: 26
-                                    }
-
-                                    PixelIcon {
-                                        visible: rowItem.modelData.kind === "cmd" || rowItem.modelData.kind === "calc" || rowItem.modelData.kind === "kaomoji"
-                                        anchors.centerIn: parent
-                                        kind: rowItem.modelData.kind === "cmd" ? (rowItem.modelData.icon || "star") : (rowItem.modelData.kind === "kaomoji" ? "star" : "ring")
-                                        size: 26
-                                        color: (rowItem.modelData.kind === "calc" || rowItem.modelData.kind === "kaomoji") ? Theme.gold : Theme.cyan
-                                        accentColor: (rowItem.modelData.kind === "calc" || rowItem.modelData.kind === "kaomoji") ? Theme.goldDeep : Theme.blue
-                                    }
-
-                                    Text {
-                                        visible: rowItem.modelData.kind === "emoji"
-                                        anchors.centerIn: parent
-                                        text: rowItem.modelData.kind === "emoji" ? rowItem.modelData.emoji : ""
-                                        font.pixelSize: 24
-                                    }
-
-                                    // Locked vault icon
-                                    PixelIcon {
-                                        visible: rowItem.isLockedMasked
-                                        anchors.centerIn: parent
-                                        kind: "lock"
-                                        size: 24
-                                        color: Theme.red
-                                        accentColor: Theme.crimson
-                                    }
-
-                                    // Real copied image thumbnail!
-                                    ClippingRectangle {
-                                        visible: leadSlot.isImgRow
+                                    Loader {
                                         anchors.fill: parent
-                                        radius: 5
-                                        color: "#0F111A"
-                                        border.color: rowItem.elevated ? Theme.gold : Theme.green
-                                        border.width: 2
-                                        contentInsideBorder: true
-
-                                        Image {
-                                            anchors.fill: parent
-                                            source: (leadSlot.isImgRow && rowItem.modelData.thumbPath)
-                                                ? ("file://" + rowItem.modelData.thumbPath)
-                                                : ""
-                                            sourceSize.width: 96
-                                            sourceSize.height: 96
-                                            fillMode: Image.PreserveAspectCrop
-                                            smooth: true
-                                            mipmap: true
-                                            asynchronous: true
-                                            cache: true
+                                        sourceComponent: {
+                                            if (rowItem.modelData.kind === "app") return leadAppComp
+                                            if (rowItem.modelData.kind === "cmd" || rowItem.modelData.kind === "calc" || rowItem.modelData.kind === "kaomoji") return leadCmdComp
+                                            if (rowItem.modelData.kind === "emoji") return leadEmojiComp
+                                            if (rowItem.isLockedMasked) return leadLockComp
+                                            if (leadSlot.isImgRow) return leadImgComp
+                                            if (leadSlot.isColorRow) return leadColorComp
+                                            if (leadSlot.isUrlRow) return leadUrlComp
+                                            if (rowItem.isClip) return leadClipComp
+                                            return null
                                         }
                                     }
 
-                                    // Live color swatch chip!
-                                    Rectangle {
-                                        visible: leadSlot.isColorRow
-                                        anchors.centerIn: parent
-                                        width: 28
-                                        height: 28
-                                        radius: 6
-                                        color: leadSlot.isColorRow ? rowItem.modelData.colorInfo.hex : "transparent"
-                                        border.color: Theme.white
-                                        border.width: 2
-                                    }
-
-                                    // Crisp website FAVICON badge (auto light backing for dark transparent logos!)
-                                    Rectangle {
-                                        visible: leadSlot.isUrlRow
-                                        anchors.fill: parent
-                                        radius: Math.round(height / 2)
-                                        color: (leadSlot.isUrlRow && rowItem.modelData.darkIcon)
-                                            ? "#F4F6FA"
-                                            : (linkThumb.visible ? "#1E2233" : win.domainColor(rowItem.modelData.domain))
-                                        border.color: rowItem.elevated ? Theme.gold : Theme.cyan
-                                        border.width: 2
-
-                                        Image {
-                                            id: linkThumb
-                                            anchors.fill: parent
-                                            anchors.margins: 4
-                                            source: (leadSlot.isUrlRow && rowItem.modelData.previewPath && rowItem.modelData.previewPath.length > 0)
-                                                ? ("file://" + rowItem.modelData.previewPath)
-                                                : ""
-                                            sourceSize.width: Config.spotlightLinkDecodeSize
-                                            sourceSize.height: Config.spotlightLinkDecodeSize
-                                            fillMode: Image.PreserveAspectFit
-                                            smooth: true
-                                            mipmap: true
-                                            asynchronous: true
-                                            cache: true
-                                            visible: status === Image.Ready
-                                        }
-
-                                        Text {
-                                            visible: !linkThumb.visible
+                                    Component {
+                                        id: leadAppComp
+                                        IconImage {
                                             anchors.centerIn: parent
-                                            text: win.domainLetter(rowItem.modelData.domain)
-                                            color: Theme.ink
-                                            font.family: Theme.displayFamily
-                                            font.pixelSize: 13
-                                            font.bold: true
+                                            source: win.iconSource(rowItem.modelData.icon)
+                                            implicitSize: 26
                                         }
                                     }
 
-                                    // Unlocked plain text / code clipboard icon
-                                    PixelIcon {
-                                        visible: rowItem.isClip && !leadSlot.isUrlRow && !leadSlot.isImgRow && !leadSlot.isColorRow && !rowItem.isLockedMasked
-                                        anchors.centerIn: parent
-                                        kind: rowItem.modelData.favorite ? "star" : "note"
-                                        size: 22
-                                        color: rowItem.modelData.sensitive ? Theme.red : (rowItem.modelData.clipType === "code" || rowItem.modelData.clipType === "json" ? Theme.cyan : Theme.gold)
-                                        accentColor: rowItem.modelData.sensitive ? Theme.crimson : (rowItem.modelData.clipType === "code" || rowItem.modelData.clipType === "json" ? Theme.blue : Theme.goldDeep)
+                                    Component {
+                                        id: leadCmdComp
+                                        PixelIcon {
+                                            anchors.centerIn: parent
+                                            kind: rowItem.modelData.kind === "cmd" ? (rowItem.modelData.icon || "star") : (rowItem.modelData.kind === "kaomoji" ? "star" : "ring")
+                                            size: 26
+                                            color: (rowItem.modelData.kind === "calc" || rowItem.modelData.kind === "kaomoji") ? Theme.gold : Theme.cyan
+                                            accentColor: (rowItem.modelData.kind === "calc" || rowItem.modelData.kind === "kaomoji") ? Theme.goldDeep : Theme.blue
+                                        }
+                                    }
+
+                                    Component {
+                                        id: leadEmojiComp
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: rowItem.modelData.emoji || ""
+                                            font.pixelSize: 24
+                                        }
+                                    }
+
+                                    Component {
+                                        id: leadLockComp
+                                        PixelIcon {
+                                            anchors.centerIn: parent
+                                            kind: "lock"
+                                            size: 24
+                                            color: Theme.red
+                                            accentColor: Theme.crimson
+                                        }
+                                    }
+
+                                    Component {
+                                        id: leadImgComp
+                                        ClippingRectangle {
+                                            anchors.fill: parent
+                                            radius: 5
+                                            color: "#0F111A"
+                                            border.color: rowItem.elevated ? Theme.gold : Theme.green
+                                            border.width: 2
+                                            contentInsideBorder: true
+
+                                            Image {
+                                                anchors.fill: parent
+                                                source: rowItem.modelData.thumbPath ? ("file://" + rowItem.modelData.thumbPath) : ""
+                                                sourceSize.width: 96
+                                                sourceSize.height: 96
+                                                fillMode: Image.PreserveAspectCrop
+                                                smooth: true
+                                                mipmap: true
+                                                asynchronous: true
+                                                cache: true
+                                            }
+                                        }
+                                    }
+
+                                    Component {
+                                        id: leadColorComp
+                                        Rectangle {
+                                            anchors.centerIn: parent
+                                            width: 28
+                                            height: 28
+                                            radius: 6
+                                            color: rowItem.modelData.colorInfo ? rowItem.modelData.colorInfo.hex : "transparent"
+                                            border.color: Theme.white
+                                            border.width: 2
+                                        }
+                                    }
+
+                                    Component {
+                                        id: leadUrlComp
+                                        Rectangle {
+                                            anchors.fill: parent
+                                            radius: Math.round(height / 2)
+                                            color: rowItem.modelData.darkIcon
+                                                ? "#F4F6FA"
+                                                : (linkThumb.visible ? "#1E2233" : win.domainColor(rowItem.modelData.domain))
+                                            border.color: rowItem.elevated ? Theme.gold : Theme.cyan
+                                            border.width: 2
+
+                                            Image {
+                                                id: linkThumb
+                                                anchors.fill: parent
+                                                anchors.margins: 4
+                                                source: (rowItem.modelData.previewPath && rowItem.modelData.previewPath.length > 0)
+                                                    ? ("file://" + rowItem.modelData.previewPath)
+                                                    : ""
+                                                sourceSize.width: Config.spotlightLinkDecodeSize
+                                                sourceSize.height: Config.spotlightLinkDecodeSize
+                                                fillMode: Image.PreserveAspectFit
+                                                smooth: true
+                                                mipmap: true
+                                                asynchronous: true
+                                                cache: true
+                                                visible: status === Image.Ready
+                                            }
+
+                                            Text {
+                                                visible: !linkThumb.visible
+                                                anchors.centerIn: parent
+                                                text: win.domainLetter(rowItem.modelData.domain)
+                                                color: Theme.ink
+                                                font.family: Theme.displayFamily
+                                                font.pixelSize: 13
+                                                font.bold: true
+                                            }
+                                        }
+                                    }
+
+                                    Component {
+                                        id: leadClipComp
+                                        PixelIcon {
+                                            anchors.centerIn: parent
+                                            kind: rowItem.modelData.favorite ? "star" : "note"
+                                            size: 22
+                                            color: rowItem.modelData.sensitive ? Theme.red : (rowItem.modelData.clipType === "code" || rowItem.modelData.clipType === "json" ? Theme.cyan : Theme.gold)
+                                            accentColor: rowItem.modelData.sensitive ? Theme.crimson : (rowItem.modelData.clipType === "code" || rowItem.modelData.clipType === "json" ? Theme.blue : Theme.goldDeep)
+                                        }
                                     }
                                 }
 
