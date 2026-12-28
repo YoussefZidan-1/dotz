@@ -278,6 +278,14 @@ Singleton {
         return String(get("fonts." + key, fallback))
     }
 
+    function _pfNum(key, fallback) {
+        if (root.pluginFonts && root.pluginFonts[key] !== undefined && root.pluginFonts[key] !== null) {
+            const n = Number(root.pluginFonts[key])
+            if (isFinite(n)) return n
+        }
+        return Number(get("fonts." + key, fallback))
+    }
+
     readonly property string _reqTitle: _pf("title", "JetBrainsMono Nerd Font")
     readonly property string _reqZone: _pf("zone", _reqTitle)
     readonly property string _reqLogo: _pf("logo", _reqTitle)
@@ -313,16 +321,16 @@ Singleton {
     readonly property string bodyFamily: resolveFont(_reqBody)
     readonly property string monoFamily: resolveFont(_reqMono)
     readonly property string uiMonoFamily: _pf("uiMono", "JetBrainsMono Nerd Font")
-    readonly property int weightBold: Number(get("fonts.weightBold", 600))
-    readonly property int weightHeavy: Number(get("fonts.weightHeavy", 700))
+    readonly property int weightBold: _pfNum("weightBold", 600)
+    readonly property int weightHeavy: _pfNum("weightHeavy", 700)
 
     // ---- shape (derived from active UI chrome contract; legacy fallbacks until Phase 4) ----
     readonly property real radius: Number(root.chrome.radius)
     readonly property real radiusSmall: Number(get("shape.radiusSmall", Math.min(root.radius, 6)))
     readonly property real radiusCard: Number(get("shape.radiusCard", root.radius))
-    readonly property real slant: Number(get("shape.slant", root.chromeIsSlanted ? 24 : 0))
-    readonly property real slantSmall: Number(get("shape.slantSmall", root.chromeIsSlanted ? 14 : 0))
-    readonly property real slantCard: Number(get("shape.slantCard", root.chromeIsSlanted ? 18 : 0))
+    readonly property real slant: Number(root.chrome.slant > 0 ? Math.max(root.chrome.slant, 24) : get("shape.slant", 0))
+    readonly property real slantSmall: Number(root.chrome.slant > 0 ? root.chrome.slant : get("shape.slantSmall", 0))
+    readonly property real slantCard: Number(root.chrome.slant > 0 ? Math.min(root.chrome.slant, 10) : get("shape.slantCard", 0))
     readonly property real outlineWidth: Number(root.chrome.borderWidth)
     readonly property real shadowOffset: Number(root.chrome.shadowOffset)
 
