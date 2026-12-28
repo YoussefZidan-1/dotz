@@ -275,6 +275,7 @@ Item {
                 titleColor: Theme.uiTextSub
                 collapsible: true
                 expanded: tabRoot.showQuickClock
+                onExpandedChanged: tabRoot.showQuickClock = expanded
                 rowId: "depth_clock_quick"
                 highlighted: tabRoot.host.highlightRowId === "depth_clock_quick"
 
