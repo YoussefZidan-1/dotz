@@ -502,38 +502,70 @@ static void dominant_color_hex(const Image *im, char out[8]) {
              (unsigned)(sum_b[best_k] / best_c));
 }
 
-/* ---- Optional SVG -> PNG via rsvg-convert (pipe, no shell) ---- */
+static bool ci_contains(const char *hay, size_t hlen, const char *needle) {
+    size_t nl = strlen(needle);
+    if (nl > hlen) return false;
+    for (size_t i = 0; i <= hlen - nl; i++) {
+        if (strncasecmp(hay + i, needle, nl) == 0) return true;
+    }
+    return false;
+}
+
+static bool is_safe_svg(const unsigned char *data, size_t len) {
+    if (!data || len < 20 || len > 2UL * 1024UL * 1024UL) return false;
+    size_t i = 0;
+    while (i < len && i < 64 && (data[i] == ' ' || data[i] == '\t' || data[i] == '\r' || data[i] == '\n')) i++;
+    const char *s = (const char *)data + i;
+    size_t rem = len - i;
+    if (!(rem >= 4 && strncasecmp(s, "<svg", 4) == 0) &&
+        !(rem >= 5 && strncasecmp(s, "<?xml", 5) == 0 && ci_contains(s, rem < 1024 ? rem : 1024, "<svg"))) {
+        return false;
+    }
+    if (ci_contains((const char *)data, len, "<!entity")) return false;
+    if (ci_contains((const char *)data, len, "system")) {
+        if (ci_contains((const char *)data, len, "<!doctype")) return false;
+    }
+    if (ci_contains((const char *)data, len, "href=\"http") || ci_contains((const char *)data, len, "href='http")) return false;
+    if (ci_contains((const char *)data, len, "href=\"file:") || ci_contains((const char *)data, len, "href='file:")) return false;
+    if (ci_contains((const char *)data, len, "url(http") || ci_contains((const char *)data, len, "url(\"http") || ci_contains((const char *)data, len, "url('http")) return false;
+    return true;
+}
+
+/* ---- Optional SVG -> PNG via rsvg-convert (temp file stdin prevents pipe deadlock!) ---- */
 static unsigned char *rasterize_svg_via_rsvg(const unsigned char *svg, size_t len, size_t *out_len) {
-    if (len > 2UL * 1024UL * 1024UL) return NULL;
-    int in_p[2], out_p[2];
-    if (pipe(in_p) != 0) return NULL;
-    if (pipe(out_p) != 0) { close(in_p[0]); close(in_p[1]); return NULL; }
+    if (!is_safe_svg(svg, len)) return NULL;
+    char in_tmp[] = "/tmp/.dotz-svg-XXXXXX";
+    int in_fd = mkstemp(in_tmp);
+    if (in_fd < 0) return NULL;
+    (void)fchmod(in_fd, 0600);
+    size_t off = 0;
+    while (off < len) {
+        ssize_t w = write(in_fd, svg + off, len - off);
+        if (w <= 0) { close(in_fd); unlink(in_tmp); return NULL; }
+        off += (size_t)w;
+    }
+    (void)lseek(in_fd, 0, SEEK_SET);
+
+    int out_p[2];
+    if (pipe(out_p) != 0) { close(in_fd); unlink(in_tmp); return NULL; }
 
     pid_t pid = fork();
     if (pid < 0) {
-        close(in_p[0]); close(in_p[1]); close(out_p[0]); close(out_p[1]);
+        close(in_fd); unlink(in_tmp); close(out_p[0]); close(out_p[1]);
         return NULL;
     }
     if (pid == 0) {
-        dup2(in_p[0], STDIN_FILENO);
+        dup2(in_fd, STDIN_FILENO);
         dup2(out_p[1], STDOUT_FILENO);
         int devnull = open("/dev/null", O_WRONLY);
         if (devnull >= 0) { dup2(devnull, STDERR_FILENO); close(devnull); }
-        close(in_p[0]); close(in_p[1]); close(out_p[0]); close(out_p[1]);
+        close(in_fd); close(out_p[0]); close(out_p[1]);
         char *argv[] = {"rsvg-convert", "-f", "png", NULL};
         execvp("rsvg-convert", argv);
         _exit(127);
     }
-    close(in_p[0]);
+    close(in_fd);
     close(out_p[1]);
-
-    size_t sent = 0;
-    while (sent < len) {
-        ssize_t w = write(in_p[1], svg + sent, len - sent);
-        if (w <= 0) break;
-        sent += (size_t)w;
-    }
-    close(in_p[1]);
 
     FILE *rfp = fdopen(out_p[0], "rb");
     unsigned char *png = NULL;
@@ -545,6 +577,7 @@ static unsigned char *rasterize_svg_via_rsvg(const unsigned char *svg, size_t le
     }
     int status = 0;
     waitpid(pid, &status, 0);
+    unlink(in_tmp);
     if (!WIFEXITED(status) || WEXITSTATUS(status) != 0 || !png || *out_len < 32) {
         free(png);
         return NULL;
@@ -811,11 +844,17 @@ static int prune_dir(const char *dir, const char *keep_buf, size_t keep_len) {
     while ((de = readdir(dp)) != NULL) {
         const char *name = de->d_name;
         if (strncmp(name, "img-", 4) != 0 && strncmp(name, "thumb-", 6) != 0) continue;
-        /* Check basename presence inside the JSON string array (safe substring check on exact hex filename) */
+        /* Exact delimited basename match ("<name>" or "/<name>") prevents substring collisions */
         bool keep = false;
         if (keep_buf && keep_len > 0) {
-            const char *p = strstr(keep_buf, name);
-            if (p) keep = true;
+            size_t nlen = strlen(name);
+            const char *p = keep_buf;
+            while ((p = strstr(p, name)) != NULL) {
+                bool left_ok = (p > keep_buf) && (p[-1] == '"' || p[-1] == '/');
+                bool right_ok = (p[nlen] == '"');
+                if (left_ok && right_ok) { keep = true; break; }
+                p += nlen;
+            }
         }
         if (!keep) {
             char full[1280];
