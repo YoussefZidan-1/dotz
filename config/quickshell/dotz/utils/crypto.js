@@ -84,7 +84,7 @@ function encryptText(plaintext, keyHex, nonceHex) {
  */
 function decryptText(cipherHex, keyHex, nonceHex, macHex) {
     const expected = sha256("mac:" + keyHex + ":" + nonceHex + ":" + String(cipherHex || ""))
-    if (macHex && expected !== String(macHex)) return null
+    if (!macHex || expected !== String(macHex)) return null
     const ct = hexToBytes(cipherHex)
     if (!ct) return null
     const ks = _keystreamBytes(keyHex, nonceHex, ct.length)
