@@ -133,11 +133,42 @@ function scoreTerm(term, hay, tokens) {
     return 0
 }
 
+function acronymScore(term, tokens) {
+    if (!term || !tokens || tokens.length < 2 || term.length < 2 || term.length > 6) return 0
+    let ac = ""
+    for (let i = 0; i < tokens.length; i++) {
+        if (tokens[i] && tokens[i].length > 0) ac += tokens[i][0]
+    }
+    if (ac === term) return 110
+    if (ac.indexOf(term) === 0) return 90
+    return 0
+}
+
+function frecencyBoost(entry, query, nowMs) {
+    if (!entry) return 0
+    const count = Number(entry.count) || 0
+    if (count <= 0) return 0
+    const ageHours = Math.max(0, ((Number(nowMs) || Date.now()) - (Number(entry.lastTs) || 0)) / 3600000)
+    const decay = ageHours < 1 ? 2.0 : (ageHours < 24 ? 1.4 : (ageHours < 168 ? 1.0 : 0.6))
+    let boost = Math.min(80, Math.round(Math.log(count + 1) * 18 * decay))
+    const q = String(query || "").trim().toLowerCase()
+    if (q && entry.q && entry.q[q]) {
+        boost += Math.min(90, Number(entry.q[q]) * 22)
+    }
+    return boost
+}
+
 function scoreAll(terms, hay, tokens) {
     if (!terms || terms.length === 0) return 1
+    const words = tokens || hay.split(/[\s,._\-\/]+/)
+    if (terms.length === 1) {
+        const ac = acronymScore(terms[0], words)
+        const base = scoreTerm(terms[0], hay, words)
+        return Math.max(ac, base)
+    }
     let total = 0
     for (let i = 0; i < terms.length; i++) {
-        const s = scoreTerm(terms[i], hay, tokens)
+        const s = scoreTerm(terms[i], hay, words)
         if (s <= 0) return 0
         total += s
     }
