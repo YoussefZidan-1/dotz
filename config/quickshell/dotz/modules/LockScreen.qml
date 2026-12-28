@@ -133,6 +133,10 @@ Item {
 
     function appendText(txt) {
         if (win.authenticating || win.unlocking) return
+        if (clearDelay.running) {
+            clearDelay.stop()
+            glyphModel.clear()
+        }
         if (win.statusError) {
             win.statusError = false
             win.statusText = "ENTER PASSWORD"
