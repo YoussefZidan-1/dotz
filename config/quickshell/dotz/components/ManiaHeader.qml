@@ -1,7 +1,9 @@
 import QtQuick
+import QtQuick.Shapes
 import qs.theme
 
 // Iconic Sonic Mania hexagonal "MAIN MENU" header ribbon:
+// Pure GPU Scene Graph (Shape + PathSvg — zero Canvas FBOs!).
 // Royal blue (#0028D8) hexagon banner with signal red (#D81800) bottom-left
 // angled trim, alternating red/green (#00A838) sawtooth center trim, green
 // bottom-right trim, and huge 3D cutout yellow-to-orange lettering protruding
@@ -27,19 +29,6 @@ Item {
     implicitWidth: ribbonWidth
     implicitHeight: Math.max(ribbonHeight + 22, titleText.implicitHeight)
 
-    onWidthChanged: ribbonCanvas.requestPaint()
-    onHeightChanged: ribbonCanvas.requestPaint()
-    onRibbonHeightChanged: ribbonCanvas.requestPaint()
-    onPointSizeChanged: ribbonCanvas.requestPaint()
-    onTrimThicknessChanged: ribbonCanvas.requestPaint()
-    onToothCountChanged: ribbonCanvas.requestPaint()
-    onMaxRibbonWidthChanged: ribbonCanvas.requestPaint()
-
-    Connections {
-        target: Theme
-        function onTransitionTokenChanged() { ribbonCanvas.requestPaint() }
-    }
-
     // Theme-reactive flat/inset title bar driven by Chrome Contract headerStyle
     Rectangle {
         visible: Theme.chromeHeaderStyle !== "ribbon"
@@ -55,100 +44,75 @@ Item {
         Rectangle { visible: Theme.chromeIsBevel; x: Math.max(2, parent.width - 4); y: 2; width: 2; height: Math.max(0, parent.height - 4); color: Theme.chromeInsetDark }
     }
 
-    Canvas {
-        id: ribbonCanvas
-        visible: Theme.chromeHeaderStyle === "ribbon"
+    Shape {
+        id: ribbonShape
+        visible: Theme.chromeHeaderStyle === "ribbon" && width > 40 && height > 10
         width: root.width
         height: root.ribbonHeight + root.trimThickness + 12
         anchors.verticalCenter: parent.verticalCenter
 
-        onPaint: {
-            const ctx = getContext("2d")
-            const w = width
-            const h = height
-            ctx.reset()
-            if (w <= 40 || h <= 10) return
+        readonly property real t: root.trimThickness
+        readonly property real rh: root.ribbonHeight
+        readonly property real p: Math.min(root.pointSize, width * 0.16)
+        readonly property real topY: (height - rh) / 2
+        readonly property real midY: topY + rh / 2
+        readonly property real botY: topY + rh
+        readonly property real innerW: width - p * 2
+        readonly property real teethW: Math.min(innerW * 0.52, Math.max(120, root.toothCount * 30))
+        readonly property real teethX0: (width - teethW) / 2
+        readonly property real teethX1: teethX0 + teethW
+        readonly property int nTeeth: Math.max(4, root.toothCount)
+        readonly property real tw: teethW / nTeeth
+        readonly property real toothDepth: t + 4
 
-            const t = root.trimThickness
-            const rh = root.ribbonHeight
-            const p = Math.min(root.pointSize, w * 0.16)
-            const topY = (h - rh) / 2
-            const midY = topY + rh / 2
-            const botY = topY + rh
-
-            // Helper: draw bottom-left red trim (#D81800)
-            ctx.fillStyle = Theme.red
-            ctx.beginPath()
-            ctx.moveTo(0, midY)
-            ctx.lineTo(p, botY)
-            ctx.lineTo(p, botY + t)
-            ctx.lineTo(-2, midY + t * 0.65)
-            ctx.closePath()
-            ctx.fill()
-
-            // Horizontal bottom-left red segment up to sawtooth center
-            const innerW = w - p * 2
-            const teethW = Math.min(innerW * 0.52, Math.max(120, root.toothCount * 30))
-            const teethX0 = (w - teethW) / 2
-            const teethX1 = teethX0 + teethW
-
-            ctx.fillStyle = Theme.red
-            ctx.fillRect(p - 1, botY, Math.max(0, teethX0 - p + 2), t)
-
-            // Horizontal bottom-right green segment (#00A838)
-            ctx.fillStyle = Theme.green
-            ctx.fillRect(teethX1 - 1, botY, Math.max(0, (w - p) - teethX1 + 2), t)
-
-            // Bottom-right angled green trim
-            ctx.fillStyle = Theme.green
-            ctx.beginPath()
-            ctx.moveTo(w, midY)
-            ctx.lineTo(w - p, botY)
-            ctx.lineTo(w - p, botY + t)
-            ctx.lineTo(w + 2, midY + t * 0.65)
-            ctx.closePath()
-            ctx.fill()
-
-            // Main royal blue hexagonal banner (#0028D8)
-            ctx.fillStyle = Theme.blue
-            ctx.beginPath()
-            ctx.moveTo(0, midY)
-            ctx.lineTo(p, topY)
-            ctx.lineTo(w - p, topY)
-            ctx.lineTo(w, midY)
-            ctx.lineTo(w - p, botY)
-            ctx.lineTo(p, botY)
-            ctx.closePath()
-            ctx.fill()
-
-            // Sawtooth zig-zag center trim alternating signal red & kelly green
-            const n = Math.max(4, root.toothCount)
-            const tw = teethW / n
-            const toothDepth = t + 4
-            for (let i = 0; i < n; i++) {
+        readonly property string redPath: {
+            if (width <= 40 || height <= 10) return ""
+            const rx1 = p - 1 + Math.max(0, teethX0 - p + 2)
+            let d = "M0 " + midY + "L" + p + " " + botY + "L" + p + " " + (botY + t) + "L-2 " + (midY + t * 0.65) + "Z"
+            d += "M" + (p - 1) + " " + botY + "L" + rx1 + " " + botY + "L" + rx1 + " " + (botY + t) + "L" + (p - 1) + " " + (botY + t) + "Z"
+            for (let i = 0; i < nTeeth; i += 2) {
                 const x0 = teethX0 + i * tw
-                const xm = x0 + tw / 2
-                const x1 = x0 + tw
-                ctx.fillStyle = (i % 2 === 0) ? Theme.red : Theme.green
-                ctx.beginPath()
-                ctx.moveTo(x0, botY - 1)
-                ctx.lineTo(x1, botY - 1)
-                ctx.lineTo(xm, botY + toothDepth)
-                ctx.closePath()
-                ctx.fill()
+                d += "M" + x0 + " " + (botY - 1) + "L" + (x0 + tw) + " " + (botY - 1) + "L" + (x0 + tw / 2) + " " + (botY + toothDepth) + "Z"
             }
+            return d
+        }
 
-            // Crisp upward blue cutouts between teeth to make the sawtooth pop
-            ctx.fillStyle = Theme.blue
-            for (let i = 1; i < n; i++) {
-                const xMid = teethX0 + i * tw
-                ctx.beginPath()
-                ctx.moveTo(xMid - tw * 0.24, botY)
-                ctx.lineTo(xMid + tw * 0.24, botY)
-                ctx.lineTo(xMid, botY - 4)
-                ctx.closePath()
-                ctx.fill()
+        readonly property string greenPath: {
+            if (width <= 40 || height <= 10) return ""
+            const gx1 = teethX1 - 1 + Math.max(0, (width - p) - teethX1 + 2)
+            let d = "M" + width + " " + midY + "L" + (width - p) + " " + botY + "L" + (width - p) + " " + (botY + t) + "L" + (width + 2) + " " + (midY + t * 0.65) + "Z"
+            d += "M" + (teethX1 - 1) + " " + botY + "L" + gx1 + " " + botY + "L" + gx1 + " " + (botY + t) + "L" + (teethX1 - 1) + " " + (botY + t) + "Z"
+            for (let i = 1; i < nTeeth; i += 2) {
+                const x0 = teethX0 + i * tw
+                d += "M" + x0 + " " + (botY - 1) + "L" + (x0 + tw) + " " + (botY - 1) + "L" + (x0 + tw / 2) + " " + (botY + toothDepth) + "Z"
             }
+            return d
+        }
+
+        readonly property string bluePath: {
+            if (width <= 40 || height <= 10) return ""
+            return "M0 " + midY
+                + "L" + p + " " + topY
+                + "L" + (width - p) + " " + topY
+                + "L" + width + " " + midY
+                + "L" + (width - p) + " " + botY
+                + "L" + p + " " + botY + "Z"
+        }
+
+        ShapePath {
+            fillColor: Theme.red
+            strokeWidth: 0
+            PathSvg { path: ribbonShape.redPath }
+        }
+        ShapePath {
+            fillColor: Theme.green
+            strokeWidth: 0
+            PathSvg { path: ribbonShape.greenPath }
+        }
+        ShapePath {
+            fillColor: Theme.blue
+            strokeWidth: 0
+            PathSvg { path: ribbonShape.bluePath }
         }
     }
 
