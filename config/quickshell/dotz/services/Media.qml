@@ -147,8 +147,12 @@ Singleton {
         else player.loopState = MprisLoopState.None
     }
 
+    onPlayersChanged: {
+        if (root.selectedPlayerIndex >= root.players.length) root.selectedPlayerIndex = -1
+    }
+
     function previewSeek(frac) {
-        if (!hasPlayer || length <= 0) return
+        if (!hasPlayer || !player.canSeek || length <= 0) return
         const f = Math.max(0, Math.min(1, frac))
         seekTarget = f * length
         seekHold = true
@@ -162,7 +166,7 @@ Singleton {
     }
 
     function seekFraction(frac) {
-        if (!player || length <= 0) return
+        if (!player || !player.canSeek || length <= 0) return
         const f = Math.max(0, Math.min(1, frac))
         const target = Math.max(0, Math.min(length, f * length))
         const current = player.position || 0
