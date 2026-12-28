@@ -1,30 +1,27 @@
 import QtQuick
 import qs.theme
 
-// Authentic Minecraft indented Inventory / Hotbar Slot — theme-reactive for Light & Dark!
+// Indented Inventory / Hotbar Slot — 100% reactive to ANY Color Theme!
 Item {
     id: root
     property bool selected: false
     property bool hovered: false
     property color slotColor: Theme.surfaceDeep
-    property color hoverColor: Theme.isDark ? "#333333" : "#A0A0A0"
-    property color shadowColor: Theme.isDark ? "#0D0D0D" : "#373737"
-    property color highlightColor: Theme.isDark ? "#525252" : "#FFFFFF"
+    property color hoverColor: Theme.surfaceHover
+    property color shadowColor: Theme.insetLight
+    property color highlightColor: Theme.insetDark
     default property alias content: slotInner.data
     signal clicked()
 
     implicitWidth: 44
     implicitHeight: 44
 
-    // Indented slot base
     Rectangle {
         anchors.fill: parent
         color: root.hovered ? root.hoverColor : root.slotColor
 
-        // Top & left carved inner shadow (#373737)
         Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: root.shadowColor }
         Rectangle { x: 0; y: 0; width: 2; height: parent.height; color: root.shadowColor }
-        // Bottom & right inner highlight (#FFFFFF)
         Rectangle { x: 0; y: parent.height - 2; width: parent.width; height: 2; color: root.highlightColor }
         Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: root.highlightColor }
     }
@@ -35,7 +32,6 @@ Item {
         anchors.margins: 4
     }
 
-    // Iconic chunky white hotbar selection frame
     Rectangle {
         visible: root.selected
         z: 5
@@ -43,13 +39,13 @@ Item {
         width: parent.width + 6
         height: parent.height + 6
         color: "transparent"
-        border.color: "#1E1E1E"
+        border.color: Theme.borderStrong
         border.width: 2
         Rectangle {
             anchors.fill: parent
             anchors.margins: 2
             color: "transparent"
-            border.color: "#FFFFFF"
+            border.color: Theme.white
             border.width: 3
         }
     }
