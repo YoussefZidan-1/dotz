@@ -93,11 +93,11 @@ Singleton {
 
     function recordUndo(coalesce) {
         if (root._applyingHistory || !root.editMode) return
-        const snap = root._snapshotWidgets()
         if (coalesce) {
-            if (!undoCoalesceTimer.running) root._pendingUndoSnap = snap
+            if (!undoCoalesceTimer.running) root._pendingUndoSnap = root._snapshotWidgets()
             undoCoalesceTimer.restart()
         } else {
+            const snap = root._snapshotWidgets()
             if (undoCoalesceTimer.running) {
                 undoCoalesceTimer.stop()
                 if (root._pendingUndoSnap.length > 0) {
@@ -296,7 +296,26 @@ Singleton {
         }
     }
 
+    property bool _persistDirty: false
+
+    Timer {
+        id: persistTimer
+        interval: 250
+        onTriggered: root._flushPersist()
+    }
+
+    Component.onDestruction: {
+        if (root._persistDirty) root._flushPersist()
+    }
+
     function persist() {
+        root._persistDirty = true
+        persistTimer.restart()
+    }
+
+    function _flushPersist() {
+        root._persistDirty = false
+        persistTimer.stop()
         const payload = JSON.stringify({
             enabled: root.enabled,
             wallpaperPath: root.wallpaperPath,
@@ -315,7 +334,7 @@ Singleton {
                 channels: Cava.engineChannels,
                 autosens: Cava.engineAutosens
             }
-        }, null, 2)
+        })
         try {
             storeFile.setText(payload)
         } catch (e) {
