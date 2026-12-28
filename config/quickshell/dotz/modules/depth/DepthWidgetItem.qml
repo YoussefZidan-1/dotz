@@ -146,7 +146,7 @@ Item {
     Loader {
         id: bodyLoader
         anchors.centerIn: parent
-        source: root.isPlugin ? ("file://" + root.pluginEntry) : ""
+        source: root.isPlugin ? PluginManager.fileUrl(root.pluginEntry) : ""
         sourceComponent: {
             if (root.isPlugin) return null
             if (root.renderer === "builtin:cava") return cavaComp
@@ -284,7 +284,7 @@ Item {
             width: Math.round((root.widget && Number(root.widget.imageSize) > 0 ? Number(root.widget.imageSize) : 160) * root.uiScale)
             height: width
             source: (root.widget && root.widget.imagePath)
-                ? ("file://" + String(root.widget.imagePath).split("/").map(seg => encodeURIComponent(seg)).join("/"))
+                ? PluginManager.fileUrl(root.widget.imagePath)
                 : ""
             sourceSize.width: Math.max(1, width * 2)
             sourceSize.height: Math.max(1, height * 2)
