@@ -37,20 +37,37 @@ Item {
     implicitWidth: charRow.implicitWidth + Math.ceil(root.outlineWidth * 2) + root.padShadow + 12
     implicitHeight: charRow.implicitHeight + Math.ceil(root.outlineWidth * 2) + root.padShadow + 12
 
-    // Live face container rendered crisp first; MultiEffect adds silky Gaussian shadow underneath!
+    // Live face container: allocate MultiEffect GPU FBO ONLY when Gaussian shadowBlur > 0!
+    // Hard shadows (shadowBlur <= 0) draw a zero-FBO offset duplicate directly.
     Item {
         id: faceLayer
         anchors.fill: parent
-        layer.enabled: root.shadowEnabled
+        layer.enabled: root.shadowEnabled && root.shadowBlur > 0
         layer.smooth: true
+        layer.textureSize: Qt.size(Math.min(2048, Math.max(1, Math.ceil(width * 1.5))), Math.min(2048, Math.max(1, Math.ceil(height * 1.5))))
         layer.effect: MultiEffect {
             shadowEnabled: true
             shadowColor: root.shadowColor
             shadowBlur: Math.max(0, Math.min(1.0, root.shadowBlur / 24.0))
             shadowHorizontalOffset: root.shadowOffsetX
             shadowVerticalOffset: root.shadowOffsetY
-            shadowOpacity: root.shadowBlur > 0 ? 0.72 : 0.85
+            shadowOpacity: 0.72
             autoPaddingEnabled: true
+        }
+
+        // Zero-FBO hard drop shadow when shadowBlur <= 0
+        Text {
+            visible: root.shadowEnabled && root.shadowBlur <= 0
+            anchors.centerIn: parent
+            anchors.horizontalCenterOffset: root.shadowOffsetX
+            anchors.verticalCenterOffset: root.shadowOffsetY
+            text: root.text
+            font.family: root.fontFamily
+            font.pixelSize: Math.max(1, Math.round(root.fontSize))
+            font.letterSpacing: root.letterSpacing
+            color: root.shadowColor
+            opacity: 0.85
+            textFormat: Text.PlainText
         }
 
         Row {
