@@ -217,7 +217,7 @@ ShellRoot {
     GlobalShortcut {
         appid: "dotz"
         name: "toggleDashboard"
-        description: "Toggle Mania Hub dashboard"
+        description: "Toggle Hub dashboard"
         onPressed: ShellState.togglePanel("dashboard")
     }
     GlobalShortcut {
@@ -270,7 +270,7 @@ ShellRoot {
     GlobalShortcut {
         appid: "dotz"
         name: "closePanel"
-        description: "Close active Mania overlay"
+        description: "Close active overlay"
         onPressed: ShellState.closePanel()
     }
     GlobalShortcut {
@@ -421,8 +421,8 @@ ShellRoot {
             ShellState.showOsd(kind, value, "")
         }
         function notifyTest(): void {
-            Notifs.pushTest("MANIA", "RING BONUS!", "Normal notification toast — hover to pause or click X.", 1)
-            Notifs.pushTest("ALERT", "WARNING!", "Urgent notification toast with crimson Mania border.", 2)
+            Notifs.notifySystem("DOTZ", "TEST ALERT", "Normal notification toast — hover to pause or click X.", 1)
+            Notifs.notifySystem("ALERT", "WARNING!", "Urgent notification toast.", 2)
         }
         function notify(appName: string, summary: string, body: string, urgency: int): void {
             Notifs.pushTest(appName, summary, body, urgency)
