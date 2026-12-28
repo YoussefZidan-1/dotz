@@ -116,10 +116,49 @@ if sh -n "$DOTZ_DIR/scripts/check-pam.sh" \
     && sh -n "$DOTZ_DIR/scripts/net-ctl.sh" \
     && bash -n "$DOTZ_DIR/scripts/launch-app.sh" \
     && bash -n "$DOTZ_DIR/scripts/build-native.sh" \
-    && python3 -m py_compile "$DOTZ_DIR/scripts/toggle-autostart.py" "$DOTZ_DIR/scripts/fetch-link-preview.py" "$DOTZ_DIR/scripts/clip-helper.py"; then
-    ok "check-pam.sh, net-ctl.sh, launch-app.sh, build-native.sh, python helpers syntax OK"
+    && bash -n "$DOTZ_DIR/scripts/dotz-shot.sh" \
+    && bash -n "$DOTZ_DIR/scripts/start-dotz.sh" \
+    && bash -n "$DOTZ_DIR/scripts/dotz-diag.sh" \
+    && python3 -m py_compile \
+        "$DOTZ_DIR/scripts/toggle-autostart.py" \
+        "$DOTZ_DIR/scripts/fetch-link-preview.py" \
+        "$DOTZ_DIR/scripts/clip-helper.py" \
+        "$DOTZ_DIR/scripts/extract-palette.py" \
+        "$DOTZ_DIR/scripts/gen-depth-mask.py"; then
+    ok "Shell scripts & Python helpers syntax OK"
 else
     err "helper script syntax check failed"
+fi
+
+# 3b. Native CLI smoke checks & ASAN/UBSAN round-trip test for dotz-discover
+step "Native CLI smoke tests"
+if [ -x "$DOTZ_DIR/scripts/dotz-discover/dotz-discover" ] \
+    && "$DOTZ_DIR/scripts/dotz-discover/dotz-discover" themes "$DOTZ_DIR/colors" "/nonexistent" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert isinstance(d,list) and len(d)>0' \
+    && "$DOTZ_DIR/scripts/dotz-discover/dotz-discover" plugins "$DOTZ_DIR/plugins" "/nonexistent" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert isinstance(d.get("ui"),list)' \
+    && [ -x "$DOTZ_DIR/scripts/theme-engine/dotz-theme" ] \
+    && "$DOTZ_DIR/scripts/theme-engine/dotz-theme" doctor | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("ok") is True and isinstance(d.get("targets"),list)' \
+    && [ -x "$DOTZ_DIR/scripts/taskmgr-probe/taskmgr-probe" ] \
+    && "$DOTZ_DIR/scripts/taskmgr-probe/taskmgr-probe" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert "cpu" in d or "mem" in d or "procs" in d'; then
+    ok "dotz-discover, dotz-theme doctor, taskmgr-probe JSON smoke tests OK"
+else
+    err "native CLI smoke test failed"
+fi
+
+if command -v cc >/dev/null 2>&1; then
+    _DD_ASAN="$(mktemp -t dotz-dd-asan-XXXXXX)"
+    _DD_DIR="$(mktemp -d -t dotz-dd-test-XXXXXX)"
+    if cc -std=c11 -O1 -g -Wall -Wextra -Werror -Wpedantic -fsanitize=address,undefined "$DOTZ_DIR/scripts/dotz-discover/dotz-discover.c" -lm -o "$_DD_ASAN" 2>/dev/null \
+        && mkdir -p "$_DD_DIR/cfg/dotz" "$_DD_DIR/data/dotz" \
+        && printf '{"format":"dotz-state","version":1,"config":{"u.json":"a\\u0001b\\u00e9\\uD83D\\uDE00"},"data":{}}' > "$_DD_DIR/bundle.json" \
+        && XDG_CONFIG_HOME="$_DD_DIR/cfg" XDG_DATA_HOME="$_DD_DIR/data" "$_DD_ASAN" import-state "$_DD_DIR/bundle.json" >/dev/null \
+        && python3 -c 'import sys; b=open(sys.argv[1],"rb").read(); assert b==b"a\x01b\xc3\xa9\xf0\x9f\x98\x80", repr(b)' "$_DD_DIR/cfg/dotz/u.json" \
+        && printf '{"bad":true}' > "$_DD_DIR/bad.json" \
+        && ! XDG_CONFIG_HOME="$_DD_DIR/cfg" XDG_DATA_HOME="$_DD_DIR/data" "$_DD_ASAN" import-state "$_DD_DIR/bad.json" >/dev/null 2>&1; then
+        ok "dotz-discover ASAN/UBSAN + \\uXXXX round-trip + header guard OK"
+    else
+        err "dotz-discover ASAN/UBSAN test failed"
+    fi
+    rm -rf "$_DD_ASAN" "$_DD_DIR"
 fi
 
 # 4. Pure-JS utility unit tests via Node.js
