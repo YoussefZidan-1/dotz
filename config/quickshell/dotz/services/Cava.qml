@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs.services
 
 // Real-time audio spectrum reader powered by /usr/bin/cava in raw ASCII mode.
 // Zero per-frame array/string allocations: mutates pre-allocated buffers in place
@@ -11,7 +12,7 @@ Singleton {
 
     property bool active: false
     property bool depthActive: false
-    readonly property bool shouldRun: active || depthActive
+    readonly property bool shouldRun: (active || depthActive) && !ShellState.locked
 
     property int barCount: 28
     readonly property int rawBinCount: 48
