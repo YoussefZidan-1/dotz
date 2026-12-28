@@ -490,10 +490,12 @@ Singleton {
         killProc.running = true
     }
 
+    readonly property string launchScript: Qt.resolvedUrl("../scripts/launch-app.sh").toString().replace(/^file:\/\//, "")
+
     function runTask(cmdLine) {
         const c = String(cmdLine || "").trim()
         if (c.length === 0) return
-        Quickshell.execDetached(["sh", "-c", c])
+        Quickshell.execDetached([root.launchScript, "--hint", "taskmgr", "--", "sh", "-c", c])
         Notifs.pushTest("TASK MANAGER", "NEW TASK STARTED", c, 1)
         pollLater.restart()
     }
