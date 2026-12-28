@@ -221,10 +221,10 @@ function searchIndex(themeCount, pluginSettings) {
         // Home
         { section: "home", rowId: "home_hero", advanced: false, title: "Desktop Overview", desc: "See active skin, theme, wallpaper, and quick toggles.", keywords: ["overview", "summary", "home", "dashboard", "quick"] },
         // Look & Themes
-        { section: "themes", rowId: "theme_gallery", advanced: false, title: "Color Themes Gallery", desc: "Browse " + themeCount + " palettes with Dark, Light, and Custom filters.", keywords: ["palette", "colors", "dark", "light", "custom", "skin", "catppuccin", "tokyo", "gruvbox", "mania"] },
+        { section: "themes", rowId: "theme_gallery", advanced: false, title: "Color Themes Gallery", desc: "Browse " + themeCount + " palettes with Dark, Light, and Custom filters.", keywords: ["palette", "colors", "dark", "light", "custom", "skin", "catppuccin", "tokyo", "gruvbox", "retro"] },
         { section: "themes", rowId: "wallpaper_extract", advanced: false, title: "Create Theme from Wallpaper", desc: "Generate an adaptive color palette from your wallpaper.", keywords: ["extract", "generate", "material", "oklch", "wallpaper", "adaptive", "auto"] },
         // Desktop & Bar
-        { section: "desktop_bar", rowId: "skin_picker", advanced: false, title: "Desktop Shell Style (UI Skins)", desc: "Switch full shell look live between Sonic Mania, Minecraft Classic, Dotz OS, and user skins.", keywords: ["skin", "plugin", "ui", "shell", "minecraft", "mania", "dotz os", "glass"] },
+        { section: "desktop_bar", rowId: "skin_picker", advanced: false, title: "Desktop Shell Style (UI Skins)", desc: "Switch full shell look live between installed UI skins and user plugins.", keywords: ["skin", "plugin", "ui", "shell", "style", "layout", "glass", "pixel"] },
         { section: "desktop_bar", rowId: "bar_autohide", advanced: false, title: "Auto-Hide Bar / Hotbar", desc: "Slide the bar away when idle and reveal on edge hover.", keywords: ["hide", "autohide", "dock", "taskbar", "hotbar", "bar", "edge"] },
         { section: "desktop_bar", rowId: "bar_media", advanced: false, title: "Show Music Player Chip", desc: "Keep the compact Now Playing chip visible on the bar.", keywords: ["music", "media", "mpris", "player", "song", "bar", "chip"] },
         { section: "desktop_bar", rowId: "bar_layout", advanced: false, title: "Bar & Dock Widget Layout", desc: "Toggle, reorder, and move widgets across Left, Center, and Right sections.", keywords: ["layout", "order", "reorder", "widgets", "dock", "bar", "left", "center", "right"] },
