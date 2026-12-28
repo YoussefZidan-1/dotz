@@ -45,6 +45,17 @@
     "useCutoutText": false,
     "showRings": false
   },
+  "fonts": {
+    "title": "Inter",
+    "zone": "Inter",
+    "logo": "Inter",
+    "display": "Inter",
+    "body": "Inter",
+    "mono": "JetBrainsMono Nerd Font",
+    "uiMono": "JetBrainsMono Nerd Font",
+    "weightBold": 600,
+    "weightHeavy": 700
+  },
   "preview": {
     "bg": "#11131B",
     "surface": "#1C202E",
