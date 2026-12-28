@@ -217,14 +217,29 @@ Singleton {
         }
     }
 
+    onEnabledChanged: {
+        if (!enabled) {
+            root._undoStack = []
+            root._redoStack = []
+            root._editBackup = null
+            root.spots = []
+            root.suggestions = []
+            root.analysisText = ""
+            root.palette = []
+        } else if (root.wallpaperPath.length > 0 && root.palette.length === 0) {
+            root.extractPalette()
+        }
+    }
+
     Component.onCompleted: {
         Quickshell.execDetached(["mkdir", "-p", root.storeDir])
         if (!root.loaded) root.loadFromDisk()
-        if (root.wallpaperPath.length > 0) root.extractPalette()
+        if (root.enabled && root.wallpaperPath.length > 0) root.extractPalette()
     }
 
     Connections {
         target: Cava
+        enabled: root.enabled
         function onEngineFramerateChanged() { if (root.cavaEngineLoaded) root.persist() }
         function onEngineSensitivityChanged() { if (root.cavaEngineLoaded) root.persist() }
         function onEngineIntegralChanged() { if (root.cavaEngineLoaded) root.persist() }
@@ -385,6 +400,7 @@ Singleton {
 
     function extractPalette() {
         if (!root.wallpaperPath) return
+        if (!root.enabled && !root.editMode && !ShellState.wallpaperPickerOpen) return
         if (palProc.running) { root._queuedPalette = true; return }
         const cmd = root._palFallback
             ? ["python3", root.palScript, root.wallpaperPath]
