@@ -282,18 +282,17 @@ run_report() {
 
   echo
   echo "[13] DOTZ DATA & CACHE DISK SIZES"
-  for p in "$HOME/.local/share/dotz" "$HOME/.cache/dotz" "$HOME/.config/dotz" "$HOME/.cache/qmlcache" "$HOME/.cache/mesa_shader_cache" "${XDG_RUNTIME_DIR:-/tmp}/dotz-cava.conf"; do
+  for p in "$HOME/.local/share/dotz" "$HOME/.cache/dotz" "$HOME/.config/dotz" "$HOME/.cache/quickshell/qmlcache" "$HOME/.cache/qmlcache" "$HOME/.cache/mesa_shader_cache" "${XDG_RUNTIME_DIR:-/tmp}/dotz-cava.conf"; do
     [ -e "$p" ] && printf "  %-40s %s\n" "$p" "$(du -sh "$p" 2>/dev/null | awk '{print $1}')"
   done
 
   echo
   echo "[14] THREADS & CHILD TREE"
   echo "  Thread count: $(ls "/proc/$PID/task" 2>/dev/null | wc -l)"
+  echo "  Thread names:"
+  cat "/proc/$PID/task/"*/comm 2>/dev/null | sort | uniq -c | sort -rn | sed 's/^/    /'
   if command -v pstree >/dev/null 2>&1; then
     pstree -ap "$PID" | sed 's/^/  /'
-  else
-    echo "  Thread names:"
-    cat "/proc/$PID/task/"*/comm 2>/dev/null | sort | uniq -c | sort -rn | sed 's/^/    /'
   fi
 
   echo
@@ -330,7 +329,11 @@ run_report() {
     cm="$(awk '/^drm-memory-vram:/{v=$2} /^drm-memory-gtt:/{g=$2} END{printf "%d", (v+g)/1024}' "$f" 2>/dev/null || echo 0)"
     gpu_mb=$((gpu_mb + cm))
   done
-  echo "  Totals     : PSS+SwapPSS=${pss_mb} MB | JSGCHeap(RSS+Swap)=${js_mb} MB | GPU(VRAM+GTT)=${gpu_mb} MB"
+  vol_ctx="$(awk '/^voluntary_ctxt_switches:/{print $2}' "/proc/$PID/status" 2>/dev/null || echo 0)"
+  up_sec="$(ps -o etimes= -p "$PID" 2>/dev/null | tr -d ' ' || echo 1)"
+  [ "${up_sec:-0}" -lt 1 ] && up_sec=1
+  ctx_rate="$(awk -v v="$vol_ctx" -v s="$up_sec" 'BEGIN{printf "%.1f", v/s}')"
+  echo "  Totals     : PSS+SwapPSS=${pss_mb} MB | JSGCHeap(RSS+Swap)=${js_mb} MB | GPU(VRAM+GTT)=${gpu_mb} MB | ctx=${ctx_rate}/s"
   [ "$qs_count" -gt 1 ] && echo "  [WARN] $qs_count quickshell/qs instances running!" || echo "  [OK]   Single qs instance"
   [ "$orphans" -gt 0 ] && echo "  [WARN] $orphans orphaned dotz helper process(es) (PPID=1)" || echo "  [OK]   No orphaned helper processes"
   [ "$clip_watchers" -eq 0 ] && echo "  [WARN] Clipboard watcher (__DOTZ_CLIP__) is NOT running" || echo "  [OK]   Clipboard watcher active ($clip_watchers)"
