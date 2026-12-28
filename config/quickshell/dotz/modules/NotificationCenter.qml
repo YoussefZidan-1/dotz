@@ -611,7 +611,7 @@ Item {
                                 spacing: 3
 
                                 Text {
-                                    width: Math.max(40, parent.width - tsText.width - 10)
+                                    width: Math.max(40, parent.width - tsText.width - muteAppBtn.width - 16)
                                     text: itemWrap.summary
                                     elide: Text.ElideRight
                                     color: Theme.white
