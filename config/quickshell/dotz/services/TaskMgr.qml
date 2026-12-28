@@ -219,16 +219,33 @@ Singleton {
         }
     }
 
+    Process {
+        id: extrasProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const raw = (this.text || "").trim()
+                if (!raw) return
+                try {
+                    const d = JSON.parse(raw)
+                    if (Array.isArray(d.startup)) root.startupApps = d.startup
+                    if (Array.isArray(d.services)) root.services = d.services
+                } catch (e) {
+                    console.warn("dotz: taskmgr extras parse error:", e)
+                }
+            }
+        }
+    }
+
     function pollNow(forceExtras) {
-        if (probeProc.running) return
         const needEx = !!forceExtras || root.wantExtras
-        if (watchProc.running && !needEx) return
-        root.wantExtras = false
-        root.extrasCounter++
-        // When watchProc is already polling /proc, fetch ONLY extras or skip duplicate /proc work.
-        probeProc.command = needEx
-            ? ["python3", root.probeScript, "--extras"]
-            : ["python3", root.probeScript]
+        if (needEx && !extrasProc.running) {
+            root.wantExtras = false
+            root.extrasCounter++
+            extrasProc.command = ["python3", root.probeScript, "--extras-only"]
+            extrasProc.running = true
+        }
+        if (watchProc.running || probeProc.running) return
+        probeProc.command = root.usePyFallback ? ["python3", root.probeScript] : [root.probeBin]
         probeProc.running = true
     }
 

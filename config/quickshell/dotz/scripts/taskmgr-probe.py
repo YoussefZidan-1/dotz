@@ -359,6 +359,9 @@ def collect_snapshot(include_extras=False, static_cpu=None):
 
 
 def main():
+    if "--extras-only" in sys.argv:
+        print(json.dumps({"startup": get_startup_apps(), "services": get_services()}, separators=(",", ":")))
+        return
     include_extras = "--extras" in sys.argv
     if "--watch" in sys.argv:
         idx = sys.argv.index("--watch")
