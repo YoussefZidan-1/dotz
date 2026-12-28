@@ -301,7 +301,7 @@ Item {
                                 CutoutText {
                                     anchors.centerIn: parent
                                     anchors.verticalCenterOffset: -1
-                                    text: root.pad2(root.pickHour)
+                                    text: Time.use24h ? root.pad2(root.pickHour) : root.pad2(root.pickHour % 12 || 12)
                                     color: Theme.gold
                                     outlineColor: Theme.ink
                                     shadowColor: Theme.ink
@@ -405,6 +405,31 @@ Item {
                                 slant: 6
                                 shadowSize: 2
                                 onClicked: root.pickMin = (root.pickMin + 1) % 60
+                            }
+                        }
+
+                        Slant {
+                            visible: !Time.use24h
+                            width: 44
+                            height: 28
+                            slant: 6
+                            fill: Theme.ink
+                            borderColor: Theme.gold
+                            borderWidth: 1.5
+                            shadowVisible: false
+                            anchors.verticalCenter: parent.verticalCenter
+                            Text {
+                                anchors.centerIn: parent
+                                text: root.pickHour >= 12 ? "PM" : "AM"
+                                color: Theme.gold
+                                font.family: Theme.uiMonoFamily
+                                font.pixelSize: 11
+                                font.bold: true
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.pickHour = (root.pickHour + 12) % 24
                             }
                         }
                     }
