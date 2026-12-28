@@ -11,6 +11,7 @@
  */
 #include <math.h>
 #include <png.h>
+#include <setjmp.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -110,10 +111,27 @@ static bool decode_png(const char *path, Image *out) {
     return true;
 }
 
+struct MaskJpegErr {
+    struct jpeg_error_mgr pub;
+    jmp_buf env;
+};
+
+static void mask_jpeg_err_exit(j_common_ptr cinfo) {
+    longjmp(((struct MaskJpegErr *)cinfo->err)->env, 1);
+}
+
 static bool decode_jpeg(const unsigned char *buf, size_t n, Image *out) {
     struct jpeg_decompress_struct cinfo;
-    struct jpeg_error_mgr jerr;
-    cinfo.err = jpeg_std_error(&jerr);
+    struct MaskJpegErr jerr;
+    unsigned char *rgba = NULL;
+    unsigned char *row = NULL;
+    cinfo.err = jpeg_std_error(&jerr.pub);
+    jerr.pub.error_exit = mask_jpeg_err_exit;
+    if (setjmp(jerr.env)) {
+        free(rgba); free(row);
+        jpeg_destroy_decompress(&cinfo);
+        return false;
+    }
     jpeg_create_decompress(&cinfo);
     jpeg_mem_src(&cinfo, buf, (unsigned long)n);
     if (jpeg_read_header(&cinfo, TRUE) != JPEG_HEADER_OK) {
@@ -127,8 +145,8 @@ static bool decode_jpeg(const unsigned char *buf, size_t n, Image *out) {
         jpeg_destroy_decompress(&cinfo);
         return false;
     }
-    unsigned char *rgba = malloc((size_t)w * (size_t)h * 4);
-    unsigned char *row = malloc((size_t)w * 3);
+    rgba = malloc((size_t)w * (size_t)h * 4);
+    row = malloc((size_t)w * 3);
     if (!rgba || !row) {
         free(rgba); free(row);
         jpeg_destroy_decompress(&cinfo);
