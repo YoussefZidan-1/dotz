@@ -45,6 +45,12 @@ Singleton {
     property bool numLockOn: false
     property string kbLayout: ""
     property bool pollKeyboard: false
+    property int nightLightTemp: 4200
+
+    function switchLayout() {
+        Quickshell.execDetached(["sh", "-c", "hyprctl switchxkblayout current next >/dev/null 2>&1 || true"])
+        Qt.callLater(root.queryKeyboardState)
+    }
 
     function focusedScreen() {
         const name = root.focusedMonitorName
@@ -70,9 +76,19 @@ Singleton {
     }
 
     function setNightLight(enabled, tempK) {
-        const temp = Math.max(1500, Math.min(6500, Math.round(Number(tempK) || 4200)))
+        const temp = Math.max(1500, Math.min(6500, Math.round(Number(tempK) || root.nightLightTemp || 4200)))
+        root.nightLightTemp = temp
         if (enabled) {
-            Quickshell.execDetached(["sh", "-c", "command -v hyprsunset >/dev/null && ! pgrep -x hyprsunset >/dev/null && setsid -f hyprsunset -t \"$1\" >/dev/null 2>&1", "sh", String(temp)])
+            Quickshell.execDetached([
+                "sh", "-c",
+                "command -v hyprsunset >/dev/null 2>&1 || exit 0; " +
+                "if pgrep -x hyprsunset >/dev/null 2>&1; then " +
+                "  hyprctl hyprsunset temperature \"$1\" >/dev/null 2>&1 || { pkill -x hyprsunset; sleep 0.08; setsid -f hyprsunset -t \"$1\" >/dev/null 2>&1; }; " +
+                "else " +
+                "  setsid -f hyprsunset -t \"$1\" >/dev/null 2>&1; " +
+                "fi",
+                "sh", String(temp)
+            ])
         } else {
             Quickshell.execDetached(["pkill", "-x", "hyprsunset"])
         }
