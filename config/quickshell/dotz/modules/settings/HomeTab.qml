@@ -169,7 +169,7 @@ Item {
 
                 Grid {
                     width: parent.width
-                    columns: width >= 540 ? 3 : 2
+                    columns: width >= 600 ? 3 : (width >= 360 ? 2 : 1)
                     columnSpacing: 10
                     rowSpacing: 10
                     readonly property real swW: Math.floor((width - (columns - 1) * columnSpacing) / columns)
