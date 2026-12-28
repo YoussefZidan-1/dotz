@@ -342,6 +342,7 @@ if command -v qmllint >/dev/null 2>&1; then
         "$DOTZ_DIR"/theme/*.qml \
         "$DOTZ_DIR"/components/*.qml \
         "$DOTZ_DIR"/core/kit/*.qml \
+        "$DOTZ_DIR"/core/behaviors/*.qml \
         "$DOTZ_DIR"/core/surfaces/*.qml \
         "$DOTZ_DIR"/plugins/ui/*/*.qml \
         "$DOTZ_DIR"/plugins/ui/*/components/*.qml \
