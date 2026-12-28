@@ -62,18 +62,20 @@ Item {
                     }
                 }
                 Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
-                SettingRow {
-                    title: "Muted Apps"
-                    desc: tabRoot.mutedAppKeys.length > 0
-                        ? "Click any muted app below to allow its alerts again."
-                        : "No apps are muted right now. You can mute apps from Notification Center."
-                    rowId: "notif_muted_apps"
-                    highlighted: tabRoot.host.highlightRowId === "notif_muted_apps"
-                    wrapControls: true
-
+                Column {
+                    width: parent.width
+                    spacing: 8
+                    SettingRow {
+                        title: "Muted Apps"
+                        desc: tabRoot.mutedAppKeys.length > 0
+                            ? "Click any muted app below to allow its alerts again."
+                            : "No apps are muted right now. You can mute apps from Notification Center."
+                        rowId: "notif_muted_apps"
+                        highlighted: tabRoot.host.highlightRowId === "notif_muted_apps"
+                    }
                     Flow {
                         visible: tabRoot.mutedAppKeys.length > 0
-                        width: Math.max(260, tabRoot.width - 68)
+                        width: parent.width
                         spacing: 8
                         Repeater {
                             model: tabRoot.mutedAppKeys
