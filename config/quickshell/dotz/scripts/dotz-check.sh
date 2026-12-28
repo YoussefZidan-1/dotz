@@ -130,6 +130,10 @@ assert.strictEqual(m.evalMath("0 c to f"), "32 °F");
 assert.strictEqual(m.evalMath("212 f to c"), "100 °C");
 assert.strictEqual(m.evalMath("5 gb in mb"), "5120 mb");
 assert.strictEqual(m.looksLikeMath("100 km to mi"), true);
+assert.strictEqual(m.evalMath("100 + 50% 7"), "101");
+assert.strictEqual(m.evalMath("100 - 15%"), "85");
+assert.strictEqual(m.evalMath("200 + 10%"), "220");
+assert.strictEqual(m.evalMath("50 % 7"), "1");
 
 // fuzzy.js
 const f = loadPragmaLib("fuzzy.js");
@@ -289,17 +293,12 @@ if command -v qmllint >/dev/null 2>&1; then
         "$DOTZ_DIR"/plugins/ui/*/*.qml \
         "$DOTZ_DIR"/plugins/ui/*/components/*.qml \
         "$DOTZ_DIR"/plugins/widgets/*/*.qml \
-        "$DOTZ_DIR"/modules/Bar.qml \
+        "$DOTZ_DIR"/modules/*.qml \
         "$DOTZ_DIR"/modules/bar/*.qml \
-        "$DOTZ_DIR"/modules/Launcher.qml \
         "$DOTZ_DIR"/modules/launcher/*.qml \
-        "$DOTZ_DIR"/modules/LockScreen.qml \
         "$DOTZ_DIR"/modules/lock/*.qml \
-        "$DOTZ_DIR"/modules/DepthWallpaper.qml \
-        "$DOTZ_DIR"/modules/depth/DepthEditToolbar.qml \
-        "$DOTZ_DIR"/modules/depth/DepthWidgetInspector.qml \
+        "$DOTZ_DIR"/modules/depth/*.qml \
         "$DOTZ_DIR"/modules/depth/inspector/*.qml \
-        "$DOTZ_DIR"/modules/TaskManager.qml \
         "$DOTZ_DIR"/modules/taskmgr/*.qml \
         "$DOTZ_DIR"/modules/settings/*.qml; then
         ok "qmllint clean (0 warnings/errors)"
