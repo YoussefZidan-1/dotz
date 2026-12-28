@@ -2058,12 +2058,15 @@ static void apply_shell_tools(const Palette *p, bool light_mode) {
             p->term_bg, p->term_fg, p->term_cursor, p->term_sel_bg, p->surface_row,
             p->ansi[8], p->ansi[2], p->ansi[3], p->ansi[5], p->ansi[4], p->ansi[6], p->ansi[1]
         );
-        write_atomic(path, buf);
+        char *prev = read_file(path);
+        bool bat_changed = (!prev || strcmp(prev, buf) != 0);
+        free(prev);
+        if (bat_changed) write_atomic(path, buf);
         snprintf(path, sizeof(path), "%s/bat/config", g_cfg);
         if (!file_exists(path)) {
             write_atomic(path, "--theme=\"dotz\"\n");
         }
-        if (!light_mode) {
+        if (!light_mode && bat_changed) {
             char *bargv[] = { "bat", "cache", "--build", NULL };
             run_bg(bargv);
         }
