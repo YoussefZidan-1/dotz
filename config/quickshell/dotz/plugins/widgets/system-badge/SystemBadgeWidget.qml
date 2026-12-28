@@ -17,8 +17,8 @@ Item {
     readonly property bool showBar: !widget || widget.showBar !== false
     readonly property real barH: (widget && Number(widget.barHeight) > 0 ? Number(widget.barHeight) : 8) * uiScale
     readonly property color accent: (widget && widget.accentColor) ? widget.accentColor : Theme.cyan
-    readonly property real cpuVal: Math.max(0, Math.min(1, Number(SysStats.cpu || 0) / 100))
-    readonly property real memVal: Math.max(0, Math.min(1, Number(SysStats.mem || 0) / 100))
+    readonly property real cpuVal: Math.max(0, Math.min(1, Number(SysStats.cpu || 0)))
+    readonly property real memVal: Math.max(0, Math.min(1, Number(SysStats.mem || 0)))
 
     implicitWidth: Math.round(256 * uiScale)
     implicitHeight: Math.round((col.implicitHeight + 24) * 1.0)
