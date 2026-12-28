@@ -122,7 +122,7 @@ PanelWindow {
                     text: "Open Terminal"
                     iconKind: "control"
                     compact: true
-                    onClicked: Quickshell.execDetached(["kitty"])
+                    onClicked: Quickshell.execDetached(["sh", "-c", "for t in kitty foot alacritty wezterm xterm; do command -v \"$t\" >/dev/null 2>&1 && exec \"$t\"; done"])
                 }
                 DotzButton {
                     text: "Rescan Plugins"
