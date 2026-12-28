@@ -441,7 +441,32 @@ static void resolve_url(const char *base, const char *rel, char *out, size_t osz
     snprintf(out, osz, "%s%.*s%s", origin, (int)dlen, path, rel);
 }
 
-/* ---- HTML entity decode (common entities + numeric) ---- */
+/* ---- HTML entity decode (common entities + UTF-8 numeric) ---- */
+static void append_utf8(unsigned long cp, char *out, size_t osz, size_t *j) {
+    if (cp == 0 || cp > 0x10FFFFUL || (cp >= 0xD800UL && cp <= 0xDFFFUL)) return;
+    if (cp < 0x80UL) {
+        if (*j + 1 < osz) out[(*j)++] = (char)cp;
+    } else if (cp < 0x800UL) {
+        if (*j + 2 < osz) {
+            out[(*j)++] = (char)(0xC0UL | (cp >> 6));
+            out[(*j)++] = (char)(0x80UL | (cp & 0x3FUL));
+        }
+    } else if (cp < 0x10000UL) {
+        if (*j + 3 < osz) {
+            out[(*j)++] = (char)(0xE0UL | (cp >> 12));
+            out[(*j)++] = (char)(0x80UL | ((cp >> 6) & 0x3FUL));
+            out[(*j)++] = (char)(0x80UL | (cp & 0x3FUL));
+        }
+    } else {
+        if (*j + 4 < osz) {
+            out[(*j)++] = (char)(0xF0UL | (cp >> 18));
+            out[(*j)++] = (char)(0x80UL | ((cp >> 12) & 0x3FUL));
+            out[(*j)++] = (char)(0x80UL | ((cp >> 6) & 0x3FUL));
+            out[(*j)++] = (char)(0x80UL | (cp & 0x3FUL));
+        }
+    }
+}
+
 static void html_unescape(const char *in, char *out, size_t osz) {
     size_t j = 0;
     for (size_t i = 0; in[i] && j + 1 < osz; ) {
@@ -457,12 +482,14 @@ static void html_unescape(const char *in, char *out, size_t osz) {
             }
             if (in[i + 1] == '#') {
                 char *semi = strchr(in + i + 2, ';');
-                if (semi && (semi - (in + i)) <= 10) {
-                    long cp = 0;
-                    if (in[i + 2] == 'x' || in[i + 2] == 'X') cp = strtol(in + i + 3, NULL, 16);
-                    else cp = strtol(in + i + 2, NULL, 10);
-                    if (cp >= 32 && cp < 127) {
-                        out[j++] = (char)cp;
+                if (semi && (semi - (in + i)) <= 12) {
+                    char *ep = NULL;
+                    unsigned long cp = 0;
+                    if (in[i + 2] == 'x' || in[i + 2] == 'X') cp = strtoul(in + i + 3, &ep, 16);
+                    else cp = strtoul(in + i + 2, &ep, 10);
+                    if (ep == semi && cp >= 0x20UL && cp <= 0x10FFFFUL &&
+                        !(cp >= 0xD800UL && cp <= 0xDFFFUL)) {
+                        append_utf8(cp, out, osz, &j);
                         i = (size_t)(semi - in + 1);
                         continue;
                     }
@@ -1204,16 +1231,27 @@ static int parse_sizes_area(const char *s) {
 }
 
 static void add_ranked_icon(HtmlInfo *hi, int score, const char *url) {
-    if (!url[0] || hi->icon_count >= MAX_CANDIDATES) return;
+    if (!url[0]) return;
     for (int i = 0; i < hi->icon_count; i++) {
         if (strcmp(hi->icons[i].url, url) == 0) {
             if (score > hi->icons[i].score) hi->icons[i].score = score;
             return;
         }
     }
-    hi->icons[hi->icon_count].score = score;
-    snprintf(hi->icons[hi->icon_count].url, MAX_URL_LEN, "%s", url);
-    hi->icon_count++;
+    if (hi->icon_count < MAX_CANDIDATES) {
+        hi->icons[hi->icon_count].score = score;
+        snprintf(hi->icons[hi->icon_count].url, MAX_URL_LEN, "%s", url);
+        hi->icon_count++;
+        return;
+    }
+    int min_idx = 0;
+    for (int i = 1; i < hi->icon_count; i++) {
+        if (hi->icons[i].score < hi->icons[min_idx].score) min_idx = i;
+    }
+    if (score > hi->icons[min_idx].score) {
+        hi->icons[min_idx].score = score;
+        snprintf(hi->icons[min_idx].url, MAX_URL_LEN, "%s", url);
+    }
 }
 
 static void add_og(HtmlInfo *hi, const char *url) {
@@ -1226,6 +1264,14 @@ static int cmp_ranked_desc(const void *a, const void *b) {
     return ((const RankedCand *)b)->score - ((const RankedCand *)a)->score;
 }
 
+static const char *find_ci_tag(const char *p, const char *end, const char *needle) {
+    size_t nl = strlen(needle);
+    for (; p + nl <= end; p++) {
+        if (strncasecmp(p, needle, nl) == 0) return p;
+    }
+    return NULL;
+}
+
 static void parse_html_info(const char *html, size_t len, const char *base_url, HtmlInfo *hi) {
     memset(hi, 0, sizeof(*hi));
     /* Stop at </head> if present? No, some sites put meta early or after noscript */
@@ -1233,9 +1279,38 @@ static void parse_html_info(const char *html, size_t len, const char *base_url, 
     for (const char *p = html; p < end; ) {
         const char *lt = memchr(p, '<', (size_t)(end - p));
         if (!lt) break;
+        if (end - lt >= 4 && strncmp(lt, "<!--", 4) == 0) {
+            const char *ce = find_ci_tag(lt + 4, end, "-->");
+            if (!ce) break;
+            p = ce + 3;
+            continue;
+        }
         const char *gt = memchr(lt, '>', (size_t)(end - lt));
         if (!gt) break;
         size_t tlen = (size_t)(gt - lt + 1);
+
+        if (tlen >= 7 && strncasecmp(lt, "<script", 7) == 0 && (lt[7] == '>' || isspace((unsigned char)lt[7]) || lt[7] == '/')) {
+            if (!(gt > lt && gt[-1] == '/')) {
+                const char *ce = find_ci_tag(gt + 1, end, "</script");
+                if (!ce) break;
+                const char *cgt = memchr(ce, '>', (size_t)(end - ce));
+                p = cgt ? cgt + 1 : end;
+                continue;
+            }
+            p = gt + 1;
+            continue;
+        }
+        if (tlen >= 6 && strncasecmp(lt, "<style", 6) == 0 && (lt[6] == '>' || isspace((unsigned char)lt[6]) || lt[6] == '/')) {
+            if (!(gt > lt && gt[-1] == '/')) {
+                const char *ce = find_ci_tag(gt + 1, end, "</style");
+                if (!ce) break;
+                const char *cgt = memchr(ce, '>', (size_t)(end - ce));
+                p = cgt ? cgt + 1 : end;
+                continue;
+            }
+            p = gt + 1;
+            continue;
+        }
 
         if (tlen >= 5 && strncasecmp(lt, "<link", 5) == 0 && isspace((unsigned char)lt[5])) {
             char rel[128], href[MAX_URL_LEN], sizes[64], type[64], resolved[MAX_URL_LEN];
