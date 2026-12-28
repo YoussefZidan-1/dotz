@@ -63,10 +63,10 @@ Rectangle {
         if (Clipboard.diffMarkId < 0 || (root.item && Clipboard.diffMarkId === root.item.id)) root.diffMode = false
     }
 
-    color: Theme.surfaceDark
-    border.color: Theme.gridLine
-    border.width: 1.5
-    radius: Theme.chromeIsSlanted ? 0 : 8
+    color: Theme.ink
+    border.color: (hasItem && !!item.sensitive && !lockedMasked) ? Theme.red : (hasItem && !!item.favorite ? Theme.gold : Theme.blue)
+    border.width: 2.5
+    radius: 0
     clip: true
 
     function toggleEdit() {
@@ -107,17 +107,19 @@ Rectangle {
         property bool danger: false
         signal clicked()
         height: 22
-        width: pbTxt.implicitWidth + 12
-        radius: Theme.chromeIsSlanted ? 0 : 4
-        color: pb.danger ? Theme.red : (pb.active ? Theme.gold : (pbM.containsMouse ? Theme.surfaceHover : Theme.tagFill))
-        border.color: pb.danger ? Theme.crimson : (pb.active ? Theme.ink : Theme.gridLine)
+        width: pbTxt.implicitWidth + 14
+        radius: 3
+        color: pbM.containsMouse ? Theme.gold : (pb.danger ? Theme.red : (pb.active ? Theme.blue : Theme.tagFill))
+        border.color: pbM.containsMouse ? Theme.ink : (pb.danger ? Theme.gold : (pb.active ? Theme.gold : Theme.cyan))
         border.width: 1
+        scale: pbM.containsMouse ? 1.05 : 1.0
+        Behavior on scale { enabled: !Config.reducedMotion; SpringAnimation { spring: 6; damping: 0.36 } }
         Text {
             id: pbTxt
             anchors.centerIn: parent
             text: pb.label
-            color: pb.danger ? Theme.onDanger : (pb.active ? Theme.onSecondary : Theme.uiText)
-            font.family: Theme.uiMonoFamily
+            color: pbM.containsMouse ? Theme.ink : (pb.danger ? Theme.white : Theme.white)
+            font.family: Theme.monoFamily
             font.pixelSize: 9
             font.bold: true
         }
@@ -128,9 +130,9 @@ Rectangle {
     Text {
         visible: !root.hasItem
         anchors.centerIn: parent
-        text: "Select a clipboard item to inspect."
-        color: Theme.uiTextSub
-        font.family: Theme.uiMonoFamily
+        text: "SELECT AN ITEM"
+        color: Theme.muted
+        font.family: Theme.monoFamily
         font.pixelSize: 11
     }
 
@@ -140,22 +142,46 @@ Rectangle {
         anchors.centerIn: parent
         spacing: 10
         width: parent.width - 32
-        Text { anchors.horizontalCenter: parent.horizontalCenter; text: "🔒"; font.pixelSize: 32 }
-        Text { anchors.horizontalCenter: parent.horizontalCenter; text: "ARGON2ID + XCHACHA20 LOCKED"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
+        PixelIcon {
+            anchors.horizontalCenter: parent.horizontalCenter
+            kind: "lock"
+            size: 46
+            color: Theme.red
+            accentColor: Theme.crimson
+        }
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: "ENCRYPTED VAULT ITEM"
+            color: Theme.gold
+            font.family: Theme.uiMonoFamily
+            font.pixelSize: 12
+            font.bold: true
+        }
+        Text {
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            text: "Protected with Argon2id + XChaCha20-Poly1305. Unlock to inspect or copy."
+            color: Theme.muted
+            font.family: Theme.bodyFamily
+            font.pixelSize: 10
+        }
         PillBtn {
             anchors.horizontalCenter: parent.horizontalCenter
-            label: "UNLOCK FOR SESSION"
-            active: true
-            onClicked: root.requestPwModal("unlock", root.item.id)
+            label: "UNLOCK"
+            danger: true
+            onClicked: if (root.item) root.requestPwModal("unlock", root.item.id)
         }
     }
 
     // Main inspector scroll
+    ManiaScrollBar { flick: pFlick; visible: root.hasItem && !root.lockedMasked }
+
     Flickable {
         id: pFlick
         visible: root.hasItem && !root.lockedMasked
         anchors.fill: parent
-        anchors.margins: 12
+        anchors.margins: 10
         contentWidth: width
         contentHeight: pCol.implicitHeight + 12
         clip: true
@@ -164,7 +190,71 @@ Rectangle {
         Column {
             id: pCol
             width: parent.width
-            spacing: 10
+            spacing: 8
+
+            // ---- Header type badge strip ----
+            Row {
+                width: parent.width
+                spacing: 6
+
+                Slant {
+                    height: 18
+                    width: typeTxt.implicitWidth + 14
+                    slant: 5
+                    fill: {
+                        if (!root.hasItem) return Theme.blue
+                        if (root.isImg) return Theme.green
+                        if (root.isColor) return root.item.colorInfo.hex
+                        if (root.isUrl) return Theme.cyan
+                        if (root.isJwt) return Theme.gold
+                        if (root.isEpoch) return Theme.cyan
+                        if (root.item.clipType === "code" || root.item.clipType === "json") return Theme.gold
+                        return Theme.blue
+                    }
+                    borderColor: Theme.ink
+                    borderWidth: 1
+                    shadowVisible: false
+
+                    Text {
+                        id: typeTxt
+                        anchors.centerIn: parent
+                        text: {
+                            if (!root.hasItem) return ""
+                            if (root.isImg) return String(root.item.imgFormat || "IMAGE")
+                            if (root.isColor) return "COLOR"
+                            if (root.isUrl) return "LINK"
+                            if (root.isJwt) return "JWT"
+                            if (root.isEpoch) return "EPOCH"
+                            if (root.item.codeLang) return String(root.item.codeLang)
+                            return String(root.item.clipType || "TEXT").toUpperCase()
+                        }
+                        color: (root.isColor && !root.item.colorInfo.isLight) ? Theme.white : Theme.ink
+                        font.family: Theme.monoFamily
+                        font.pixelSize: 9
+                        font.bold: true
+                    }
+                }
+
+                Slant {
+                    visible: root.hasItem && !!root.item.sensitive && !root.lockedMasked
+                    height: 18
+                    width: sTxt.implicitWidth + 14
+                    slant: 5
+                    fill: Theme.red
+                    borderColor: Theme.gold
+                    borderWidth: 1
+                    shadowVisible: false
+                    Text { id: sTxt; anchors.centerIn: parent; text: "SECRET?"; color: Theme.white; font.family: Theme.monoFamily; font.pixelSize: 9; font.bold: true }
+                }
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.hasItem ? (root.item.timestamp > 0 ? ClipUtils.relativeTime(root.item.timestamp, Date.now()) : String(root.item.stamp || "")) : ""
+                    color: Theme.muted
+                    font.family: Theme.monoFamily
+                    font.pixelSize: 9
+                }
+            }
 
             // ---- Secret Shield Banner ----
             Rectangle {
