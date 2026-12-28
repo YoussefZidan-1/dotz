@@ -102,19 +102,19 @@ run_report() {
   orphans=0
   clip_watchers=0
   ps -eo pid,ppid,nlwp,etime,pcpu,rss,stat,args --sort=-rss 2>/dev/null \
-    | grep -E 'quickshell|\bqs\b|__DOTZ_CLIP__|cava -p /tmp/dotz|taskmgr-probe|cliphist|nm-applet' \
+    | grep -E 'quickshell|\bqs\b|__DOTZ_CLIP__|dotz-cava\.conf|taskmgr-probe|cliphist|nm-applet' \
     | grep -v grep \
     | while IFS= read -r line; do
         ppid="$(echo "$line" | awk '{print $2}')"
         tag=""
-        if echo "$line" | grep -qE '__DOTZ_CLIP__|cava -p /tmp/dotz|taskmgr-probe' && [ "$ppid" = "1" ]; then
+        if echo "$line" | grep -qE '__DOTZ_CLIP__|dotz-cava\.conf|taskmgr-probe' && [ "$ppid" = "1" ]; then
           tag="  <-- [ORPHAN!]"
         fi
         echo "  $line$tag"
       done || true
 
   # Count live flags without subshell loss
-  orphans="$(ps -eo ppid,args 2>/dev/null | grep -E '__DOTZ_CLIP__|cava -p /tmp/dotz|taskmgr-probe' | grep -v grep | awk '$1==1{c++} END{print c+0}')"
+  orphans="$(ps -eo ppid,args 2>/dev/null | grep -E '__DOTZ_CLIP__|dotz-cava\.conf|taskmgr-probe' | grep -v grep | awk '$1==1{c++} END{print c+0}')"
   clip_watchers="$(ps -eo args 2>/dev/null | grep -F '__DOTZ_CLIP__' | grep -v grep | wc -l)"
 
   PID="$(find_main_pid)"
@@ -279,7 +279,7 @@ run_report() {
 
   echo
   echo "[13] DOTZ DATA & CACHE DISK SIZES"
-  for p in "$HOME/.local/share/dotz" "$HOME/.cache/dotz" "$HOME/.config/dotz" "$HOME/.cache/qmlcache" "$HOME/.cache/mesa_shader_cache" "/tmp/dotz-cava.conf"; do
+  for p in "$HOME/.local/share/dotz" "$HOME/.cache/dotz" "$HOME/.config/dotz" "$HOME/.cache/qmlcache" "$HOME/.cache/mesa_shader_cache" "${XDG_RUNTIME_DIR:-/tmp}/dotz-cava.conf"; do
     [ -e "$p" ] && printf "  %-40s %s\n" "$p" "$(du -sh "$p" 2>/dev/null | awk '{print $1}')"
   done
 
