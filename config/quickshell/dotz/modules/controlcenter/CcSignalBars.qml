@@ -8,8 +8,8 @@ Row {
     property color activeColor: Theme.cyan
     property color idleColor: Theme.track
     spacing: 2
-    implicitWidth: 18
-    implicitHeight: 14
+    width: 18
+    height: 14
 
     readonly property int level: {
         if (signalPct >= 75) return 4
