@@ -274,7 +274,7 @@ FloatingWindow {
         PanelFrame {
             anchors.fill: parent
             showRings: !Config.reducedMotion
-            animActive: win.visible && win.active
+            animActive: win.visible
             padding: 14
             borderWidth: 0
             showShadow: false
