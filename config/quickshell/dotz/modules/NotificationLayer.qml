@@ -389,7 +389,6 @@ Item {
                             sourceSize.height: 96
                             fillMode: Image.PreserveAspectCrop
                             smooth: true
-                            mipmap: true
                             asynchronous: true
                             cache: false
                         }
