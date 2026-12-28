@@ -989,23 +989,60 @@ Singleton {
             return { mode: "cmd", headerLabel: "COMMANDS", results: scored.map(x => x.row) }
         }
 
-        // 10) CALCULATOR MODE (with Tape + ans chaining!)
+        // 10) AI-FEEL CALCULATOR MODE (Tape + ans chaining + NLP + Dev Brain + Multi-Base!)
         if (q === "=") {
+            const tapeRows = root.calcTape.map(t => ({ kind: "calc", value: t.value, expr: t.expr, name: "= " + t.value, sub: t.expr + " · Enter copies", copyText: t.value }))
+            const hints = tapeRows.length > 0 ? tapeRows : [
+                { kind: "calc", value: "loan 20000 at 6.5% for 5 years", name: "loan 20000 at 6.5% for 5 years", sub: "Finance · monthly payment & total interest", copyText: "loan 20000 at 6.5% for 5 years" },
+                { kind: "calc", value: "download 50gb at 100mbps", name: "download 50gb at 100mbps", sub: "Network · exact download ETA", copyText: "download 50gb at 100mbps" },
+                { kind: "calc", value: "quad 1 -5 6", name: "quad 1 -5 6", sub: "Algebra · roots, discriminant & vertex", copyText: "quad 1 -5 6" },
+                { kind: "calc", value: "is 97 prime", name: "is 97 prime", sub: "Number theory · primality & prime factors", copyText: "is 97 prime" },
+                { kind: "calc", value: "chmod 755", name: "chmod 755", sub: "Dev · octal ↔ rwxr-xr-x · CIDR · HTTP · ASCII", copyText: "chmod 755" },
+                { kind: "calc", value: "bmi 75 180", name: "bmi 75 180", sub: "Health · BMI category & healthy range", copyText: "bmi 75 180" },
+                { kind: "calc", value: "avg 10, 20, 30, 40", name: "avg 10, 20, 30, 40", sub: "Stats · avg, sum, median, min, max, stddev", copyText: "avg 10, 20, 30, 40" }
+            ]
             return {
                 mode: "calc",
-                headerLabel: "CALCULATOR",
-                results: root.calcTape.map(t => ({ kind: "calc", value: t.value, expr: t.expr, name: "= " + t.value, sub: t.expr + " · Enter copies", copyText: t.value }))
+                headerLabel: "SMART CALC",
+                results: hints
             }
         }
         const rawExpr = q.startsWith("=") ? q.slice(1).trim() : q
         const subExpr = root.lastCalcAns ? rawExpr.replace(/\bans\b/gi, root.lastCalcAns) : rawExpr
+        if (q.startsWith("=") && subExpr.length > 0) {
+            const nlpHit = NlpQuick.evalNlp(subExpr)
+            if (nlpHit) {
+                return {
+                    mode: "calc",
+                    headerLabel: "SMART CALC",
+                    results: [{ kind: nlpHit.kind, value: nlpHit.value, expr: rawExpr, name: nlpHit.title, sub: nlpHit.sub, copyText: nlpHit.copyText, action: nlpHit.action, minutes: nlpHit.minutes, hour: nlpHit.hour, minute: nlpHit.minute, label: nlpHit.label }]
+                }
+            }
+            const genHit = root._inlineGenerator(subExpr, subExpr.toLowerCase())
+            if (genHit) {
+                return { mode: "calc", headerLabel: "SMART CALC", results: [genHit] }
+            }
+        }
         if (root.looksLikeMath(subExpr) || (q.startsWith("=") && subExpr.length > 0)) {
             const val = root.evalMath(subExpr)
             if (val !== null) {
+                const out = []
+                let extraSub = rawExpr + " · Enter copies · Shift+Enter chains"
+                const num = Number(val)
+                if (/^-?\d+$/.test(val) && num >= 0 && num <= 65535) {
+                    extraSub = "HEX 0x" + num.toString(16).toUpperCase() + " · BIN 0b" + num.toString(2) + " · " + rawExpr
+                }
+                out.push({ kind: "calc", value: val, expr: rawExpr, name: "= " + val, sub: extraSub, copyText: val })
+                if (/^-?\d+$/.test(val) && num >= 0 && num <= 65535) {
+                    out.push({ kind: "calc", value: "0x" + num.toString(16).toUpperCase(), expr: rawExpr, name: "0x" + num.toString(16).toUpperCase(), sub: "Hexadecimal · Enter copies", copyText: "0x" + num.toString(16).toUpperCase() })
+                    if (num <= 255) {
+                        out.push({ kind: "calc", value: "0b" + num.toString(2), expr: rawExpr, name: "0b" + num.toString(2), sub: "Binary · Enter copies", copyText: "0b" + num.toString(2) })
+                    }
+                }
                 return {
                     mode: "calc",
-                    headerLabel: "CALCULATOR",
-                    results: [{ kind: "calc", value: val, expr: rawExpr, name: "= " + val, sub: rawExpr + " · Enter copies · Shift+Enter chains", copyText: val }]
+                    headerLabel: "SMART CALC",
+                    results: out
                 }
             }
         }
