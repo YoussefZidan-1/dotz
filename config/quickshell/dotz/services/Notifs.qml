@@ -20,9 +20,54 @@ Singleton {
     property var mutedApps: ({})   // lowercased appName -> true (persisted!)
     property bool loaded: false
     property bool dnd: false
+    property int dndRemainingSec: 0
+    property bool _dndTimed: false
+
+    readonly property string dndRemainingText: {
+        if (!root.dnd) return "Off"
+        if (!root._dndTimed) return "On"
+        const s = Math.max(0, root.dndRemainingSec)
+        const h = Math.floor(s / 3600)
+        const m = Math.floor((s % 3600) / 60)
+        const sec = s % 60
+        if (h > 0) return h + "h " + m + "m"
+        return m > 0 ? (m + "m " + (sec < 10 ? "0" : "") + sec + "s") : (sec + "s")
+    }
+
+    Timer {
+        id: dndExpireTimer
+        interval: 1000
+        repeat: true
+        running: root.dnd && root._dndTimed
+        onTriggered: {
+            root.dndRemainingSec = Math.max(0, root.dndRemainingSec - 1)
+            if (root.dndRemainingSec === 0) {
+                root._dndTimed = false
+                root.dnd = false
+            }
+        }
+    }
+
+    function setDndForMinutes(mins) {
+        const m = Math.round(Number(mins) || 0)
+        if (m === 0) {
+            root._dndTimed = false
+            root.dndRemainingSec = 0
+            root.dnd = false
+        } else if (m < 0) {
+            root._dndTimed = false
+            root.dndRemainingSec = 0
+            root.dnd = true
+        } else {
+            root._dndTimed = true
+            root.dndRemainingSec = m * 60
+            root.dnd = true
+        }
+    }
 
     function toggleDnd() {
-        root.dnd = !root.dnd
+        if (root.dnd) root.setDndForMinutes(0)
+        else root.setDndForMinutes(-1)
     }
 
     function isAppMuted(appName) {
