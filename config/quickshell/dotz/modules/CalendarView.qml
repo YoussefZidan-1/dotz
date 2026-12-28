@@ -349,19 +349,16 @@ Item {
                         shadowY: 4
                         lift: dayTile.hovered ? 2 : 0
 
-                        CutoutText {
+                        Text {
                             anchors.centerIn: parent
                             anchors.verticalCenterOffset: dayTile.hovered || dayTile.isSel ? -3 : -1
                             text: String(dayTile.modelData.d)
                             color: dayTile.isToday ? Theme.gold : (dayTile.isSel ? Theme.ink : Theme.white)
-                            outlineColor: dayTile.isSel ? Theme.white : Theme.ink
-                            shadowColor: dayTile.isSel ? "transparent" : Theme.ink
-                            outlineWidth: dayTile.isSel ? 1.2 : 2
-                            shadowX: 1
-                            shadowY: 1.5
-                            shadowSteps: 1
+                            style: Text.Outline
+                            styleColor: dayTile.isSel ? Theme.white : Theme.ink
                             font.family: Theme.logoFamily
                             font.pixelSize: 18
+                            textFormat: Text.PlainText
                         }
                     }
 
