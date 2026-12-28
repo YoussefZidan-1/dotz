@@ -41,6 +41,19 @@ Singleton {
 
     property var _appIndex: []
     readonly property var apps: DesktopEntries.applications ? DesktopEntries.applications.values : []
+    readonly property string launchScript: Qt.resolvedUrl("../scripts/launch-app.sh").toString().replace(/^file:\/\//, "")
+
+    function launchIsolated(cmd, hint, workDir) {
+        if (!cmd || cmd.length === 0) return false
+        const args = [root.launchScript, "--hint", String(hint || "app")]
+        if (workDir && String(workDir).length > 0) {
+            args.push("--cwd", String(workDir))
+        }
+        args.push("--")
+        for (let i = 0; i < cmd.length; i++) args.push(String(cmd[i]))
+        Quickshell.execDetached(args)
+        return true
+    }
 
     readonly property var cmdList: [
         { id: "settings",    name: "Settings",            sub: "Theme, Bar, Depth Wallpaper & Alerts", icon: "star",   act: () => ShellState.openSettings("appearance") },
@@ -445,18 +458,26 @@ Singleton {
         if (item.kind === "app") {
             try {
                 const e = item.entry
-                if (e.runInTerminal) {
-                    const cmd = (Array.isArray(e.command) && e.command.length > 0) ? e.command : []
+                const cmd = []
+                if (e && e.command) {
+                    for (let i = 0; i < e.command.length; i++) cmd.push(String(e.command[i]))
+                }
+                const hint = String((e && (e.id || e.name)) || "app")
+                const cwd = String((e && e.workingDirectory) || "")
+                if (e && e.runInTerminal) {
                     if (cmd.length > 0) {
-                        Quickshell.execDetached([
+                        const termCmd = [
                             "sh", "-c",
                             "for t in kitty foot alacritty wezterm xterm; do command -v \"$t\" >/dev/null 2>&1 && exec \"$t\" -e \"$@\"; done; exec \"$@\"",
                             "sh"
-                        ].concat(cmd))
+                        ].concat(cmd)
+                        root.launchIsolated(termCmd, hint, cwd)
                     } else {
                         e.execute()
                     }
-                } else {
+                } else if (cmd.length > 0) {
+                    root.launchIsolated(cmd, hint, cwd)
+                } else if (e) {
                     e.execute()
                 }
             } catch (err) {

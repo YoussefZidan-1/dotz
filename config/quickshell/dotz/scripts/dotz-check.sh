@@ -91,8 +91,10 @@ PY
 step "Helper script syntax checks"
 if sh -n "$DOTZ_DIR/scripts/check-pam.sh" \
     && sh -n "$DOTZ_DIR/scripts/net-ctl.sh" \
+    && bash -n "$DOTZ_DIR/scripts/launch-app.sh" \
+    && bash -n "$DOTZ_DIR/scripts/build-native.sh" \
     && python3 -m py_compile "$DOTZ_DIR/scripts/toggle-autostart.py" "$DOTZ_DIR/scripts/fetch-link-preview.py" "$DOTZ_DIR/scripts/clip-helper.py"; then
-    ok "check-pam.sh, net-ctl.sh, toggle-autostart.py, fetch-link-preview.py, clip-helper.py syntax OK"
+    ok "check-pam.sh, net-ctl.sh, launch-app.sh, build-native.sh, python helpers syntax OK"
 else
     err "helper script syntax check failed"
 fi

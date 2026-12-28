@@ -40,6 +40,7 @@ Singleton {
     readonly property string linkBin: Qt.resolvedUrl("../scripts/dotz-link/dotz-link").toString().replace(/^file:\/\//, "")
     readonly property string previewScript: Qt.resolvedUrl("../scripts/fetch-link-preview.py").toString().replace(/^file:\/\//, "")
     readonly property string helperScript: Qt.resolvedUrl("../scripts/clip-helper.py").toString().replace(/^file:\/\//, "")
+    readonly property string launchScript: Qt.resolvedUrl("../scripts/launch-app.sh").toString().replace(/^file:\/\//, "")
     property bool _usePyHelperFallback: false
     property bool _usePyLinkFallback: false
     readonly property int maxEntries: Config.clipboardMaxEntries
@@ -1186,13 +1187,13 @@ Singleton {
         const s = String(raw || "").trim()
         if (!root.isUrl(s)) return
         const norm = s.toLowerCase().startsWith("www.") ? ("https://" + s) : s
-        Quickshell.execDetached(["xdg-open", norm])
+        Quickshell.execDetached([root.launchScript, "--hint", "url", "--", "xdg-open", norm])
     }
 
     function openFile(path) {
         const p = String(path || "").trim()
         if (!p) return
-        Quickshell.execDetached(["xdg-open", p])
+        Quickshell.execDetached([root.launchScript, "--hint", "file", "--", "xdg-open", p])
     }
 
     function saveImageToPictures(id) {
