@@ -56,12 +56,15 @@ Item {
 
             // 1) Active Wallpaper Hero Preview
             SettingCard {
-                Row {
+                Flow {
+                    id: heroFlow
                     width: parent.width
                     spacing: 14
+                    readonly property bool stackHero: width < 520
 
                     Rectangle {
-                        width: 176; height: 99
+                        width: heroFlow.stackHero ? Math.min(260, heroFlow.width) : 176
+                        height: heroFlow.stackHero ? Math.round(Math.min(260, heroFlow.width) * 9 / 16) : 99
                         radius: Theme.chromeIsSlanted ? 0 : 6
                         color: Theme.surfaceDeep
                         border.color: Theme.gold; border.width: 2
@@ -82,8 +85,7 @@ Item {
                     }
 
                     Column {
-                        width: Math.max(120, parent.width - 190)
-                        anchors.verticalCenter: parent.verticalCenter
+                        width: heroFlow.stackHero ? heroFlow.width : Math.max(120, heroFlow.width - 190)
                         spacing: 6
 
                         Text {
@@ -92,6 +94,7 @@ Item {
                             color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 14; font.bold: true
                         }
                         Text {
+                            width: parent.width; wrapMode: Text.Wrap
                             text: Depth.generating ? "Generating foreground cutout..."
                                 : (Depth.enabled ? (Depth.fgPath ? "Depth cutout: Ready" : "Depth cutout: Not generated yet") : "Depth effect disabled")
                             color: Depth.generating ? Theme.cyan : Theme.uiTextSub
@@ -101,12 +104,12 @@ Item {
                             width: parent.width; spacing: 8
                             ManiaButton {
                                 text: "Regenerate Cutout"
-                                quiet: true; popOut: false; fontSize: 10; barHeight: 24; minWidth: 132; slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
+                                quiet: true; popOut: false; fontSize: 10; barHeight: 24; hPadding: 10; minWidth: 118; slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
                                 onClicked: Depth.generateForeground(true)
                             }
                             ManiaButton {
                                 text: "Open Full Picker"
-                                quiet: true; popOut: false; fontSize: 10; barHeight: 24; minWidth: 122; slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
+                                quiet: true; popOut: false; fontSize: 10; barHeight: 24; hPadding: 10; minWidth: 110; slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
                                 onClicked: { ShellState.settingsOpen = false; ShellState.toggleWallpaperPicker() }
                             }
                         }
