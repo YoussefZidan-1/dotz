@@ -23,9 +23,6 @@ Item {
     property real popOpacity: 0
     property real popScale: 0.90
 
-    readonly property bool cavaNeeded: win.shown || (ShellState.panel === "dashboard" && ShellState.dashboardTab === "media")
-    onCavaNeededChanged: Cava.active = cavaNeeded
-
     function triggerOpen() {
         exitAnim.stop()
         win.keepOpen = true
