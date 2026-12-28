@@ -141,7 +141,7 @@ Item {
 
                 ManiaButton {
                     text: "Backup"
-                    popOut: false; quiet: true; fontSize: 10; barHeight: 26; minWidth: 68
+                    popOut: false; quiet: true; fontSize: 10; barHeight: 26; hPadding: 10; minWidth: 64
                     slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
                     onClicked: { ThemeEngine.takeSnapshot(); tabRoot.host.flashSaved() }
                 }
@@ -149,12 +149,12 @@ Item {
                     visible: !!(ThemeEngine.doctor && ThemeEngine.doctor.hasSnapshot)
                     text: "Restore"
                     confirmText: "Confirm Restore"
-                    barHeight: 26; minWidth: 74; fontSize: 10
+                    barHeight: 26; minWidth: 68; fontSize: 10
                     onConfirmed: { ThemeEngine.rollbackSnapshot(); tabRoot.host.flashSaved() }
                 }
                 ManiaButton {
                     text: "Apply Now"
-                    popOut: false; accent: true; fontSize: 10; barHeight: 26; minWidth: 88
+                    popOut: false; accent: true; fontSize: 10; barHeight: 26; hPadding: 12; minWidth: 84
                     slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
                     onClicked: { ThemeEngine.applyNow(true); tabRoot.host.flashSaved() }
                 }
@@ -186,10 +186,16 @@ Item {
 
                 Item {
                     width: parent.width
-                    height: 26
-                    Row {
+                    height: Math.max(prevBtnsFlow.implicitHeight, prevBadgesFlow.implicitHeight)
+                        + (width < 580 ? Math.min(prevBtnsFlow.implicitHeight, prevBadgesFlow.implicitHeight) + 8 : 0)
+
+                    readonly property bool stackPrev: width < 580
+
+                    Flow {
+                        id: prevBtnsFlow
                         anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
+                        y: parent.stackPrev ? 0 : Math.round((parent.height - implicitHeight) / 2)
+                        width: parent.stackPrev ? parent.width : Math.min(parent.width * 0.54, 290)
                         spacing: 6
                         Repeater {
                             model: [
@@ -203,30 +209,20 @@ Item {
                                 popOut: false
                                 accent: tabRoot.previewTab === modelData.id
                                 quiet: tabRoot.previewTab !== modelData.id
-                                fontSize: 10; barHeight: 22; minWidth: 66
+                                fontSize: 10; barHeight: 22; hPadding: 10; minWidth: 62
                                 slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
                                 onClicked: tabRoot.previewTab = modelData.id
                             }
                         }
                     }
-                    Row {
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 6
 
-                        Rectangle {
-                            id: modeBadge
-                            width: modeTxt.implicitWidth + 14; height: 22
-                            radius: Theme.chromeIsSlanted ? 0 : 4
-                            color: Theme.surfaceHover
-                            border.color: Theme.gridLine; border.width: 1
-                            Text {
-                                id: modeTxt; anchors.centerIn: parent
-                                text: (ThemeEngine.lastThemeName || Theme.name || "dotz") + " · " + (ThemeEngine.lastKind || "dark")
-                                color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
-                                textFormat: Text.PlainText
-                            }
-                        }
+                    Flow {
+                        id: prevBadgesFlow
+                        anchors.right: parent.right
+                        anchors.left: parent.stackPrev ? parent.left : undefined
+                        y: parent.stackPrev ? (prevBtnsFlow.implicitHeight + 8) : Math.round((parent.height - implicitHeight) / 2)
+                        layoutDirection: parent.stackPrev ? Qt.LeftToRight : Qt.RightToLeft
+                        spacing: 6
 
                         Rectangle {
                             id: contrastBadge
@@ -244,6 +240,20 @@ Item {
                                     : "Contrast —"
                                 color: Theme.isDark ? contrastBadge.gcol : Theme.uiText
                                 font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
+                                textFormat: Text.PlainText
+                            }
+                        }
+
+                        Rectangle {
+                            id: modeBadge
+                            width: modeTxt.implicitWidth + 14; height: 22
+                            radius: Theme.chromeIsSlanted ? 0 : 4
+                            color: Theme.surfaceHover
+                            border.color: Theme.gridLine; border.width: 1
+                            Text {
+                                id: modeTxt; anchors.centerIn: parent
+                                text: (ThemeEngine.lastThemeName || Theme.name || "dotz") + " · " + (ThemeEngine.lastKind || "dark")
+                                color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
                                 textFormat: Text.PlainText
                             }
                         }
@@ -452,27 +462,29 @@ Item {
                 subtitle: "Colors, mouse pointer, icons, app skin, and font size."
                 titleColor: Theme.cyan
 
-                SettingRow {
-                    title: "Accent Color"
-                    desc: "Leave on Theme Default or override with any #HEX color."
-                    rowId: "sys_accent"
-                    highlighted: tabRoot.host.highlightRowId === "sys_accent"
-                    wrapControls: true
-                    modified: ThemeEngine.accentOverride !== ""
-                    onResetRequested: { ThemeEngine.setProp("accentOverride", ""); accentInput.text = ""; tabRoot.host.flashSaved() }
-
-                    Flow {
-                        width: Math.max(260, tabRoot.width - 68)
-                        spacing: 8
+                Column {
+                    width: parent.width
+                    spacing: 8
+                    SettingRow {
+                        title: "Accent Color"
+                        desc: "Leave on Theme Default or override with any #HEX color."
+                        rowId: "sys_accent"
+                        highlighted: tabRoot.host.highlightRowId === "sys_accent"
+                        modified: ThemeEngine.accentOverride !== ""
+                        onResetRequested: { ThemeEngine.setProp("accentOverride", ""); accentInput.text = ""; tabRoot.host.flashSaved() }
                         ManiaButton {
                             text: "Theme Default"
                             popOut: false
                             accent: ThemeEngine.accentOverride === ""
                             quiet: ThemeEngine.accentOverride !== ""
-                            fontSize: 10; barHeight: 24; minWidth: 102
+                            fontSize: 10; barHeight: 24; hPadding: 10; minWidth: 96
                             slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
                             onClicked: { ThemeEngine.setProp("accentOverride", ""); accentInput.text = ""; tabRoot.host.flashSaved() }
                         }
+                    }
+                    Flow {
+                        width: parent.width
+                        spacing: 8
                         Repeater {
                             model: tabRoot.accentSwatches
                             Rectangle {
@@ -660,14 +672,17 @@ Item {
                 subtitle: "Hyprland window chrome, blur, terminal contrast, and album-art accents."
                 titleColor: Theme.gold
 
-                SettingRow {
-                    title: "Window Corners, Borders & Gaps"
-                    desc: "Corner rounding, border thickness, and inner/outer spacing."
-                    rowId: "sys_windows"
-                    highlighted: tabRoot.host.highlightRowId === "sys_windows"
-                    wrapControls: true
+                Column {
+                    width: parent.width
+                    spacing: 8
+                    SettingRow {
+                        title: "Window Corners, Borders & Gaps"
+                        desc: "Corner rounding, border thickness, and inner/outer spacing."
+                        rowId: "sys_windows"
+                        highlighted: tabRoot.host.highlightRowId === "sys_windows"
+                    }
                     Flow {
-                        width: Math.max(260, tabRoot.width - 68)
+                        width: parent.width
                         spacing: 8
                         Stepper { value: ThemeEngine.rounding; step: 1; minVal: 0; maxVal: 24; suffix: " rad"; onStepped: (v) => ThemeEngine.setProp("rounding", Math.round(v)) }
                         Stepper { value: ThemeEngine.borderSize; step: 1; minVal: 0; maxVal: 8; suffix: " bdr"; onStepped: (v) => ThemeEngine.setProp("borderSize", Math.round(v)) }
@@ -853,7 +868,7 @@ Item {
                     ManiaButton {
                         anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                         text: "Rescan"
-                        popOut: false; quiet: true; fontSize: 10; barHeight: 22; minWidth: 68
+                        popOut: false; quiet: true; fontSize: 10; barHeight: 22; hPadding: 10; minWidth: 62
                         slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
                         onClicked: { ThemeEngine.refreshDiscovery(); tabRoot.host.flashSaved() }
                     }
