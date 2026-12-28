@@ -3,7 +3,7 @@ import Quickshell
 import Quickshell.Wayland
 import qs.theme
 import qs.services
-import qs.components
+import qs.core.kit
 import "components"
 
 // Authentic Minecraft Jukebox / Now Playing popup opened by the dock's `media` widget!
@@ -83,7 +83,7 @@ PanelWindow {
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
                         }
-                        EqBars {
+                        DotzEqBars {
                             visible: Media.artUrl.length === 0
                             anchors.centerIn: parent
                             width: implicitWidth; height: 26
