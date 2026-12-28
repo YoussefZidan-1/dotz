@@ -367,7 +367,49 @@ assert.strictEqual(cal.buildMonthGrid(2026, 0, new Date(2026, 0, 15)).length, 42
 assert.strictEqual(cal.stepMonth(2025, 11, 1).year, 2026);
 assert.strictEqual(cal.stepMonth(2025, 11, 1).month0, 0);
 
-console.log("  ✓ math.js, fuzzy.js, crypto.js, barWidgets.js, chromeContract.js, widgetRegistry.js, clipUtils.js, colorMath.js, calendar.js passed");
+assert.strictEqual(cal.stepMonth(2025, 11, 1).month0, 0);
+
+// New clipUtils.js helpers (JWT, epoch, query params, sort/dedupe, diff, secrets, WCAG)
+assert.strictEqual(cu.isSensitiveText("glpat-1234567890abcdefghijklmnop"), true);
+assert.strictEqual(cu.isSensitiveText("postgres://user:secret@localhost/db"), true);
+const fakeJwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJkb3R6IiwiZXhwIjoyMDAwMDAwMDAwfQ.sig1234567890123456";
+assert.strictEqual(cu.detectType(fakeJwt), "jwt");
+assert.strictEqual(cu.decodeJwt(fakeJwt).alg, "HS256");
+assert.strictEqual(cu.parseEpoch("1766924400").isMs, false);
+assert.strictEqual(cu.parseQueryParams("https://x.com/a?utm_source=t&id=7").length, 2);
+assert.strictEqual(cu.buildUrlWithoutParams("https://x.com/a?utm_source=t&id=7", { utm_source: true }), "https://x.com/a?id=7");
+assert.strictEqual(cu.transformText("sort_lines", "c\na\nb"), "a\nb\nc");
+assert.strictEqual(cu.transformText("dedupe_lines", "a\nb\na\nc"), "a\nb\nc");
+assert.strictEqual(cu.transformText("strip_md", "# Hello **world** [link](https://x.com)"), "Hello world link");
+const diffRes = cu.computeLineDiff("a\nb\nc", "a\nx\nc");
+assert.ok(diffRes.some(r => r.op === "del" && r.text === "b") && diffRes.some(r => r.op === "add" && r.text === "x"));
+assert.strictEqual(cu.wcagBadges(cu.parseColor("#000000")).whiteTag, "AAA");
+assert.strictEqual(cu.colorShades(cu.parseColor("#4CD8FF")).length, 5);
+
+// snippets.js
+const sn = loadPragmaLib("snippets.js");
+const expanded = sn.expand("Hi {{year}} {{clipboard}} {{uuid}}", { now: new Date(2026, 11, 28, 17, 30), clipboard: "dotz" });
+assert.ok(expanded.startsWith("Hi 2026 dotz ") && expanded.length > 40);
+
+// nlpQuick.js
+const nlp = loadPragmaLib("nlpQuick.js");
+assert.strictEqual(nlp.evalNlp("15% off 240").value, "204");
+assert.strictEqual(nlp.evalNlp("20% tip on 85").value, "102");
+assert.strictEqual(nlp.evalNlp("split 140 by 4").value, "35");
+assert.strictEqual(nlp.evalNlp("1920x1080 aspect").value, "16:9");
+assert.strictEqual(nlp.evalNlp("2h 35m in minutes").value, "155 min");
+assert.strictEqual(nlp.evalNlp("0b101101 in hex").value, "0x2D");
+assert.strictEqual(nlp.evalNlp("remind me in 20m to test").minutes, 20);
+assert.strictEqual(nlp.evalNlp("alarm at 07:30 wake").hour, 7);
+assert.strictEqual(nlp.evalNlp("days until 2027-01-01", new Date(2026, 11, 28)).value, "4");
+assert.strictEqual(nlp.evalNlp("random words here"), null);
+
+// fuzzy.js acronym bonus
+const fz = loadPragmaLib("fuzzy.js");
+assert.ok(fz.scoreAll(["vsc"], "visual studio code", fz.tokenize("Visual Studio Code")) >= 90);
+assert.ok(fz.scoreAll(["tm"], "task manager", fz.tokenize("Task Manager")) >= 90);
+
+console.log("  ✓ math.js, fuzzy.js, crypto.js, barWidgets.js, chromeContract.js, widgetRegistry.js, clipUtils.js, colorMath.js, calendar.js, snippets.js, nlpQuick.js passed");
 JS
 else
     echo "  ! node not found — skipping JS unit tests"
