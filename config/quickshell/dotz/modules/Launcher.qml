@@ -171,15 +171,17 @@ Item {
     function rebuild() {
         const res = SpotlightEngine.query(win.query)
         win.mode = res.mode
-        if (res.mode === "clipboard" && win.clipFilter !== "all") {
+        if ((res.mode === "clipboard" || res.mode === "fav") && win.clipFilter !== "all") {
             const q = String(win.query || "").trim()
             const ql = q.toLowerCase()
             let term = ""
-            if (ql.startsWith("v:")) term = q.slice(2).trim()
+            if (res.mode === "fav") term = q.replace(/^(favs?|star|saved)\s*/i, "").trim()
+            else if (ql.startsWith("v:")) term = q.slice(2).trim()
             else if (ql.startsWith("clip")) term = q.slice(4).trim()
             else if (ql.startsWith("paste")) term = q.slice(5).trim()
             else if (ql.startsWith("cb")) term = q.slice(2).trim()
-            win.results = SpotlightEngine.queryClipboard(term, win.clipFilter)
+            const filtered = SpotlightEngine.queryClipboard(term, win.clipFilter)
+            win.results = res.mode === "fav" ? filtered.filter(r => r.favorite || r.locked) : filtered
         } else {
             win.results = res.results
         }
