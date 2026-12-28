@@ -57,10 +57,14 @@ Singleton {
         return false
     }
 
+    property var _iconPathCache: ({})
+    onAppIconMapChanged: root._iconPathCache = ({})
+
     function lookupIconForClass(cls) {
         const raw = String(cls || "").trim()
         if (!raw) return ""
         const low = raw.toLowerCase()
+        if (root._iconPathCache[low] !== undefined) return root._iconPathCache[low]
         const m = root.appIconMap
         let iconName = m[low] || ""
         if (!iconName) {
@@ -71,10 +75,9 @@ Singleton {
             const tail = low.split(".").pop()
             if (tail && m[tail]) iconName = m[tail]
         }
-        if (!iconName) {
-            return Quickshell.iconPath(low, true) || ""
-        }
-        return Quickshell.iconPath(iconName, true) || ""
+        const resolved = Quickshell.iconPath(iconName || low, true) || ""
+        root._iconPathCache[low] = resolved
+        return resolved
     }
 
     function classForToplevel(t) {
