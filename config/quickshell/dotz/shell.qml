@@ -36,10 +36,10 @@ ShellRoot {
                 left: true
                 right: true
             }
-            implicitHeight: Config.barReserveHeight
+            implicitHeight: Math.max(1, PluginManager.activeBarReserveHeight)
             color: "transparent"
             mask: Region {}
-            exclusiveZone: (!!Config.get("bar.autoHide", false) || !!PluginManager.getSetting(PluginManager.activeUiId, "autoHide", false)) ? 0 : Config.barReserveHeight
+            exclusiveZone: (!!Config.get("bar.autoHide", false) || !!PluginManager.getSetting(PluginManager.activeUiId, "autoHide", false) || PluginManager.activeBarReserveHeight <= 0) ? 0 : PluginManager.activeBarReserveHeight
             WlrLayershell.layer: WlrLayer.Bottom
             WlrLayershell.namespace: "dotz-bar-reserve"
         }

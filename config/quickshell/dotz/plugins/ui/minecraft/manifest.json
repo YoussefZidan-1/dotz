@@ -6,6 +6,7 @@
   "author": "dotz",
   "description": "Authentic Java & Bedrock classic stone GUI shell with configurable bottom hotbar, XP bar, media widget, and beveled slots.",
   "barPosition": "bottom",
+  "reserveHeight": 116,
   "entry": "McShell.qml",
   "theme": "theme.json",
   "layout": {

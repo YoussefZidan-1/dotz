@@ -38,6 +38,7 @@ def load_manifest(path, kind, folder_id, source):
         "author": str(d.get("author") or "dotz"),
         "description": str(d.get("description") or ""),
         "barPosition": str(d.get("barPosition") or "top"),
+        "reserveHeight": int(d["reserveHeight"]) if "reserveHeight" in d and d["reserveHeight"] is not None else None,
         "source": source,
         "dir": base_dir,
         "entry": entry_abs if (entry_abs and os.path.isfile(entry_abs)) else "",

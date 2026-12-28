@@ -48,6 +48,9 @@ Singleton {
     }
     readonly property bool usingCustomShell: activeUiId !== "mania" && String((root.activeUi && root.activeUi.entry) || "").length > 0
     readonly property string activeBarPosition: String((root.activeUi && root.activeUi.barPosition) || "top")
+    readonly property int activeBarReserveHeight: (root.activeUi && root.activeUi.reserveHeight !== undefined && root.activeUi.reserveHeight !== null)
+        ? Math.max(0, Math.round(Number(root.activeUi.reserveHeight)))
+        : Config.barReserveHeight
 
     // Declarative Skin Config resolved from active UI plugin's manifest.json
     // with user overrides from config.json -> plugins.settings.<uiId>.layout

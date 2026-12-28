@@ -6,6 +6,7 @@
   "author": "dotz",
   "description": "Clean macOS/iOS-inspired frosted glass desktop shell with floating pill bar, Control Center audio mixer (mic/boost/per-app), Spotlight unit converter, and screenshot tools.",
   "barPosition": "top",
+  "reserveHeight": 0,
   "entry": "DotzShell.qml",
   "theme": "theme.json",
   "layout": {
