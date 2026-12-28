@@ -478,18 +478,24 @@ Item {
                         }
                     }
                     Rectangle {
+                        readonly property string curTrim: accentInput.text.trim()
+                        readonly property bool hexValid: curTrim === "" || /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(curTrim)
                         width: 96; height: 24; color: Theme.surfaceDeep
-                        border.color: accentInput.activeFocus ? Theme.gold : Theme.blue; border.width: 1.5
+                        border.color: !hexValid ? Theme.red : (accentInput.activeFocus ? Theme.gold : Theme.blue); border.width: 1.5
                         TextInput {
                             id: accentInput
                             anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 6
-                            verticalAlignment: Text.AlignVCenter; color: Theme.gold
+                            verticalAlignment: Text.AlignVCenter; color: parent.hexValid ? Theme.gold : Theme.red
                             font.family: Theme.uiMonoFamily; font.pixelSize: 10
                             text: ThemeEngine.accentOverride
                             onAccepted: {
-                                const v = text.trim()
+                                let v = text.trim()
+                                if (/^#[0-9a-fA-F]{3}$/.test(v)) {
+                                    v = "#" + v[1] + v[1] + v[2] + v[2] + v[3] + v[3]
+                                    text = v.toUpperCase()
+                                }
                                 if (v === "" || /^#[0-9a-fA-F]{6}$/.test(v)) {
-                                    ThemeEngine.setProp("accentOverride", v); tabRoot.host.flashSaved()
+                                    ThemeEngine.setProp("accentOverride", v.toUpperCase()); tabRoot.host.flashSaved()
                                 }
                             }
                         }
