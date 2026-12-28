@@ -154,6 +154,7 @@ Item {
                             readonly property var curVal: PluginManager.getSetting(pid, modelData.key, modelData.default)
                             rowId: "skin_settings"
                             highlighted: tabRoot.host.highlightRowId === "skin_settings"
+                            wrapControls: sItem.modelData.type === "choice"
                             title: String(modelData.label || modelData.key)
                             desc: String(modelData.desc || "")
 
@@ -179,8 +180,9 @@ Item {
                                     tabRoot.host.flashSaved()
                                 }
                             }
-                            Row {
+                            Flow {
                                 visible: sItem.modelData.type === "choice"
+                                width: sItem.stacked ? Math.max(120, sItem.width - (sItem.highlighted ? 16 : 0)) : undefined
                                 spacing: 5
                                 Repeater {
                                     model: Array.isArray(sItem.modelData.options) ? sItem.modelData.options : []
@@ -190,7 +192,7 @@ Item {
                                         popOut: false
                                         accent: String(sItem.curVal) === modelData
                                         quiet: String(sItem.curVal) !== modelData
-                                        fontSize: 9; barHeight: 22; minWidth: 58; slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
+                                        fontSize: 10; barHeight: 22; hPadding: 10; minWidth: 54; slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
                                         onClicked: {
                                             PluginManager.setSetting(sItem.pid, sItem.modelData.key, modelData)
                                             tabRoot.host.flashSaved()
@@ -252,17 +254,24 @@ Item {
                     width: parent.width
                     spacing: 8
                     Item {
-                        width: parent.width; height: 22
+                        width: parent.width
+                        height: Math.max(26, wlTitle.implicitHeight + 4, wlResetBtn.implicitHeight)
                         Text {
-                            anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
+                            id: wlTitle
+                            anchors.left: parent.left
+                            anchors.right: wlResetBtn.left
+                            anchors.rightMargin: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            wrapMode: Text.Wrap
                             text: "Widget Layout (click to toggle; ◀/▶ reorders; click name to move)"
                             color: tabRoot.host.highlightRowId === "bar_layout" ? Theme.gold : Theme.uiTextSub
                             font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true
                         }
                         ManiaButton {
+                            id: wlResetBtn
                             anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                             text: "Reset"
-                            popOut: false; quiet: true; fontSize: 10; barHeight: 22; minWidth: 56; slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
+                            popOut: false; quiet: true; fontSize: 10; barHeight: 22; hPadding: 10; minWidth: 58; slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
                             onClicked: { PluginManager.resetLayout(); tabRoot.host.flashSaved() }
                         }
                     }
@@ -277,7 +286,7 @@ Item {
                                 readonly property bool on: PluginManager.hasWidget(modelData)
                                 text: (on ? "✓ " : "+ ") + String((wMeta && wMeta.label) || modelData)
                                 popOut: false; accent: on; quiet: !on
-                                fontSize: 10; barHeight: 24; minWidth: 90; slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
+                                fontSize: 10; barHeight: 24; hPadding: 10; minWidth: 78; slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
                                 onClicked: {
                                     const defSec = (modelData === "hub" || modelData === "launcher" || modelData === "settings") ? "left"
                                         : (modelData === "workspaces" ? "center" : "right")
@@ -570,15 +579,17 @@ Item {
                 rowId: "extensions_drawer"
                 highlighted: tabRoot.host.highlightRowId === "extensions_drawer"
 
-                Row {
-                    spacing: 8
+                Flow {
+                    width: parent.width
+                    spacing: 10
                     ManiaButton {
                         text: "Rescan Plugins"
-                        popOut: false; quiet: true; fontSize: 10; barHeight: 24; minWidth: 116; slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
+                        popOut: false; quiet: true; fontSize: 10; barHeight: 24; hPadding: 10; minWidth: 104; slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
                         onClicked: { PluginManager.refresh(); tabRoot.host.flashSaved() }
                     }
                     Text {
-                        anchors.verticalCenter: parent.verticalCenter
+                        height: 24
+                        verticalAlignment: Text.AlignVCenter
                         text: "Folder: ~/.config/dotz/plugins/"
                         color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10
                     }
