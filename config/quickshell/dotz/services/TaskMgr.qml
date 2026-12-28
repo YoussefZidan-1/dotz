@@ -432,6 +432,21 @@ Singleton {
         }
     }
 
+    onOpenChanged: {
+        if (!root.open) {
+            root.processes = []
+            root.users = []
+            root.startupApps = []
+            root.services = []
+            root.prevProcTicks = Object.create(null)
+            root.cpuHist = []
+            root.memHist = []
+            root.diskHist = []
+            root.netHist = []
+            root.netRawKbpsHist = []
+        }
+    }
+
     function openWindow(page) {
         if (page) root.currentPage = page
         else root.currentPage = root.defaultPage
