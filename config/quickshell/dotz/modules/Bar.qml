@@ -158,8 +158,8 @@ Item {
             right: true
         }
         implicitHeight: host.barSurfaceH
-        exclusionMode: ExclusionMode.Ignore
-        exclusiveZone: 0
+        exclusionMode: ExclusionMode.Normal
+        exclusiveZone: host.autoHideEnabled ? 0 : Config.barReserveHeight
         color: "transparent"
         WlrLayershell.layer: WlrLayer.Top
         WlrLayershell.namespace: "dotz-bar"

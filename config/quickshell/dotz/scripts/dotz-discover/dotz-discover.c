@@ -728,6 +728,7 @@ static void scan_plugin_kind(const char *builtin_root, const char *user_root, co
             buf_append(&eb, ",\"reserveHeight\":");
             if (has_reserve) { snprintf(abuf, sizeof(abuf), "%d", reserve_h); buf_append(&eb, abuf); }
             else buf_append(&eb, "null");
+            buf_append(&eb, ",\"ownsReserveZone\":"); append_raw_or(&eb, root, "ownsReserveZone", "false");
             buf_append(&eb, ",\"source\":"); buf_json_str(&eb, sources[s]);
             buf_append(&eb, ",\"dir\":"); buf_json_str(&eb, pdir);
             buf_append(&eb, ",\"entry\":"); buf_json_str(&eb, entry_abs);

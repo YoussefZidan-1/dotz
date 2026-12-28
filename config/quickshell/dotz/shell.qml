@@ -27,7 +27,7 @@ ShellRoot {
     // Edge reserve surface adapts cleanly to the active UI plugin's barPosition ("top" | "bottom")
     // and autoHide setting (shared `bar.autoHide` or plugin-local `autoHide`).
     Variants {
-        model: Quickshell.screens
+        model: PluginManager.activeOwnsReserveZone ? [] : Quickshell.screens
         PanelWindow {
             required property ShellScreen modelData
             screen: modelData

@@ -85,6 +85,7 @@ Singleton {
     readonly property int activeBarReserveHeight: (root.activeUi && root.activeUi.reserveHeight !== undefined && root.activeUi.reserveHeight !== null)
         ? Math.max(0, Math.round(Number(root.activeUi.reserveHeight)))
         : Config.barReserveHeight
+    readonly property bool activeOwnsReserveZone: !!(root.activeUi && root.activeUi.ownsReserveZone === true)
 
     // Declarative Skin Config resolved from active UI plugin's manifest.json
     // with user overrides from config.json -> plugins.settings.<uiId>.layout

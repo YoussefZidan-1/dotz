@@ -7,6 +7,7 @@
   "description": "High-energy slanted 16-bit Sonic Mania desktop shell plugin with top bar & expanding hub.",
   "barPosition": "top",
   "reserveHeight": 74,
+  "ownsReserveZone": true,
   "entry": "ManiaShell.qml",
   "recommendedColorTheme": "mania-enhanced",
   "layout": {
