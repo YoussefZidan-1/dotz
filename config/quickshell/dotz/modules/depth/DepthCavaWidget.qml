@@ -17,7 +17,8 @@ Item {
 
     readonly property string wType: widget ? String(widget.type || "cava_bars") : "cava_bars"
     readonly property int barCount: Math.max(4, Math.min(96, Math.round(widget && widget.barCount !== undefined ? Number(widget.barCount) : 24)))
-    readonly property int segments: Math.max(3, Math.min(32, Math.round(widget && widget.segments !== undefined ? Number(widget.segments) : 12)))
+    readonly property int maxSegsForBars: Math.max(4, Math.min(32, Math.floor(768 / Math.max(1, barCount))))
+    readonly property int segments: Math.max(3, Math.min(maxSegsForBars, Math.round(widget && widget.segments !== undefined ? Number(widget.segments) : 12)))
     readonly property real barGap: Math.max(0, (widget && widget.barGap !== undefined ? Number(widget.barGap) : 4) * uiScale)
     readonly property real segGap: Math.max(0, (widget && widget.segGap !== undefined ? Number(widget.segGap) : 2) * uiScale)
     readonly property real sens: Math.max(0.1, widget && widget.sensitivity !== undefined ? Number(widget.sensitivity) : 1.0)
@@ -92,9 +93,19 @@ Item {
         return out
     }
 
+    readonly property var _rainbowCache: {
+        const n = Math.max(1, root.barCount)
+        const arr = new Array(n)
+        for (let i = 0; i < n; i++) {
+            arr[i] = Qt.hsla(((i / n) * 0.83) % 1.0, 0.92, 0.58, 1.0)
+        }
+        return arr
+    }
+
     function barColor(fracY, i, n) {
         if (root.colorMode === "rainbow") {
-            return Qt.hsla(((i / Math.max(1, n)) * 0.83) % 1.0, 0.92, 0.58, 1.0)
+            const c = root._rainbowCache
+            return (i >= 0 && i < c.length) ? c[i] : c[0]
         }
         if (root.colorMode === "solid") return root.col1
         if (root.colorMode === "dual") return fracY > 0.52 ? root.col2 : root.col1
@@ -233,7 +244,7 @@ Item {
 
     Timer {
         id: settleTimer
-        interval: 16
+        interval: Math.max(16, Math.round(1000 / Math.max(10, root.targetFps)))
         repeat: true
         running: !Cava.hasSignal && !root._settledZero && root.visible && !root.previewMode
         onTriggered: root.processFrame()
