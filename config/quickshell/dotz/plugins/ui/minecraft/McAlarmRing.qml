@@ -3,7 +3,7 @@ import Quickshell
 import Quickshell.Wayland
 import qs.theme
 import qs.services
-import qs.components
+import qs.core.kit
 import "components"
 
 // Authentic Minecraft Alarm Ringing overlay (mirrors Mania AlarmRing.qml).
@@ -58,9 +58,10 @@ PanelWindow {
                 Row {
                     anchors.horizontalCenter: parent.horizontalCenter
                     spacing: 10
-                    PixelIcon {
+                    DotzIcon {
                         kind: "bell"
                         size: 28
+                        color: Theme.secondary
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Column {
