@@ -507,8 +507,8 @@ Rectangle {
                     PillBtn { label: "PASTE"; onClicked: { Clipboard.pasteTextDirect(root.rawText, "PASTED", false); ShellState.closePanel() } }
                     PillBtn { label: "EDIT"; onClicked: root.toggleEdit() }
                     PillBtn { label: "TAG"; onClicked: root.toggleTag() }
-                    PillBtn { label: Clipboard.diffMarkId === root.item.id ? "DIFF A ✓" : (Clipboard.diffMarkId >= 0 ? "COMPARE DIFF" : "DIFF A"); onClicked: { if (Clipboard.diffMarkId >= 0 && Clipboard.diffMarkId !== root.item.id) root.diffMode = true; else Clipboard.toggleDiffMark(root.item.id) } }
-                    PillBtn { label: "NOTE"; onClicked: Clipboard.sendToNote(root.item.id) }
+                    PillBtn { label: root.item && Clipboard.diffMarkId === root.item.id ? "DIFF A ✓" : (Clipboard.diffMarkId >= 0 ? "COMPARE DIFF" : "DIFF A"); onClicked: { if (!root.item) return; if (Clipboard.diffMarkId >= 0 && Clipboard.diffMarkId !== root.item.id) root.diffMode = true; else Clipboard.toggleDiffMark(root.item.id) } }
+                    PillBtn { label: "NOTE"; onClicked: { if (root.item) Clipboard.sendToNote(root.item.id) } }
                     PillBtn { label: "QR"; onClicked: root.toggleQr() }
                     PillBtn { label: "UPPER"; onClicked: Clipboard.copyTransformed(root.rawText, "upper", "UPPERCASE") }
                     PillBtn { label: "lower"; onClicked: Clipboard.copyTransformed(root.rawText, "lower", "lowercase") }
