@@ -175,7 +175,7 @@ Item {
             anchors.fill: parent
             color: Theme.dim
             opacity: win.entered ? 0.64 : 0
-            Behavior on opacity { NumberAnimation { duration: 185; easing.type: Easing.OutCubic } }
+            Behavior on opacity { enabled: !Config.reducedMotion; NumberAnimation { duration: 185; easing.type: Easing.OutCubic } }
         }
         MouseArea {
             anchors.fill: parent
@@ -192,8 +192,8 @@ Item {
             opacity: win.entered ? 0.28 : 0
             scale: win.entered ? 1.0 : 0.62
 
-            Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-            Behavior on scale { SpringAnimation { spring: 3.4; damping: 0.42; mass: 0.95 } }
+            Behavior on opacity { enabled: !Config.reducedMotion; NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+            Behavior on scale { enabled: !Config.reducedMotion; SpringAnimation { spring: 3.4; damping: 0.42; mass: 0.95 } }
 
             Rectangle {
                 anchors.fill: parent
@@ -248,10 +248,10 @@ Item {
                 scale: win.entered ? 1.0 : 0.82
                 transform: Translate {
                     y: win.entered ? 0 : -46
-                    Behavior on y { SpringAnimation { spring: 5.6; damping: 0.35; mass: 0.65 } }
+                    Behavior on y { enabled: !Config.reducedMotion; SpringAnimation { spring: 5.6; damping: 0.35; mass: 0.65 } }
                 }
-                Behavior on opacity { NumberAnimation { duration: 165; easing.type: Easing.OutCubic } }
-                Behavior on scale { SpringAnimation { spring: 5.4; damping: 0.34; mass: 0.65 } }
+                Behavior on opacity { enabled: !Config.reducedMotion; NumberAnimation { duration: 165; easing.type: Easing.OutCubic } }
+                Behavior on scale { enabled: !Config.reducedMotion; SpringAnimation { spring: 5.4; damping: 0.34; mass: 0.65 } }
 
                 ManiaHeader {
                     id: headerObj
@@ -321,7 +321,7 @@ Item {
                         readonly property real liftY: isConfirming ? -14 : (isSelected ? -10 : 0)
 
                         opacity: popped ? 1 : 0
-                        Behavior on opacity { NumberAnimation { duration: 155; easing.type: Easing.OutCubic } }
+                        Behavior on opacity { enabled: !Config.reducedMotion; NumberAnimation { duration: 155; easing.type: Easing.OutCubic } }
 
                         // Trailing offset shadow (springs SLOWER than the black card!)
                         Item {
@@ -329,8 +329,8 @@ Item {
                             transform: Translate {
                                 x: tile.popped ? 0 : tile.entryX * 1.35
                                 y: tile.popped ? (tile.isSelected ? 6 : 2) : tile.entryY * 1.35
-                                Behavior on x { SpringAnimation { spring: 2.9; damping: 0.39; mass: 1.08 } }
-                                Behavior on y { SpringAnimation { spring: 2.9; damping: 0.39; mass: 1.08 } }
+                                Behavior on x { enabled: !Config.reducedMotion; SpringAnimation { spring: 2.9; damping: 0.39; mass: 1.08 } }
+                                Behavior on y { enabled: !Config.reducedMotion; SpringAnimation { spring: 2.9; damping: 0.39; mass: 1.08 } }
                             }
 
                             Slant {
@@ -349,13 +349,13 @@ Item {
                             id: tileFace
                             anchors.fill: parent
                             scale: tileMouse.pressed ? 0.92 : (tile.isConfirming ? 1.08 : (tile.isSelected ? 1.05 : 1.0))
-                            Behavior on scale { SpringAnimation { spring: 6.2; damping: 0.32; mass: 0.58 } }
+                            Behavior on scale { enabled: !Config.reducedMotion; SpringAnimation { spring: 6.2; damping: 0.32; mass: 0.58 } }
 
                             transform: Translate {
                                 x: tile.popped ? 0 : tile.entryX
                                 y: tile.popped ? tile.liftY : tile.entryY
-                                Behavior on x { SpringAnimation { spring: 6.0; damping: 0.34; mass: 0.62 } }
-                                Behavior on y { SpringAnimation { spring: 6.0; damping: 0.34; mass: 0.62 } }
+                                Behavior on x { enabled: !Config.reducedMotion; SpringAnimation { spring: 6.0; damping: 0.34; mass: 0.62 } }
+                                Behavior on y { enabled: !Config.reducedMotion; SpringAnimation { spring: 6.0; damping: 0.34; mass: 0.62 } }
                             }
 
                             Slant {
@@ -381,8 +381,8 @@ Item {
                                 border.width: 3
                                 scale: tile.isConfirming ? 1.12 : (tile.isSelected ? 1.06 : 1.0)
 
-                                Behavior on y { SpringAnimation { spring: 6.4; damping: 0.34 } }
-                                Behavior on scale { SpringAnimation { spring: 6.0; damping: 0.32 } }
+                                Behavior on y { enabled: !Config.reducedMotion; SpringAnimation { spring: 6.4; damping: 0.34 } }
+                                Behavior on scale { enabled: !Config.reducedMotion; SpringAnimation { spring: 6.0; damping: 0.32 } }
 
                                 PixelIcon {
                                     anchors.centerIn: parent
@@ -413,7 +413,7 @@ Item {
                                 font.pixelSize: Math.max(13, Math.round(18 * win.uiScale))
                                 font.letterSpacing: 0.8
 
-                                Behavior on anchors.bottomMargin { SpringAnimation { spring: 6.2; damping: 0.34 } }
+                                Behavior on anchors.bottomMargin { enabled: !Config.reducedMotion; SpringAnimation { spring: 6.2; damping: 0.34 } }
                             }
 
                             // Countdown bar during double-tap confirm
@@ -455,9 +455,9 @@ Item {
                 opacity: win.entered ? 1 : 0
                 transform: Translate {
                     y: win.entered ? 0 : 28
-                    Behavior on y { SpringAnimation { spring: 4.8; damping: 0.36; mass: 0.72 } }
+                    Behavior on y { enabled: !Config.reducedMotion; SpringAnimation { spring: 4.8; damping: 0.36; mass: 0.72 } }
                 }
-                Behavior on opacity { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+                Behavior on opacity { enabled: !Config.reducedMotion; NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
 
                 BackBadge {
                     anchors.horizontalCenter: parent.horizontalCenter

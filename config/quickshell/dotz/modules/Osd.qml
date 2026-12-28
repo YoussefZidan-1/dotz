@@ -198,7 +198,7 @@ Item {
                     scale: isVol && !isMuted ? (0.92 + ShellState.osdValue * 0.24) : 1.0
                     transformOrigin: Item.Center
                     anchors.verticalCenter: parent.verticalCenter
-                    Behavior on scale { SpringAnimation { spring: 6.0; damping: 0.36 } }
+                    Behavior on scale { enabled: !Config.reducedMotion; SpringAnimation { spring: 6.0; damping: 0.36 } }
                 }
 
                 CutoutText {

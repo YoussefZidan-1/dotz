@@ -232,7 +232,7 @@ Item {
                                     fill: Theme.gold; borderColor: Theme.ink; borderWidth: 1.5
                                     shadowVisible: false
                                     scale: miniSeekMouse.containsMouse || miniSeekMouse.pressed ? 1.2 : 1.0
-                                    Behavior on scale { SpringAnimation { spring: 6; damping: 0.35 } }
+                                    Behavior on scale { enabled: !Config.reducedMotion; SpringAnimation { spring: 6; damping: 0.35 } }
                                 }
                                 MouseArea {
                                     id: miniSeekMouse

@@ -79,11 +79,11 @@ Item {
 
                 // Smooth drag release spring-back
                 Behavior on cardX {
-                    enabled: !toast.dragging && !enterAnim.running && !exitAnim.running && !swipeExitAnim.running
+                    enabled: !Config.reducedMotion && (!toast.dragging && !enterAnim.running && !exitAnim.running && !swipeExitAnim.running)
                     SpringAnimation { spring: 6.2; damping: 0.36; mass: 0.65 }
                 }
                 Behavior on shadowX {
-                    enabled: !enterAnim.running && !exitAnim.running && !swipeExitAnim.running
+                    enabled: !Config.reducedMotion && (!enterAnim.running && !exitAnim.running && !swipeExitAnim.running)
                     SpringAnimation { spring: 3.4; damping: 0.40; mass: 1.05 }
                 }
 

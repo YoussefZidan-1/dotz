@@ -66,9 +66,9 @@ Item {
     property real barW: sb.expanded ? sb.expandedWidth : sb.restingWidth
     property real slantAmt: sb.expanded ? 5.5 : 2.0
     property real shadowAmt: sb.expanded ? 3.0 : 0.0
-    Behavior on barW { SpringAnimation { spring: 6.8; damping: 0.40; mass: 0.6 } }
-    Behavior on slantAmt { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
-    Behavior on shadowAmt { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+    Behavior on barW { enabled: !Config.reducedMotion; SpringAnimation { spring: 6.8; damping: 0.40; mass: 0.6 } }
+    Behavior on slantAmt { enabled: !Config.reducedMotion; NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+    Behavior on shadowAmt { enabled: !Config.reducedMotion; NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
 
     // Sharp Mania track rail (subtle when idle, crisp ink-framed when expanded)
     Rectangle {
@@ -81,7 +81,7 @@ Item {
         border.color: sb.expanded ? Theme.blue : "transparent"
         border.width: sb.expanded ? 1.5 : 0
         opacity: sb.expanded ? 1.0 : 0.65
-        Behavior on opacity { NumberAnimation { duration: 140 } }
+        Behavior on opacity { enabled: !Config.reducedMotion; NumberAnimation { duration: 140 } }
     }
 
     // Authentic Sonic Mania slanted parallelogram thumb (/) with crimson under-bar!
@@ -93,7 +93,7 @@ Item {
         width: sb.barW
         height: sb.thumbH
         opacity: sb.expanded ? 1.0 : 0.58
-        Behavior on opacity { NumberAnimation { duration: 140 } }
+        Behavior on opacity { enabled: !Config.reducedMotion; NumberAnimation { duration: 140 } }
 
         // Hard crimson offset shadow peeking out when hovered/expanded
         Shape {

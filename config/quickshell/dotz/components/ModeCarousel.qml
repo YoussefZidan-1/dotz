@@ -81,7 +81,7 @@ Item {
         height: 46
         z: 3
         scale: lm.pressed ? 0.88 : (lm.containsMouse ? 1.12 : 1.0)
-        Behavior on scale { SpringAnimation { spring: 6.5; damping: 0.34 } }
+        Behavior on scale { enabled: !Config.reducedMotion; SpringAnimation { spring: 6.5; damping: 0.34 } }
 
         Slant {
             anchors.fill: parent
@@ -98,7 +98,7 @@ Item {
                 anchors.centerIn: parent
                 transform: Translate {
                     x: lm.containsMouse ? -3 : 0
-                    Behavior on x { SpringAnimation { spring: 6.5; damping: 0.32 } }
+                    Behavior on x { enabled: !Config.reducedMotion; SpringAnimation { spring: 6.5; damping: 0.32 } }
                 }
                 width: 16
                 height: 20
@@ -154,7 +154,7 @@ Item {
             pointSize: root.pointSize
             toothCount: root.toothCount
             scale: hm.pressed ? 0.96 : (hm.containsMouse || root.dropdownOpen ? 1.04 : 1.0)
-            Behavior on scale { SpringAnimation { spring: 6.0; damping: 0.34 } }
+            Behavior on scale { enabled: !Config.reducedMotion; SpringAnimation { spring: 6.0; damping: 0.34 } }
         }
 
         // Tiny downward chevron cue
@@ -199,7 +199,7 @@ Item {
         height: 46
         z: 3
         scale: rm.pressed ? 0.88 : (rm.containsMouse ? 1.12 : 1.0)
-        Behavior on scale { SpringAnimation { spring: 6.5; damping: 0.34 } }
+        Behavior on scale { enabled: !Config.reducedMotion; SpringAnimation { spring: 6.5; damping: 0.34 } }
 
         Slant {
             anchors.fill: parent
@@ -216,7 +216,7 @@ Item {
                 anchors.centerIn: parent
                 transform: Translate {
                     x: rm.containsMouse ? 3 : 0
-                    Behavior on x { SpringAnimation { spring: 6.5; damping: 0.32 } }
+                    Behavior on x { enabled: !Config.reducedMotion; SpringAnimation { spring: 6.5; damping: 0.32 } }
                 }
                 width: 16
                 height: 20
@@ -314,6 +314,7 @@ Item {
                     property real shadowLagX: showNow ? (hovered ? 6 : (isCurrent ? 4 : 0)) : (startOffset * 1.4)
 
                     Behavior on slideX {
+                        enabled: !Config.reducedMotion
                         NumberAnimation {
                             duration: 210 + dropItem.index * 24
                             easing.type: Easing.OutBack
@@ -321,12 +322,14 @@ Item {
                         }
                     }
                     Behavior on shadowLagX {
+                        enabled: !Config.reducedMotion
                         NumberAnimation {
                             duration: 270 + dropItem.index * 28
                             easing.type: Easing.OutCubic
                         }
                     }
                     Behavior on opacity {
+                        enabled: !Config.reducedMotion
                         NumberAnimation { duration: 150 + dropItem.index * 16; easing.type: Easing.OutCubic }
                     }
 
@@ -363,8 +366,8 @@ Item {
                         spacing: 8
                         scale: dropItem.hovered ? 1.07 : 1.0
                         transformOrigin: Item.Bottom
-                        Behavior on y { SpringAnimation { spring: 6.2; damping: 0.34 } }
-                        Behavior on scale { SpringAnimation { spring: 6.0; damping: 0.32 } }
+                        Behavior on y { enabled: !Config.reducedMotion; SpringAnimation { spring: 6.2; damping: 0.34 } }
+                        Behavior on scale { enabled: !Config.reducedMotion; SpringAnimation { spring: 6.0; damping: 0.32 } }
 
                         CutoutText {
                             visible: dropItem.isCurrent || dropItem.hovered

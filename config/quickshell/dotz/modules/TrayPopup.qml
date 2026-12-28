@@ -196,6 +196,7 @@ Item {
             transformOrigin: flipUp ? Item.BottomRight : Item.TopRight
 
             Behavior on height {
+                enabled: !Config.reducedMotion
                 NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
             }
 
@@ -370,6 +371,7 @@ Item {
                                     transform: Translate {
                                         x: win.rowsShown ? (rowItem.hovered ? 3 : 0) : ((rowItem.index % 2 === 0 ? -1 : 1) * 32)
                                         Behavior on x {
+                                            enabled: !Config.reducedMotion
                                             NumberAnimation {
                                                 duration: 180 + Math.min(180, rowItem.index * 22)
                                                 easing.type: Easing.OutBack
@@ -378,6 +380,7 @@ Item {
                                         }
                                     }
                                     Behavior on opacity {
+                                        enabled: !Config.reducedMotion
                                         NumberAnimation { duration: 130 + Math.min(120, rowItem.index * 16) }
                                     }
 

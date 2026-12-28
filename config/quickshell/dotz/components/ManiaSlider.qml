@@ -20,7 +20,7 @@ Item {
     signal moved(real v)
 
     property real display: Math.max(0, Math.min(1, value))
-    Behavior on display { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+    Behavior on display { enabled: !Config.reducedMotion; NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
 
     implicitWidth: 300
     implicitHeight: 56
@@ -49,7 +49,7 @@ Item {
                 color: root.accent
                 accentColor: root.accentDeep
                 scale: root.iconKind === "speaker" ? (0.94 + root.iconLevel * 0.16) : 1.0
-                Behavior on scale { SpringAnimation { spring: 6.0; damping: 0.36 } }
+                Behavior on scale { enabled: !Config.reducedMotion; SpringAnimation { spring: 6.0; damping: 0.36 } }
                 anchors.verticalCenter: parent.verticalCenter
             }
 
@@ -160,7 +160,7 @@ Item {
             width: 20
             height: barArea.barH + 10
             scale: drag.pressed ? 1.15 : (drag.containsMouse ? 1.08 : 1.0)
-            Behavior on scale { SpringAnimation { spring: 5; damping: 0.3 } }
+            Behavior on scale { enabled: !Config.reducedMotion; SpringAnimation { spring: 5; damping: 0.3 } }
 
             Slant {
                 anchors.fill: parent

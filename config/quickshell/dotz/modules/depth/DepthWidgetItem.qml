@@ -59,8 +59,8 @@ Item {
             root.popOpacity = 1.0
         }
     }
-    Behavior on popScale { SpringAnimation { spring: 5.8; damping: 0.34; mass: 0.8 } }
-    Behavior on popOpacity { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+    Behavior on popScale { enabled: !Config.reducedMotion; SpringAnimation { spring: 5.8; damping: 0.34; mass: 0.8 } }
+    Behavior on popOpacity { enabled: !Config.reducedMotion; NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
 
     readonly property real bgPad: widget && widget.bgEnabled ? (Number(widget.bgPadding) || 18) : 0
     readonly property real bgSlantVal: widget ? (Number(widget.bgSlant) || 0) : 0

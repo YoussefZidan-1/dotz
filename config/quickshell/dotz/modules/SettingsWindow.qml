@@ -529,7 +529,7 @@ FloatingWindow {
                     color: win.savedFlash ? Theme.green : Theme.surfaceDeep
                     border.color: win.savedFlash ? Theme.gold : Theme.gridLine
                     border.width: 1.5
-                    Behavior on color { ColorAnimation { duration: 150 } }
+                    Behavior on color { enabled: !Config.reducedMotion; ColorAnimation { duration: 150 } }
                     Text {
                         id: svTxt
                         anchors.centerIn: parent
