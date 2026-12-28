@@ -68,6 +68,40 @@ Item {
                     highlighted: tabRoot.host.highlightRowId === "spot_link_sz"
                     Stepper { value: Config.spotlightLinkBadgeSize; step: 2; minVal: 20; maxVal: 44; suffix: " px"; onStepped: (v) => tabRoot.host.setCfg("spotlight.linkBadgeSize", Math.round(v)) }
                 }
+                Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
+                SettingRow {
+                    title: "Default Web Search Engine"
+                    desc: "Used for ? queries and fallback web search in Spotlight."
+                    wrapControls: true
+                    Flow {
+                        spacing: 5
+                        Repeater {
+                            model: ["g", "ddg", "gh", "arch", "w", "yt"]
+                            ManiaButton {
+                                required property string modelData
+                                text: "!" + modelData.toUpperCase()
+                                popOut: false
+                                accent: Config.spotlightDefaultBang === modelData
+                                quiet: Config.spotlightDefaultBang !== modelData
+                                fontSize: 10; barHeight: 22; hPadding: 10; minWidth: 46; slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
+                                onClicked: tabRoot.host.setCfg("spotlight.defaultBang", modelData)
+                            }
+                        }
+                    }
+                }
+                Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
+                SettingRow {
+                    title: "Reset Launcher Learning"
+                    desc: "Clear saved frecency rankings for apps and commands."
+                    ConfirmButton {
+                        text: "Reset Frecency"
+                        confirmText: "Confirm Reset"
+                        onConfirmed: {
+                            SpotlightEngine.resetFrecency()
+                            tabRoot.host.flashSaved()
+                        }
+                    }
+                }
             }
 
             // 2) CLIPBOARD HISTORY
@@ -130,6 +164,38 @@ Item {
                 titleColor: Theme.green
 
                 SettingRow {
+                    title: "Enter Pastes Directly"
+                    desc: "Copy and auto-paste into the focused window via wtype (Shift+Enter always swaps)."
+                    TogglePill { checked: Config.clipboardEnterPastes; onToggled: tabRoot.host.setCfg("clipboard.enterPastes", !Config.clipboardEnterPastes) }
+                }
+                Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
+                SettingRow {
+                    title: "Secret Shield Policy"
+                    desc: "What to do when an API key, token, or private key is copied."
+                    wrapControls: true
+                    Flow {
+                        spacing: 5
+                        Repeater {
+                            model: [
+                                { id: "warn", l: "Warn" },
+                                { id: "ephemeral", l: "60s Expire" },
+                                { id: "auto_lock", l: "Prompt Lock" },
+                                { id: "ignore", l: "Skip Saving" }
+                            ]
+                            ManiaButton {
+                                required property var modelData
+                                text: modelData.l
+                                popOut: false
+                                accent: Config.clipboardSecretPolicy === modelData.id
+                                quiet: Config.clipboardSecretPolicy !== modelData.id
+                                fontSize: 10; barHeight: 22; hPadding: 10; minWidth: 74; slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
+                                onClicked: tabRoot.host.setCfg("clipboard.secretPolicy", modelData.id)
+                            }
+                        }
+                    }
+                }
+                Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
+                SettingRow {
                     title: "Favorites Vault Encryption"
                     desc: "Locked items use native Argon2id + XChaCha20-Poly1305. Copied secrets auto-clear after "
                         + Math.round(Config.clipboardSecretClearMs / 1000) + " s."
@@ -159,6 +225,62 @@ Item {
                             Clipboard.clearAll()
                             Notifs.notifySystem("CLIPBOARD", "CLEANED", "Favorites & locked items kept safe.", 1)
                             tabRoot.host.flashSaved()
+                        }
+                    }
+                }
+            }
+
+            // 4) SNIPPETS MANAGER
+            SettingCard {
+                title: "SNIPPETS (s  /  ;)"
+                subtitle: "Supports {{date}}, {{time}}, {{datetime}}, {{year}}, {{clipboard}}, {{uuid}}."
+                titleColor: Theme.gold
+
+                Flow {
+                    width: parent.width
+                    spacing: 6
+                    Rectangle {
+                        width: 90; height: 26; color: Theme.surfaceDeep; border.color: Theme.gridLine; border.width: 1
+                        TextInput {
+                            id: snTrig; anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 6; verticalAlignment: Text.AlignVCenter
+                            color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                            Text { visible: !parent.text; anchors.verticalCenter: parent.verticalCenter; text: "trigger"; color: Theme.textPlaceholder; font.family: Theme.uiMonoFamily; font.pixelSize: 10 }
+                        }
+                    }
+                    Rectangle {
+                        width: Math.max(120, parent.width - 178); height: 26; color: Theme.surfaceDeep; border.color: Theme.gridLine; border.width: 1
+                        TextInput {
+                            id: snBody; anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 6; verticalAlignment: Text.AlignVCenter
+                            color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                            Text { visible: !parent.text; anchors.verticalCenter: parent.verticalCenter; text: "Body with {{date}} / {{clipboard}}..."; color: Theme.textPlaceholder; font.family: Theme.uiMonoFamily; font.pixelSize: 10 }
+                        }
+                    }
+                    ManiaButton {
+                        text: "Add"
+                        accent: true; popOut: false; fontSize: 10; barHeight: 26; minWidth: 74; slant: Theme.chromeIsSlanted ? 4 : 0; shadowSize: 1
+                        onClicked: {
+                            if (Clipboard.addSnippet(snTrig.text, snTrig.text, snBody.text)) {
+                                snTrig.text = ""; snBody.text = ""
+                                tabRoot.host.flashSaved()
+                            }
+                        }
+                    }
+                }
+
+                Repeater {
+                    model: Clipboard.snippets
+                    Rectangle {
+                        required property var modelData
+                        width: parent.width; height: 30
+                        color: Theme.surfaceDeep; border.color: Theme.gridLine; border.width: 1
+                        Row {
+                            anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 6; spacing: 8
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: ";" + modelData.trigger; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true; width: 78; elide: Text.ElideRight }
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: modelData.body; color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10; width: Math.max(80, parent.width - 122); elide: Text.ElideRight; textFormat: Text.PlainText }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter; text: "×"; color: Theme.red; font.pixelSize: 13; font.bold: true
+                                MouseArea { anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor; onClicked: { Clipboard.removeSnippet(modelData.id); tabRoot.host.flashSaved() } }
+                            }
                         }
                     }
                 }
