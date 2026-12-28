@@ -558,7 +558,61 @@ int main(int argc, char **argv) {
         free(alpha_copy);
     }
 
-    bool ok = write_png_rgba(out_path, &im);
+    /* 5) Tight alpha bounding-box crop (saves VRAM, decode & alpha overdraw) */
+    int min_x = w, min_y = h, max_x = -1, max_y = -1;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            size_t i = (size_t)y * w + x;
+            if (im.rgba[i * 4 + 3] > 0) {
+                if (x < min_x) min_x = x;
+                if (x > max_x) max_x = x;
+                if (y < min_y) min_y = y;
+                if (y > max_y) max_y = y;
+            }
+        }
+    }
+
+    char rect_path[4096];
+    snprintf(rect_path, sizeof(rect_path), "%s.rect.json", out_path);
+    bool ok = false;
+    if (max_x >= min_x && max_y >= min_y) {
+        if (min_x > 0) min_x--;
+        if (min_y > 0) min_y--;
+        if (max_x + 1 < w) max_x++;
+        if (max_y + 1 < h) max_y++;
+        int cw = max_x - min_x + 1;
+        int ch = max_y - min_y + 1;
+        double ratio = (double)((size_t)cw * (size_t)ch) / (double)((size_t)w * (size_t)h);
+        if (ratio < 0.90) {
+            unsigned char *cropped = malloc((size_t)cw * (size_t)ch * 4);
+            if (cropped) {
+                for (int y = 0; y < ch; y++) {
+                    memcpy(cropped + (size_t)y * (size_t)cw * 4,
+                           im.rgba + ((size_t)(min_y + y) * (size_t)w + (size_t)min_x) * 4,
+                           (size_t)cw * 4);
+                }
+                Image cim = { .w = cw, .h = ch, .rgba = cropped };
+                ok = write_png_rgba(out_path, &cim);
+                free(cropped);
+                if (ok) {
+                    FILE *rf = fopen(rect_path, "wb");
+                    if (rf) {
+                        fprintf(rf, "{\"x\":%.6f,\"y\":%.6f,\"w\":%.6f,\"h\":%.6f,\"srcW\":%d,\"srcH\":%d}\n",
+                                (double)min_x / (double)w,
+                                (double)min_y / (double)h,
+                                (double)cw / (double)w,
+                                (double)ch / (double)h,
+                                w, h);
+                        fclose(rf);
+                    }
+                }
+            }
+        }
+    }
+    if (!ok) {
+        remove(rect_path);
+        ok = write_png_rgba(out_path, &im);
+    }
     free(grad); free(flags); free(queue);
     img_free(&im);
     return ok ? 0 : 1;

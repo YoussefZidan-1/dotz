@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import qs.theme
 import qs.components
@@ -75,6 +76,21 @@ PanelWindow {
 
     readonly property string bgUrl: win.encodeFilePath(Depth.wallpaperPath)
     readonly property string fgUrl: win.encodeFilePath(Depth.fgPath)
+    property var fgRect: null
+    FileView {
+        id: fgRectFile
+        path: Depth.fgPath ? (Depth.fgPath + ".rect.json") : ""
+        printErrors: false
+        onLoaded: {
+            try {
+                const r = JSON.parse(String(fgRectFile.text() || ""))
+                if (r && r.w > 0 && r.h > 0) win.fgRect = r
+                else win.fgRect = null
+            } catch (e) { win.fgRect = null }
+        }
+        onLoadFailed: win.fgRect = null
+    }
+    onFgUrlChanged: if (!Depth.fgPath) win.fgRect = null
     readonly property real dpr: (modelData && modelData.devicePixelRatio > 0) ? modelData.devicePixelRatio : 1.0
     readonly property int physW: Math.max(1, Math.round(win.width * win.dpr))
     readonly property int physH: Math.max(1, Math.round(win.height * win.dpr))
@@ -388,14 +404,24 @@ PanelWindow {
                 }
             }
 
-            // Layer 3: Foreground cutout
+            // Layer 3: Foreground cutout (uses tight alpha bbox crop sidecar when available!)
             Image {
                 z: 20
-                anchors.fill: parent
+                readonly property var r: win.fgRect
+                readonly property bool hasCrop: !!(r && r.srcW > 0 && r.srcH > 0)
+                readonly property real coverScale: hasCrop ? Math.max(parent.width / r.srcW, parent.height / r.srcH) : 1.0
+                readonly property real drawW: hasCrop ? (r.srcW * coverScale) : parent.width
+                readonly property real drawH: hasCrop ? (r.srcH * coverScale) : parent.height
+                readonly property real offX: hasCrop ? ((parent.width - drawW) * 0.5) : 0
+                readonly property real offY: hasCrop ? ((parent.height - drawH) * 0.5) : 0
+                x: hasCrop ? Math.round(offX + r.x * drawW) : 0
+                y: hasCrop ? Math.round(offY + r.y * drawH) : 0
+                width: hasCrop ? Math.ceil(r.w * drawW) : parent.width
+                height: hasCrop ? Math.ceil(r.h * drawH) : parent.height
                 source: win.fgUrl
-                fillMode: Image.PreserveAspectCrop
-                sourceSize.width: win.physW
-                sourceSize.height: win.physH
+                fillMode: hasCrop ? Image.Stretch : Image.PreserveAspectCrop
+                sourceSize.width: Math.max(1, Math.round(width * win.dpr))
+                sourceSize.height: Math.max(1, Math.round(height * win.dpr))
                 asynchronous: true
                 cache: false
                 smooth: true
