@@ -61,10 +61,10 @@ Item {
         fillMode: Image.PreserveAspectFit
         smooth: false
         mipmap: false
-        cache: true
-        // Single shared 40x40 (2x exact 20x20) texture across all icon sizes
-        sourceSize.width: 40
-        sourceSize.height: 40
+        // Disable shared QImage cache: QSG_TRANSIENT_IMAGES=1 discards CPU pixels after
+        // first GL upload, causing black/corrupted squares when another QSGRenderThread
+        // window (Bar vs Hub vs Settings) tries to upload the same cached icon!
+        cache: false
     }
 
     // Smooth GPU eclipse disc for "sun" (0 repaints during brightness drags)
