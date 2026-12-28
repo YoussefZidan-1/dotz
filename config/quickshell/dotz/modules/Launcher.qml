@@ -33,6 +33,13 @@ Item {
     property string pwError: ""
     property real pwShakeX: 0
     property bool suppressRowStagger: false
+    property bool _initialRevealDone: false
+
+    Timer {
+        id: initialRevealTimer
+        interval: 350
+        onTriggered: win._initialRevealDone = true
+    }
 
     Timer {
         id: staggerResetTimer
@@ -233,6 +240,8 @@ Item {
         win.browseAll = pref.length > 0
         win.clipFilter = "all"
         win.selected = 0
+        win._initialRevealDone = false
+        initialRevealTimer.restart()
         win.entered = false
         Qt.callLater(() => { if (win.shown) win.entered = true })
         win.rebuild()
@@ -475,7 +484,7 @@ Item {
                                 } else if (e.key === Qt.Key_S && cur && cur.kind === "clip") {
                                     Clipboard.toggleFavorite(cur.id); e.accepted = true
                                 } else if (e.key === Qt.Key_O && cur && cur.kind === "clip" && cur.isUrl && cur.unlocked && cur.text) {
-                                    Qt.openUrlExternally(cur.text); ShellState.closePanel(); e.accepted = true
+                                    Clipboard.openUrl(cur.text); ShellState.closePanel(); e.accepted = true
                                 } else if (e.key >= Qt.Key_1 && e.key <= Qt.Key_6) {
                                     const flts = ["all", "img", "link", "code", "color", "fav"]
                                     win.clipFilter = flts[e.key - Qt.Key_1]
@@ -692,7 +701,7 @@ Item {
                             width: list.width
                             height: isClip ? 68 : 60
 
-                            property bool rowShown: win.suppressRowStagger
+                            property bool rowShown: win.suppressRowStagger || win._initialRevealDone
                             property bool rowExiting: false
                             property real exitX: 0
                             property real exitScale: 1.0
@@ -706,7 +715,7 @@ Item {
 
                             Timer {
                                 interval: Math.min(rowItem.index, 6) * 26
-                                running: !win.suppressRowStagger && !rowItem.rowShown
+                                running: !win.suppressRowStagger && !win._initialRevealDone && !rowItem.rowShown
                                 onTriggered: rowItem.rowShown = true
                             }
 
@@ -839,7 +848,7 @@ Item {
 
                                             Image {
                                                 anchors.fill: parent
-                                                source: rowItem.modelData.thumbPath ? ("file://" + rowItem.modelData.thumbPath) : ""
+                                                source: rowItem.modelData.thumbPath ? PluginManager.fileUrl(rowItem.modelData.thumbPath) : ""
                                                 sourceSize.width: 96
                                                 sourceSize.height: 96
                                                 fillMode: Image.PreserveAspectCrop
@@ -880,8 +889,13 @@ Item {
                                                 anchors.fill: parent
                                                 anchors.margins: 4
                                                 source: (rowItem.modelData.previewPath && rowItem.modelData.previewPath.length > 0)
-                                                    ? ("file://" + rowItem.modelData.previewPath)
+                                                    ? PluginManager.fileUrl(rowItem.modelData.previewPath)
                                                     : ""
+                                                onStatusChanged: {
+                                                    if (status === Image.Error && rowItem.isClip && rowItem.modelData.previewPath) {
+                                                        Clipboard.markPreviewMissing(rowItem.modelData.id)
+                                                    }
+                                                }
                                                 sourceSize.width: Config.spotlightLinkDecodeSize
                                                 sourceSize.height: Config.spotlightLinkDecodeSize
                                                 fillMode: Image.PreserveAspectFit
