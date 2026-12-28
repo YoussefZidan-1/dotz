@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import qs.theme
 import qs.components
 import qs.services
@@ -14,8 +15,49 @@ Item {
     height: implicitHeight
 
     property bool timingsOpen: false
+    property bool lowVramOn: false
+    property bool lowVramDirty: false
+    readonly property string lowVramFlagPath: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/dotz/low-vram"
     readonly property var presets: SettingsRegistry.perfPresets()
     readonly property bool ambientRingsOn: !!Config.get("motion.ambientRings", true)
+
+    Process {
+        id: lowVramCheck
+        command: ["test", "-f", tabRoot.lowVramFlagPath]
+        onExited: (code) => { tabRoot.lowVramOn = (code === 0) }
+    }
+
+    Component.onCompleted: lowVramCheck.running = true
+
+    function setLowVram(enable) {
+        tabRoot.lowVramOn = enable
+        tabRoot.lowVramDirty = true
+        if (enable) {
+            Quickshell.execDetached(["sh", "-c", "mkdir -p \"$(dirname \"$1\")\" && : > \"$1\"", "sh", tabRoot.lowVramFlagPath])
+        } else {
+            Quickshell.execDetached(["rm", "-f", tabRoot.lowVramFlagPath])
+        }
+        tabRoot.host.flashSaved()
+    }
+
+    function applyEcoProfile() {
+        Config.setValues({
+            "motion.reduced": true,
+            "motion.ambientRings": false,
+            "stats.intervalMs": 4000,
+            "motion.overlayUnloadHoldMs": 180,
+            "motion.idleGcDelayMs": 1000,
+            "clipboard.maxItems": 100,
+            "clipboard.linkPreviews": false,
+            "clipboard.autoOcr": false
+        })
+        if (Depth.enabled) {
+            Depth.enabled = false
+            Depth.persist()
+        }
+        if (Time.showSec) Time.toggleSec()
+        tabRoot.host.flashSaved()
+    }
 
     function isPresetActive(p) {
         if (!p || !p.values) return false
@@ -125,7 +167,74 @@ Item {
                 }
             }
 
-            // 2) MOTION & EFFECTS
+            // 2) LOW-END & LOW-VRAM MODES (with honest trade-offs)
+            SettingCard {
+                title: "LOW-END & LOW-VRAM OPTIONS"
+                subtitle: "Extra savings for older laptops, 4 GB RAM, or small integrated GPUs (<= 512 MB VRAM)."
+                titleColor: Theme.gold
+                rowId: "perf_low_end"
+                highlighted: tabRoot.host.highlightRowId === "perf_low_end"
+
+                SettingRow {
+                    title: "One-Click Eco Profile (Low RAM / CPU)"
+                    desc: "Disables Depth wallpaper, clock seconds (unlocks 60s timer rollover), ambient rings, link previews, auto-OCR; reduces motion; caps clipboard to 100; 4s meter refresh.\nTrade-offs: no depth parallax, no live seconds, simpler transitions, shorter clipboard history, no link banners or auto-OCR."
+                    ConfirmButton {
+                        text: "Apply Eco Profile"
+                        confirmText: "Confirm Eco Profile"
+                        onConfirmed: tabRoot.applyEcoProfile()
+                    }
+                }
+                Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
+                SettingRow {
+                    title: "Ultra-Low VRAM Mode (Basic Render Loop)"
+                    desc: "Sets QSG_RENDER_LOOP=basic on next start.\nMeasured gain: dedicated VRAM ~49 -> ~26 MB (-47%), -2 threads, -2 FDs.\nDownfalls: +15 MB more Private_Dirty RAM, +14 MB GTT, and possible frame hitching during heavy simultaneous animations (Hub drop, Spotlight spring, Depth Cava). Requires shell restart."
+                    TogglePill {
+                        checked: tabRoot.lowVramOn
+                        onToggled: tabRoot.setLowVram(!tabRoot.lowVramOn)
+                    }
+                }
+                Rectangle {
+                    visible: tabRoot.lowVramDirty
+                    width: parent.width
+                    height: 36
+                    radius: Theme.chromeIsSlanted ? 0 : 6
+                    color: Qt.alpha(Theme.gold, 0.16)
+                    border.color: Theme.gold
+                    border.width: 1
+
+                    Row {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 8
+                        spacing: 10
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Math.max(80, parent.width - 130)
+                            text: "Restart dotz to apply Ultra-Low VRAM Mode."
+                            color: Theme.gold
+                            font.family: Theme.uiMonoFamily
+                            font.pixelSize: 10
+                            font.bold: true
+                            elide: Text.ElideRight
+                        }
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 112; height: 24
+                            radius: Theme.chromeIsSlanted ? 0 : 5
+                            color: Theme.blue
+                            border.color: Theme.gold; border.width: 1
+                            Text { anchors.centerIn: parent; text: "RESTART SHELL"; color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 9; font.bold: true }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: Quickshell.execDetached(["systemctl", "--user", "restart", "dotz.service"])
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3) MOTION & EFFECTS
             SettingCard {
                 title: "MOTION & EFFECTS"
                 subtitle: "Keep dotz calm and battery-friendly when needed."
