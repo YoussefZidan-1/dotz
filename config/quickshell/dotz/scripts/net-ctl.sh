@@ -12,13 +12,21 @@ case "$cmd" in
         nmcli -t -f DEVICE,TYPE,STATE,CONNECTION dev status 2>/dev/null
         sig=$(nmcli -t -f IN-USE,SIGNAL dev wifi 2>/dev/null | awk -F: '$1=="*"{print $2; exit}')
         echo "SIG:${sig:-0}"
-        ip=$(nmcli -t -f IP4.ADDRESS dev show 2>/dev/null | head -n1 | cut -d: -f2 | cut -d/ -f1)
+        ip=""
+        active_dev=$(nmcli -t -f DEVICE,TYPE,STATE dev status 2>/dev/null | awk -F: '($2=="wifi" || $2=="ethernet") && $3~/^connected/{print $1; exit}')
+        if [ -n "$active_dev" ]; then
+            ip=$(nmcli -t -f IP4.ADDRESS dev show "$active_dev" 2>/dev/null | head -n1 | cut -d: -f2 | cut -d/ -f1)
+        fi
         echo "IP:${ip}"
         ;;
     wifi-list)
         flag="--rescan no"
         [ "${1:-0}" = "1" ] && flag="--rescan yes"
-        nmcli -t -f NAME,TYPE con show 2>/dev/null | awk -F: '$2=="802-11-wireless"{print "SAVED:"$1}'
+        nmcli -t -f UUID,TYPE con show 2>/dev/null | awk -F: '$2=="802-11-wireless"{print $1}' | while IFS= read -r uuid; do
+            [ -n "$uuid" ] || continue
+            cssid=$(nmcli -g 802-11-wireless.ssid con show "$uuid" 2>/dev/null || true)
+            [ -n "$cssid" ] && printf 'SAVED:%s\n' "$cssid"
+        done
         # shellcheck disable=SC2086
         nmcli -t -f IN-USE,SIGNAL,SECURITY,SSID dev wifi list $flag 2>/dev/null
         ;;
@@ -71,11 +79,11 @@ EOF
         state="${2:-disconnected}"
         [ -n "$mac" ] || exit 2
         if [ "$state" = "connected" ]; then
-            bluetoothctl disconnect "$mac"
+            timeout 15 bluetoothctl disconnect "$mac"
         else
-            bluetoothctl pair "$mac" >/dev/null 2>&1 || true
-            bluetoothctl trust "$mac" >/dev/null 2>&1 || true
-            bluetoothctl connect "$mac"
+            timeout 15 bluetoothctl pair "$mac" >/dev/null 2>&1 || true
+            timeout 15 bluetoothctl trust "$mac" >/dev/null 2>&1 || true
+            timeout 15 bluetoothctl connect "$mac"
         fi
         ;;
     *)
