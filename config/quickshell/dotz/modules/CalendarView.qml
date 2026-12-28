@@ -325,6 +325,15 @@ Item {
                 readonly property real cellW: Math.floor((width - columnSpacing * 6) / 7)
                 readonly property real cellH: Math.max(38, Math.floor((height - rowSpacing * 5) / 6))
 
+            WheelHandler {
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                onWheel: (event) => {
+                    if (event.angleDelta.y > 0) root.prevMonth()
+                    else if (event.angleDelta.y < 0) root.nextMonth()
+                    event.accepted = true
+                }
+            }
+
             Repeater {
                 model: root.cells
                 Item {
