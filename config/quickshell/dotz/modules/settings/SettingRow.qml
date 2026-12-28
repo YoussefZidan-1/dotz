@@ -8,7 +8,7 @@ Item {
     property string desc: ""
     default property alias control: ctrlSlot.data
     width: parent ? parent.width : 400
-    height: Math.max(38, textCol.implicitHeight + 8)
+    height: Math.max(38, textCol.implicitHeight + 8, ctrlSlot.implicitHeight + 4)
 
     Column {
         id: textCol
