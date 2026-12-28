@@ -170,7 +170,16 @@ Singleton {
 
     Process {
         id: chimeProc
-        command: ["sh", "-c", "command -v pw-play >/dev/null && [ -f \"$1\" ] && exec pw-play \"$1\"", "sh", root.alarmSound]
+        command: [
+            "sh", "-c",
+            "f=\"$1\"; [ -f \"$f\" ] || exit 0; " +
+            "if command -v pw-play >/dev/null 2>&1; then exec pw-play \"$f\"; fi; " +
+            "if command -v paplay >/dev/null 2>&1; then exec paplay \"$f\"; fi; " +
+            "if command -v canberra-gtk-play >/dev/null 2>&1; then exec canberra-gtk-play -f \"$f\"; fi; " +
+            "if command -v mpv >/dev/null 2>&1; then exec mpv --no-video --really-quiet \"$f\"; fi",
+            "sh",
+            root.alarmSound
+        ]
     }
 
     function playChime() {
