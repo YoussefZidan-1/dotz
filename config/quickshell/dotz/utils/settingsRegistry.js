@@ -28,7 +28,7 @@ function navGroups() {
             id: "experience",
             label: "EXPERIENCE",
             items: [
-                { id: "launcher", label: "Launcher & Clip", icon: "note", subtitle: "Configure Smart Spotlight, clipboard history, images, and OCR." },
+                { id: "launcher", label: "Launcher & Clip", icon: "clipboard", subtitle: "Configure Smart Spotlight, clipboard history, images, and OCR." },
                 { id: "notifications", label: "Notifications", icon: "bell", subtitle: "Manage Do Not Disturb, muted apps, sizing, and history." }
             ]
         },
