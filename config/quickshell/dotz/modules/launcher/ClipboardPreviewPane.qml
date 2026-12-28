@@ -289,6 +289,8 @@ Rectangle {
                     anchors.fill: parent
                     anchors.margins: 6
                     source: (root.isImg && root.item.thumbPath) ? ("file://" + root.item.thumbPath) : ""
+                    sourceSize.width: 480
+                    sourceSize.height: 360
                     fillMode: Image.PreserveAspectFit
                     smooth: true
                     mipmap: true
@@ -461,6 +463,8 @@ Rectangle {
                 Image {
                     anchors.fill: parent
                     source: (root.isUrl && root.item.linkPreviewPath) ? ("file://" + root.item.linkPreviewPath) : ""
+                    sourceSize.width: 520
+                    sourceSize.height: 300
                     fillMode: Image.PreserveAspectCrop
                     smooth: true
                     mipmap: true
