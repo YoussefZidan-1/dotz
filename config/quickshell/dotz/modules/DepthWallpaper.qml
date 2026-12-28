@@ -37,9 +37,6 @@ PanelWindow {
     property var _hitRegions: []
     function _syncHitRegions() {
         const old = win._hitRegions
-        for (let i = 0; i < old.length; i++) {
-            if (old[i] && old[i].destroy) old[i].destroy()
-        }
         const next = []
         if (!Depth.editMode) {
             for (let j = 0; j < hitRepeater.count; j++) {
@@ -51,6 +48,13 @@ PanelWindow {
         }
         win._hitRegions = next
         dynamicMask.regions = next
+        if (old && old.length > 0) {
+            Qt.callLater(() => {
+                for (let i = 0; i < old.length; i++) {
+                    if (old[i] && old[i].destroy) old[i].destroy()
+                }
+            })
+        }
     }
     Connections {
         target: Depth
@@ -76,24 +80,9 @@ PanelWindow {
         const _v = Depth.widgetsVersion
         return Depth.widgets.filter(w => !!w.enabled)
     }
-    readonly property var activeCavaWidgets: {
-        const _v = Depth.widgetsVersion
-        return activeWidgets.filter(w => String(w.type || "").indexOf("cava_") === 0)
-    }
-    readonly property bool hasVisibleWidget: activeWidgets.length > 0
     readonly property var selWidget: {
         const _v = Depth.widgetsVersion
         return Depth.selectedWidget()
-    }
-    readonly property var firstMusicWidget: {
-        const _v = Depth.widgetsVersion
-        const arr = win.activeWidgets
-        for (let i = 0; i < arr.length; i++) {
-            const t = String(arr[i].type || "")
-            if (t.indexOf("music_") === 0 && !arr[i].hideWhenStopped) return arr[i]
-            if (t.indexOf("music_") === 0 && Media.hasPlayer) return arr[i]
-        }
-        return null
     }
     readonly property bool cavaNeeded: Depth.needsCava
     onCavaNeededChanged: Cava.depthActive = cavaNeeded
