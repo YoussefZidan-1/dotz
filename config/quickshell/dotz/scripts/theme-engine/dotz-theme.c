@@ -3398,6 +3398,20 @@ static void cmd_doctor(const Settings *s) {
     bool rofi_wired = file_contains(wc_rofi, "dotz.rasi");
     bool browser_wired = check_browser_userchrome_in(wc_zen) || check_browser_userchrome_in(wc_ff);
 
+    bool has_kv = has_bin("kvantummanager");
+    bool has_flat = has_bin("flatpak");
+    bool has_hypr = has_bin("hyprctl");
+    bool has_xset = has_bin("xsettingsd");
+    const char *st_gtk = (file_exists(p_g3) && file_exists(p_g4) && file_exists(p_gtkw)) ? "active" : (file_exists(p_g3) || file_exists(p_g4) ? "staged" : "unavailable");
+    const char *st_kv = (has_kv && file_exists(p_kv) && file_exists(p_kvsvg)) ? "active" : (file_exists(p_kv) ? "staged" : (has_kv ? "staged" : "unavailable"));
+    const char *st_zsh = (file_exists(p_zsh) && zsh_wired) ? "active" : (file_exists(p_zsh) ? "staged" : "unavailable");
+    const char *st_ala = ala_wired ? "active" : (has_bin("alacritty") ? "staged" : "unavailable");
+    const char *st_foot = foot_wired ? "active" : (has_bin("foot") ? "staged" : "unavailable");
+    const char *st_btop = btop_wired ? "active" : (has_bin("btop") ? "staged" : "unavailable");
+    const char *st_tmux = tmux_wired ? "active" : (has_bin("tmux") ? "staged" : "unavailable");
+    const char *st_rofi = rofi_wired ? "active" : (has_bin("rofi") ? "staged" : "unavailable");
+    const char *st_browser = browser_wired ? "active" : "staged";
+
     char esc_cur[256];
     json_escape(s->cursor_theme, esc_cur, sizeof(esc_cur));
     printf("{\"ok\":true,\"cursor\":\"%s\",\"cursorSize\":%d,"
@@ -3408,7 +3422,20 @@ static void cmd_doctor(const Settings *s) {
            "\"zshWired\":%s,\"alacrittyWired\":%s,\"footWired\":%s,\"btopWired\":%s,\"tmuxWired\":%s,\"rofiWired\":%s,\"userChromeWired\":%s,"
            "\"xsettingsdRunning\":%s,"
            "\"hasGsettings\":%s,\"hasHyprctl\":%s,\"hasXsettingsd\":%s,"
-           "\"hasXrdb\":%s,\"hasFlatpak\":%s,\"hasKvantum\":%s}\n",
+           "\"hasXrdb\":%s,\"hasFlatpak\":%s,\"hasKvantum\":%s,"
+           "\"targets\":["
+           "{\"id\":\"hyprland\",\"state\":\"%s\",\"hint\":\"Run Apply Now\"},"
+           "{\"id\":\"gtk\",\"state\":\"%s\",\"hint\":\"Run Apply Now\"},"
+           "{\"id\":\"kvantum\",\"state\":\"%s\",\"hint\":\"Install kvantummanager & Colloid base\"},"
+           "{\"id\":\"zsh\",\"state\":\"%s\",\"hint\":\"source ~/.config/zsh/dotz-theme.zsh in ~/.zshrc\"},"
+           "{\"id\":\"alacritty\",\"state\":\"%s\",\"hint\":\"import dotz.toml in alacritty.toml\"},"
+           "{\"id\":\"foot\",\"state\":\"%s\",\"hint\":\"include dotz.ini in foot.ini\"},"
+           "{\"id\":\"btop\",\"state\":\"%s\",\"hint\":\"set color_theme = dotz in btop.conf\"},"
+           "{\"id\":\"tmux\",\"state\":\"%s\",\"hint\":\"source-file dotz.conf in tmux.conf\"},"
+           "{\"id\":\"rofi\",\"state\":\"%s\",\"hint\":\"@import dotz.rasi in config.rasi\"},"
+           "{\"id\":\"browsers\",\"state\":\"%s\",\"hint\":\"@import dotz-theme.css in userChrome.css\"},"
+           "{\"id\":\"flatpak\",\"state\":\"%s\",\"hint\":\"Enable Flatpak sync & install flatpak\"}"
+           "]}\n",
            esc_cur, s->cursor_size,
            file_exists(p_xcur) ? "true" : "false",
            file_exists(p_g3) ? "true" : "false",
@@ -3436,11 +3463,14 @@ static void cmd_doctor(const Settings *s) {
            browser_wired ? "true" : "false",
            is_proc_running("xsettingsd") ? "true" : "false",
            has_bin("gsettings") ? "true" : "false",
-           has_bin("hyprctl") ? "true" : "false",
-           has_bin("xsettingsd") ? "true" : "false",
+           has_hypr ? "true" : "false",
+           has_xset ? "true" : "false",
            has_bin("xrdb") ? "true" : "false",
-           has_bin("flatpak") ? "true" : "false",
-           has_bin("kvantummanager") ? "true" : "false");
+           has_flat ? "true" : "false",
+           has_kv ? "true" : "false",
+           has_hypr ? "active" : "unavailable",
+           st_gtk, st_kv, st_zsh, st_ala, st_foot, st_btop, st_tmux, st_rofi, st_browser,
+           has_flat ? (s->sync_flatpak ? "active" : "staged") : "unavailable");
 }
 
 int main(int argc, char **argv) {
@@ -3493,6 +3523,58 @@ int main(int argc, char **argv) {
         Settings s;
         load_settings(argc >= 3 ? argv[2] : default_settings_path, &s);
         cmd_doctor(&s);
+        return 0;
+    }
+
+    if (strcmp(cmd, "diff") == 0) {
+        if (argc < 3) {
+            fprintf(stderr, "Usage: dotz-theme diff <theme.json> [settings.json]\n");
+            return 1;
+        }
+        char *tjson = read_file(argv[2]);
+        if (!tjson) {
+            fprintf(stderr, "{\"ok\":false,\"error\":\"theme_not_found\"}\n");
+            return 2;
+        }
+        Settings s;
+        load_settings(argc >= 4 ? argv[3] : default_settings_path, &s);
+        Palette p;
+        load_palette(tjson, &s, &p);
+        free(tjson);
+        char esc_pn[256];
+        json_escape(p.name, esc_pn, sizeof(esc_pn));
+        printf("{\"ok\":true,\"theme\":\"%s\",\"kind\":\"%s\",\"accent\":\"%s\",\"contrast\":%.2f,\"files\":[",
+               esc_pn, p.kind, p.accent, p.accent_contrast);
+        struct { bool on; const char *target; const char *rel; } list[] = {
+            { s.sync_hyprland,    "hyprland",  "hypr/dotz-theme.lua" },
+            { s.sync_gtk,         "gtk",       "gtk-3.0/gtk.css" },
+            { s.sync_gtk,         "gtk",       "gtk-4.0/gtk.css" },
+            { s.sync_kvantum,     "kvantum",   "Kvantum/dotz/dotz.kvconfig" },
+            { s.sync_kvantum,     "kvantum",   "Kvantum/dotz/dotz.svg" },
+            { s.sync_qt,          "qt",        "qt6ct/colors/dotz.conf" },
+            { s.sync_terminals,   "terminals", "kitty/dotz-theme.conf" },
+            { s.sync_terminals,   "terminals", "alacritty/dotz.toml" },
+            { s.sync_terminals,   "terminals", "foot/dotz.ini" },
+            { s.sync_shell_tools, "shell",     "zsh/dotz-theme.zsh" },
+            { s.sync_shell_tools, "shell",     "starship/dotz-palette.toml" },
+            { s.sync_shell_tools, "shell",     "eza/theme.yml" },
+            { s.sync_editors,     "editors",   "nvim/lua/dotz_theme.lua" },
+            { s.sync_editors,     "editors",   "yazi/theme.toml" },
+            { s.sync_editors,     "editors",   "lazygit/dotz-theme.yml" },
+            { s.sync_zed,         "zed",       "zed/themes/dotz.json" }
+        };
+        bool first = true;
+        for (size_t i = 0; i < sizeof(list) / sizeof(list[0]); i++) {
+            if (!list[i].on) continue;
+            char full[MAX_PATH];
+            int n = snprintf(full, sizeof(full), "%s/%s", g_cfg, list[i].rel);
+            if (n < 0 || (size_t)n >= sizeof(full)) continue;
+            if (!first) putchar(',');
+            first = false;
+            printf("{\"target\":\"%s\",\"path\":\"%s\",\"action\":\"%s\"}",
+                   list[i].target, list[i].rel, file_exists(full) ? "update" : "create");
+        }
+        puts("]}");
         return 0;
     }
 
