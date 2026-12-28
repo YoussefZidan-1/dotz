@@ -234,6 +234,25 @@ Singleton {
         root.persist()
     }
 
+    function notifySystem(appName, summary, body, urgency) {
+        const uid = root.nextUid++
+        const now = Qt.formatDate(new Date(), "MMM d") + " " + Qt.formatTime(new Date(), "HH:mm")
+        const rec = {
+            uid: uid,
+            isMock: true,
+            appName: appName || "DOTZ",
+            appIcon: "",
+            image: "",
+            summary: summary || "",
+            body: body || "",
+            urgency: urgency ?? 1,
+            expireMs: 4500,
+            timestamp: now
+        }
+        activeModel.append(rec)
+        root.saveHistory(rec)
+    }
+
     function pushTest(appName, summary, body, urgency) {
         const uid = root.nextUid++
         const now = Qt.formatDate(new Date(), "MMM d") + " " + Qt.formatTime(new Date(), "HH:mm")
@@ -273,6 +292,9 @@ Singleton {
             if (activeModel.get(i).uid === uid) {
                 activeModel.remove(i)
             }
+        }
+        for (const extKey in root._extIdToUid) {
+            if (root._extIdToUid[extKey] === uid) delete root._extIdToUid[extKey]
         }
         delete root.liveMap[uid]
         delete root.mockActions[uid]
@@ -315,6 +337,7 @@ Singleton {
     function removeHistoryAt(index) {
         if (index >= 0 && index < historyModel.count) {
             historyModel.remove(index)
+            if (historyModel.count === 0) root.unreadCount = 0
             root.persist()
         }
     }
