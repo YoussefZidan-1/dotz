@@ -56,12 +56,16 @@ Item {
         }
     }
 
-    // 2) Stepped hard 3D shadow extrusion (1px drop shadow when cutout chrome is disabled)
+    // 2) Stepped hard 3D shadow extrusion (capped to 1 step on small labels < 22px)
     Repeater {
-        model: (Theme.chromeUseCutoutText && (root.shadowX !== 0 || root.shadowY !== 0)) ? Math.max(1, root.shadowSteps) : 0
+        id: shadowRep
+        readonly property int nSteps: (Theme.chromeUseCutoutText && (root.shadowX !== 0 || root.shadowY !== 0))
+            ? (face.font.pixelSize < 22 ? 1 : Math.max(1, root.shadowSteps))
+            : 0
+        model: nSteps
         Text {
             required property int index
-            readonly property real t: (index + 1) / Math.max(1, root.shadowSteps)
+            readonly property real t: (index + 1) / Math.max(1, shadowRep.nSteps)
             x: root.pad + root.shadowX * t
             y: root.pad + root.shadowY * t
             width: root.boxW
@@ -77,11 +81,13 @@ Item {
     }
 
     // 3) Crisp pixel-snapped black outline around front face
-    //    (8 offsets only on big headers >= 2.8px; 4 orthogonal offsets on buttons/labels;
+    //    (8 offsets only on big headers >= 28px & >= 2.8px; 4 orthogonal offsets on buttons/labels;
     //     1-node native Text.Outline on tiny labels < 2.0px — looks identical, ~55% fewer nodes!)
     Repeater {
         id: faceOutline
-        readonly property int nOffsets: Theme.chromeUseCutoutText ? (root.outlineWidth >= 2.8 ? 8 : (root.outlineWidth >= 2.0 ? 4 : 0)) : 0
+        readonly property int nOffsets: Theme.chromeUseCutoutText
+            ? ((root.outlineWidth >= 2.8 && face.font.pixelSize >= 28) ? 8 : (root.outlineWidth >= 2.0 ? 4 : 0))
+            : 0
         model: nOffsets
         Text {
             required property int index
