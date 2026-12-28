@@ -111,8 +111,11 @@ Singleton {
         return focusMinutes * 60
     }
 
+    property double endTimeMs: 0
+
     function setMode(m) {
         root.running = false
+        root.endTimeMs = 0
         root.mode = m
         root.totalSeconds = durationFor(m)
         root.remainingSeconds = root.totalSeconds
@@ -133,11 +136,21 @@ Singleton {
     }
 
     function toggle() {
-        root.running = !root.running
+        if (root.running) {
+            if (root.endTimeMs > 0) {
+                root.remainingSeconds = Math.max(0, Math.ceil((root.endTimeMs - Date.now()) / 1000))
+            }
+            root.endTimeMs = 0
+            root.running = false
+        } else {
+            root.endTimeMs = Date.now() + Math.max(0, root.remainingSeconds) * 1000
+            root.running = true
+        }
     }
 
     function reset() {
         root.running = false
+        root.endTimeMs = 0
         root.totalSeconds = durationFor(root.mode)
         root.remainingSeconds = root.totalSeconds
     }
@@ -169,10 +182,14 @@ Singleton {
         repeat: true
         running: root.running
         onTriggered: {
-            if (root.remainingSeconds > 1) {
-                root.remainingSeconds--
+            const left = root.endTimeMs > 0
+                ? Math.max(0, Math.ceil((root.endTimeMs - Date.now()) / 1000))
+                : Math.max(0, root.remainingSeconds - 1)
+            if (left > 0) {
+                root.remainingSeconds = left
             } else {
                 root.remainingSeconds = 0
+                root.endTimeMs = 0
                 root.completePhase(true)
             }
         }
