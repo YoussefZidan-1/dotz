@@ -23,7 +23,7 @@ PanelWindow {
     function prefixedQuery(txt) {
         const raw = String(txt || "")
         if (win.mode === "emoji" && !raw.startsWith(":")) return ":" + raw
-        if (win.mode === "kaomoji" && !raw.startsWith(":")) return ":" + raw
+        if (win.mode === "kaomoji" && !raw.toLowerCase().startsWith("kao ")) return "kao " + raw
         if (win.mode === "clipboard" && !raw.startsWith("clip ")) return "clip " + raw
         if (win.mode === "cmd" && !raw.startsWith(">")) return "> " + raw
         return raw
@@ -45,9 +45,16 @@ PanelWindow {
     }
 
     Component.onCompleted: {
+        Clipboard.lockAll()
+        const pref = String(ShellState.launcherPrefix || "")
+        if (pref.startsWith("clip") || pref.startsWith("fav")) win.mode = "clipboard"
+        else if (pref.startsWith(":")) { win.mode = "emoji"; SpotlightEngine.ensureEmojisLoaded() }
+        else if (pref.startsWith("kao")) { win.mode = "kaomoji"; SpotlightEngine.ensureKaomojisLoaded() }
+        else if (pref.startsWith(">")) win.mode = "cmd"
         win.rebuild()
         searchInput.forceActiveFocus()
     }
+    Component.onDestruction: Clipboard.lockAll()
 
     Connections {
         target: SpotlightEngine
@@ -69,7 +76,7 @@ PanelWindow {
         anchors.horizontalCenter: parent.horizontalCenter
         y: Math.max(80, parent.height * 0.16)
         width: Math.min(640, parent.width - 48)
-        height: Math.min(480, 108 + Math.min(7, win.results.length) * 48)
+        height: Math.min(480, 108 + Math.max(1, Math.min(7, win.results.length)) * 48)
         radius: 18
         color: Qt.alpha(Theme.panel, 0.94)
         border.color: Qt.alpha(Theme.outline, 0.8)
