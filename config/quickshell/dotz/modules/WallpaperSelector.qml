@@ -414,7 +414,7 @@ PanelWindow {
 
                             Image {
                                 anchors.fill: parent; anchors.margins: 2
-                                source: win.encodeFilePath(cell.modelData)
+                                source: wpWin.encodeFilePath(cell.modelData)
                                 fillMode: Image.PreserveAspectCrop
                                 asynchronous: true; cache: false
                                 sourceSize.width: 480; sourceSize.height: 270
