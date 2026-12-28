@@ -45,21 +45,21 @@ PanelWindow {
             required property string body
             width: 296
             height: 62
-            color: "#212121"
-            border.color: "#000000"
+            color: Theme.surfaceDeep
+            border.color: Theme.outline
             border.width: 2
 
             // Classic Advancement double inner bevel
             Rectangle {
                 anchors.fill: parent; anchors.margins: 2
-                color: "transparent"; border.color: "#555555"; border.width: 2
+                color: "transparent"; border.color: Theme.border; border.width: 2
             }
 
             Row {
                 anchors.fill: parent; anchors.margins: 10; spacing: 10
                 Rectangle {
                     width: 34; height: 34; anchors.verticalCenter: parent.verticalCenter
-                    color: "#8B8B8B"; border.color: "#373737"; border.width: 2
+                    color: Theme.tagFill; border.color: Theme.chromeInsetDark; border.width: 2
                     DotzIcon { anchors.centerIn: parent; kind: "star"; size: 22; color: Theme.secondary }
                 }
                 Column {
@@ -68,13 +68,13 @@ PanelWindow {
                     Text {
                         width: parent.width; elide: Text.ElideRight
                         text: toast.appName || "Advancement Made!"
-                        color: "#FFFF55"
+                        color: Theme.warning
                         font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true
                     }
                     Text {
                         width: parent.width; elide: Text.ElideRight
                         text: toast.summary || toast.body
-                        color: "#FFFFFF"
+                        color: Theme.white
                         font.family: Theme.uiMonoFamily; font.pixelSize: 10
                     }
                 }
