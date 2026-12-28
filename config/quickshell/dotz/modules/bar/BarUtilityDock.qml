@@ -274,4 +274,36 @@ Slant {
             }
         }
     }
+
+    // Compact hover tooltip for dock utility icons (non-interactive)
+    Rectangle {
+        readonly property string tipText: netMouse.containsMouse
+            ? (Network.online ? ("NET · " + (Network.connectedSsid || "ONLINE")) : "OFFLINE")
+            : (volMouse.containsMouse
+                ? (Audio.muted ? "MUTED · CLICK UNMUTE" : ("VOL " + Math.round(Audio.shown * 100) + "%"))
+                : (bellMouse.containsMouse
+                    ? (Notifs.dnd ? "DND ON · MID-CLICK OFF" : (Notifs.unreadCount + " UNREAD · MID DND"))
+                    : ""))
+        visible: tipText.length > 0
+        z: 30
+        anchors.top: parent.bottom
+        anchors.topMargin: 8
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: tipLbl.implicitWidth + 14
+        height: 20
+        color: Theme.ink
+        border.color: Theme.gold
+        border.width: 1.5
+
+        Text {
+            id: tipLbl
+            anchors.centerIn: parent
+            text: parent.tipText
+            color: Theme.gold
+            font.family: Theme.uiMonoFamily
+            font.pixelSize: 9
+            font.bold: true
+            textFormat: Text.PlainText
+        }
+    }
 }
