@@ -607,6 +607,22 @@ int main(int argc, char **argv) {
            alt->label, alt->x, alt->y, card_bg);
     printf("{\"id\":\"clean_min\",\"name\":\"CLEAN SKY\",\"desc\":\"Minimal crisp\",\"x\":%.3f,\"y\":%.3f,\"scale\":%.2f,\"color\":\"%s\",\"autoShade\":false,\"outlineColor\":\"%s\",\"outlineWidth\":2.2,\"shadowEnabled\":true,\"shadowColor\":\"#000000\",\"shadowBlur\":12,\"shadowOffsetX\":0,\"shadowOffsetY\":4,\"bgEnabled\":false,\"rotation\":0,\"letterSpacing\":6,\"morphDigits\":true}",
            best->x, best->y, clean_sc, hi_text, hi_outline);
-    printf("],\"analysis\":\"%s\"}\n", analysis);
+    fputs("],\"analysis\":\"", stdout);
+    for (const unsigned char *p = (const unsigned char *)analysis; *p; p++) {
+        switch (*p) {
+            case '"':  fputs("\\\"", stdout); break;
+            case '\\': fputs("\\\\", stdout); break;
+            case '\b': fputs("\\b", stdout);  break;
+            case '\f': fputs("\\f", stdout);  break;
+            case '\n': fputs("\\n", stdout);  break;
+            case '\r': fputs("\\r", stdout);  break;
+            case '\t': fputs("\\t", stdout);  break;
+            default:
+                if (*p < 0x20) printf("\\u%04x", (unsigned)*p);
+                else putchar((int)*p);
+                break;
+        }
+    }
+    fputs("\"}\n", stdout);
     return 0;
 }
