@@ -58,7 +58,7 @@ Rectangle {
         Text {
             width: parent.width
             text: sr.title
-            wrapMode: Text.Wrap
+            wrapMode: Text.WordWrap
             color: sr.highlighted ? Theme.gold : Theme.uiText
             font.family: Theme.uiMonoFamily
             font.pixelSize: 13
@@ -69,7 +69,7 @@ Rectangle {
             visible: sr.desc.length > 0
             width: parent.width
             text: sr.desc
-            wrapMode: Text.Wrap
+            wrapMode: Text.WordWrap
             color: Theme.uiTextSub
             font.family: Theme.uiMonoFamily
             font.pixelSize: 11
