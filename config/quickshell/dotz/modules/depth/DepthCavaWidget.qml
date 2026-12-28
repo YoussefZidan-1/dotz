@@ -16,7 +16,7 @@ Item {
     property bool previewMode: false
 
     readonly property string wType: widget ? String(widget.type || "cava_bars") : "cava_bars"
-    readonly property int barCount: Math.max(4, Math.min(96, Math.round(widget && widget.barCount !== undefined ? Number(widget.barCount) : 24)))
+    readonly property int barCount: Math.max(4, Math.min(48, Math.round(widget && widget.barCount !== undefined ? Number(widget.barCount) : 24)))
     readonly property int maxSegsForBars: Math.max(4, Math.min(32, Math.floor(768 / Math.max(1, barCount))))
     readonly property int segments: Math.max(3, Math.min(maxSegsForBars, Math.round(widget && widget.segments !== undefined ? Number(widget.segments) : 12)))
     readonly property real barGap: Math.max(0, (widget && widget.barGap !== undefined ? Number(widget.barGap) : 4) * uiScale)
