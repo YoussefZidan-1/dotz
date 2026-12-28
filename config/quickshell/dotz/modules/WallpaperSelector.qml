@@ -28,6 +28,7 @@ PanelWindow {
     property var allWallpapers: []
     property var wallMeta: ({})          // { path: { kind, temp, depth, dom } }
     property string query: ""
+    property bool useDepthOnApply: Depth.enabled
     property string filterMode: "all"    // "all" | "dark" | "light" | "warm" | "cool" | "depth"
     property int focusIdx: 0
     property string extractKind: "dark"
@@ -71,7 +72,7 @@ PanelWindow {
 
     function applyPath(p) {
         if (!p) return
-        Depth.setWallpaper(p, Depth.enabled)
+        Depth.setWallpaper(p, wpWin.useDepthOnApply)
         const mood = ThemeEngine.moodForWallpaper(p)
         if (mood) {
             Config.setValue("theme.active", mood)
@@ -298,6 +299,12 @@ PanelWindow {
                                     color: Theme.textPlaceholder; font.family: Theme.uiMonoFamily; font.pixelSize: 11
                                 }
                             }
+                        }
+                        ManiaButton {
+                            text: wpWin.useDepthOnApply ? "DEPTH ON" : "DEPTH OFF"
+                            popOut: false; accent: wpWin.useDepthOnApply; quiet: !wpWin.useDepthOnApply
+                            fontSize: 9; barHeight: 25; minWidth: 74; slant: 5; shadowSize: 1
+                            onClicked: wpWin.useDepthOnApply = !wpWin.useDepthOnApply
                         }
                         ManiaButton {
                             text: "PAIR"
