@@ -249,6 +249,7 @@ Singleton {
             root._applyLightMode = false
         }
         applyProc.pendingSettingsJson = JSON.stringify(root.settingsObj())
+        applyProc._didStart = false
         applyProc.stdinEnabled = true
         applyProc.command = cmd
         applyProc.running = true
@@ -262,6 +263,7 @@ Singleton {
     }
 
     property bool _pendingNotify: false
+    property bool _retryApplyAfterBuild: false
     property string _mediaAccentOverride: ""
     property bool _applyLightMode: false
 
@@ -277,8 +279,11 @@ Singleton {
         stderr: StdioCollector { id: buildStderr }
         onExited: (code) => {
             root.building = false
+            const shouldRetry = root._retryApplyAfterBuild
+            root._retryApplyAfterBuild = false
             if (code === 0) {
                 root.refreshDiscovery()
+                if (shouldRetry) root._launchApply()
             } else {
                 const firstErr = (buildStderr.text || "").trim().split("\n")[0]
                 root.lastStatus = firstErr ? ("BUILD FAILED: " + firstErr.slice(0, 80)) : "BUILD FAILED"
@@ -289,13 +294,29 @@ Singleton {
     Process {
         id: applyProc
         property string pendingSettingsJson: ""
+        property bool _didStart: false
         stdinEnabled: false
         onStarted: {
+            applyProc._didStart = true
             if (applyProc.pendingSettingsJson.length > 0) {
                 applyProc.write(applyProc.pendingSettingsJson)
                 applyProc.pendingSettingsJson = ""
             }
             applyProc.stdinEnabled = false
+        }
+        onRunningChanged: {
+            if (!running && !applyProc._didStart) {
+                root.applying = false
+                root._pendingNotify = false
+                applyProc.pendingSettingsJson = ""
+                applyProc.stdinEnabled = false
+                if (!root.building) {
+                    root.lastStatus = "BINARY MISSING — BUILDING..."
+                    root._retryApplyAfterBuild = true
+                    root.building = true
+                    buildProc.running = true
+                }
+            }
         }
         stdout: StdioCollector {
             onStreamFinished: {
@@ -317,7 +338,7 @@ Singleton {
                         if (root._pendingNotify) {
                             Notifs.notifySystem("THEME ENGINE", "SYSTEM SYNCED", String(res.theme) + " → " + root.lastTargets + " targets (" + root.lastApplyMs.toFixed(1) + " ms)", 1)
                         }
-                        if (ShellState.settingsOpen && ShellState.settingsSection === "themeengine") {
+                        if (ShellState.settingsOpen && ShellState.settingsSection === "system_apps") {
                             root.runDoctor()
                         }
                     } else {
@@ -331,7 +352,8 @@ Singleton {
         onExited: (code) => {
             root.applying = false
             root._pendingNotify = false
-            if (code === 127 && !root.building) {
+            if ((code === 127 || !applyProc._didStart) && !root.building) {
+                root._retryApplyAfterBuild = true
                 root.building = true
                 buildProc.running = true
             }
@@ -340,7 +362,18 @@ Singleton {
 
     Process {
         id: discoverProc
+        property bool _didStart: false
         command: [root.binPath, "discover"]
+        onStarted: discoverProc._didStart = true
+        onRunningChanged: {
+            if (!running && !discoverProc._didStart) {
+                if (!root.building) {
+                    root.lastStatus = "BINARY MISSING — BUILDING..."
+                    root.building = true
+                    buildProc.running = true
+                }
+            }
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -403,7 +436,7 @@ Singleton {
                             ? (verb + res.files + " FILES")
                             : (verb + res.files + " FILES)")
                         Notifs.notifySystem("THEME ENGINE", res.action === "rollback" ? "ROLLED BACK" : "SNAPSHOT SAVED", res.files + " config files", 1)
-                        if (ShellState.settingsOpen && ShellState.settingsSection === "themeengine") {
+                        if (ShellState.settingsOpen && ShellState.settingsSection === "system_apps") {
                             root.runDoctor()
                         }
                         if (res.action === "rollback") {
@@ -599,7 +632,10 @@ Singleton {
     }
 
     function refreshDiscovery() {
-        if (!discoverProc.running) discoverProc.running = true
+        if (!discoverProc.running) {
+            discoverProc._didStart = false
+            discoverProc.running = true
+        }
         root.refreshCursorStrip()
         root.runDoctor()
         root.refreshPreview()
