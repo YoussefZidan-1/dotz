@@ -4,7 +4,7 @@ import Quickshell.Wayland
 import qs.theme
 import qs.services
 import qs.core.behaviors
-import "../../../modules"
+import qs.core.surfaces
 
 // First-class "Dotz OS" UI Shell Plugin (macOS / iOS frosted glass inspired).
 // Zero duplicated business logic — pure renderer consuming shared dotz services!
@@ -185,20 +185,16 @@ Item {
         || Notifs.activeModel.count > 0
         || ShellState.panel === "notifications"
         || ShellState.panel === "mediaPopup"
-        || ShellState.panel === "trayMenu"
         || ShellState.panel === "power"
         || Alarms.ringing
 
     LazyLoader {
         active: root.anyCoreDrawerActive
-        Drawers {
-            showLauncher: false
-            showControlCenter: false
+        OverlayHost {
             showOsd: ShellState.osdVisible
             showNotifs: Notifs.activeModel.count > 0
             showNotifCenter: ShellState.panel === "notifications"
             showMediaPopup: ShellState.panel === "mediaPopup"
-            showTrayPopup: ShellState.panel === "trayMenu"
             showPower: ShellState.panel === "power"
             showAlarm: Alarms.ringing
         }
