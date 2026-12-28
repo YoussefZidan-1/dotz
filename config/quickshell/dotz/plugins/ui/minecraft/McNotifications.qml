@@ -20,7 +20,7 @@ PanelWindow {
     Component.onCompleted: { Notifs.markAllRead(); keyScope.forceActiveFocus() }
 
     Rectangle {
-        anchors.fill: parent; color: "#000000"; opacity: 0.48
+        anchors.fill: parent; color: Theme.scrim; opacity: 0.48
         MouseArea { anchors.fill: parent; onClicked: ShellState.closePanel() }
     }
 
@@ -69,17 +69,17 @@ PanelWindow {
                         width: ListView.view.width
                         height: 58
                         color: Theme.surfaceDeep
-                        Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: Theme.isDark ? "#0D0D0D" : "#373737" }
-                        Rectangle { x: 0; y: 0; width: 2; height: parent.height; color: Theme.isDark ? "#0D0D0D" : "#373737" }
-                        Rectangle { x: 0; y: parent.height - 2; width: parent.width; height: 2; color: Theme.isDark ? "#525252" : "#FFFFFF" }
-                        Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: Theme.isDark ? "#525252" : "#FFFFFF" }
+                        Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: Theme.chromeInsetDark }
+                        Rectangle { x: 0; y: 0; width: 2; height: parent.height; color: Theme.chromeInsetDark }
+                        Rectangle { x: 0; y: parent.height - 2; width: parent.width; height: 2; color: Theme.chromeInsetLight }
+                        Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: Theme.chromeInsetLight }
 
                         Column {
                             anchors.left: parent.left; anchors.leftMargin: 8; anchors.right: actRow.left; anchors.rightMargin: 6
                             anchors.verticalCenter: parent.verticalCenter; spacing: 2
-                            Text { width: parent.width; elide: Text.ElideRight; text: appName + "  [" + timestamp + "]"; color: "#FFFF55"; font.family: Theme.uiMonoFamily; font.pixelSize: 9; font.bold: true }
-                            Text { width: parent.width; elide: Text.ElideRight; text: summary; color: "#FFFFFF"; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
-                            Text { width: parent.width; elide: Text.ElideRight; text: body; color: "#E0E0E0"; font.family: Theme.uiMonoFamily; font.pixelSize: 9 }
+                            Text { width: parent.width; elide: Text.ElideRight; text: appName + "  [" + timestamp + "]"; color: Theme.warning; font.family: Theme.uiMonoFamily; font.pixelSize: 9; font.bold: true }
+                            Text { width: parent.width; elide: Text.ElideRight; text: summary; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
+                            Text { width: parent.width; elide: Text.ElideRight; text: body; color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 9 }
                         }
                         Row {
                             id: actRow
