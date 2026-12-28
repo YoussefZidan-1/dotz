@@ -21,7 +21,8 @@ ManiaButton {
     popOut: false
     fontSize: 11
     barHeight: 26
-    minWidth: 132
+    hPadding: 10
+    minWidth: 112
     slant: Theme.chromeIsSlanted ? 5 : 0
     shadowSize: 1
 
