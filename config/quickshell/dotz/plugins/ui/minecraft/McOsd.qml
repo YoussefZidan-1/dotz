@@ -21,7 +21,7 @@ PanelWindow {
     readonly property bool isMic: ShellState.osdKind === "mic"
     readonly property bool isLayout: ShellState.osdKind === "layout"
     readonly property string label: isLayout ? "Layout" : (isMic ? (Audio.micMuted ? "Mic Muted" : "Mic") : (isBright ? "Brightness" : (Audio.muted ? "Muted" : "Volume")))
-    readonly property color barCol: isLayout ? "#FFFF55" : (isBright ? "#55FFFF" : ((isMic ? Audio.micMuted : Audio.muted) ? "#FF5555" : "#80FF20"))
+    readonly property color barCol: isLayout ? Theme.warning : (isBright ? Theme.info : ((isMic ? Audio.micMuted : Audio.muted) ? Theme.danger : Theme.success))
 
     Item {
         anchors.horizontalCenter: parent.horizontalCenter
@@ -34,12 +34,12 @@ PanelWindow {
 
         Rectangle {
             anchors.fill: parent
-            color: "#E0100010"
-            border.color: "#1E1E1E"
+            color: Qt.alpha(Theme.scrim, 0.88)
+            border.color: Theme.outline
             border.width: 2
             Rectangle {
                 anchors.fill: parent; anchors.margins: 2
-                color: "transparent"; border.color: "#5000FF"; border.width: 1
+                color: "transparent"; border.color: Theme.accent; border.width: 1
             }
 
             Column {
@@ -51,9 +51,9 @@ PanelWindow {
                     Text {
                         anchors.left: parent.left
                         text: osdWin.label
-                        color: "#FFFFFF"
+                        color: Theme.white
                         font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true
-                        style: Text.Raised; styleColor: "#3F3F3F"
+                        style: Text.Raised; styleColor: Theme.textShadow
                     }
                     Text {
                         anchors.right: parent.right
@@ -69,7 +69,7 @@ PanelWindow {
                 Rectangle {
                     visible: !osdWin.isLayout
                     width: parent.width; height: 8
-                    color: "#222222"; border.color: "#000000"; border.width: 1
+                    color: Theme.track; border.color: Theme.outline; border.width: 1
                     Rectangle {
                         x: 1; y: 1; height: parent.height - 2
                         width: Math.max(0, (parent.width - 2) * Math.max(0, Math.min(1, ShellState.osdValue)))
