@@ -109,6 +109,24 @@ Singleton {
         Config.setValue("plugins.settings." + root.activeUiId + ".layout", next)
     }
 
+    function moveWidget(fromSection, index, toSection) {
+        const src = String(fromSection || "")
+        const dst = String(toSection || "")
+        if (!src || !dst || src === dst) return
+        const l = root.activeLayout
+        const next = {
+            left: (l.left || []).slice(),
+            center: (l.center || []).slice(),
+            right: (l.right || []).slice()
+        }
+        if (!Array.isArray(next[src]) || !Array.isArray(next[dst])) return
+        const idx = Number(index)
+        if (idx < 0 || idx >= next[src].length) return
+        const item = next[src].splice(idx, 1)[0]
+        next[dst].push(item)
+        Config.setValue("plugins.settings." + root.activeUiId + ".layout", next)
+    }
+
     function hasWidget(widgetId) {
         const id = String(widgetId || "")
         const l = root.activeLayout
