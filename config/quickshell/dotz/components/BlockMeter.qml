@@ -19,13 +19,14 @@ Item {
     property string centerText: ""
     property real fontSize: 11
     property bool charging: false
+    property bool animActive: true
     property real displayValue: Math.max(0, Math.min(1, value))
     property real chargePhase: 0
     property real pulseAmt: 0
 
     // Zero CPU/GPU cost when unplugged or hidden — runs strictly while charging & visible!
     NumberAnimation on chargePhase {
-        running: root.charging && root.visible && !Config.reducedMotion
+        running: root.charging && root.visible && root.animActive && !Config.reducedMotion
         from: -1
         to: root.segCount + 2
         duration: 1350
@@ -34,7 +35,7 @@ Item {
         onRunningChanged: if (!running) root.chargePhase = 0
     }
     SequentialAnimation on pulseAmt {
-        running: root.charging && root.visible && !Config.reducedMotion
+        running: root.charging && root.visible && root.animActive && !Config.reducedMotion
         loops: Animation.Infinite
         NumberAnimation { to: 1.0; duration: 680; easing.type: Easing.InOutSine }
         NumberAnimation { to: 0.0; duration: 680; easing.type: Easing.InOutSine }
@@ -74,39 +75,73 @@ Item {
         }
     }
 
-    // Filled flat segments (GPU-batched scene-graph triangles!)
-    Repeater {
-        model: root.segCount
-        Shape {
-            id: seg
-            required property int index
-            readonly property real f: Math.max(0, Math.min(1, root.displayValue * root.segCount - index))
-            readonly property real u0: index / root.segCount + root.segPad
-            readonly property real u1: (index + 1) / root.segCount - root.segPad
-            readonly property real ue: u0 + (u1 - u0) * (f > 0 ? f : (root.charging ? 1 : 0))
-            readonly property real bx0: root.ix0 + u0 * root.span
-            readonly property real bx1: root.ix0 + ue * root.span
-            // Distance to the moving charge surge wave (0..1 glow strength)
-            readonly property real wave: root.charging
-                ? Math.max(0, 1 - Math.abs(index - root.chargePhase) / 1.55)
-                : 0
-            readonly property bool ghostStep: root.charging && f <= 0 && wave > 0.15
-            anchors.fill: parent
-            visible: (f > 0 || ghostStep) && root.span > 0 && root.iy1 > root.iy0 && bx1 > bx0
+    // Batched normal segments: ONE Shape / ONE PathSvg instead of 8-14 Shape nodes!
+    readonly property string batchedSegmentsPath: {
+        if (root.charging || root.span <= 0 || root.iy1 <= root.iy0) return ""
+        const n = root.segCount
+        const val = root.displayValue * n
+        let d = ""
+        for (let i = 0; i < n; i++) {
+            const f = Math.max(0, Math.min(1, val - i))
+            if (f <= 0) break
+            const u0 = i / n + root.segPad
+            const u1 = (i + 1) / n - root.segPad
+            const ue = u0 + (u1 - u0) * f
+            const bx0 = root.ix0 + u0 * root.span
+            const bx1 = root.ix0 + ue * root.span
+            if (bx1 <= bx0) continue
+            d += "M" + (bx0 + root.si).toFixed(1) + " " + root.iy0.toFixed(1)
+               + "L" + (bx1 + root.si).toFixed(1) + " " + root.iy0.toFixed(1)
+               + "L" + bx1.toFixed(1) + " " + root.iy1.toFixed(1)
+               + "L" + bx0.toFixed(1) + " " + root.iy1.toFixed(1) + "Z"
+        }
+        return d
+    }
 
-            ShapePath {
-                fillColor: {
-                    if (!root.charging) return root.color
-                    if (seg.ghostStep) return Qt.alpha(Theme.green, 0.25 + seg.wave * 0.45)
-                    return Qt.tint(root.color, Qt.alpha(Theme.gold, seg.wave * 0.62))
+    Shape {
+        anchors.fill: parent
+        visible: !root.charging && root.batchedSegmentsPath.length > 0
+        ShapePath {
+            fillColor: root.color
+            strokeWidth: 0
+            PathSvg { path: root.batchedSegmentsPath }
+        }
+    }
+
+    // Per-segment glow wave allocated ONLY while charging!
+    Loader {
+        anchors.fill: parent
+        active: root.charging
+        sourceComponent: Item {
+            Repeater {
+                model: root.segCount
+                Shape {
+                    id: seg
+                    required property int index
+                    readonly property real f: Math.max(0, Math.min(1, root.displayValue * root.segCount - index))
+                    readonly property real u0: index / root.segCount + root.segPad
+                    readonly property real u1: (index + 1) / root.segCount - root.segPad
+                    readonly property real ue: u0 + (u1 - u0) * (f > 0 ? f : 1)
+                    readonly property real bx0: root.ix0 + u0 * root.span
+                    readonly property real bx1: root.ix0 + ue * root.span
+                    readonly property real wave: Math.max(0, 1 - Math.abs(index - root.chargePhase) / 1.55)
+                    readonly property bool ghostStep: f <= 0 && wave > 0.15
+                    anchors.fill: parent
+                    visible: (f > 0 || ghostStep) && root.span > 0 && root.iy1 > root.iy0 && bx1 > bx0
+
+                    ShapePath {
+                        fillColor: seg.ghostStep
+                            ? Qt.alpha(Theme.green, 0.25 + seg.wave * 0.45)
+                            : Qt.tint(root.color, Qt.alpha(Theme.gold, seg.wave * 0.62))
+                        strokeWidth: 0
+                        startX: seg.bx0 + root.si
+                        startY: root.iy0
+                        PathLine { x: seg.bx1 + root.si; y: root.iy0 }
+                        PathLine { x: seg.bx1; y: root.iy1 }
+                        PathLine { x: seg.bx0; y: root.iy1 }
+                        PathLine { x: seg.bx0 + root.si; y: root.iy0 }
+                    }
                 }
-                strokeWidth: 0
-                startX: seg.bx0 + root.si
-                startY: root.iy0
-                PathLine { x: seg.bx1 + root.si; y: root.iy0 }
-                PathLine { x: seg.bx1; y: root.iy1 }
-                PathLine { x: seg.bx0; y: root.iy1 }
-                PathLine { x: seg.bx0 + root.si; y: root.iy0 }
             }
         }
     }
