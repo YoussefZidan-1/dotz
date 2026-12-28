@@ -3535,11 +3535,17 @@ int main(int argc, char **argv) {
         const char *settings_arg = default_settings_path;
         const char *cli_accent = NULL;
         bool light_mode = false;
+        bool fast_mode = false;
+        bool dry_run = false;
         for (int i = 3; i < argc; i++) {
             if (strcmp(argv[i], "--accent-override") == 0 && i + 1 < argc) {
                 cli_accent = argv[++i];
             } else if (strcmp(argv[i], "--light") == 0) {
                 light_mode = true;
+            } else if (strcmp(argv[i], "--fast") == 0) {
+                fast_mode = true;
+            } else if (strcmp(argv[i], "--dry-run") == 0) {
+                dry_run = true;
             } else {
                 settings_arg = argv[i];
             }
@@ -3553,26 +3559,43 @@ int main(int argc, char **argv) {
         free(tjson);
 
         int applied = 0;
-        if (s.sync_hyprland)    { apply_hyprland(&p, &s); applied++; }
-        if (s.sync_cursors)     { apply_cursors(&s); applied++; }
-        if (s.sync_gtk)         { apply_gtk(&p, &s); apply_gtk_wrapper(&p, &s); applied++; }
-        if (s.sync_kvantum)     { apply_kvantum(&p, &s); applied++; }
-        if (s.sync_qt)          { apply_qt(&p, &s); applied++; }
-        if (s.sync_kde)         { apply_kde(&p, &s); applied++; }
-        if (s.sync_terminals)   { apply_terminals(&p, &s); applied++; }
-        if (s.sync_electron)    { apply_electron(&p); applied++; }
-        if (s.sync_browsers)    { apply_browsers(&p); applied++; }
-        if (s.sync_zed)         { apply_zed(&p); applied++; }
-        if (s.sync_shell_tools) { apply_shell_tools(&p, light_mode); applied++; }
-        if (s.sync_editors)     { apply_editors(&p); applied++; }
-        if (s.sync_flatpak)     { apply_flatpak(&s); applied++; }
+        if (dry_run) {
+            if (s.sync_hyprland) applied++;
+            if (s.sync_cursors && !fast_mode) applied++;
+            if (s.sync_gtk) applied++;
+            if (s.sync_kvantum) applied++;
+            if (s.sync_qt) applied++;
+            if (s.sync_kde) applied++;
+            if (s.sync_terminals) applied++;
+            if (s.sync_electron) applied++;
+            if (s.sync_browsers && !fast_mode) applied++;
+            if (s.sync_zed) applied++;
+            if (s.sync_shell_tools && !fast_mode) applied++;
+            if (s.sync_editors) applied++;
+            if (s.sync_flatpak && !fast_mode) applied++;
+        } else {
+            if (s.sync_hyprland)                { apply_hyprland(&p, &s); applied++; }
+            if (s.sync_cursors && !fast_mode)   { apply_cursors(&s); applied++; }
+            if (s.sync_gtk)                     { apply_gtk(&p, &s); apply_gtk_wrapper(&p, &s); applied++; }
+            if (s.sync_kvantum)                 { apply_kvantum(&p, &s); applied++; }
+            if (s.sync_qt)                      { apply_qt(&p, &s); applied++; }
+            if (s.sync_kde)                     { apply_kde(&p, &s); applied++; }
+            if (s.sync_terminals)               { apply_terminals(&p, &s); applied++; }
+            if (s.sync_electron)                { apply_electron(&p); applied++; }
+            if (s.sync_browsers && !fast_mode)  { apply_browsers(&p); applied++; }
+            if (s.sync_zed)                     { apply_zed(&p); applied++; }
+            if (s.sync_shell_tools && !fast_mode) { apply_shell_tools(&p, light_mode); applied++; }
+            if (s.sync_editors)                 { apply_editors(&p); applied++; }
+            if (s.sync_flatpak && !fast_mode)   { apply_flatpak(&s); applied++; }
+        }
 
         double elapsed = now_ms() - t0;
         char esc_pn[256];
         json_escape(p.name, esc_pn, sizeof(esc_pn));
-        printf("{\"ok\":true,\"theme\":\"%s\",\"kind\":\"%s\",\"accent\":\"%s\",\"targets\":%d,\"ms\":%.2f,\"contrast\":%.2f,"
+        printf("{\"ok\":true,\"dryRun\":%s,\"fast\":%s,\"theme\":\"%s\",\"kind\":\"%s\",\"accent\":\"%s\",\"targets\":%d,\"ms\":%.2f,\"contrast\":%.2f,"
                "\"termBg\":\"%s\",\"termFg\":\"%s\","
                "\"ansi\":[\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\"]}\n",
+               dry_run ? "true" : "false", fast_mode ? "true" : "false",
                esc_pn, p.kind, p.accent, applied, elapsed, p.accent_contrast,
                p.term_bg, p.term_fg,
                p.ansi[0], p.ansi[1], p.ansi[2], p.ansi[3], p.ansi[4], p.ansi[5], p.ansi[6], p.ansi[7],
