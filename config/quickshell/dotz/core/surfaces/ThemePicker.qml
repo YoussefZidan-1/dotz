@@ -7,10 +7,14 @@ import qs.core.kit
 DotzPanel {
     id: root
 
-    property string colorFilter: "all" // "all" | "dark" | "light"
+    property string colorFilter: "all" // "all" | "dark" | "light" | "custom"
+    readonly property string recThemeId: String((PluginManager.activeUi && PluginManager.activeUi.recommendedColorTheme) || "")
     readonly property var filteredColors: {
         const list = Theme.catalog || []
         if (root.colorFilter === "all") return list
+        if (root.colorFilter === "custom") {
+            return list.filter(t => t.source === "user" || t.source === "user-legacy" || String(t.path || "").indexOf("/.config/dotz/themes/") >= 0)
+        }
         return list.filter(t => t.kind === root.colorFilter)
     }
 
@@ -86,7 +90,7 @@ DotzPanel {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 6
                         Repeater {
-                            model: ["all", "dark", "light"]
+                            model: ["all", "dark", "light", "custom"]
                             DotzButton {
                                 required property string modelData
                                 text: modelData.toUpperCase()
@@ -110,32 +114,46 @@ DotzPanel {
                         id: palFlow
                         width: parent.width
                         spacing: 8
+                        readonly property int cols: Math.max(2, Math.floor((width + 8) / 140))
 
                         Repeater {
                             model: root.filteredColors
                             Rectangle {
                                 required property var modelData
                                 readonly property bool sel: Theme.requested === modelData.id
-                                width: Math.max(132, Math.floor((palFlow.width - 24) / 4))
+                                readonly property bool isRec: root.recThemeId.length > 0 && root.recThemeId === modelData.id
+                                width: Math.max(100, Math.floor((palFlow.width - (palFlow.cols - 1) * 8) / palFlow.cols))
                                 height: 54
                                 radius: 6
                                 color: sel ? Theme.surfaceHover : Theme.surface
-                                border.color: sel ? Theme.secondary : Theme.border
+                                border.color: sel ? Theme.secondary : (isRec ? Theme.accent : Theme.border)
                                 border.width: sel ? 2 : 1
 
                                 Column {
                                     anchors.fill: parent
                                     anchors.margins: 8
                                     spacing: 5
-                                    Text {
+                                    Row {
                                         width: parent.width
-                                        elide: Text.ElideRight
-                                        text: modelData.name
-                                        color: Theme.uiText
-                                        font.family: Theme.uiMonoFamily
-                                        font.pixelSize: 11
-                                        font.bold: true
-                                        textFormat: Text.PlainText
+                                        spacing: 4
+                                        Text {
+                                            width: parent.width - (parent.parent.parent.isRec ? 30 : 0)
+                                            elide: Text.ElideRight
+                                            text: modelData.name
+                                            color: Theme.uiText
+                                            font.family: Theme.uiMonoFamily
+                                            font.pixelSize: 11
+                                            font.bold: true
+                                            textFormat: Text.PlainText
+                                        }
+                                        Text {
+                                            visible: parent.parent.parent.isRec
+                                            text: "REC"
+                                            color: Theme.accent
+                                            font.family: Theme.uiMonoFamily
+                                            font.pixelSize: 9
+                                            font.bold: true
+                                        }
                                     }
                                     Row {
                                         spacing: 3
