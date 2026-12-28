@@ -24,8 +24,12 @@ PanelWindow {
 
     readonly property bool modalOpen: {
         const p = ShellState.panel
-        return p === "launcher" || p === "notifications" || p === "mediaPopup"
-            || p === "trayMenu" || p === "power" || p === "controlCenter"
+        return (showLauncher && p === "launcher")
+            || (showNotifCenter && p === "notifications")
+            || (showMediaPopup && p === "mediaPopup")
+            || (showTrayPopup && p === "trayMenu")
+            || (showPower && p === "power")
+            || (showControlCenter && p === "controlCenter")
     }
 
     readonly property ShellScreen _stableScreen: Compositor.focusedScreen()

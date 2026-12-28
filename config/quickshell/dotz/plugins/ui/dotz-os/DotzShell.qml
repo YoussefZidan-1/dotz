@@ -4,6 +4,7 @@ import Quickshell.Wayland
 import qs.theme
 import qs.services
 import qs.components
+import "../../../modules"
 
 // First-class "Dotz OS" UI Shell Plugin (macOS / iOS frosted glass inspired).
 // Zero duplicated business logic — pure renderer consuming shared dotz services!
@@ -123,7 +124,15 @@ Item {
                             text: (Media.playing ? "♪ " : "‖ ") + (Media.title || "Media")
                             color: Theme.uiText; font.family: Theme.bodyFamily; font.pixelSize: 10; font.weight: Font.Medium
                         }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Media.toggle() }
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: (m) => {
+                                if (m.button === Qt.RightButton) ShellState.togglePanel("mediaPopup")
+                                else Media.toggle()
+                            }
+                        }
                     }
 
                     Rectangle {
@@ -147,7 +156,7 @@ Item {
                         width: 24; height: 24; radius: 12
                         color: Notifs.unreadCount > 0 ? Theme.blue : Qt.alpha(Theme.tagFill, 0.85)
                         Text { anchors.centerIn: parent; text: Notifs.unreadCount > 0 ? String(Math.min(9, Notifs.unreadCount)) : "!"; color: Notifs.unreadCount > 0 ? Theme.white : Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { Notifs.markAllRead(); ShellState.togglePanel("controlCenter") } }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.togglePanel("notifications") }
                     }
 
                     Rectangle {
@@ -172,8 +181,31 @@ Item {
         }
     }
 
+    readonly property bool anyCoreDrawerActive: ShellState.osdVisible
+        || Notifs.activeModel.count > 0
+        || ShellState.panel === "notifications"
+        || ShellState.panel === "mediaPopup"
+        || ShellState.panel === "trayMenu"
+        || ShellState.panel === "power"
+        || Alarms.ringing
+
     LazyLoader {
-        active: ShellState.panel === "controlCenter" || ShellState.panel === "notifications"
+        active: root.anyCoreDrawerActive
+        Drawers {
+            showLauncher: false
+            showControlCenter: false
+            showOsd: ShellState.osdVisible
+            showNotifs: Notifs.activeModel.count > 0
+            showNotifCenter: ShellState.panel === "notifications"
+            showMediaPopup: ShellState.panel === "mediaPopup"
+            showTrayPopup: ShellState.panel === "trayMenu"
+            showPower: ShellState.panel === "power"
+            showAlarm: Alarms.ringing
+        }
+    }
+
+    LazyLoader {
+        active: ShellState.panel === "controlCenter"
         DotzControlCenter {}
     }
 
