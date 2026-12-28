@@ -415,7 +415,7 @@ Item {
                         id: promptIcon
                         anchors.left: parent.left
                         anchors.verticalCenter: parent.verticalCenter
-                        kind: win.mode === "emoji" || win.mode === "fav" ? "star" : (win.mode === "clipboard" ? "note" : (win.mode === "cmd" ? "power" : "ring"))
+                        kind: win.mode === "emoji" || win.mode === "fav" ? "star" : (win.mode === "clipboard" || win.mode === "snippets" ? "clipboard" : (win.mode === "cmd" ? "power" : "ring"))
                         size: 26
                         color: win.mode === "calc" ? Theme.green : Theme.gold
                         accentColor: win.mode === "calc" ? Theme.greenDeep : Theme.goldDeep
@@ -721,9 +721,9 @@ Item {
                     NumberAnimation { duration: 210; easing.type: Easing.OutCubic }
                 }
 
-                // Mode B: Two-Pane Clipboard & Vault Studio
+                // Mode B: Two-Pane Clipboard & Vault Studio (hidden when empty so Empty State never overlaps!)
                 Row {
-                    visible: win.isClipMode
+                    visible: win.isClipMode && win.results.length > 0
                     anchors.fill: parent
                     spacing: 10
 
@@ -761,7 +761,7 @@ Item {
 
                 // Mode C: Visual Emoji & Kaomoji Grid
                 EmojiGridPane {
-                    visible: win.isEmojiMode
+                    visible: win.isEmojiMode && win.results.length > 0
                     anchors.fill: parent
                     items: win.isEmojiMode ? win.results : []
                     selectedIndex: win.selected
@@ -772,7 +772,7 @@ Item {
 
                 // Mode A: Expressive Mania Spotlight List (+ optional Ctrl+Y Quick Look)
                 Row {
-                    visible: !win.isClipMode && !win.isEmojiMode
+                    visible: !win.isClipMode && !win.isEmojiMode && win.results.length > 0
                     anchors.fill: parent
                     spacing: 10
 
@@ -876,7 +876,7 @@ Item {
                                         PixelIcon {
                                             visible: !srWrap.modelData.colorHex && !(srWrap.modelData.icon && (srWrap.modelData.kind === "app" || srWrap.modelData.kind === "window"))
                                             anchors.centerIn: parent
-                                            kind: srWrap.modelData.kind === "calc" ? "ring" : (srWrap.modelData.kind === "file" ? "note" : (srWrap.modelData.icon || "star"))
+                                            kind: srWrap.modelData.kind === "calc" ? "ring" : (srWrap.modelData.kind === "file" ? "clipboard" : (srWrap.modelData.icon || "star"))
                                             size: 24
                                             color: srWrap.modelData.kind === "calc" ? Theme.gold : Theme.cyan
                                             accentColor: srWrap.modelData.kind === "calc" ? Theme.goldDeep : Theme.blue
@@ -1004,7 +1004,7 @@ Item {
 
                     PixelIcon {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        kind: win.mode === "fav" ? "star" : (win.mode === "clipboard" ? "note" : "ring")
+                        kind: win.mode === "fav" ? "star" : (win.mode === "clipboard" ? "clipboard" : "ring")
                         size: 34
                         color: Theme.gold
                         accentColor: Theme.goldDeep
