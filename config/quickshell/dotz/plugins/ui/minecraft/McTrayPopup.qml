@@ -155,12 +155,10 @@ PanelWindow {
                                         width: parent.width
                                         height: 26
                                         readonly property bool isEn: !!(mRow.modelData && mRow.modelData.enabled)
-                                        readonly property bool isChk: !!(mRow.modelData && mRow.modelData.checkState === Qt.Checked)
-                                        readonly property bool isRadio: !!(mRow.modelData && mRow.modelData.buttonType === QsMenuButtonType.RadioButton)
-                                        readonly property bool hasIco: !!(mRow.modelData && mRow.modelData.icon && mRow.modelData.icon.length > 0)
                                         opacity: isEn ? 1.0 : 0.45
 
                                         McButton {
+                                            id: rowBtn
                                             anchors.fill: parent
                                             barHeight: 26
                                             fontSize: 10
@@ -185,7 +183,7 @@ PanelWindow {
                                             spacing: 6
 
                                             Rectangle {
-                                                visible: mRow.modelData && mRow.modelData.checkState === Qt.Checked
+                                                visible: !!(mRow.modelData && mRow.modelData.checkState === Qt.Checked)
                                                 width: 8; height: 8
                                                 radius: (mRow.modelData && mRow.modelData.buttonType === QsMenuButtonType.RadioButton) ? 4 : 0
                                                 color: Theme.green
@@ -206,7 +204,7 @@ PanelWindow {
                                                 text: mRow.modelData ? win.cleanLabel(mRow.modelData.text) : ""
                                                 elide: Text.ElideRight
                                                 textFormat: Text.PlainText
-                                                color: "#FFFFFF"
+                                                color: rowBtn.txtCol
                                                 font.family: Theme.uiMonoFamily
                                                 font.pixelSize: 10
                                                 font.bold: true
@@ -216,7 +214,7 @@ PanelWindow {
                                             Text {
                                                 visible: !!(mRow.modelData && mRow.modelData.hasChildren)
                                                 text: "›"
-                                                color: Theme.gold
+                                                color: rowBtn.blueState ? "#FFFFFF" : Theme.goldDeep
                                                 font.family: Theme.uiMonoFamily
                                                 font.pixelSize: 12
                                                 font.bold: true
