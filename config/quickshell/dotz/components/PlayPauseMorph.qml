@@ -99,27 +99,33 @@ Item {
         readonly property real pB: oy + s * 0.90
 
         // Interpolated vertices for Left polygon (L) and Right polygon (R)
+        // Small 0.4px overlap at center seam when u -> 0 prevents fractional HiDPI cracks;
+        // 0.35px vertical spread at the ▶ tip avoids zero-length degenerate miter normals.
+        readonly property real seamOverlap: (1.0 - u) * 0.4
+        readonly property real tipHalfH: (1.0 - u) * 0.35
         readonly property real lx0: triL + (pL0 - triL) * u
         readonly property real ly0: triT + (pT - triT) * u
-        readonly property real lx1: triM + (pL1 - triM) * u
+        readonly property real lx1: triM + (pL1 - triM) * u + seamOverlap
         readonly property real ly1: triMT + (pT - triMT) * u
         readonly property real ly2: triMB + (pB - triMB) * u
         readonly property real ly3: triB + (pB - triB) * u
 
-        readonly property real rx0: triM + (pR0 - triM) * u
+        readonly property real rx0: triM + (pR0 - triM) * u - seamOverlap
         readonly property real ry0: triMT + (pT - triMT) * u
         readonly property real rx1: triR + (pR1 - triR) * u
-        readonly property real ry1: cy + (pT - cy) * u
-        readonly property real ry2: cy + (pB - cy) * u
+        readonly property real ry1: (cy - tipHalfH) + (pT - (cy - tipHalfH)) * u
+        readonly property real ry2: (cy + tipHalfH) + (pB - (cy + tipHalfH)) * u
         readonly property real ry3: triMB + (pB - triMB) * u
 
         readonly property color fillTop: (root.hovered || root.playing) ? Theme.gold : Theme.white
         readonly property color fillBot: (root.hovered || root.playing) ? Theme.goldDeep : Theme.muted
 
-        // Hard crisp black offset shadows
+        // 1) Hard crisp black offset shadows (back)
         ShapePath {
             fillColor: Theme.ink
-            strokeWidth: 0
+            strokeColor: Theme.ink
+            strokeWidth: 4
+            joinStyle: ShapePath.MiterJoin
             startX: iconShape.lx0 + 2.5; startY: iconShape.ly0 + 3
             PathLine { x: iconShape.lx1 + 2.5; y: iconShape.ly1 + 3 }
             PathLine { x: iconShape.lx1 + 2.5; y: iconShape.ly2 + 3 }
@@ -128,7 +134,9 @@ Item {
         }
         ShapePath {
             fillColor: Theme.ink
-            strokeWidth: 0
+            strokeColor: Theme.ink
+            strokeWidth: 4
+            joinStyle: ShapePath.MiterJoin
             startX: iconShape.rx0 + 2.5; startY: iconShape.ry0 + 3
             PathLine { x: iconShape.rx1 + 2.5; y: iconShape.ry1 + 3 }
             PathLine { x: iconShape.rx1 + 2.5; y: iconShape.ry2 + 3 }
@@ -136,11 +144,34 @@ Item {
             PathLine { x: iconShape.rx0 + 2.5; y: iconShape.ry0 + 3 }
         }
 
-        // Left polygon with thick black mitered outline + two-tone gradient fill
+        // 2) Thick black outer outlines drawn BEHIND the fills (matches Canvas stroke-then-fill!)
         ShapePath {
+            fillColor: Theme.ink
             strokeColor: Theme.ink
             strokeWidth: 5
             joinStyle: ShapePath.MiterJoin
+            startX: iconShape.lx0; startY: iconShape.ly0
+            PathLine { x: iconShape.lx1; y: iconShape.ly1 }
+            PathLine { x: iconShape.lx1; y: iconShape.ly2 }
+            PathLine { x: iconShape.lx0; y: iconShape.ly3 }
+            PathLine { x: iconShape.lx0; y: iconShape.ly0 }
+        }
+        ShapePath {
+            fillColor: Theme.ink
+            strokeColor: Theme.ink
+            strokeWidth: 5
+            joinStyle: ShapePath.MiterJoin
+            startX: iconShape.rx0; startY: iconShape.ry0
+            PathLine { x: iconShape.rx1; y: iconShape.ry1 }
+            PathLine { x: iconShape.rx1; y: iconShape.ry2 }
+            PathLine { x: iconShape.rx0; y: iconShape.ry3 }
+            PathLine { x: iconShape.rx0; y: iconShape.ry0 }
+        }
+
+        // 3) Crisp two-tone gradient fills drawn ON TOP (zero center seam, full vivid area!)
+        ShapePath {
+            strokeWidth: 0
+            strokeColor: "transparent"
             fillGradient: LinearGradient {
                 x1: 0; y1: iconShape.oy
                 x2: 0; y2: iconShape.oy + iconShape.s
@@ -155,12 +186,9 @@ Item {
             PathLine { x: iconShape.lx0; y: iconShape.ly3 }
             PathLine { x: iconShape.lx0; y: iconShape.ly0 }
         }
-
-        // Right polygon with thick black mitered outline + two-tone gradient fill
         ShapePath {
-            strokeColor: Theme.ink
-            strokeWidth: 5
-            joinStyle: ShapePath.MiterJoin
+            strokeWidth: 0
+            strokeColor: "transparent"
             fillGradient: LinearGradient {
                 x1: 0; y1: iconShape.oy
                 x2: 0; y2: iconShape.oy + iconShape.s
