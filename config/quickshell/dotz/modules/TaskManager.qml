@@ -131,7 +131,8 @@ FloatingWindow {
             const idClean = String(a.id || "").toLowerCase().replace(/\.desktop$/, "")
             const displayName = String(a.name || idClean || "")
             const icon = String(a.icon || "")
-            const meta = { key: "app:" + (idClean || displayName.toLowerCase()), name: displayName, icon: icon }
+            const iconUrl = icon ? Quickshell.iconPath(icon, "") : ""
+            const meta = { key: "app:" + (idClean || displayName.toLowerCase()), name: displayName, icon: icon, iconUrl: iconUrl }
             const keys = []
             if (displayName) keys.push(displayName.toLowerCase())
             if (idClean) {
@@ -188,7 +189,7 @@ FloatingWindow {
 
     function resolveProcIcon(procName, cmdLine) {
         const meta = win.matchAppMeta(procName, cmdLine)
-        return (meta && meta.icon) ? Quickshell.iconPath(meta.icon, "") : ""
+        return (meta && meta.iconUrl) ? meta.iconUrl : ""
     }
 
     function toggleGroup(key) {
