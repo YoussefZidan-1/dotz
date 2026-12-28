@@ -58,7 +58,7 @@ Item {
         enabled: host.autoHideEnabled
         holdOpen: host.hubOpen || host.hubKeepOpen || ShellState.panel === "mediaPopup" || ShellState.panel === "trayMenu" || ShellState.panel === "controlCenter" || ShellState.panel === "notifications"
         edgeHovered: topEdgeHoverProxy.hovered
-        panelHovered: topBarHover.hovered
+        panelHovered: topBarHover.hovered || topZoneHover.hovered
         revealDelayMs: 90
         hideDelayMs: 420
         edgeTriggerPx: 8
@@ -212,11 +212,11 @@ Item {
 
         Item {
             id: collapsedInputMask
-            x: bar.x
+            x: 0
             y: 0
-            width: bar.width
-            height: Math.min(barWin.height, Config.barReserveHeight)
-            HoverHandler { id: topBarHover }
+            width: barWin.width
+            height: Math.min(barWin.height, Math.max(Config.barReserveHeight, 74))
+            HoverHandler { id: topZoneHover }
         }
 
         Item {
@@ -224,6 +224,8 @@ Item {
             width: host.barWidth
             height: barWin.height
             anchors.horizontalCenter: parent.horizontalCenter
+            // Passive HoverHandler on `bar` itself stays true over ALL child MouseAreas/buttons!
+            HoverHandler { id: topBarHover }
             transform: Translate {
                 y: topAutoHide.revealed ? 0 : -(Config.barReserveHeight + 12)
                 Behavior on y {
