@@ -147,11 +147,11 @@ Item {
                                     anchors.verticalCenter: parent.verticalCenter
                                     spacing: 3
 
-                                    Row {
+                                    Flow {
                                         width: parent.width
                                         spacing: 8
                                         Rectangle {
-                                            width: keyTxt.implicitWidth + 12
+                                            width: Math.min(parent.width, keyTxt.implicitWidth + 12)
                                             height: 20
                                             radius: Theme.chromeIsSlanted ? 0 : 4
                                             color: Qt.alpha(Theme.blue, 0.25)
@@ -160,6 +160,8 @@ Item {
                                             Text {
                                                 id: keyTxt
                                                 anchors.centerIn: parent
+                                                width: Math.min(implicitWidth, parent.width - 8)
+                                                elide: Text.ElideMiddle
                                                 text: modelData.keys
                                                 color: Theme.uiText
                                                 font.family: Theme.uiMonoFamily
@@ -169,9 +171,6 @@ Item {
                                             }
                                         }
                                         Text {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            width: Math.max(40, parent.width - keyTxt.implicitWidth - 20)
-                                            elide: Text.ElideRight
                                             text: modelData.title
                                             color: Theme.uiText
                                             font.family: Theme.uiMonoFamily
