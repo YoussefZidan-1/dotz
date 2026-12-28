@@ -1,2 +1,9 @@
 module qs.core.surfaces
 RecoveryShell 1.0 RecoveryShell.qml
+CalendarView 1.0 CalendarView.qml
+NotesView 1.0 NotesView.qml
+PomodoroView 1.0 PomodoroView.qml
+ClockView 1.0 ClockView.qml
+MediaView 1.0 MediaView.qml
+HubSurface 1.0 HubSurface.qml
+ThemePicker 1.0 ThemePicker.qml
