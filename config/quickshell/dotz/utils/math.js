@@ -32,10 +32,28 @@ function evalUnitConvert(raw) {
 
     // Multiplicative unit tables (value in base unit)
     const tables = [
-        { mm: 0.001, cm: 0.01, m: 1, km: 1000, in: 0.0254, ft: 0.3048, yd: 0.9144, mi: 1609.344 },
-        { mg: 0.001, g: 1, kg: 1000, oz: 28.349523125, lb: 453.59237, lbs: 453.59237 },
-        { b: 1, kb: 1024, mb: 1048576, gb: 1073741824, tb: 1099511627776, kib: 1024, mib: 1048576, gib: 1073741824, tib: 1099511627776 },
-        { ms: 0.001, s: 1, sec: 1, min: 60, h: 3600, hr: 3600, d: 86400, day: 86400 }
+        // Length
+        { mm: 0.001, cm: 0.01, m: 1, km: 1000, in: 0.0254, ft: 0.3048, yd: 0.9144, mi: 1609.344, nmi: 1852 },
+        // Mass
+        { mg: 0.001, g: 1, kg: 1000, t: 1000000, oz: 28.349523125, lb: 453.59237, lbs: 453.59237, st: 6350.29318 },
+        // Data
+        { b: 1, kb: 1024, mb: 1048576, gb: 1073741824, tb: 1099511627776, pb: 1125899906842624, kib: 1024, mib: 1048576, gib: 1073741824, tib: 1099511627776 },
+        // Time
+        { ms: 0.001, s: 1, sec: 1, min: 60, h: 3600, hr: 3600, d: 86400, day: 86400, wk: 604800, week: 604800, yr: 31557600, year: 31557600 },
+        // Speed
+        { mps: 1, kmh: 0.2777777778, kph: 0.2777777778, mph: 0.44704, kt: 0.5144444444, knot: 0.5144444444, knots: 0.5144444444 },
+        // Volume
+        { ml: 0.001, l: 1, gal: 3.785411784, qt: 0.946352946, pt: 0.473176473, cup: 0.2365882365, tbsp: 0.0147867648, tsp: 0.0049289216, floz: 0.0295735296 },
+        // Area
+        { mm2: 0.000001, cm2: 0.0001, m2: 1, ha: 10000, km2: 1000000, ft2: 0.09290304, yd2: 0.83612736, acre: 4046.8564224, acres: 4046.8564224, mi2: 2589988.110336 },
+        // Energy
+        { j: 1, kj: 1000, cal: 4.184, kcal: 4184, wh: 3600, kwh: 3600000, btu: 1055.05585 },
+        // Pressure
+        { pa: 1, kpa: 1000, hpa: 100, bar: 100000, mbar: 100, psi: 6894.757293, atm: 101325 },
+        // Angle
+        { deg: 1, rad: 57.2957795131, grad: 0.9, turn: 360 },
+        // Frequency
+        { hz: 1, khz: 1000, mhz: 1000000, ghz: 1000000000 }
     ]
     for (let i = 0; i < tables.length; i++) {
         const t = tables[i]
@@ -56,8 +74,9 @@ function looksLikeMath(s) {
     if (/^=\s*\S/.test(t)) return true
     if (/^0[xXbB][0-9a-fA-F]+$/.test(t)) return true
     if (/^\d+(?:\.\d+)?\s*%\s*(?:of|\*)\s*\d+/i.test(t)) return true
-    if (/^(sqrt|abs|sin|cos|tan|log|ln|round|floor|ceil)\s*\(/i.test(t)) return true
-    if (/^(?:pi|e)\b/i.test(t) && /[+\-*/%^×÷−]/.test(t)) return true
+    if (/^(sqrt|cbrt|abs|sin|cos|tan|asin|acos|atan|log|log2|ln|exp|round|floor|ceil)\s*\(/i.test(t)) return true
+    if (/^\d{1,3}\s*!$/.test(t)) return true
+    if (/^(?:pi|tau|phi|e)\b/i.test(t) && /[+\-*/%^×÷−]/.test(t)) return true
     return /^[0-9a-fA-FxXbB.\s()+\-*/%^×÷−eE]+$/.test(t)
         && (/[+\-*/%^×÷−]/.test(t) || /0[xXbB][0-9a-fA-F]+/.test(t))
         && /\d/.test(t)
@@ -72,6 +91,13 @@ function evalMath(raw) {
 
     const unitRes = evalUnitConvert(expr)
     if (unitRes !== null) return unitRes
+
+    // Natural speed aliases like "100 km/h to mph"
+    const spdNorm = expr.replace(/km\/h/gi, "kmh").replace(/m\/s/gi, "mps")
+    if (spdNorm !== expr) {
+        const spRes = evalUnitConvert(spdNorm)
+        if (spRes !== null) return spRes
+    }
 
     const pctOf = expr.match(/^([0-9.]+)\s*%\s*(?:of|\*)\s*([0-9.]+)$/i)
     if (pctOf) {
@@ -88,11 +114,14 @@ function evalMath(raw) {
     // Insert implicit multiplication: 2pi, 2e (NOT 1e5 / 2.5e-3), 2(3+4), (2)(3), 3sqrt(4), (2)3.
     expr = expr.replace(/(\d)\s*(pi)(?!\w)/gi, "$1*$2")
     expr = expr.replace(/(\d)\s*(e)(?![0-9+\-]|\w)/gi, "$1*$2")
-    expr = expr.replace(/(\d)\s*\(/g, "$1*(")
+    // Don't break log2(x) into log2*(x)!
+    expr = expr.replace(/(\d)\s*\(/g, (m, d, off) => (d === "2" && expr.slice(Math.max(0, off - 3), off).toLowerCase() === "log") ? m : (d + "*("))
     expr = expr.replace(/\)\s*(\d)/g, ")*$1")
     expr = expr.replace(/\)\s*\(/g, ")*(")
     expr = expr.replace(/(\d)\s*(sqrt|abs|sin|cos|tan|log|ln|round|floor|ceil)\s*\(/gi, "$1*$2(")
-    // Replace constants `pi` and Euler's `e` (excluding scientific notation like 1e5 / 2.5e-3).
+    // Replace constants `pi`, `tau`, `phi`, and Euler's `e` (excluding scientific notation like 1e5 / 2.5e-3).
+    expr = expr.replace(/\btau\b/gi, "(" + String(Math.PI * 2) + ")")
+    expr = expr.replace(/\bphi\b/gi, "(" + String((1 + Math.sqrt(5)) / 2) + ")")
     expr = expr.replace(/\bpi\b/gi, "(" + String(Math.PI) + ")")
     expr = expr.replace(/(^|[^0-9.])e(?![0-9+\-]|(?:\w))/gi, "$1(" + String(Math.E) + ")")
 
@@ -139,19 +168,25 @@ function evalMath(raw) {
             if (expr[pos] !== ")") return null
             pos++; return v
         }
-        const fnMatch = expr.slice(pos).match(/^(sqrt|abs|sin|cos|tan|log|ln|round|floor|ceil)\s*\(/i)
+        const fnMatch = expr.slice(pos).match(/^(sqrt|cbrt|abs|sin|cos|tan|asin|acos|atan|log2|log|ln|exp|round|floor|ceil)\s*\(/i)
         if (fnMatch) {
             const fn = fnMatch[1].toLowerCase(); pos += fnMatch[0].length
             const arg = parseExpr(); skip()
             if (arg === null || expr[pos] !== ")") return null
             pos++
             if (fn === "sqrt") return Math.sqrt(arg)
+            if (fn === "cbrt") return Math.cbrt(arg)
             if (fn === "abs") return Math.abs(arg)
             if (fn === "sin") return Math.sin(arg)
             if (fn === "cos") return Math.cos(arg)
             if (fn === "tan") return Math.tan(arg)
+            if (fn === "asin") return Math.asin(arg)
+            if (fn === "acos") return Math.acos(arg)
+            if (fn === "atan") return Math.atan(arg)
             if (fn === "log") return Math.log10(arg)
+            if (fn === "log2") return Math.log2(arg)
             if (fn === "ln") return Math.log(arg)
+            if (fn === "exp") return Math.exp(arg)
             if (fn === "round") return Math.round(arg)
             if (fn === "floor") return Math.floor(arg)
             if (fn === "ceil") return Math.ceil(arg)
@@ -160,6 +195,13 @@ function evalMath(raw) {
         if (numMatch) {
             pos += numMatch[0].length
             let v = parseFloat(numMatch[0])
+            // Factorial postfix (e.g. "7!" -> 5040, capped at 170 to stay finite)
+            if (expr[pos] === "!" && v >= 0 && v <= 170 && Math.floor(v) === v) {
+                pos += 1
+                let f = 1
+                for (let k = 2; k <= v; k++) f *= k
+                v = f
+            }
             // Standalone postfix percent (e.g. "50%" -> 0.5) when not followed by modulo operand.
             const rest = expr.slice(pos)
             if (/^%(?!\s*[\d.(a-zA-Z])/.test(rest)) {
