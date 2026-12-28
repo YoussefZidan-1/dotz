@@ -244,31 +244,59 @@ static bool resize_cap(Image *im, int max_w, int max_h) {
     unsigned char *dst = malloc((size_t)nw * (size_t)nh * 4);
     if (!dst) return false;
 
-    for (int y = 0; y < nh; y++) {
-        double fy = ((y + 0.5) * im->h / nh) - 0.5;
-        if (fy < 0) fy = 0;
-        int y0 = (int)fy;
-        int y1 = (y0 + 1 < im->h) ? y0 + 1 : y0;
-        double wy = fy - y0;
-        for (int x = 0; x < nw; x++) {
-            double fx = ((x + 0.5) * im->w / nw) - 0.5;
-            if (fx < 0) fx = 0;
-            int x0 = (int)fx;
-            int x1 = (x0 + 1 < im->w) ? x0 + 1 : x0;
-            double wx = fx - x0;
+    if (sc < 0.5) {
+        /* Box/area average downscale for >2x reductions to eliminate aliasing */
+        for (int y = 0; y < nh; y++) {
+            int y0 = (int)floor((double)y * im->h / nh);
+            int y1 = (int)ceil((double)(y + 1) * im->h / nh);
+            if (y1 > im->h) y1 = im->h;
+            if (y1 <= y0) y1 = y0 + 1;
+            for (int x = 0; x < nw; x++) {
+                int x0 = (int)floor((double)x * im->w / nw);
+                int x1 = (int)ceil((double)(x + 1) * im->w / nw);
+                if (x1 > im->w) x1 = im->w;
+                if (x1 <= x0) x1 = x0 + 1;
+                unsigned long sr = 0, sg = 0, sb = 0, sa = 0, c = 0;
+                for (int yy = y0; yy < y1; yy++) {
+                    const unsigned char *row = im->rgba + (size_t)yy * (size_t)im->w * 4;
+                    for (int xx = x0; xx < x1; xx++) {
+                        sr += row[xx * 4 + 0]; sg += row[xx * 4 + 1];
+                        sb += row[xx * 4 + 2]; sa += row[xx * 4 + 3];
+                        c++;
+                    }
+                }
+                unsigned char *o = dst + ((size_t)y * nw + x) * 4;
+                o[0] = (unsigned char)(sr / c); o[1] = (unsigned char)(sg / c);
+                o[2] = (unsigned char)(sb / c); o[3] = (unsigned char)(sa / c);
+            }
+        }
+    } else {
+        for (int y = 0; y < nh; y++) {
+            double fy = ((y + 0.5) * im->h / nh) - 0.5;
+            if (fy < 0) fy = 0;
+            int y0 = (int)fy;
+            int y1 = (y0 + 1 < im->h) ? y0 + 1 : y0;
+            double wy = fy - y0;
+            for (int x = 0; x < nw; x++) {
+                double fx = ((x + 0.5) * im->w / nw) - 0.5;
+                if (fx < 0) fx = 0;
+                int x0 = (int)fx;
+                int x1 = (x0 + 1 < im->w) ? x0 + 1 : x0;
+                double wx = fx - x0;
 
-            const unsigned char *p00 = im->rgba + ((size_t)y0 * im->w + x0) * 4;
-            const unsigned char *p10 = im->rgba + ((size_t)y0 * im->w + x1) * 4;
-            const unsigned char *p01 = im->rgba + ((size_t)y1 * im->w + x0) * 4;
-            const unsigned char *p11 = im->rgba + ((size_t)y1 * im->w + x1) * 4;
-            unsigned char *o = dst + ((size_t)y * nw + x) * 4;
-            for (int c = 0; c < 4; c++) {
-                double top = p00[c] * (1.0 - wx) + p10[c] * wx;
-                double bot = p01[c] * (1.0 - wx) + p11[c] * wx;
-                double v = top * (1.0 - wy) + bot * wy;
-                if (v < 0) v = 0;
-                if (v > 255) v = 255;
-                o[c] = (unsigned char)(v + 0.5);
+                const unsigned char *p00 = im->rgba + ((size_t)y0 * im->w + x0) * 4;
+                const unsigned char *p10 = im->rgba + ((size_t)y0 * im->w + x1) * 4;
+                const unsigned char *p01 = im->rgba + ((size_t)y1 * im->w + x0) * 4;
+                const unsigned char *p11 = im->rgba + ((size_t)y1 * im->w + x1) * 4;
+                unsigned char *o = dst + ((size_t)y * nw + x) * 4;
+                for (int c = 0; c < 4; c++) {
+                    double top = p00[c] * (1.0 - wx) + p10[c] * wx;
+                    double bot = p01[c] * (1.0 - wx) + p11[c] * wx;
+                    double v = top * (1.0 - wy) + bot * wy;
+                    if (v < 0) v = 0;
+                    if (v > 255) v = 255;
+                    o[c] = (unsigned char)(v + 0.5);
+                }
             }
         }
     }
@@ -337,14 +365,12 @@ int main(int argc, char **argv) {
         return 1;
     }
 
+    enum { FL_INK = 1, FL_BARRIER = 2, FL_VISITED = 4, FL_BG = 8, FL_SPECK = 16 };
     int16_t *grad = calloc(npix, sizeof(int16_t));
-    uint8_t *is_ink = calloc(npix, 1);
-    uint8_t *barrier = calloc(npix, 1);
-    uint8_t *visited = calloc(npix, 1);
-    uint8_t *bg = calloc(npix, 1);
+    uint8_t *flags = calloc(npix, 1);
     int32_t *queue = malloc(npix * sizeof(int32_t));
-    if (!grad || !is_ink || !barrier || !visited || !bg || !queue) {
-        free(grad); free(is_ink); free(barrier); free(visited); free(bg); free(queue);
+    if (!grad || !flags || !queue) {
+        free(grad); free(flags); free(queue);
         img_free(&im);
         return 1;
     }
@@ -357,7 +383,7 @@ int main(int argc, char **argv) {
             const unsigned char *p = im.rgba + idx * 4;
             int mx = p[0]; if (p[1] > mx) mx = p[1]; if (p[2] > mx) mx = p[2];
             int mn = p[0]; if (p[1] < mn) mn = p[1]; if (p[2] < mn) mn = p[2];
-            if (mx < 90 && (mx - mn) < 55) { is_ink[idx] = 1; ink_cnt++; }
+            if (mx < 90 && (mx - mn) < 55) { flags[idx] |= FL_INK; ink_cnt++; }
 
             if (x + 1 < w) {
                 int16_t d = (int16_t)pix_l1(p, p + 4);
@@ -372,12 +398,12 @@ int main(int argc, char **argv) {
         }
     }
     if ((double)ink_cnt / (double)npix < 0.004) {
-        free(grad); free(is_ink); free(barrier); free(visited); free(bg); free(queue);
+        free(grad); free(flags); free(queue);
         img_free(&im);
         return 1;
     }
     for (size_t i = 0; i < npix; i++) {
-        barrier[i] = (is_ink[i] || grad[i] > 30) ? 1 : 0;
+        if ((flags[i] & FL_INK) || grad[i] > 30) flags[i] |= FL_BARRIER;
     }
 
     /* Sample top-edge median RGB & backdrop spread */
@@ -404,19 +430,19 @@ int main(int argc, char **argv) {
     size_t qh = 0, qt = 0;
     for (int x = 0; x < w; x += 2) {
         size_t idx = (size_t)x;
-        if (!visited[idx] && !is_ink[idx] && grad[idx] <= 24) {
-            visited[idx] = 1; queue[qt++] = (int32_t)idx;
+        if (!(flags[idx] & (FL_VISITED | FL_INK)) && grad[idx] <= 24) {
+            flags[idx] |= FL_VISITED; queue[qt++] = (int32_t)idx;
         }
     }
     int y_lim = (int)(h * 0.92);
     for (int y = 0; y < y_lim; y += 2) {
         size_t l = (size_t)y * w;
         size_t r = l + (size_t)(w - 1);
-        if (!visited[l] && !is_ink[l] && grad[l] <= 24) { visited[l] = 1; queue[qt++] = (int32_t)l; }
-        if (!visited[r] && !is_ink[r] && grad[r] <= 24) { visited[r] = 1; queue[qt++] = (int32_t)r; }
+        if (!(flags[l] & (FL_VISITED | FL_INK)) && grad[l] <= 24) { flags[l] |= FL_VISITED; queue[qt++] = (int32_t)l; }
+        if (!(flags[r] & (FL_VISITED | FL_INK)) && grad[r] <= 24) { flags[r] |= FL_VISITED; queue[qt++] = (int32_t)r; }
     }
     if (qt == 0) {
-        free(grad); free(is_ink); free(barrier); free(visited); free(bg); free(queue);
+        free(grad); free(flags); free(queue);
         img_free(&im);
         return 1;
     }
@@ -426,7 +452,7 @@ int main(int argc, char **argv) {
     size_t bg_cnt = 0;
     while (qh < qt) {
         int32_t cur = queue[qh++];
-        bg[cur] = 1;
+        flags[cur] |= FL_BG;
         bg_cnt++;
         int cy = cur / w, cx = cur % w;
         const unsigned char *cp = im.rgba + (size_t)cur * 4;
@@ -434,12 +460,12 @@ int main(int argc, char **argv) {
             int ny = cy + dy[k], nx = cx + dx[k];
             if (ny < 0 || ny >= h || nx < 0 || nx >= w) continue;
             size_t ni = (size_t)ny * w + nx;
-            if (visited[ni] || barrier[ni]) continue;
+            if (flags[ni] & (FL_VISITED | FL_BARRIER)) continue;
             const unsigned char *np = im.rgba + ni * 4;
             if (pix_l1(np, cp) > 22) continue;
             int env = abs((int)np[0] - mr) + abs((int)np[1] - mg) + abs((int)np[2] - mb);
             if ((double)env > env_lim) continue;
-            visited[ni] = 1;
+            flags[ni] |= FL_VISITED;
             queue[qt++] = (int32_t)ni;
         }
     }
@@ -447,7 +473,7 @@ int main(int argc, char **argv) {
     /* 3) Plausibility & hard-edge boundary checks */
     double bg_frac = (double)bg_cnt / (double)npix;
     if (bg_frac < 0.14 || bg_frac > 0.84) {
-        free(grad); free(is_ink); free(barrier); free(visited); free(bg); free(queue);
+        free(grad); free(flags); free(queue);
         img_free(&im);
         return 1;
     }
@@ -455,47 +481,45 @@ int main(int argc, char **argv) {
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) {
             size_t i = (size_t)y * w + x;
-            if (bg[i]) continue;
-            bool touch = (y > 0 && bg[i - w]) || (y + 1 < h && bg[i + w]) ||
-                         (x > 0 && bg[i - 1]) || (x + 1 < w && bg[i + 1]);
+            if (flags[i] & FL_BG) continue;
+            bool touch = (y > 0 && (flags[i - w] & FL_BG)) || (y + 1 < h && (flags[i + w] & FL_BG)) ||
+                         (x > 0 && (flags[i - 1] & FL_BG)) || (x + 1 < w && (flags[i + 1] & FL_BG));
             if (touch) {
                 edge_cnt++;
-                if (barrier[i]) hard_cnt++;
+                if (flags[i] & FL_BARRIER) hard_cnt++;
             }
         }
     }
     if (edge_cnt == 0 || (double)hard_cnt / (double)edge_cnt < 0.55) {
-        free(grad); free(is_ink); free(barrier); free(visited); free(bg); free(queue);
+        free(grad); free(flags); free(queue);
         img_free(&im);
         return 1;
     }
 
     /* 3b) Remove isolated dithering/JPEG speckles inside backdrop (3 passes) */
-    uint8_t *specks = malloc(npix);
-    if (specks) {
-        for (int pass = 0; pass < 3; pass++) {
-            bool any = false;
-            for (int y = 0; y < h; y++) {
-                for (int x = 0; x < w; x++) {
-                    size_t i = (size_t)y * w + x;
-                    specks[i] = 0;
-                    if (bg[i] || is_ink[i]) continue;
-                    int nb = 0;
-                    if (y > 0) nb += bg[i - w];
-                    if (y + 1 < h) nb += bg[i + w];
-                    if (x > 0) nb += bg[i - 1];
-                    if (x + 1 < w) nb += bg[i + 1];
-                    if (y > 1) nb += bg[i - 2 * w];
-                    if (y + 2 < h) nb += bg[i + 2 * w];
-                    if (x > 1) nb += bg[i - 2];
-                    if (x + 2 < w) nb += bg[i + 2];
-                    if (nb >= 5) { specks[i] = 1; any = true; }
-                }
+    for (int pass = 0; pass < 3; pass++) {
+        bool any = false;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                size_t i = (size_t)y * w + x;
+                flags[i] &= (uint8_t)~FL_SPECK;
+                if (flags[i] & (FL_BG | FL_INK)) continue;
+                int nb = 0;
+                if (y > 0) nb += (flags[i - w] & FL_BG) ? 1 : 0;
+                if (y + 1 < h) nb += (flags[i + w] & FL_BG) ? 1 : 0;
+                if (x > 0) nb += (flags[i - 1] & FL_BG) ? 1 : 0;
+                if (x + 1 < w) nb += (flags[i + 1] & FL_BG) ? 1 : 0;
+                if (y > 1) nb += (flags[i - 2 * w] & FL_BG) ? 1 : 0;
+                if (y + 2 < h) nb += (flags[i + 2 * w] & FL_BG) ? 1 : 0;
+                if (x > 1) nb += (flags[i - 2] & FL_BG) ? 1 : 0;
+                if (x + 2 < w) nb += (flags[i + 2] & FL_BG) ? 1 : 0;
+                if (nb >= 5) { flags[i] |= FL_SPECK; any = true; }
             }
-            if (!any) break;
-            for (size_t i = 0; i < npix; i++) if (specks[i]) bg[i] = 1;
         }
-        free(specks);
+        if (!any) break;
+        for (size_t i = 0; i < npix; i++) {
+            if (flags[i] & FL_SPECK) flags[i] |= FL_BG;
+        }
     }
 
     /* 4) Final alpha channel + fringe drop + outer ink AA softening */
@@ -503,11 +527,11 @@ int main(int argc, char **argv) {
         for (int x = 0; x < w; x++) {
             size_t i = (size_t)y * w + x;
             unsigned char *p = im.rgba + i * 4;
-            if (bg[i]) { p[3] = 0; continue; }
-            bool touch = (y > 0 && bg[i - w]) || (y + 1 < h && bg[i + w]) ||
-                         (x > 0 && bg[i - 1]) || (x + 1 < w && bg[i + 1]);
+            if (flags[i] & FL_BG) { p[3] = 0; continue; }
+            bool touch = (y > 0 && (flags[i - w] & FL_BG)) || (y + 1 < h && (flags[i + w] & FL_BG)) ||
+                         (x > 0 && (flags[i - 1] & FL_BG)) || (x + 1 < w && (flags[i + 1] & FL_BG));
             int mx = p[0]; if (p[1] > mx) mx = p[1]; if (p[2] > mx) mx = p[2];
-            if (touch && !is_ink[i] && grad[i] <= 60 && mx >= 110) p[3] = 0;
+            if (touch && !(flags[i] & FL_INK) && grad[i] <= 60 && mx >= 110) p[3] = 0;
             else p[3] = 255;
         }
     }
@@ -535,7 +559,7 @@ int main(int argc, char **argv) {
     }
 
     bool ok = write_png_rgba(out_path, &im);
-    free(grad); free(is_ink); free(barrier); free(visited); free(bg); free(queue);
+    free(grad); free(flags); free(queue);
     img_free(&im);
     return ok ? 0 : 1;
 }
