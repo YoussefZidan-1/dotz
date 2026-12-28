@@ -359,14 +359,6 @@ Item {
                         clip: true
                         selectByMouse: true
                         onTextChanged: if (!root.syncing) saveTimer.restart()
-                        onCursorRectangleChanged: {
-                            const r = cursorRectangle
-                            if (r.y < editorFlick.contentY) {
-                                editorFlick.contentY = Math.max(0, r.y - 12)
-                            } else if (r.y + r.height > editorFlick.contentY + editorFlick.height) {
-                                editorFlick.contentY = Math.max(0, r.y + r.height - editorFlick.height + 16)
-                            }
-                        }
                     }
 
                     Text {
