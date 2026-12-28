@@ -339,38 +339,44 @@ Item {
             readonly property real baseLine: root.mirrorY ? height / 2 : height - 4
             readonly property real ampScale: root.mirrorY ? (height * 0.46) : (height * 0.88)
 
-            function buildWavePoints(vals, sign) {
+            property var _ptsTop: []
+            property var _ptsBot: []
+
+            function buildWavePoints(vals, sign, buf) {
                 const n = vals.length
-                if (n < 2) return []
+                if (n < 2) { buf.length = 0; return buf }
                 const w = Math.max(1, waveBox.width)
                 const step = w / (n - 1)
                 const bl = waveBox.baseLine
                 const amp = waveBox.ampScale
-                const pts = [Qt.point(0, bl)]
+                const needed = 2 + (n - 1) * 2 + 3
+                buf.length = needed
+                let k = 0
+                buf[k++] = Qt.point(0, bl)
                 let prevX = 0
                 let prevY = bl - sign * amp * vals[0]
-                pts.push(Qt.point(0, prevY))
+                buf[k++] = Qt.point(0, prevY)
                 for (let i = 1; i < n; i++) {
                     const px = i * step
                     const py = bl - sign * amp * vals[i]
                     const mx = (prevX + px) * 0.5
                     const my = (prevY + py) * 0.5
-                    const last = pts[pts.length - 1]
-                    pts.push(Qt.point(0.25 * last.x + 0.5 * prevX + 0.25 * mx, 0.25 * last.y + 0.5 * prevY + 0.25 * my))
-                    pts.push(Qt.point(mx, my))
+                    const last = buf[k - 1]
+                    buf[k++] = Qt.point(0.25 * last.x + 0.5 * prevX + 0.25 * mx, 0.25 * last.y + 0.5 * prevY + 0.25 * my)
+                    buf[k++] = Qt.point(mx, my)
                     prevX = px
                     prevY = py
                 }
                 const lastY = bl - sign * amp * vals[n - 1]
-                pts.push(Qt.point(w, lastY))
-                pts.push(Qt.point(w, bl))
-                pts.push(Qt.point(0, bl))
-                return pts
+                buf[k++] = Qt.point(w, lastY)
+                buf[k++] = Qt.point(w, bl)
+                buf[k++] = Qt.point(0, bl)
+                return buf
             }
 
             function updateWave(vals) {
-                topPoly.path = buildWavePoints(vals, 1)
-                if (root.mirrorY) botPoly.path = buildWavePoints(vals, -1)
+                topPoly.path = buildWavePoints(vals, 1, waveBox._ptsTop)
+                if (root.mirrorY) botPoly.path = buildWavePoints(vals, -1, waveBox._ptsBot)
             }
 
             onWidthChanged: updateWave(root.activeVals())
