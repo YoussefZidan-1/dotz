@@ -544,7 +544,7 @@ Singleton {
     function extractFromWallpaper(imgPath, kind, themeName, scheme) {
         if (extractProc.running || !imgPath) return
         const slug = String(themeName || "wallpaper").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "wallpaper"
-        const outPath = root.configDir + "/themes/" + slug + ".json"
+        const outPath = root.configDir + "/colors/" + slug + ".json"
         root._extractSlug = slug
         root.extracting = true
         root.lastStatus = "EXTRACTING " + String(scheme || "tonal").toUpperCase() + "..."
