@@ -46,21 +46,7 @@ Item {
     ]
 
     function _runSystemctl(action, label) {
-        powerProc.label = label
-        powerProc.command = ["systemctl", action]
-        powerProc.running = true
-    }
-
-    Process {
-        id: powerProc
-        property string label: ""
-        stderr: StdioCollector {}
-        onExited: (code) => {
-            if (code !== 0) {
-                const msg = (stderr.text || "").trim().split("\n")[0] || ("exit code " + code)
-                Notifs.pushTest("POWER", powerProc.label + " FAILED", msg, 2)
-            }
-        }
+        ShellState.runPowerAction(action, label)
     }
 
     function trigger(actionObj) {

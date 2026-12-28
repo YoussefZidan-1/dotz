@@ -1,6 +1,7 @@
 pragma Singleton
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import qs.services
 
 // Shared state of the dotz shell: which panel is open and what the OSD shows.
@@ -13,6 +14,7 @@ Singleton {
     property bool locked: false
     property bool settingsOpen: false
     property string settingsSection: "appearance"
+    property bool settingsSectionExplicit: false
     property bool wallpaperPickerOpen: false
     property bool themePickerOpen: false
     property double lastPowerToggleMs: 0
@@ -97,7 +99,12 @@ Singleton {
 
     function openSettings(section) {
         if (locked) return
-        if (section) settingsSection = String(section)
+        if (section) {
+            settingsSection = String(section)
+            settingsSectionExplicit = true
+        } else {
+            settingsSectionExplicit = false
+        }
         panel = ""
         settingsOpen = true
     }
@@ -105,7 +112,11 @@ Singleton {
     function toggleSettings() {
         if (locked) return
         if (settingsOpen) settingsOpen = false
-        else openSettings(settingsSection)
+        else {
+            settingsSectionExplicit = false
+            panel = ""
+            settingsOpen = true
+        }
     }
 
     function toggleTaskManager() {
@@ -159,6 +170,26 @@ Singleton {
         id: osdTimer
         interval: 1500
         onTriggered: root.osdVisible = false
+    }
+
+    // Singleton power action runner (survives PowerMenu LazyLoader teardown!)
+    Process {
+        id: powerProc
+        property string label: ""
+        stderr: StdioCollector {}
+        onExited: (code) => {
+            if (code !== 0) {
+                const msg = (stderr.text || "").trim().split("\n")[0] || ("exit code " + code)
+                Notifs.pushTest("POWER", powerProc.label + " FAILED", msg, 2)
+            }
+        }
+    }
+
+    function runPowerAction(action, label) {
+        if (powerProc.running) return
+        powerProc.label = String(label || action || "POWER")
+        powerProc.command = ["systemctl", String(action)]
+        powerProc.running = true
     }
 
     // Compositor IPC delegates (single backend lives in services/Compositor.qml)
