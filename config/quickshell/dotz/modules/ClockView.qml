@@ -14,7 +14,7 @@ Item {
     property int token: 0
     property int dir: 1
     property bool active: false
-    property var nowDate: new Date()
+    readonly property date nowDate: Time.now
 
     // Custom alarm picker state (defaults to +5 min from now for quick testing)
     property int pickHour: {
@@ -75,14 +75,7 @@ Item {
     }
 
     Timer {
-        interval: Time.showSec ? 250 : 1000
-        repeat: true
-        running: root.visible
-        onTriggered: root.nowDate = new Date()
-    }
-
-    Timer {
-        interval: 30
+        interval: 50
         repeat: true
         running: root.visible && Pomodoro.swRunning
         onTriggered: root.swNowMs = Date.now()
@@ -673,19 +666,16 @@ Item {
                     anchors.centerIn: parent
                     spacing: root.compact ? 8 : 10
 
-                    CutoutText {
+                    Text {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: root.fmtSw(root.swElapsedMs)
                         color: root.swRunning ? Theme.gold : Theme.white
-                        bottomColor: root.swRunning ? Theme.goldDeep : "transparent"
-                        outlineColor: Theme.ink
-                        shadowColor: Theme.ink
-                        outlineWidth: 2.6
-                        shadowX: 2
-                        shadowY: 2.5
-                        shadowSteps: 2
+                        style: Text.Outline
+                        styleColor: Theme.ink
                         font.family: Theme.monoFamily
                         font.pixelSize: root.compact ? 28 : 32
+                        font.bold: true
+                        textFormat: Text.PlainText
                     }
 
                     Row {
