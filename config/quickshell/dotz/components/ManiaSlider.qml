@@ -164,11 +164,11 @@ Item {
 
             Slant {
                 anchors.fill: parent
-                slant: 7
-                fill: Theme.gold
-                borderColor: Theme.ink
-                borderWidth: 2.5
-                shadowVisible: true
+                slant: Theme.chromeIsSlanted ? 7 : 0
+                fill: Theme.chromeIsSlanted ? Theme.gold : Theme.surface
+                borderColor: Theme.chromeIsSlanted ? Theme.ink : Theme.borderStrong
+                borderWidth: Theme.chromeIsSlanted ? 2.5 : 2
+                shadowVisible: Theme.chromeIsSlanted && Theme.chromeHasHardShadow
                 shadowColor: Theme.crimson
                 shadowX: 3
                 shadowY: 3
