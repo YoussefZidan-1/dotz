@@ -397,7 +397,6 @@ Singleton {
             if (root._extIdToUid[extKey] === uid) delete root._extIdToUid[extKey]
         }
         delete root.liveMap[uid]
-        delete root.mockActions[uid]
     }
 
     function dismiss(uid, isMock) {

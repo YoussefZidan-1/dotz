@@ -123,6 +123,9 @@ PanelWindow {
     Process {
         id: metaProc
         command: [ThemeEngine.binPath, "wall-meta", wpWin.shellWallDir, wpWin.userWallDir]
+        onExited: (code) => {
+            if (code === 127) console.warn("dotz: dotz-theme binary missing; wallpaper metadata unavailable")
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 try {

@@ -169,7 +169,6 @@ DotzPanel {
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         Config.setValues({ "theme.active": modelData.id, "plugins.activeThemePath": "" })
-                                        if (ThemeEngine.enabled) ThemeEngine.applyNow(false)
                                     }
                                 }
                             }

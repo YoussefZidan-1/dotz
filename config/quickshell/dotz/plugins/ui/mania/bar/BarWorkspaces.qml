@@ -138,6 +138,7 @@ Item {
     }
 
     readonly property real titleBudget: {
+        void root._metaTick
         let baseUsed = root.sidePadL + root.sidePadR
         for (let i = 0; i < wsModel.count; i++) {
             const row = wsModel.get(i)

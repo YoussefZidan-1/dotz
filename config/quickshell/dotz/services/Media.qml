@@ -11,12 +11,18 @@ Singleton {
     id: root
 
     readonly property var players: Mpris.players ? Mpris.players.values : []
-    property int selectedPlayerIndex: -1
+    property string selectedPlayerKey: ""
+    function _playerKey(p) {
+        if (!p) return ""
+        return String(p.dbusName || p.identity || "")
+    }
     readonly property var player: {
         const list = players
         if (list.length === 0) return null
-        if (root.selectedPlayerIndex >= 0 && root.selectedPlayerIndex < list.length) {
-            return list[root.selectedPlayerIndex]
+        if (root.selectedPlayerKey.length > 0) {
+            for (let k = 0; k < list.length; k++) {
+                if (root._playerKey(list[k]) === root.selectedPlayerKey) return list[k]
+            }
         }
         for (let i = 0; i < list.length; i++) {
             if (list[i].isPlaying && list[i].canControl)
@@ -125,10 +131,10 @@ Singleton {
 
     function selectPlayer(index) {
         if (index < 0 || index >= players.length) {
-            root.selectedPlayerIndex = -1
+            root.selectedPlayerKey = ""
             return
         }
-        root.selectedPlayerIndex = index
+        root.selectedPlayerKey = root._playerKey(players[index])
         root.seekHold = false
         root.tick++
     }
@@ -154,7 +160,11 @@ Singleton {
     }
 
     onPlayersChanged: {
-        if (root.selectedPlayerIndex >= root.players.length) root.selectedPlayerIndex = -1
+        if (root.selectedPlayerKey.length === 0) return
+        for (let i = 0; i < root.players.length; i++) {
+            if (root._playerKey(root.players[i]) === root.selectedPlayerKey) return
+        }
+        root.selectedPlayerKey = ""
     }
 
     function previewSeek(frac) {

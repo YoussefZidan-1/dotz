@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
+import qs.theme
 import qs.services
 
 // Lightweight native wallpaper layer used ONLY when 3-layer Depth mode is OFF.
@@ -12,7 +13,7 @@ PanelWindow {
     required property ShellScreen modelData
     screen: modelData
     anchors { top: true; bottom: true; left: true; right: true }
-    color: "#090D22"
+    color: Theme.bgAlt
     exclusionMode: ExclusionMode.Ignore
     mask: Region {}
     WlrLayershell.layer: WlrLayer.Background

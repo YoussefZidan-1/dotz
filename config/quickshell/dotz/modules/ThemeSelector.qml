@@ -49,7 +49,6 @@ PanelWindow {
     function applyTheme(id) {
         if (!id) return
         Config.setValue("theme.active", id)
-        if (ThemeEngine.enabled) ThemeEngine.applyNow(false)
     }
 
     function pickRandom() {

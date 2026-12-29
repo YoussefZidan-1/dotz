@@ -54,6 +54,9 @@ Item {
             root.flushSave()
             root.loadSelected()
         }
+        function onActiveTimerCountChanged() {
+            root.loadSelected()
+        }
     }
 
     Component.onCompleted: root.loadSelected()
