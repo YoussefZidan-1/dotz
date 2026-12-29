@@ -82,6 +82,10 @@ PanelWindow {
         path: Depth.fgPath ? (Depth.fgPath + ".rect.json") : ""
         printErrors: false
         onLoaded: {
+            if (!Depth.fgPath || fgRectFile.path !== (Depth.fgPath + ".rect.json")) {
+                win.fgRect = null
+                return
+            }
             try {
                 const r = JSON.parse(String(fgRectFile.text() || ""))
                 if (r && r.w > 0 && r.h > 0) win.fgRect = r
@@ -90,7 +94,7 @@ PanelWindow {
         }
         onLoadFailed: win.fgRect = null
     }
-    onFgUrlChanged: if (!Depth.fgPath) win.fgRect = null
+    onFgUrlChanged: win.fgRect = null
     readonly property real dpr: (modelData && modelData.devicePixelRatio > 0) ? modelData.devicePixelRatio : 1.0
     readonly property int physW: Math.max(1, Math.round(win.width * win.dpr))
     readonly property int physH: Math.max(1, Math.round(win.height * win.dpr))
@@ -104,10 +108,21 @@ PanelWindow {
         const _v = Depth.widgetsVersion
         return Depth.selectedWidget()
     }
-    readonly property bool cavaNeeded: Depth.needsCava
-    onCavaNeededChanged: Cava.depthActive = cavaNeeded
-    Component.onCompleted: Cava.depthActive = cavaNeeded
-    Component.onDestruction: Cava.depthActive = false
+    Connections {
+        target: Depth
+        function onWidgetsVersionChanged() {
+            const alive = ({})
+            for (let i = 0; i < Depth.widgets.length; i++) alive[Depth.widgets[i].id] = true
+            let pruned = false
+            for (const k in win.widgetSizes) {
+                if (!alive[k]) {
+                    delete win.widgetSizes[k]
+                    pruned = true
+                }
+            }
+            if (pruned) win.sizesVersion++
+        }
+    }
 
     property int tapCount: 0
     property string draggingId: ""
@@ -383,11 +398,10 @@ PanelWindow {
                 anchors.fill: parent
 
                 Repeater {
-                    model: win.activeWidgets.length
+                    model: win.activeWidgets
                     DepthWidgetItem {
                         id: wItem
-                        required property int index
-                        readonly property var modelData: index < win.activeWidgets.length ? win.activeWidgets[index] : null
+                        required property var modelData
                         readonly property string activeEditId: win.draggingId !== "" ? win.draggingId : win.resizingId
                         visible: !!modelData
                         widget: modelData

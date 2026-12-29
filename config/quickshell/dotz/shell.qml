@@ -145,6 +145,12 @@ ShellRoot {
     function syncCava() {
         Cava.active = (ShellState.panel === "mediaPopup")
             || (ShellState.panel === "dashboard" && ShellState.dashboardTab === "media")
+        Cava.depthActive = Depth.needsCava
+    }
+
+    Connections {
+        target: Depth
+        function onNeedsCavaChanged() { root.syncCava() }
     }
 
     Connections {

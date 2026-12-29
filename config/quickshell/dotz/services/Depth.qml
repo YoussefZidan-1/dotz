@@ -240,14 +240,14 @@ Singleton {
     Connections {
         target: Cava
         enabled: root.enabled
-        function onEngineFramerateChanged() { if (root.cavaEngineLoaded) root.persist() }
-        function onEngineSensitivityChanged() { if (root.cavaEngineLoaded) root.persist() }
-        function onEngineIntegralChanged() { if (root.cavaEngineLoaded) root.persist() }
-        function onEngineGravityChanged() { if (root.cavaEngineLoaded) root.persist() }
-        function onEngineNoiseReductionChanged() { if (root.cavaEngineLoaded) root.persist() }
-        function onEngineSourceChanged() { if (root.cavaEngineLoaded) root.persist() }
-        function onEngineChannelsChanged() { if (root.cavaEngineLoaded) root.persist() }
-        function onEngineAutosensChanged() { if (root.cavaEngineLoaded) root.persist() }
+        function onEngineFramerateChanged() { if (root.cavaEngineLoaded && !root.editMode) root.persist() }
+        function onEngineSensitivityChanged() { if (root.cavaEngineLoaded && !root.editMode) root.persist() }
+        function onEngineIntegralChanged() { if (root.cavaEngineLoaded && !root.editMode) root.persist() }
+        function onEngineGravityChanged() { if (root.cavaEngineLoaded && !root.editMode) root.persist() }
+        function onEngineNoiseReductionChanged() { if (root.cavaEngineLoaded && !root.editMode) root.persist() }
+        function onEngineSourceChanged() { if (root.cavaEngineLoaded && !root.editMode) root.persist() }
+        function onEngineChannelsChanged() { if (root.cavaEngineLoaded && !root.editMode) root.persist() }
+        function onEngineAutosensChanged() { if (root.cavaEngineLoaded && !root.editMode) root.persist() }
     }
 
     function loadFromDisk() {
@@ -306,6 +306,7 @@ Singleton {
             root.cavaEngineLoaded = true
         } catch (e) {
             console.warn("dotz: could not parse depth.json:", e)
+            root.cavaEngineLoaded = true
             root.widgets = [Presets.defaultWidget(Presets.BUILTIN_PRESETS[0])]
             root.widgetsVersion++
         }
@@ -479,7 +480,9 @@ Singleton {
                             Notifs.notifySystem("DEPTH", "SIDECAR LOADED", "Using custom foreground cutout PNG.", 1)
                         }
                     } else {
+                        root.fgPath = ""
                         root.lastError = String(res.hint || res.error || "Cutout failed")
+                        root.persist()
                         Notifs.notifySystem("DEPTH", res.error === "rembg_missing" ? "REMBG NOT INSTALLED" : "CUTOUT FAILED", root.lastError, 2)
                     }
                 } catch (e) {
@@ -800,12 +803,16 @@ Singleton {
     function setWallpaper(path, autoCutout) {
         const clean = String(path || "").trim().replace(/^file:\/\//, "")
         if (!clean) return
+        const useDepth = (autoCutout !== false)
+        const changed = (clean !== root.wallpaperPath)
         root.wallpaperPath = clean
-        // Keep previous fgPath visible until the new cutout succeeds (no flash of missing foreground).
-        root.enabled = true
+        root.enabled = useDepth
+        if (!useDepth || changed) root.fgPath = ""
         root.persist()
-        root.extractPalette()
-        if (autoCutout !== false) root.generateForeground(false)
+        if (useDepth) {
+            root.extractPalette()
+            root.generateForeground(false)
+        }
     }
 
     function setLayers(bgPath, fgPngPath) {
