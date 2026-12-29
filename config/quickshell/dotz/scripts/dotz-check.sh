@@ -137,6 +137,24 @@ if sh -n "$DOTZ_DIR/scripts/check-pam.sh" \
         "$DOTZ_DIR/scripts/extract-palette.py" \
         "$DOTZ_DIR/scripts/gen-depth-mask.py"; then
     ok "Shell scripts & Python helpers syntax OK"
+    if [ -f "$REPO_DIR/install.sh" ]; then
+        if grep -q 'theme/themes' "$REPO_DIR/install.sh"; then
+            err "install.sh must not reference stale theme/themes/ path"
+        elif grep -q 'pkill -x qs' "$REPO_DIR/install.sh" "$REPO_DIR/uninstall.sh"; then
+            err "install.sh/uninstall.sh must not run broad 'pkill -x qs'"
+        elif ! grep -q 'colors' "$REPO_DIR/install.sh"; then
+            err "install.sh should discover palettes from colors/"
+        else
+            ok "install.sh/uninstall.sh path & scoped-shutdown guards OK"
+        fi
+        if command -v shellcheck >/dev/null 2>&1; then
+            if shellcheck -S warning "$REPO_DIR/install.sh" "$REPO_DIR/uninstall.sh"; then
+                ok "shellcheck install.sh uninstall.sh OK"
+            else
+                err "shellcheck reported warnings in install.sh/uninstall.sh"
+            fi
+        fi
+    fi
 else
     err "helper script syntax check failed"
 fi
