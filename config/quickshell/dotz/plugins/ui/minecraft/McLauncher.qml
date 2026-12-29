@@ -180,8 +180,8 @@ PanelWindow {
 
     McPanel {
         id: invPanel
-        width: 640
-        height: 492
+        width: Math.min(parent.width - 32, 740)
+        height: Math.min(parent.height - 96, 500)
         anchors.centerIn: parent
         pad: 12
 
@@ -207,7 +207,7 @@ PanelWindow {
                         id: searchInput
                         anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
                         verticalAlignment: Text.AlignVCenter
-                        color: Theme.onSurface; font.family: Theme.uiMonoFamily; font.pixelSize: 12
+                        color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 12
                         onTextChanged: win.query = text
                         Keys.onPressed: (ev) => {
                             if (win.pwOpen) return
@@ -248,17 +248,21 @@ PanelWindow {
                 }
             }
 
-            // Dynamic Mode Tabs Strip straight from SpotlightEngine.modes! (ALL 7 modes!)
+            // Dynamic Mode Tabs Strip straight from SpotlightEngine.modes! (ALL modes fit inside panel!)
             Row {
-                width: parent.width; height: 26; spacing: 4
+                id: modeRow
+                width: parent.width; height: 26; spacing: 3
+                readonly property int count: Math.max(1, SpotlightEngine.modes.length)
+                readonly property real tabW: Math.floor((width - spacing * (count - 1)) / count)
                 Repeater {
                     model: SpotlightEngine.modes
                     McButton {
                         required property var modelData
                         text: modelData.label
-                        minWidth: Math.max(66, Math.floor((invPanel.width - 56) / SpotlightEngine.modes.length))
+                        width: modeRow.tabW
+                        minWidth: 0
                         barHeight: 24
-                        fontSize: 10
+                        fontSize: 9
                         darkMode: win.mode === modelData.id
                         onClicked: win.applyPrefix(modelData.prefix)
                     }
@@ -291,11 +295,24 @@ PanelWindow {
                         selected: gCell.index === win.selIdx
                         onClicked: win.activateAt(gCell.index)
 
-                        IconImage {
-                            visible: gCell.modelData.kind === "app"
+                        Image {
+                            id: appIco
+                            visible: gCell.modelData.kind === "app" && status === Image.Ready
                             anchors.centerIn: parent
+                            width: 30; height: 30
                             source: gCell.modelData.kind === "app" ? SpotlightEngine.iconSource(gCell.modelData.icon) : ""
-                            implicitSize: 30
+                            sourceSize.width: 64; sourceSize.height: 64
+                            fillMode: Image.PreserveAspectFit
+                            asynchronous: true
+                            cache: false
+                        }
+                        Text {
+                            visible: gCell.modelData.kind === "app" && appIco.status !== Image.Ready
+                            anchors.centerIn: parent
+                            text: String(gCell.modelData.name || "?").trim().slice(0, 2).toUpperCase()
+                            color: Theme.white
+                            style: Text.Outline; styleColor: Theme.borderStrong
+                            font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true
                         }
                         Text {
                             visible: gCell.modelData.kind === "emoji" || gCell.modelData.kind === "kaomoji"
@@ -485,7 +502,7 @@ PanelWindow {
                                 id: pwInput
                                 anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
                                 verticalAlignment: Text.AlignVCenter; echoMode: TextInput.Password
-                                color: Theme.onSurface; font.family: Theme.uiMonoFamily; font.pixelSize: 12
+                                color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 12
                                 Keys.onReturnPressed: win.submitPw()
                                 Keys.onEscapePressed: { win.pwOpen = false; searchInput.forceActiveFocus() }
                             }
