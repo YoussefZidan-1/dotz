@@ -138,10 +138,7 @@ Singleton {
         }
     }
 
-    Component.onCompleted: {
-        Quickshell.execDetached(["mkdir", "-p", root.storeDir])
-        if (!root.settingsLoaded) root.loadSettings()
-        // Pre-fill 60 zero samples so graphs start wide and full immediately
+    function _resetHistories() {
         const z = []
         for (let i = 0; i < 60; i++) z.push(0)
         root.cpuHist = z.slice()
@@ -149,6 +146,12 @@ Singleton {
         root.diskHist = z.slice()
         root.netHist = z.slice()
         root.netRawKbpsHist = z.slice()
+    }
+
+    Component.onCompleted: {
+        Quickshell.execDetached(["mkdir", "-p", root.storeDir])
+        if (!root.settingsLoaded) root.loadSettings()
+        root._resetHistories()
     }
 
     function pushHist(arr, val) {
@@ -462,6 +465,7 @@ Singleton {
         root.prevTimeMs = -1
         root.wantExtras = true
         root.needsBaselineKick = true
+        root._resetHistories()
         root.open = true
         root.pollNow(true)
     }
