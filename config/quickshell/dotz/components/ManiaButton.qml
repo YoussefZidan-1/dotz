@@ -40,7 +40,7 @@ Item {
     readonly property color faceColor: isBevel
         ? (hovered && !danger ? Theme.blue : (danger ? Theme.red : (active || accent ? Theme.chromeButtonActiveFill : Theme.canvas)))
         : (danger ? Theme.red : Theme.ink)
-    readonly property color underColor: danger ? Theme.ink : Theme.crimson
+    readonly property color underColor: danger ? Theme.ink : (Theme.chromeIsSlanted ? Theme.crimson : Theme.borderStrong)
     readonly property color fgColor: isBevel
         ? ((hovered || danger || Theme.isDark) ? Theme.white : Theme.uiText)
         : ((accent && !danger) ? Theme.gold : Theme.white)
@@ -64,7 +64,7 @@ Item {
         fill: root.faceColor
         borderColor: root.isBevel ? Theme.outline : (root.elevated ? Theme.gold : (root.isDarkCanvas ? Qt.alpha(Theme.muted, 0.38) : Theme.ink))
         borderWidth: root.isBevel ? Theme.chromeFrameBorder : ((root.isDarkCanvas || root.elevated) ? 1.5 : 0)
-        shadowVisible: root.showUnderbar && Theme.chromeHasHardShadow
+        shadowVisible: root.showUnderbar && Theme.chromeHasHardShadow && !root.isBevel
         shadowColor: root.underColor
         shadowX: root.shadowSize
         shadowY: root.shadowSize
