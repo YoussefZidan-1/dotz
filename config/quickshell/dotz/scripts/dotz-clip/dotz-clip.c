@@ -16,6 +16,7 @@
 #include <fcntl.h>
 #include <math.h>
 #include <png.h>
+#include <poll.h>
 #include <signal.h>
 #include <sodium.h>
 #include <stdbool.h>
@@ -513,6 +514,77 @@ static bool ci_contains(const char *hay, size_t hlen, const char *needle) {
     return false;
 }
 
+static bool ci_starts_with(const char *s, size_t rem, const char *prefix) {
+    size_t pl = strlen(prefix);
+    return rem >= pl && strncasecmp(s, prefix, pl) == 0;
+}
+
+static bool has_external_ref(const char *s, size_t len) {
+    for (size_t i = 0; i < len; i++) {
+        /* Reject href = ["']? (http:|https:|file:|ftp:|//) */
+        if (i + 4 <= len && strncasecmp(s + i, "href", 4) == 0 &&
+            (i == 0 || !((unsigned char)s[i - 1] == '-' || (unsigned char)s[i - 1] == '_'))) {
+            size_t j = i + 4;
+            while (j < len && (s[j] == ' ' || s[j] == '\t' || s[j] == '\r' || s[j] == '\n')) j++;
+            if (j < len && s[j] == '=') {
+                j++;
+                while (j < len && (s[j] == ' ' || s[j] == '\t' || s[j] == '\r' || s[j] == '\n')) j++;
+                if (j < len && (s[j] == '"' || s[j] == '\'')) j++;
+                while (j < len && (s[j] == ' ' || s[j] == '\t' || s[j] == '\r' || s[j] == '\n')) j++;
+                const char *v = s + j;
+                size_t rem = len - j;
+                if (ci_starts_with(v, rem, "http:") || ci_starts_with(v, rem, "https:") ||
+                    ci_starts_with(v, rem, "file:") || ci_starts_with(v, rem, "ftp:") ||
+                    ci_starts_with(v, rem, "//")) {
+                    return true;
+                }
+            }
+        }
+        /* Reject url( ["']? (http:|https:|file:|ftp:|//) */
+        if (i + 3 <= len && strncasecmp(s + i, "url", 3) == 0 &&
+            (i == 0 || !((s[i - 1] >= 'a' && s[i - 1] <= 'z') || (s[i - 1] >= 'A' && s[i - 1] <= 'Z') ||
+                         (s[i - 1] >= '0' && s[i - 1] <= '9') || s[i - 1] == '-' || s[i - 1] == '_'))) {
+            size_t j = i + 3;
+            while (j < len && (s[j] == ' ' || s[j] == '\t' || s[j] == '\r' || s[j] == '\n')) j++;
+            if (j < len && s[j] == '(') {
+                j++;
+                while (j < len && (s[j] == ' ' || s[j] == '\t' || s[j] == '\r' || s[j] == '\n')) j++;
+                if (j < len && (s[j] == '"' || s[j] == '\'')) j++;
+                while (j < len && (s[j] == ' ' || s[j] == '\t' || s[j] == '\r' || s[j] == '\n')) j++;
+                const char *v = s + j;
+                size_t rem = len - j;
+                if (ci_starts_with(v, rem, "http:") || ci_starts_with(v, rem, "https:") ||
+                    ci_starts_with(v, rem, "file:") || ci_starts_with(v, rem, "ftp:") ||
+                    ci_starts_with(v, rem, "//")) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+static bool has_doctype_system(const char *s, size_t len) {
+    for (size_t i = 0; i + 9 <= len; i++) {
+        if (strncasecmp(s + i, "<!doctype", 9) != 0) continue;
+        size_t j = i + 9;
+        int depth = 1;
+        while (j < len && depth > 0) {
+            if (s[j] == '<') depth++;
+            else if (s[j] == '>') depth--;
+            else if (depth == 1 && j + 6 <= len && strncasecmp(s + j, "system", 6) == 0) {
+                char prev = s[j - 1];
+                char next = (j + 6 < len) ? s[j + 6] : '>';
+                bool left_ws = (prev == ' ' || prev == '\t' || prev == '\r' || prev == '\n');
+                bool right_ws = (next == ' ' || next == '\t' || next == '\r' || next == '\n' || next == '"' || next == '\'');
+                if (left_ws && right_ws) return true;
+            }
+            j++;
+        }
+    }
+    return false;
+}
+
 static bool is_safe_svg(const unsigned char *data, size_t len) {
     if (!data || len < 20 || len > 2UL * 1024UL * 1024UL) return false;
     size_t i = 0;
@@ -524,13 +596,70 @@ static bool is_safe_svg(const unsigned char *data, size_t len) {
         return false;
     }
     if (ci_contains((const char *)data, len, "<!entity")) return false;
-    if (ci_contains((const char *)data, len, "system")) {
-        if (ci_contains((const char *)data, len, "<!doctype")) return false;
-    }
-    if (ci_contains((const char *)data, len, "href=\"http") || ci_contains((const char *)data, len, "href='http")) return false;
-    if (ci_contains((const char *)data, len, "href=\"file:") || ci_contains((const char *)data, len, "href='file:")) return false;
-    if (ci_contains((const char *)data, len, "url(http") || ci_contains((const char *)data, len, "url(\"http") || ci_contains((const char *)data, len, "url('http")) return false;
+    if (has_doctype_system((const char *)data, len)) return false;
+    if (has_external_ref((const char *)data, len)) return false;
     return true;
+}
+
+static unsigned char *read_fd_timeout(int fd, size_t max_bytes, int timeout_sec, size_t *out_len, bool *timed_out) {
+    if (timed_out) *timed_out = false;
+    if (out_len) *out_len = 0;
+    int fl = fcntl(fd, F_GETFL, 0);
+    if (fl >= 0) (void)fcntl(fd, F_SETFL, fl | O_NONBLOCK);
+
+    struct timespec start, now;
+    clock_gettime(CLOCK_MONOTONIC, &start);
+    long deadline_ms = (long)timeout_sec * 1000L;
+
+    size_t cap = 16384, len = 0;
+    unsigned char *buf = malloc(cap);
+    if (!buf) return NULL;
+
+    for (;;) {
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        long elapsed_ms = (now.tv_sec - start.tv_sec) * 1000L + (now.tv_nsec - start.tv_nsec) / 1000000L;
+        long remain_ms = deadline_ms - elapsed_ms;
+        if (remain_ms <= 0) {
+            if (timed_out) *timed_out = true;
+            free(buf);
+            return NULL;
+        }
+        struct pollfd pfd;
+        pfd.fd = fd;
+        pfd.events = POLLIN;
+        pfd.revents = 0;
+        int pr = poll(&pfd, 1, (int)(remain_ms > 250 ? 250 : remain_ms));
+        if (pr < 0) {
+            if (errno == EINTR) continue;
+            free(buf);
+            return NULL;
+        }
+        if (pr == 0) continue;
+        if (len + 4096 > cap) {
+            if (cap >= max_bytes) { free(buf); return NULL; }
+            size_t ncap = cap * 2;
+            if (ncap > max_bytes) ncap = max_bytes;
+            unsigned char *nb = realloc(buf, ncap);
+            if (!nb) { free(buf); return NULL; }
+            buf = nb;
+            cap = ncap;
+        }
+        size_t want = cap - len;
+        if (want == 0) { free(buf); return NULL; }
+        ssize_t got = read(fd, buf + len, want);
+        if (got > 0) {
+            len += (size_t)got;
+        } else if (got == 0) {
+            break;
+        } else if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
+            continue;
+        } else {
+            free(buf);
+            return NULL;
+        }
+    }
+    if (out_len) *out_len = len;
+    return buf;
 }
 
 static int waitpid_timeout(pid_t pid, int timeout_sec, bool *timed_out) {
@@ -590,13 +719,15 @@ static unsigned char *rasterize_svg_via_rsvg(const unsigned char *svg, size_t le
     close(in_fd);
     close(out_p[1]);
 
-    FILE *rfp = fdopen(out_p[0], "rb");
-    unsigned char *png = NULL;
-    if (rfp) {
-        png = read_stream_all(rfp, MAX_IMAGE_BYTES, out_len);
-        fclose(rfp);
-    } else {
-        close(out_p[0]);
+    bool read_to = false;
+    unsigned char *png = read_fd_timeout(out_p[0], MAX_IMAGE_BYTES, 5, out_len, &read_to);
+    close(out_p[0]);
+    if (read_to) {
+        kill(pid, SIGKILL);
+        waitpid(pid, NULL, 0);
+        unlink(in_tmp);
+        free(png);
+        return NULL;
     }
     bool to = false;
     int status = waitpid_timeout(pid, 5, &to);
@@ -749,13 +880,15 @@ static int cmd_ocr(const char *image_path) {
     close(out_p[1]);
 
     size_t len = 0;
-    FILE *rfp = fdopen(out_p[0], "rb");
-    unsigned char *txt = NULL;
-    if (rfp) {
-        txt = read_stream_all(rfp, MAX_STDIN_TEXT, &len);
-        fclose(rfp);
-    } else {
-        close(out_p[0]);
+    bool read_to = false;
+    unsigned char *txt = read_fd_timeout(out_p[0], MAX_STDIN_TEXT, 15, &len, &read_to);
+    close(out_p[0]);
+    if (read_to) {
+        kill(pid, SIGKILL);
+        waitpid(pid, NULL, 0);
+        free(txt);
+        puts("{\"ok\":false,\"error\":\"ocr_timeout\"}");
+        return 0;
     }
     bool to = false;
     int status = waitpid_timeout(pid, 15, &to);
@@ -840,7 +973,12 @@ static int cmd_qr(const char *out_path) {
     size_t sent = 0;
     while (sent < len) {
         ssize_t w = write(in_p[1], payload + sent, len - sent);
-        if (w <= 0) break;
+        if (w < 0) {
+            if (errno == EINTR) continue;
+            if (errno == EPIPE) break;
+            break;
+        }
+        if (w == 0) break;
         sent += (size_t)w;
     }
     close(in_p[1]);
@@ -915,6 +1053,7 @@ static int cmd_prune(void) {
 }
 
 int main(int argc, char **argv) {
+    (void)signal(SIGPIPE, SIG_IGN);
     if (sodium_init() < 0) {
         puts("{\"ok\":false,\"error\":\"sodium_init\"}");
         return 1;

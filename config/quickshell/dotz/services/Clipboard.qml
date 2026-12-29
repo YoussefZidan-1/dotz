@@ -447,7 +447,7 @@ Singleton {
             "  printf '%s\\n' \"$types\" | grep -qxF \"$m\" && { mime=\"$m\"; break; }; " +
             "done; " +
             "[ -n \"$mime\" ] || exit 0; " +
-            "if [ -x \"$1\" ]; then " +
+            "if [ -x \"$1\" ] && [ \"$mime\" != \"image/gif\" ] && [ \"$mime\" != \"image/bmp\" ] && [ \"$mime\" != \"image/tiff\" ]; then " +
             "  wl-paste --no-newline --type \"$mime\" 2>/dev/null | \"$1\" save-image \"$mime\"; " +
             "else " +
             "  wl-paste --no-newline --type \"$mime\" 2>/dev/null | python3 \"$2\" save-image \"$mime\"; " +
@@ -748,7 +748,8 @@ Singleton {
             lockHash: String(obj.lockHash || ""),
             tagsCsv: String(obj.tagsCsv || ""),
             blobPath: String(obj.blobPath || ""),
-            fullLen: Number(obj.fullLen) || 0
+            fullLen: Number(obj.fullLen) || 0,
+            expireAtMs: Number(obj.expireAtMs) || 0
         }
     }
 
@@ -809,11 +810,19 @@ Singleton {
             const data = JSON.parse(raw)
             clipModel.clear()
             const items = Array.isArray(data.items) ? data.items : []
+            const nowMs = Date.now()
             let maxId = 0
+            let expiredCount = 0
             for (let i = 0; i < items.length; i++) {
                 const it = items[i]
                 const id = Number(it.id) || (i + 1)
                 if (id > maxId) maxId = id
+                const expMs = Number(it.expireAtMs) || 0
+                if (expMs > 0 && nowMs >= expMs) {
+                    if (it.blobPath) root._deleteBlob(String(it.blobPath))
+                    expiredCount++
+                    continue
+                }
                 const txt = String(it.text || "")
                 const imgFlag = !!it.isImage && String(it.imagePath || "").length > 0
                 const urlFlag = !imgFlag && (!!it.isUrl || root.isUrl(txt))
@@ -861,10 +870,15 @@ Singleton {
                     tagsCsv: Array.isArray(it.tags) ? it.tags.join(",") : String(it.tagsCsv || ""),
                     blobPath: String(it.blobPath || ""),
                     fullLen: Number(it.fullLen) || 0,
+                    expireAtMs: expMs,
                     locked: locked,
                     lockSalt: it.lockSalt,
                     lockHash: it.lockHash
                 }))
+                if (expMs > 0) {
+                    root._ephemeralIds[String(id)] = expMs
+                    root._ephemeralCounter++
+                }
                 if (!imgFlag && !locked && !it.blobPath && txt.length > 8192) {
                     root._persistDirty = true
                 }
@@ -879,6 +893,7 @@ Singleton {
             }
             root.pumpPreviewQueue()
             pruneTimer.restart()
+            if (expiredCount > 0) root._persistDirty = true
             if (root._persistDirty) persistTimer.restart()
         } catch (e) {
             console.warn("dotz: could not parse clipboard.json:", e)
@@ -918,6 +933,7 @@ Singleton {
                 text: saveTxt,
                 blobPath: bPath,
                 fullLen: fLen,
+                expireAtMs: Number(r.expireAtMs) || 0,
                 cipherHex: locked ? String(r.cipherHex || "") : "",
                 cipherNonce: locked ? String(r.cipherNonce || "") : "",
                 cipherMac: locked ? String(r.cipherMac || "") : "",
@@ -1541,7 +1557,9 @@ Singleton {
         }))
 
         if (sens && Config.clipboardSecretPolicy === "ephemeral") {
-            root._ephemeralIds[String(id)] = Date.now() + 60000
+            const expAt = Date.now() + 60000
+            clipModel.setProperty(0, "expireAtMs", expAt)
+            root._ephemeralIds[String(id)] = expAt
             root._ephemeralCounter++
             Notifs.notifySystem("SECRET SHIELD", "EPHEMERAL SECRET", "Auto-deletes from history in 60s.", 1)
         } else if (sens && Config.clipboardSecretPolicy === "auto_lock") {
