@@ -116,7 +116,7 @@ Every UI plugin lives under `plugins/ui/<id>/` (built-in) or `~/.config/dotz/plu
 ### Hard Rules (Enforced by `dotz-discover audit-isolation`)
 - **Zero cross-plugin references** across `.qml`, `.js`, `.json`, and `qmldir` files.
 - **Zero relative path escapes** (`../` may never escape above the plugin root — guarantees standalone `~/.config/dotz/plugins/ui/<id>/` installs work identically).
-- **Zero `import qs.modules`** in any UI plugin (all 3 built-in skins — `mania`, `minecraft`, `dotz-os` — own 100% of their bar, drawers, launcher, hub, control center, notifications, OSD, and power menu).
+- **Zero `import qs.modules`** in any UI plugin (the built-in skins — `mania`, `minecraft` — own 100% of their bar, drawers, launcher, hub, control center, notifications, OSD, and power menu).
 - **Zero `import qs.components`** in UI plugins (legacy `--allow-components=mania` remains temporarily only while the 7 shared host overlays in `shell.qml` still share `components/`).
 - **Zero hardcoded plugin IDs** in `shell.qml`, `services/`, `theme/`, `core/`, or `utils/`.
 - **Zero raw `#HEX` literals** in `core/`.

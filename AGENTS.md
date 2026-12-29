@@ -6,7 +6,7 @@
 
 ## 1. Project Identity & Standing Rules
 
-- **What is `dotz`?** A high-efficiency, modular, multi-skin **Quickshell (`qs`) / Qt 6 / Wayland (Hyprland)** desktop shell with **8 native C11 helpers**, **26 WCAG-validated v2 color themes**, **3 interchangeable UI shell plugins** (`mania`, `minecraft`, `dotz-os`), a **two-pane Clipboard & Argon2id Vault Studio**, an **offline AI-feel Smart Spotlight**, a **3-layer Depth Wallpaper**, a **native Wi-Fi/BT/Audio/Capture/Power Control Center**, a **Task Manager**, and **OS-wide Theme Sync**.
+- **What is `dotz`?** A high-efficiency, modular, multi-skin **Quickshell (`qs`) / Qt 6 / Wayland (Hyprland)** desktop shell with **8 native C11 helpers**, **26 WCAG-validated v2 color themes**, **2 interchangeable UI shell plugins** (`mania`, `minecraft`), a **two-pane Clipboard & Argon2id Vault Studio**, an **offline AI-feel Smart Spotlight**, a **3-layer Depth Wallpaper**, a **native Wi-Fi/BT/Audio/Capture/Power Control Center**, a **Task Manager**, and **OS-wide Theme Sync**.
 - **Primary repo path:** `/home/zidan/dotz`
 - **Shell root:** `/home/zidan/dotz/config/quickshell/dotz`
 - **Host reference environment:** CachyOS Linux (`7.4.0`), Hyprland `0.57.2` (uses **Lua dispatch**, not legacy string dispatch!), Quickshell `0.3.2`, Ryzen 5 PRO 5650U + AMD Cezanne Vega (`512 MB` VRAM), `eDP-1` `1920×1080@60` at `scale: 1.5` (`1280×720` logical).
@@ -59,8 +59,7 @@
     ├── plugins/
     │   ├── ui/                       # Equal interchangeable UI shell plugins
     │   │   ├── mania/                # Sonic Mania (default; ownsReserveZone: true; bundled fonts/)
-    │   │   ├── minecraft/            # Minecraft Classic hotbar shell (McShell.qml)
-    │   │   └── dotz-os/              # Neutral glass/modern OS shell (DotzShell.qml)
+    │   │   └── minecraft/            # Minecraft Classic hotbar shell (McShell.qml; bundled fonts/)
     │   └── widgets/
     │       └── system-badge/         # Example depth widget plugin
     ├── scripts/                      # 8 native C11 helpers + shell/Python utilities
@@ -90,8 +89,7 @@ utils/ (pure JS)  <--  services/ (22 singletons)  <--  core/ (kit, behaviors, su
 ```
 Enforced automatically by **`dotz-discover audit-isolation`** inside `dotz-check.sh`:
 - **0** raw `#HEX` literals allowed in `core/`.
-- **0** hardcoded plugin IDs (`"mania"`, `"minecraft"`, `"dotz-os"`) inside `core/` or `services/`.
-- **0** `modules` imports inside `plugins/ui/dotz-os/` (it uses `core/surfaces/OverlayHost.qml`).
+- **0** hardcoded plugin IDs (`"mania"`, `"minecraft"`) inside `core/` or `services/`.
 - **ALL business logic** belongs in `services/` and `utils/` so **every** UI plugin inherits every feature automatically.
 - **Keep `plugins/ui/minecraft/Mc*.qml` free of hardcoded hexes** (uses semantic `Theme.*` tokens only; currently **0** remaining).
 
@@ -183,7 +181,7 @@ Every UI skin is an equal plugin loaded by `uiPluginLoader` in `shell.qml`:
   - `"fontFiles": { "Family Name": "fonts/file.otf" }` — Validated by `dotz-discover` and loaded dynamically via `Instantiator` in `Theme.qml` **only** while that plugin is active (Mania's 5 bundled fonts live in `plugins/ui/mania/fonts/`).
   - `"barPosition": "top" | "bottom"`, `"reserveHeight": 74`, `"layout"`, `"barStyle"`, `"chrome"`, `"fonts"`, `"settings"`, `"preview"`.
 - **Safe Mode:** `uiPluginLoader.onStatusChanged` calls `Qt.callLater(() => PluginManager.enterSafeMode(...))` on `Loader.Error` (must be deferred to avoid `Loader.source`/`active` & `activeUiId` binding loops!). If `hyprctl layers` shows `dotz-recovery`, a plugin failed to load or `boot-guard.json` hit `failures >= 2`.
-- **Testing all 3 plugins:** Whenever modifying `core/kit/*`, `core/surfaces/*`, `services/*`, or `shell.qml`, verify **all three** (`mania`, `minecraft`, `dotz-os`) boot without `dotz-recovery`!
+- **Testing built-in plugins:** Whenever modifying `core/kit/*`, `core/surfaces/*`, `services/*`, or `shell.qml`, verify **both** built-in plugins (`mania`, `minecraft`) boot without `dotz-recovery`!
 
 ---
 

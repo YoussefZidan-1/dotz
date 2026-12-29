@@ -2,7 +2,7 @@ import QtQuick
 import qs.theme
 
 // Crisp pure-QML Pixel Icon Library (zero emojis, zero Canvas, zero hardcoded hexes!).
-// Shared by ALL UI plugins (mania, minecraft, dotz-os) and core/surfaces via qs.core.kit.
+// Shared by ALL UI plugins (mania, minecraft, and third-party skins) and core/surfaces via qs.core.kit.
 // Scales cleanly at any DPI using proportional 8x8 / 10x10 pixel grid coordinates.
 Item {
     id: root
