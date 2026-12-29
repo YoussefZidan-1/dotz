@@ -12,19 +12,19 @@ Item {
     property real barHeight: 30
     signal clicked()
 
-    implicitWidth: Math.max(root.minWidth, lbl.implicitWidth + 24)
+    implicitWidth: Math.max(root.minWidth, lbl.implicitWidth + 18)
     implicitHeight: root.barHeight
 
     readonly property bool hov: ma.containsMouse
     readonly property bool prs: ma.pressed
     readonly property bool accentState: hov && !active
     readonly property color bgCol: accentState ? Theme.accent
-        : (active ? Theme.surfaceHover : (root.darkMode ? Theme.surfaceDeep : Theme.surface))
+        : (active ? Theme.surfaceHover : (root.darkMode ? Theme.track : Theme.surface))
     readonly property color topBase: Theme.bevelLight
     readonly property color botBase: Theme.bevelDark
     readonly property color topCol: prs ? botBase : (accentState ? Qt.lighter(Theme.accent, 1.32) : (root.darkMode ? Theme.insetDark : topBase))
     readonly property color botCol: prs ? topBase : (accentState ? Qt.darker(Theme.accent, 1.42) : (root.darkMode ? Theme.insetLight : botBase))
-    readonly property color txtCol: accentState ? Theme.onAccent : (root.darkMode ? Theme.text : Theme.uiText)
+    readonly property color txtCol: accentState ? Theme.onAccent : (root.darkMode ? Theme.white : Theme.uiText)
 
     Rectangle {
         anchors.fill: parent
