@@ -16,6 +16,7 @@ Singleton {
     property int unreadCount: 0
     property var liveMap: ({})     // uid -> real Notification QObject
     property var mockActions: ({}) // uid -> array of { text, idx }
+    property var _mockActionCbs: ({}) // uid -> array of callbacks for internal rich toasts
     property var _extIdToUid: ({}) // freedesktop notification.id -> uid (for replacesId updates!)
     property var mutedApps: ({})   // lowercased appName -> true (persisted!)
     property bool loaded: false
@@ -299,18 +300,40 @@ Singleton {
     }
 
     function notifySystem(appName, summary, body, urgency) {
+        root.notifyRich({
+            appName: appName || "DOTZ",
+            summary: summary || "",
+            body: body || "",
+            urgency: urgency ?? 1
+        })
+    }
+
+    // Rich internal notification supporting thumbnail `image` and clickable `actions: [{ text, run }]`.
+    function notifyRich(opts) {
+        const o = opts || ({})
         const uid = root.nextUid++
         const now = Qt.formatDate(new Date(), "MMM d") + " " + Qt.formatTime(new Date(), "HH:mm")
+        const acts = Array.isArray(o.actions) ? o.actions : []
+        if (acts.length > 0) {
+            const list = []
+            const cbs = []
+            for (let i = 0; i < Math.min(3, acts.length); i++) {
+                list.push({ text: String(acts[i].text || "OK"), idx: i })
+                cbs.push(typeof acts[i].run === "function" ? acts[i].run : null)
+            }
+            root.mockActions[uid] = list
+            root._mockActionCbs[uid] = cbs
+        }
         const rec = {
             uid: uid,
             isMock: true,
-            appName: appName || "DOTZ",
-            appIcon: "",
-            image: "",
-            summary: summary || "",
-            body: body || "",
-            urgency: urgency ?? 1,
-            expireMs: 4500,
+            appName: String(o.appName || "DOTZ"),
+            appIcon: String(o.appIcon || ""),
+            image: String(o.image || ""),
+            summary: String(o.summary || ""),
+            body: String(o.body || ""),
+            urgency: o.urgency ?? 1,
+            expireMs: Math.max(2000, Math.min(12000, Number(o.expireMs) || 4500)),
             timestamp: now
         }
         activeModel.append(rec)
@@ -343,11 +366,20 @@ Singleton {
         return root.mockActions[uid] || []
     }
 
-    function invokeAction(uid, idx) {
+    function runAction(uid, idx) {
+        const cbs = root._mockActionCbs[uid]
+        if (cbs && typeof cbs[idx] === "function") {
+            try { cbs[idx]() } catch (e) {}
+            return
+        }
         const n = root.liveMap[uid]
         if (n && n.actions && n.actions[idx]) {
             try { n.actions[idx].invoke() } catch (e) {}
         }
+    }
+
+    function invokeAction(uid, idx) {
+        root.runAction(uid, idx)
         root.removeActiveByUid(uid)
     }
 
@@ -357,6 +389,8 @@ Singleton {
                 activeModel.remove(i)
             }
         }
+        delete root._mockActionCbs[uid]
+        delete root.mockActions[uid]
         for (const extKey in root._extIdToUid) {
             if (root._extIdToUid[extKey] === uid) delete root._extIdToUid[extKey]
         }
