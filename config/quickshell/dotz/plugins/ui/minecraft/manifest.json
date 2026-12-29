@@ -40,15 +40,21 @@
     "showRings": false
   },
   "fonts": {
-    "title": "JetBrainsMono Nerd Font",
-    "zone": "JetBrainsMono Nerd Font",
-    "logo": "JetBrainsMono Nerd Font",
-    "display": "JetBrainsMono Nerd Font",
-    "body": "JetBrainsMono Nerd Font",
-    "mono": "JetBrainsMono Nerd Font",
-    "uiMono": "JetBrainsMono Nerd Font",
-    "weightBold": 600,
+    "title": "Minecraft",
+    "zone": "Minecraft",
+    "logo": "Minecraft",
+    "display": "Minecraft",
+    "body": "Minecraft",
+    "mono": "Minecraft",
+    "uiMono": "Minecraft",
+    "weightBold": 700,
     "weightHeavy": 700
+  },
+  "fontFiles": {
+    "Minecraft": "fonts/Minecraft-Regular.ttf",
+    "Minecraft#Bold": "fonts/Minecraft-Bold.ttf",
+    "Minecraft#Italic": "fonts/Minecraft-Italic.ttf",
+    "Minecraft#BoldItalic": "fonts/Minecraft-BoldItalic.ttf"
   },
   "preview": {
     "bg": "#C6C6C6",

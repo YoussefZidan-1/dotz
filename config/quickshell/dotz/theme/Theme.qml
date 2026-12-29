@@ -299,13 +299,23 @@ Singleton {
     readonly property string _reqDisplay: _pf("display", "JetBrainsMono Nerd Font")
     readonly property string _reqBody: _pf("body", "sans-serif")
     readonly property string _reqMono: _pf("mono", "JetBrainsMono Nerd Font")
+    readonly property string _reqUiMono: _pf("uiMono", "JetBrainsMono Nerd Font")
+
+    function _fontBaseKey(family) {
+        const s = String(family || "")
+        const h = s.indexOf("#")
+        return h >= 0 ? s.slice(0, h) : s
+    }
 
     function _usesFont(family) {
-        return _reqTitle === family || _reqZone === family || _reqLogo === family
-            || _reqDisplay === family || _reqBody === family || _reqMono === family
+        const base = root._fontBaseKey(family)
+        return _reqTitle === base || _reqZone === base || _reqLogo === base
+            || _reqDisplay === base || _reqBody === base || _reqMono === base
+            || _reqUiMono === base
     }
 
     // Dynamic plugin-bundled FontLoaders (zero core font literals, zero cost when unused!)
+    // Supports optional "Family#Variant" keys so multi-face families (Regular/Bold/Italic) load cleanly.
     readonly property var _activeFontEntries: {
         const map = root.pluginFontFiles || ({})
         const out = []
@@ -324,7 +334,7 @@ Singleton {
             required property var modelData
             source: modelData.url
             onStatusChanged: {
-                if (status === FontLoader.Ready) {
+                if (status === FontLoader.Ready && modelData.family.indexOf("#") < 0) {
                     const next = Object.assign({}, root._loadedFontNames)
                     next[modelData.family] = name
                     root._loadedFontNames = next
@@ -345,7 +355,7 @@ Singleton {
     readonly property string displayFamily: resolveFont(_reqDisplay)
     readonly property string bodyFamily: resolveFont(_reqBody)
     readonly property string monoFamily: resolveFont(_reqMono)
-    readonly property string uiMonoFamily: _pf("uiMono", "JetBrainsMono Nerd Font")
+    readonly property string uiMonoFamily: resolveFont(_reqUiMono)
     readonly property int weightBold: _pfNum("weightBold", 600)
     readonly property int weightHeavy: _pfNum("weightHeavy", 700)
 
