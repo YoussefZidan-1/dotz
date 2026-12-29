@@ -67,19 +67,20 @@ PanelWindow {
                         required property string body
                         required property string timestamp
                         width: ListView.view.width
-                        height: 58
-                        color: Theme.surfaceDeep
+                        height: Math.max(60, hCol.implicitHeight + 16)
+                        color: Theme.bgAlt
                         Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: Theme.chromeInsetDark }
                         Rectangle { x: 0; y: 0; width: 2; height: parent.height; color: Theme.chromeInsetDark }
                         Rectangle { x: 0; y: parent.height - 2; width: parent.width; height: 2; color: Theme.chromeInsetLight }
                         Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: Theme.chromeInsetLight }
 
                         Column {
-                            anchors.left: parent.left; anchors.leftMargin: 8; anchors.right: actRow.left; anchors.rightMargin: 6
+                            id: hCol
+                            anchors.left: parent.left; anchors.leftMargin: 10; anchors.right: actRow.left; anchors.rightMargin: 8
                             anchors.verticalCenter: parent.verticalCenter; spacing: 2
-                            Text { width: parent.width; elide: Text.ElideRight; text: appName + "  [" + timestamp + "]"; color: Theme.warning; font.family: Theme.uiMonoFamily; font.pixelSize: 9; font.bold: true }
-                            Text { width: parent.width; elide: Text.ElideRight; text: summary; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true }
-                            Text { width: parent.width; elide: Text.ElideRight; text: body; color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 9 }
+                            Text { width: parent.width; elide: Text.ElideRight; text: appName + "  [" + timestamp + "]"; color: Theme.secondary; font.family: Theme.uiMonoFamily; font.pixelSize: 9; font.bold: true; textFormat: Text.PlainText }
+                            Text { width: parent.width; elide: Text.ElideRight; text: summary; color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true; textFormat: Text.PlainText }
+                            Text { visible: body.length > 0; width: parent.width; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight; text: body; color: Qt.alpha(Theme.white, 0.78); font.family: Theme.uiMonoFamily; font.pixelSize: 9; textFormat: Text.PlainText }
                         }
                         Row {
                             id: actRow
