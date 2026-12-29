@@ -434,7 +434,10 @@ Singleton {
         { id: "kaomoji",     name: "Kaomoji Picker",        sub: "Visual grid of 1,582 kaomojis",        icon: "star",   act: () => { ShellState.launcherPrefix = ""; ShellState.launcherPrefix = "kao " } },
         { id: "snippets",    name: "Snippets",              sub: "Expand text templates",                icon: "clipboard", act: () => { ShellState.launcherPrefix = ""; ShellState.launcherPrefix = "s " } },
         { id: "wifi",        name: "Toggle Wi-Fi",          sub: "Switch Wi-Fi radio on/off",            icon: "wifi",   toggleState: () => Network.wifiEnabled, act: () => Network.toggleWifi() },
+        { id: "wifinetworks",name: "Wi-Fi Networks",        sub: "Quick-connect Wi-Fi (>wifi)",          icon: "wifi",   act: () => { ShellState.launcherPrefix = ""; ShellState.launcherPrefix = ">wifi " } },
         { id: "bt",          name: "Toggle Bluetooth",      sub: "Switch Bluetooth power on/off",        icon: "bluetooth", toggleState: () => Network.btEnabled, act: () => Network.toggleBt() },
+        { id: "btdevices",   name: "Bluetooth Devices",     sub: "Connect/disconnect BT (>bt)",          icon: "bluetooth", act: () => { ShellState.launcherPrefix = ""; ShellState.launcherPrefix = ">bt " } },
+        { id: "windows",     name: "Jump to Window",        sub: "Switch open windows (>win)",           icon: "control", act: () => { ShellState.launcherPrefix = ""; ShellState.launcherPrefix = ">win " } },
         { id: "dnd",         name: "Toggle Do Not Disturb", sub: "Silence desktop notifications",        icon: "bell",   toggleState: () => Notifs.dnd, act: () => Notifs.toggleDnd() },
         { id: "night",       name: "Toggle Night Light",    sub: "Blue-light screen warmth filter",      icon: "moon",   toggleState: () => Network.nightLightOn, act: () => Network.toggleNightLight() },
         { id: "caffeine",    name: "Toggle Keep Awake",     sub: "Prevent idle & sleep (Caffeine)",      icon: "sun",    toggleState: () => Power.caffeineActive, act: () => Power.toggleCaffeine() },
@@ -1017,6 +1020,58 @@ Singleton {
             if (bl.startsWith("skin ")) {
                 const st = body.slice(5).trim().toLowerCase()
                 return { mode: "cmd", headerLabel: "SKINS", results: (PluginManager.uiPlugins || []).filter(p => !st || p.name.toLowerCase().indexOf(st) >= 0 || p.id.indexOf(st) >= 0).map(p => ({ kind: "cmd", name: "Skin: " + p.name, sub: String(p.description || ""), icon: "star", cmd: { act: () => { PluginManager.setUiPlugin(p.id); ShellState.closePanel() } } })) }
+            }
+            if (bl === "win" || bl.startsWith("win ") || bl === "window" || bl.startsWith("window ")) {
+                const wt = body.replace(/^windows?\s*/i, "").trim().toLowerCase()
+                return { mode: "cmd", headerLabel: "WINDOWS", results: root._openWindowsList(wt) }
+            }
+            if (bl === "wifi" || bl.startsWith("wifi ") || bl === "net" || bl.startsWith("net ")) {
+                const wft = body.replace(/^(wifi|net)\s*/i, "").trim().toLowerCase()
+                if ((Network.networks || []).length === 0 && Network.wifiEnabled && !Network.wifiScanning) {
+                    Network.scanWifi(false)
+                }
+                const nets = (Network.networks || []).filter(n => !wft || String(n.ssid || "").toLowerCase().indexOf(wft) >= 0)
+                const rows = nets.slice(0, 20).map(n => ({
+                    kind: "cmd",
+                    name: String(n.ssid || "Hidden") + (n.active ? "  · Connected" : ""),
+                    sub: (n.signal || 0) + "% · " + (n.security || "Open") + (n.saved ? " · Saved" : ""),
+                    icon: "wifi",
+                    cmd: {
+                        act: () => {
+                            if (n.active) {
+                                Network.disconnectWifi()
+                            } else if (n.saved || !n.security || String(n.security).toLowerCase() === "open") {
+                                Network.connectWifi(n.ssid, "")
+                            } else {
+                                ShellState.openPanel("controlCenter")
+                                return
+                            }
+                            ShellState.closePanel()
+                        }
+                    }
+                }))
+                if (rows.length === 0) {
+                    rows.push({ kind: "cmd", name: Network.wifiEnabled ? "Scan Wi-Fi Networks" : "Turn Wi-Fi On", sub: Network.wifiEnabled ? "Refresh available networks" : "Wi-Fi radio is currently off", icon: "wifi", cmd: { act: () => { if (!Network.wifiEnabled) Network.toggleWifi(); Network.scanWifi(true) } } })
+                }
+                return { mode: "cmd", headerLabel: "WI-FI", results: rows }
+            }
+            if (bl === "bt" || bl.startsWith("bt ") || bl === "bluetooth" || bl.startsWith("bluetooth ")) {
+                const btt = body.replace(/^(bt|bluetooth)\s*/i, "").trim().toLowerCase()
+                if ((Network.btDevices || []).length === 0 && Network.btEnabled) {
+                    Network.refreshBt()
+                }
+                const devs = (Network.btDevices || []).filter(d => !btt || String(d.name || d.mac || "").toLowerCase().indexOf(btt) >= 0)
+                const rows = devs.slice(0, 20).map(d => ({
+                    kind: "cmd",
+                    name: String(d.name || d.mac || "Device") + (d.connected ? "  · Connected" : ""),
+                    sub: (d.connected ? "Enter disconnects" : "Enter connects") + (d.battery >= 0 ? (" · " + d.battery + "% battery") : ""),
+                    icon: "bluetooth",
+                    cmd: { act: () => { Network.toggleBtDevice(d.mac, !!d.connected); ShellState.closePanel() } }
+                }))
+                if (rows.length === 0) {
+                    rows.push({ kind: "cmd", name: Network.btEnabled ? "Scan Bluetooth Devices" : "Turn Bluetooth On", sub: Network.btEnabled ? "Refresh paired & nearby devices" : "Bluetooth is currently off", icon: "bluetooth", cmd: { act: () => { if (!Network.btEnabled) Network.toggleBt(); Network.refreshBt() } } })
+                }
+                return { mode: "cmd", headerLabel: "BLUETOOTH", results: rows }
             }
             const term = bl
             const terms = term.length > 0 ? term.split(/\s+/) : []
