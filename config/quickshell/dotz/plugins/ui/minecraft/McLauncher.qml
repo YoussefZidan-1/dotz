@@ -427,7 +427,7 @@ PanelWindow {
                                     id: clipThumb
                                     anchors.fill: parent
                                     anchors.margins: lRow.modelData.isUrl ? 3 : 0
-                                    visible: !lRow.isLocked && (lRow.modelData.isImage || (lRow.modelData.isUrl && !!lRow.modelData.previewPath)) && status === Image.Ready
+                                    visible: !lRow.isLocked && (!!lRow.modelData.isImage || (!!lRow.modelData.isUrl && !!lRow.modelData.previewPath)) && status === Image.Ready
                                     source: lRow.isLocked ? ""
                                         : (lRow.modelData.isImage
                                             ? (lRow.modelData.thumbPath ? PluginManager.fileUrl(lRow.modelData.thumbPath) : "")
