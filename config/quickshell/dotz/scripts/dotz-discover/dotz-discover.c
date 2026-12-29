@@ -1134,35 +1134,91 @@ static void scan_file_for_hex(const char *path, int *failures) {
     free(raw);
 }
 
-static void scan_dir_qml_hex(const char *dir, int *failures) {
-    if (!is_dir(dir)) return;
-    DIR *dp = opendir(dir);
-    if (!dp) return;
-    struct dirent *de;
-    while ((de = readdir(dp)) != NULL) {
-        if (de->d_name[0] == '.') continue;
-        char full[PATH_MAX];
-        int n = snprintf(full, sizeof(full), "%s/%s", dir, de->d_name);
-        if (n < 0 || (size_t)n >= sizeof(full)) continue;
-        if (is_dir(full)) {
-            scan_dir_qml_hex(full, failures);
-        } else if (strlen(de->d_name) > 4 && strcmp(de->d_name + strlen(de->d_name) - 4, ".qml") == 0) {
-            scan_file_for_hex(full, failures);
-        }
-    }
-    closedir(dp);
+static bool has_ext_ci(const char *name, const char *ext) {
+    size_t n = strlen(name), e = strlen(ext);
+    return n > e && str_cmp_ci(name + n - e, ext) == 0;
 }
 
-static void scan_cross_plugin_file(const char *path, const char *self_id, char **other_ids, size_t n_others, int *failures) {
+static bool is_scannable_plugin_file(const char *name) {
+    return has_ext_ci(name, ".qml") || has_ext_ci(name, ".js") ||
+           has_ext_ci(name, ".json") || strcmp(name, "qmldir") == 0;
+}
+
+static bool line_imports_module(const char *line, const char *mod) {
+    while (*line == ' ' || *line == '\t') line++;
+    if (strncmp(line, "import", 6) != 0) return false;
+    line += 6;
+    if (*line != ' ' && *line != '\t') return false;
+    while (*line == ' ' || *line == '\t') line++;
+    size_t ml = strlen(mod);
+    if (strncmp(line, mod, ml) != 0) return false;
+    char nxt = line[ml];
+    return nxt == '\0' || nxt == ' ' || nxt == '\t' || nxt == ';' || nxt == '.' || nxt == '\r' || nxt == '\n';
+}
+
+/* Returns true if a relative quoted path ("../...") escapes above `rel_depth`. */
+static bool path_escapes_depth(const char *str, int rel_depth) {
+    int depth = rel_depth;
+    const char *p = str;
+    while (*p && *p != '"' && *p != '\'') {
+        if (p[0] == '.' && p[1] == '.' && (p[2] == '/' || p[2] == '\0' || p[2] == '"' || p[2] == '\'')) {
+            depth--;
+            if (depth < 0) return true;
+            p += 2;
+            if (*p == '/') p++;
+            continue;
+        }
+        if (p[0] == '.' && p[1] == '/') { p += 2; continue; }
+        /* Descend one path segment */
+        const char *slash = strchr(p, '/');
+        const char *q = strpbrk(p, "\"'");
+        if (!slash || (q && slash > q)) break;
+        if (slash > p) depth++;
+        p = slash + 1;
+    }
+    return false;
+}
+
+static bool line_has_escaping_relpath(const char *line, int rel_depth) {
+    /* Check `import "..."` and `Qt.resolvedUrl("...")` for relative escapes above plugin root */
+    const char *trimmed = line;
+    while (*trimmed == ' ' || *trimmed == '\t') trimmed++;
+    bool is_imp = (strncmp(trimmed, "import", 6) == 0 && (trimmed[6] == ' ' || trimmed[6] == '\t'));
+    const char *url = strstr(line, "Qt.resolvedUrl(");
+    if (!is_imp && !url) return false;
+
+    const char *start = is_imp ? trimmed : url;
+    for (const char *p = start; *p; p++) {
+        if (*p == '"' || *p == '\'') {
+            char q = *p;
+            const char *val = p + 1;
+            if (strncmp(val, "../", 3) == 0 || strcmp(val, "..") == 0) {
+                if (path_escapes_depth(val, rel_depth)) return true;
+            }
+            p = val;
+            while (*p && *p != q) p++;
+            if (!*p) break;
+        }
+    }
+    return false;
+}
+
+static void scan_plugin_isolation_file(const char *path, const char *self_id, int rel_depth,
+                                       char **other_ids, size_t n_others,
+                                       const char *allow_modules_id, int *failures) {
     size_t len = 0;
     char *raw = read_file_all(path, &len);
     if (!raw) return;
+    bool is_qml_or_js = has_ext_ci(path, ".qml") || has_ext_ci(path, ".js");
+    bool is_qml = has_ext_ci(path, ".qml");
+    bool allow_mods = (allow_modules_id && allow_modules_id[0] && strcmp(self_id, allow_modules_id) == 0);
     int ln = 1;
     char *line = raw;
     while (*line) {
         char *nl = strchr(line, '\n');
         if (nl) *nl = '\0';
         if (!line_is_comment(line)) {
+            if (is_qml_or_js) strip_inline_comment(line);
             for (size_t i = 0; i < n_others; i++) {
                 if (strcmp(other_ids[i], self_id) == 0) continue;
                 char pat1[256], pat2[256];
@@ -1173,49 +1229,17 @@ static void scan_cross_plugin_file(const char *path, const char *self_id, char *
                     (*failures)++;
                 }
             }
-        }
-        if (!nl) break;
-        line = nl + 1;
-        ln++;
-    }
-    free(raw);
-}
-
-static void scan_cross_plugin_dir(const char *dir, const char *self_id, char **other_ids, size_t n_others, int *failures) {
-    if (!is_dir(dir)) return;
-    DIR *dp = opendir(dir);
-    if (!dp) return;
-    struct dirent *de;
-    while ((de = readdir(dp)) != NULL) {
-        if (de->d_name[0] == '.') continue;
-        char full[PATH_MAX];
-        int n = snprintf(full, sizeof(full), "%s/%s", dir, de->d_name);
-        if (n < 0 || (size_t)n >= sizeof(full)) continue;
-        if (is_dir(full)) {
-            scan_cross_plugin_dir(full, self_id, other_ids, n_others, failures);
-        } else if (strlen(de->d_name) > 4 && strcmp(de->d_name + strlen(de->d_name) - 4, ".qml") == 0) {
-            scan_cross_plugin_file(full, self_id, other_ids, n_others, failures);
-        }
-    }
-    closedir(dp);
-}
-
-static void scan_hardcoded_names(const char *path, char **plugin_ids, size_t n_ids, int *failures) {
-    if (!is_file(path)) return;
-    size_t len = 0;
-    char *raw = read_file_all(path, &len);
-    if (!raw) return;
-    int ln = 1;
-    char *line = raw;
-    while (*line) {
-        char *nl = strchr(line, '\n');
-        if (nl) *nl = '\0';
-        if (!line_is_comment(line)) {
-            for (size_t i = 0; i < n_ids; i++) {
-                char q1[160];
-                snprintf(q1, sizeof(q1), "\"%s\"", plugin_ids[i]);
-                if (strstr(line, q1)) {
-                    fprintf(stderr, "FAIL core-leak %s:%d: hardcoded plugin id %s\n", path, ln, q1);
+            if (is_qml_or_js && line_has_escaping_relpath(line, rel_depth)) {
+                fprintf(stderr, "FAIL path-escape %s:%d: relative path escapes plugin directory\n", path, ln);
+                (*failures)++;
+            }
+            if (is_qml) {
+                if (line_imports_module(line, "qs.components")) {
+                    fprintf(stderr, "FAIL layer-leak %s:%d: UI plugin imports qs.components\n", path, ln);
+                    (*failures)++;
+                }
+                if (line_imports_module(line, "qs.modules") && !allow_mods) {
+                    fprintf(stderr, "FAIL layer-leak %s:%d: UI plugin imports qs.modules\n", path, ln);
                     (*failures)++;
                 }
             }
@@ -1227,12 +1251,128 @@ static void scan_hardcoded_names(const char *path, char **plugin_ids, size_t n_i
     free(raw);
 }
 
+static void scan_plugin_isolation_dir(const char *dir, const char *self_id, int rel_depth,
+                                      char **other_ids, size_t n_others,
+                                      const char *allow_modules_id, int *failures) {
+    if (!is_dir(dir)) return;
+    DIR *dp = opendir(dir);
+    if (!dp) return;
+    struct dirent *de;
+    while ((de = readdir(dp)) != NULL) {
+        if (de->d_name[0] == '.') continue;
+        char full[PATH_MAX];
+        int n = snprintf(full, sizeof(full), "%s/%s", dir, de->d_name);
+        if (n < 0 || (size_t)n >= sizeof(full)) continue;
+        if (is_dir(full)) {
+            scan_plugin_isolation_dir(full, self_id, rel_depth + 1, other_ids, n_others, allow_modules_id, failures);
+        } else if (is_scannable_plugin_file(de->d_name)) {
+            scan_plugin_isolation_file(full, self_id, rel_depth, other_ids, n_others, allow_modules_id, failures);
+        }
+    }
+    closedir(dp);
+}
+
+static void scan_hardcoded_and_imports(const char *path, char **plugin_ids, size_t n_ids,
+                                       bool check_ids, bool forbid_modules, bool forbid_components,
+                                       bool forbid_core, bool forbid_plugins_path, int *failures) {
+    if (!is_file(path)) return;
+    size_t len = 0;
+    char *raw = read_file_all(path, &len);
+    if (!raw) return;
+    bool is_qml = has_ext_ci(path, ".qml");
+    int ln = 1;
+    char *line = raw;
+    while (*line) {
+        char *nl = strchr(line, '\n');
+        if (nl) *nl = '\0';
+        if (!line_is_comment(line)) {
+            strip_inline_comment(line);
+            if (check_ids) {
+                for (size_t i = 0; i < n_ids; i++) {
+                    char q1[160];
+                    snprintf(q1, sizeof(q1), "\"%s\"", plugin_ids[i]);
+                    if (strstr(line, q1)) {
+                        fprintf(stderr, "FAIL core-leak %s:%d: hardcoded plugin id %s\n", path, ln, q1);
+                        (*failures)++;
+                    }
+                }
+            }
+            if (is_qml) {
+                if (forbid_modules && line_imports_module(line, "qs.modules")) {
+                    fprintf(stderr, "FAIL layer-leak %s:%d: forbidden import qs.modules\n", path, ln);
+                    (*failures)++;
+                }
+                if (forbid_components && line_imports_module(line, "qs.components")) {
+                    fprintf(stderr, "FAIL layer-leak %s:%d: forbidden import qs.components\n", path, ln);
+                    (*failures)++;
+                }
+                if (forbid_core && line_imports_module(line, "qs.core")) {
+                    fprintf(stderr, "FAIL layer-leak %s:%d: forbidden import qs.core\n", path, ln);
+                    (*failures)++;
+                }
+            }
+            if (forbid_plugins_path) {
+                for (size_t i = 0; i < n_ids; i++) {
+                    char pat[256];
+                    snprintf(pat, sizeof(pat), "plugins/ui/%s", plugin_ids[i]);
+                    if (strstr(line, pat)) {
+                        fprintf(stderr, "FAIL layer-leak %s:%d: forbidden reference to %s\n", path, ln, pat);
+                        (*failures)++;
+                    }
+                }
+                const char *trimmed = line;
+                while (*trimmed == ' ' || *trimmed == '\t') trimmed++;
+                bool is_load = (strncmp(trimmed, "import", 6) == 0 && (trimmed[6] == ' ' || trimmed[6] == '\t'))
+                    || strstr(line, "Qt.resolvedUrl(") != NULL;
+                if (is_load && strstr(line, "plugins/ui/")) {
+                    fprintf(stderr, "FAIL layer-leak %s:%d: forbidden import/url into plugins/ui/\n", path, ln);
+                    (*failures)++;
+                }
+            }
+        }
+        if (!nl) break;
+        line = nl + 1;
+        ln++;
+    }
+    free(raw);
+}
+
+static void scan_dir_recursive_isolation(const char *dir, char **plugin_ids, size_t n_ids,
+                                         bool check_ids, bool check_hex, bool forbid_modules,
+                                         bool forbid_components, bool forbid_core,
+                                         bool forbid_plugins_path, int *failures) {
+    if (!is_dir(dir)) return;
+    DIR *dp = opendir(dir);
+    if (!dp) return;
+    struct dirent *de;
+    while ((de = readdir(dp)) != NULL) {
+        if (de->d_name[0] == '.') continue;
+        char full[PATH_MAX];
+        int n = snprintf(full, sizeof(full), "%s/%s", dir, de->d_name);
+        if (n < 0 || (size_t)n >= sizeof(full)) continue;
+        if (is_dir(full)) {
+            scan_dir_recursive_isolation(full, plugin_ids, n_ids, check_ids, check_hex,
+                                         forbid_modules, forbid_components, forbid_core,
+                                         forbid_plugins_path, failures);
+        } else if (has_ext_ci(de->d_name, ".qml")) {
+            scan_hardcoded_and_imports(full, plugin_ids, n_ids, check_ids, forbid_modules,
+                                       forbid_components, forbid_core, forbid_plugins_path, failures);
+            if (check_hex) scan_file_for_hex(full, failures);
+        }
+    }
+    closedir(dp);
+}
+
 static int cmd_audit_isolation(int argc, char **argv) {
     if (argc < 3) {
-        fprintf(stderr, "Usage: dotz-discover audit-isolation <dotz_root>\n");
+        fprintf(stderr, "Usage: dotz-discover audit-isolation <dotz_root> [--allow-modules=<plugin-id>]\n");
         return 2;
     }
     const char *root = argv[2];
+    const char *allow_modules_id = NULL;
+    for (int i = 3; i < argc; i++) {
+        if (strncmp(argv[i], "--allow-modules=", 16) == 0) allow_modules_id = argv[i] + 16;
+    }
     int failures = 0;
 
     /* 1. Gather all UI plugin IDs dynamically (zero hardcoded names!) */
@@ -1257,38 +1397,38 @@ static int cmd_audit_isolation(int argc, char **argv) {
         }
     }
 
-    /* 2. Zero cross-plugin imports across plugins/ui/<id>/ */
+    /* 2. Zero cross-plugin refs, path escapes, or forbidden imports across plugins/ui/<id>/ */
     for (size_t i = 0; i < n_ids; i++) {
         char pdir[PATH_MAX];
         int np2 = snprintf(pdir, sizeof(pdir), "%s/%s", ui_dir, ids[i]);
         if (np2 < 0 || (size_t)np2 >= sizeof(pdir)) continue;
-        scan_cross_plugin_dir(pdir, ids[i], ids, n_ids, &failures);
+        scan_plugin_isolation_dir(pdir, ids[i], 0, ids, n_ids, allow_modules_id, &failures);
     }
 
-    /* 3. Zero hardcoded UI plugin IDs in core files & utils */
-    static const char *core_files[] = {
-        "shell.qml",
-        "theme/Theme.qml",
-        "theme/Config.qml",
-        "services/PluginManager.qml",
-        "services/ThemeEngine.qml",
-        "services/Notifs.qml",
-        "services/Notes.qml",
-        "services/ShellState.qml",
-        "services/SpotlightEngine.qml",
-        "services/Depth.qml",
-        "services/Alarms.qml",
-        "services/Pomodoro.qml",
-        "services/Clipboard.qml",
-        NULL
-    };
-    for (int i = 0; core_files[i]; i++) {
-        char full[PATH_MAX];
-        int nf = snprintf(full, sizeof(full), "%s/%s", root, core_files[i]);
-        if (nf > 0 && (size_t)nf < sizeof(full)) {
-            scan_hardcoded_names(full, ids, n_ids, &failures);
-        }
+    /* 3. Shell host, ALL services/, ALL theme/, and recursive core/ */
+    char path_buf[PATH_MAX];
+    if (snprintf(path_buf, sizeof(path_buf), "%s/shell.qml", root) < (int)sizeof(path_buf)) {
+        scan_hardcoded_and_imports(path_buf, ids, n_ids, true, false, true, false, true, &failures);
     }
+    if (snprintf(path_buf, sizeof(path_buf), "%s/services", root) < (int)sizeof(path_buf)) {
+        scan_dir_recursive_isolation(path_buf, ids, n_ids, true, false, true, true, true, true, &failures);
+    }
+    if (snprintf(path_buf, sizeof(path_buf), "%s/theme", root) < (int)sizeof(path_buf)) {
+        scan_dir_recursive_isolation(path_buf, ids, n_ids, true, false, true, true, true, true, &failures);
+    }
+    if (snprintf(path_buf, sizeof(path_buf), "%s/core", root) < (int)sizeof(path_buf)) {
+        scan_dir_recursive_isolation(path_buf, ids, n_ids, true, true, true, true, false, true, &failures);
+    }
+
+    /* 4. Zero plugins/ui/ references inside modules/ or components/ */
+    if (snprintf(path_buf, sizeof(path_buf), "%s/modules", root) < (int)sizeof(path_buf)) {
+        scan_dir_recursive_isolation(path_buf, ids, n_ids, false, false, false, false, false, true, &failures);
+    }
+    if (snprintf(path_buf, sizeof(path_buf), "%s/components", root) < (int)sizeof(path_buf)) {
+        scan_dir_recursive_isolation(path_buf, ids, n_ids, false, false, false, false, false, true, &failures);
+    }
+
+    /* 5. Zero hardcoded UI plugin IDs in utils/ (except legacy saved-data enums) */
     char utils_dir[PATH_MAX];
     int n_ud = snprintf(utils_dir, sizeof(utils_dir), "%s/utils", root);
     if (n_ud > 0 && (size_t)n_ud < sizeof(utils_dir) && is_dir(utils_dir)) {
@@ -1298,46 +1438,18 @@ static int cmd_audit_isolation(int argc, char **argv) {
             while ((de = readdir(udp)) != NULL) {
                 size_t dn = strlen(de->d_name);
                 if (dn > 3 && strcmp(de->d_name + dn - 3, ".js") == 0) {
-                    /* These 3 registries carry legacy saved-data enum values (e.g. cavaColorMode / chrome style) */
                     if (strcmp(de->d_name, "depthPresets.js") == 0 ||
                         strcmp(de->d_name, "widgetRegistry.js") == 0 ||
                         strcmp(de->d_name, "chromeContract.js") == 0) continue;
                     char full[PATH_MAX];
                     int nf = snprintf(full, sizeof(full), "%s/%s", utils_dir, de->d_name);
-                    if (nf > 0 && (size_t)nf < sizeof(full)) scan_hardcoded_names(full, ids, n_ids, &failures);
+                    if (nf > 0 && (size_t)nf < sizeof(full)) {
+                        scan_hardcoded_and_imports(full, ids, n_ids, true, false, false, false, false, &failures);
+                    }
                 }
             }
             closedir(udp);
         }
-    }
-    char core_scan_dir[PATH_MAX];
-    int n_cd = snprintf(core_scan_dir, sizeof(core_scan_dir), "%s/core", root);
-    if (n_cd > 0 && (size_t)n_cd < sizeof(core_scan_dir) && is_dir(core_scan_dir)) {
-        static const char *subdirs[] = { "kit", "behaviors", "surfaces", NULL };
-        for (int s = 0; subdirs[s]; s++) {
-            char sd[PATH_MAX];
-            int ns = snprintf(sd, sizeof(sd), "%s/%s", core_scan_dir, subdirs[s]);
-            if (ns <= 0 || (size_t)ns >= sizeof(sd) || !is_dir(sd)) continue;
-            DIR *cdp = opendir(sd);
-            if (!cdp) continue;
-            struct dirent *de;
-            while ((de = readdir(cdp)) != NULL) {
-                size_t dn = strlen(de->d_name);
-                if (dn > 4 && strcmp(de->d_name + dn - 4, ".qml") == 0) {
-                    char full[PATH_MAX];
-                    int nf = snprintf(full, sizeof(full), "%s/%s", sd, de->d_name);
-                    if (nf > 0 && (size_t)nf < sizeof(full)) scan_hardcoded_names(full, ids, n_ids, &failures);
-                }
-            }
-            closedir(cdp);
-        }
-    }
-
-    /* 4. Zero raw hex color literals inside core/ */
-    char core_dir[PATH_MAX];
-    int nc = snprintf(core_dir, sizeof(core_dir), "%s/core", root);
-    if (nc > 0 && (size_t)nc < sizeof(core_dir)) {
-        scan_dir_qml_hex(core_dir, &failures);
     }
 
     for (size_t i = 0; i < n_ids; i++) free(ids[i]);
@@ -1346,7 +1458,7 @@ static int cmd_audit_isolation(int argc, char **argv) {
         fprintf(stderr, "audit-isolation: %d isolation violation(s) found\n", failures);
         return 1;
     }
-    printf("audit-isolation: passed (%zu UI plugins isolated, 0 core leaks, 0 raw hexes in core/)\n", n_ids);
+    printf("audit-isolation: passed (%zu UI plugins isolated, 0 cross-plugin refs, 0 path escapes, 0 core leaks, 0 raw hexes in core/)\n", n_ids);
     return 0;
 }
 
