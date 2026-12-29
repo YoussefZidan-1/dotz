@@ -576,4 +576,248 @@ Singleton {
         interval: 450
         onTriggered: if (root.open) root.pollNow(true)
     }
+
+    // ---- Shared app-grouping & icon resolution (used by any UI skin's Task Manager!) ----
+    // System, session, compositor & generic runtime processes that must NEVER
+    // act as a parent group (prevents hiding the whole desktop under sddm/systemd/Hyprland!).
+    readonly property var groupDenylist: ({
+        "sddm": 1, "sddm-helper": 1, "systemd": 1, "init": 1, "kthreadd": 1,
+        "hyprland": 1, "start-hyprland": 1, "hyprpaper": 1, "hypridle": 1, "hyprlock": 1,
+        "xdg-desktop-portal": 1, "xdg-desktop-portal-hyprland": 1, "xdg-desktop-portal-gtk": 1,
+        "xdg-document-portal": 1, "xdg-permission-store": 1,
+        "dbus-daemon": 1, "dbus-broker": 1, "dbus-broker-launch": 1,
+        "pipewire": 1, "pipewire-pulse": 1, "wireplumber": 1,
+        "bash": 1, "zsh": 1, "fish": 1, "sh": 1, "dash": 1, "csh": 1, "tcsh": 1,
+        "qs": 1, "quickshell": 1, "python": 1, "python3": 1, "node": 1, "perl": 1, "ruby": 1,
+        "sudo": 1, "su": 1, "login": 1, "polkitd": 1, "upowerd": 1,
+        "networkmanager": 1, "wpa_supplicant": 1, "bluetoothd": 1, "udevd": 1, "systemd-udevd": 1,
+        "journald": 1, "systemd-journald": 1, "systemd-logind": 1, "awk": 1, "grep": 1, "cat": 1, "sleep": 1
+    })
+
+    // Lookup map from normalized name / desktop id / executable -> { key, name, icon, iconUrl }
+    readonly property var appMetaMap: {
+        const map = ({})
+        const list = DesktopEntries.applications ? DesktopEntries.applications.values : []
+        for (let i = 0; i < list.length; i++) {
+            const a = list[i]
+            if (!a) continue
+            const idClean = String(a.id || "").toLowerCase().replace(/\.desktop$/, "")
+            const displayName = String(a.name || idClean || "")
+            const icon = String(a.icon || "")
+            const iconUrl = icon ? Quickshell.iconPath(icon, "") : ""
+            const meta = { key: "app:" + (idClean || displayName.toLowerCase()), name: displayName, icon: icon, iconUrl: iconUrl }
+            const keys = []
+            if (displayName) keys.push(displayName.toLowerCase())
+            if (idClean) {
+                keys.push(idClean)
+                const tail = idClean.split(".").pop()
+                if (tail && tail.length > 2) keys.push(tail)
+            }
+            if (a.command && a.command.length > 0) {
+                const bin = String(a.command[0]).split("/").pop().toLowerCase()
+                if (bin) {
+                    keys.push(bin)
+                    const stripped = bin.replace(/-(bin|esr|wrapper|gui|app|electron)$/i, "")
+                    if (stripped && stripped.length > 1) keys.push(stripped)
+                }
+            }
+            for (let k = 0; k < keys.length; k++) {
+                const kk = keys[k]
+                if (kk && !root.groupDenylist[kk] && !map[kk]) map[kk] = meta
+            }
+        }
+        return map
+    }
+
+    property var _procMetaCache: ({})
+    onAppMetaMapChanged: _procMetaCache = ({})
+
+    function matchAppMeta(procName, cmdLine) {
+        const n = String(procName || "").toLowerCase()
+        if (root.groupDenylist[n]) return null
+        const cKey = n + "|" + String(cmdLine || "")
+        if (root._procMetaCache[cKey] !== undefined) return root._procMetaCache[cKey]
+        const m = root.appMetaMap
+        let res = null
+        if (n && m[n]) res = m[n]
+        if (!res) {
+            const base = n.replace(/-(bin|esr|wrapper|gui|app|electron)$/i, "")
+            if (base && !root.groupDenylist[base] && m[base]) res = m[base]
+        }
+        if (!res && cmdLine) {
+            const first = String(cmdLine).split(/\s+/)[0].split("/").pop().toLowerCase()
+            if (first && !root.groupDenylist[first]) {
+                if (m[first]) res = m[first]
+                else {
+                    const fb = first.replace(/-(bin|esr|wrapper|gui|app|electron)$/i, "")
+                    if (fb && !root.groupDenylist[fb] && m[fb]) res = m[fb]
+                }
+            }
+        }
+        if (Object.keys(root._procMetaCache).length >= 256) {
+            const cache = root._procMetaCache
+            for (const ck in cache) delete cache[ck]
+        }
+        root._procMetaCache[cKey] = res
+        return res
+    }
+
+    function resolveProcIcon(procName, cmdLine) {
+        const meta = root.matchAppMeta(procName, cmdLine)
+        return (meta && meta.iconUrl) ? meta.iconUrl : ""
+    }
+
+    // Smart user-app grouping (Windows 11 style):
+    // ONLY groups processes belonging to real user desktop apps (e.g. Zen Browser
+    // + all its Web Content/RDD/Socket helper processes -> ONE expandable row!).
+    function buildDisplayProcRows(searchQuery, sortKey, sortDesc, expandedGroups) {
+        const q = String(searchQuery || "").trim().toLowerCase()
+        const src = root.processes
+        const expMap = expandedGroups || ({})
+        const byPid = ({})
+        const rootAppByPid = ({})
+        for (let i = 0; i < src.length; i++) {
+            const p = src[i]
+            byPid[p.pid] = p
+            if (p.user !== "root") {
+                const meta = root.matchAppMeta(p.name, p.cmd)
+                if (meta) rootAppByPid[p.pid] = meta
+            }
+        }
+
+        function resolveGroup(p) {
+            if (p.user === "root") return null
+            const own = rootAppByPid[p.pid]
+            if (own) return own
+            let cur = p
+            const seen = ({})
+            for (let depth = 0; depth < 12; depth++) {
+                const pp = cur.ppid
+                if (!pp || pp <= 1 || seen[pp]) break
+                seen[pp] = true
+                const parent = byPid[pp]
+                if (!parent || parent.user !== p.user) break
+                const pn = String(parent.name || "").toLowerCase()
+                if (root.groupDenylist[pn]) break
+                if (rootAppByPid[pp]) return rootAppByPid[pp]
+                cur = parent
+            }
+            return null
+        }
+
+        const groups = ({})
+        const singles = []
+        for (let i = 0; i < src.length; i++) {
+            const p = src[i]
+            const meta = resolveGroup(p)
+            if (!meta) {
+                singles.push(p)
+                continue
+            }
+            let g = groups[meta.key]
+            if (!g) {
+                g = {
+                    key: meta.key, name: meta.name, icon: meta.icon, iconUrl: meta.iconUrl || "",
+                    user: p.user, status: p.status, cpu: 0, memMb: 0, mainPid: p.pid,
+                    mainScore: (rootAppByPid[p.pid] ? 1000000 : 0) + (Number(p.memMb) || 0),
+                    children: []
+                }
+                groups[meta.key] = g
+            }
+            g.cpu += Number(p.cpu) || 0
+            g.memMb += Number(p.memMb) || 0
+            if (p.status === "Running") g.status = "Running"
+            const sc = (rootAppByPid[p.pid] ? 1000000 : 0) + (Number(p.memMb) || 0)
+            if (sc > g.mainScore) {
+                g.mainScore = sc
+                g.mainPid = p.pid
+            }
+            g.children.push(p)
+        }
+
+        const entries = []
+        const gKeys = Object.keys(groups)
+        for (let i = 0; i < gKeys.length; i++) {
+            const g = groups[gKeys[i]]
+            if (g.children.length === 1) {
+                const only = g.children[0]
+                if (q.length > 0) {
+                    const hay = (g.name + " " + only.name + " " + only.user + " " + only.pid + " " + only.cmd).toLowerCase()
+                    if (hay.indexOf(q) < 0) continue
+                }
+                entries.push({
+                    isGroup: false, isChild: false, groupKey: "", childCount: 1, expanded: false,
+                    pid: only.pid, pidsCsv: String(only.pid), name: g.name || only.name, iconUrl: g.iconUrl,
+                    user: only.user, status: only.status, cpu: Number(only.cpu) || 0, memMb: Number(only.memMb) || 0,
+                    cmd: String(only.cmd || "")
+                })
+                continue
+            }
+            if (q.length > 0) {
+                let hit = (g.name + " " + g.user + " " + g.mainPid).toLowerCase().indexOf(q) >= 0
+                if (!hit) {
+                    for (let c = 0; c < g.children.length; c++) {
+                        const cp = g.children[c]
+                        if ((cp.name + " " + cp.pid + " " + cp.cmd).toLowerCase().indexOf(q) >= 0) { hit = true; break }
+                    }
+                }
+                if (!hit) continue
+            }
+            const pidsCsv = g.children.map(cp => cp.pid).join(",")
+            const isExp = !!expMap[g.key] || (q.length > 0)
+            entries.push({
+                isGroup: true, isChild: false, groupKey: g.key, childCount: g.children.length, expanded: isExp,
+                pid: g.mainPid, pidsCsv: pidsCsv, name: g.name, iconUrl: g.iconUrl,
+                user: g.user, status: g.status,
+                cpu: Math.round(g.cpu * 10) / 10, memMb: Math.round(g.memMb * 10) / 10,
+                cmd: g.children[0] ? String(g.children[0].cmd || "") : "", _children: g.children
+            })
+        }
+
+        for (let i = 0; i < singles.length; i++) {
+            const p = singles[i]
+            if (q.length > 0) {
+                const hay = (p.name + " " + p.user + " " + p.pid + " " + p.cmd).toLowerCase()
+                if (hay.indexOf(q) < 0) continue
+            }
+            entries.push({
+                isGroup: false, isChild: false, groupKey: "", childCount: 1, expanded: false,
+                pid: p.pid, pidsCsv: String(p.pid), name: String(p.name || ""),
+                iconUrl: root.resolveProcIcon(p.name, p.cmd),
+                user: String(p.user || ""), status: String(p.status || ""),
+                cpu: Number(p.cpu) || 0, memMb: Number(p.memMb) || 0, cmd: String(p.cmd || "")
+            })
+        }
+
+        const k = sortKey || "cpu"
+        const dir = sortDesc ? -1 : 1
+        const cmp = (a, b) => {
+            if (k === "name" || k === "status" || k === "user") {
+                return String(a[k] || "").localeCompare(String(b[k] || "")) * dir
+            }
+            return ((Number(a[k]) || 0) - (Number(b[k]) || 0)) * dir
+        }
+        entries.sort(cmp)
+
+        const flat = []
+        for (let i = 0; i < entries.length; i++) {
+            const e = entries[i]
+            const ch = e._children
+            delete e._children
+            flat.push(e)
+            if (e.isGroup && e.expanded && ch) {
+                const sortedCh = ch.slice().sort(cmp)
+                for (let c = 0; c < sortedCh.length; c++) {
+                    const cp = sortedCh[c]
+                    flat.push({
+                        isGroup: false, isChild: true, groupKey: e.groupKey, childCount: 1, expanded: false,
+                        pid: cp.pid, pidsCsv: String(cp.pid), name: String(cp.name || ""),
+                        iconUrl: e.iconUrl, user: String(cp.user || ""), status: String(cp.status || ""),
+                        cpu: Number(cp.cpu) || 0, memMb: Number(cp.memMb) || 0, cmd: String(cp.cmd || "")
+                    })
+                }
+            }
+        }
+        return flat
+    }
 }
