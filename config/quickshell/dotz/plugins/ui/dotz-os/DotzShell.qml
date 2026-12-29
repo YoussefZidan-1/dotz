@@ -11,9 +11,9 @@ import qs.core.surfaces
 Item {
     id: root
 
-    readonly property bool autoHide: !!PluginManager.getSetting("dotz-os", "autoHide", false)
-    readonly property bool floatingBar: !!PluginManager.getSetting("dotz-os", "floatingBar", true)
-    readonly property bool showActiveTitle: !!PluginManager.getSetting("dotz-os", "showActiveTitle", true)
+    readonly property bool autoHide: !!PluginManager.getSetting(PluginManager.activeUiId, "autoHide", false)
+    readonly property bool floatingBar: !!PluginManager.getSetting(PluginManager.activeUiId, "floatingBar", true)
+    readonly property bool showActiveTitle: !!PluginManager.getSetting(PluginManager.activeUiId, "showActiveTitle", true)
 
     Variants {
         model: Quickshell.screens
@@ -197,6 +197,31 @@ Item {
             showMediaPopup: ShellState.panel === "mediaPopup"
             showPower: ShellState.panel === "power"
             showAlarm: Alarms.ringing
+        }
+    }
+
+    LazyLoader {
+        active: ShellState.panel === "dashboard"
+        PanelWindow {
+            screen: ShellState.overlayScreen()
+            anchors { top: true; bottom: true; left: true; right: true }
+            color: Qt.alpha(Theme.scrim, 0.42)
+            exclusionMode: ExclusionMode.Ignore
+            WlrLayershell.layer: WlrLayer.Overlay
+            WlrLayershell.namespace: "dotz-os-hub"
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+
+            Item {
+                anchors.fill: parent
+                focus: true
+                Keys.onEscapePressed: ShellState.closePanel()
+                MouseArea { anchors.fill: parent; onClicked: ShellState.closePanel() }
+                HubSurface {
+                    anchors.centerIn: parent
+                    width: Math.min(720, parent.width - 48)
+                    height: Math.min(540, parent.height - 96)
+                }
+            }
         }
     }
 
