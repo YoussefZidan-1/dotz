@@ -91,66 +91,97 @@ Singleton {
         return list.find(s => s.name === name) ?? list[0] ?? null
     }
 
+    function _normAddr(tl) {
+        if (!tl) return ""
+        const raw0 = (tl.lastIpcObject && tl.lastIpcObject.address) || tl.address || ""
+        let raw = String(raw0).trim().replace(/^address:/i, "")
+        if (!raw) return ""
+        if (!raw.startsWith("0x") && !raw.startsWith("0X")) raw = "0x" + raw
+        if (!/^0x[0-9a-fA-F]+$/.test(raw)) return ""
+        return "address:" + raw
+    }
+
+    function _luaEscape(s) {
+        return String(s || "").replace(/\\/g, "\\\\").replace(/"/g, "\\\"").replace(/\r/g, "").replace(/\n/g, "")
+    }
+
     function dispatch(luaExpr) {
         Hyprland.dispatch(luaExpr)
     }
 
     function focusWorkspace(id) {
-        Hyprland.dispatch("hl.dsp.focus({ workspace = " + id + " })")
+        const wid = Math.round(Number(id) || 0)
+        if (wid === 0) return
+        Hyprland.dispatch("hl.dsp.focus({ workspace = " + wid + " })")
     }
 
     function focusToplevel(tl) {
         if (!tl) return
-        const addr = String((tl.lastIpcObject && tl.lastIpcObject.address) || "")
-        if (addr) Quickshell.execDetached(["hyprctl", "dispatch", "focuswindow", "address:" + addr])
+        const addr = root._normAddr(tl)
+        if (addr) Hyprland.dispatch('hl.dsp.focus({ window = "' + addr + '" })')
         else if (tl.activate) tl.activate()
     }
 
     function closeToplevel(tl) {
         if (!tl) return
-        const addr = String((tl.lastIpcObject && tl.lastIpcObject.address) || "")
-        if (addr) Quickshell.execDetached(["hyprctl", "dispatch", "closewindow", "address:" + addr])
+        const addr = root._normAddr(tl)
+        if (addr) Hyprland.dispatch('hl.dsp.window.close({ window = "' + addr + '" })')
     }
 
     function moveToplevelToWorkspace(tl, wsId) {
         if (!tl) return
-        const addr = String((tl.lastIpcObject && tl.lastIpcObject.address) || "")
-        if (addr) Quickshell.execDetached(["hyprctl", "dispatch", "movetoworkspacesilent", String(wsId) + ",address:" + addr])
+        const addr = root._normAddr(tl)
+        const wid = Math.round(Number(wsId) || 0)
+        if (addr && wid !== 0) {
+            Hyprland.dispatch('hl.dsp.window.move({ window = "' + addr + '", workspace = ' + wid + ', silent = true })')
+        }
     }
 
     function toggleToplevelFloating(tl) {
         if (!tl) return
-        const addr = String((tl.lastIpcObject && tl.lastIpcObject.address) || "")
-        if (addr) Quickshell.execDetached(["hyprctl", "dispatch", "togglefloating", "address:" + addr])
+        const addr = root._normAddr(tl)
+        if (addr) Hyprland.dispatch('hl.dsp.window.float({ window = "' + addr + '" })')
     }
 
     function toggleToplevelFullscreen(tl) {
         if (!tl) return
-        const addr = String((tl.lastIpcObject && tl.lastIpcObject.address) || "")
-        if (addr) {
-            Quickshell.execDetached(["sh", "-c", "hyprctl dispatch focuswindow \"address:$1\" >/dev/null 2>&1 && hyprctl dispatch fullscreen 0 >/dev/null 2>&1", "sh", addr])
-        }
+        const addr = root._normAddr(tl)
+        if (addr) Hyprland.dispatch('hl.dsp.window.fullscreen({ window = "' + addr + '" })')
     }
 
     function pinToplevel(tl) {
         if (!tl) return
-        const addr = String((tl.lastIpcObject && tl.lastIpcObject.address) || "")
-        if (addr) Quickshell.execDetached(["hyprctl", "dispatch", "pin", "address:" + addr])
+        const addr = root._normAddr(tl)
+        if (addr) Hyprland.dispatch('hl.dsp.window.pin({ window = "' + addr + '" })')
     }
 
     function killToplevelPid(tl) {
-        if (!tl || !tl.lastIpcObject) return
-        const pid = Number(tl.lastIpcObject.pid) || 0
-        if (pid > 1) Quickshell.execDetached(["kill", "-9", String(pid)])
+        if (!tl) return
+        const pid = Number(tl.lastIpcObject && tl.lastIpcObject.pid) || 0
+        if (pid > 1) {
+            Quickshell.execDetached(["kill", "-9", String(pid)])
+            return
+        }
+        const addr = root._normAddr(tl)
+        if (addr) Hyprland.dispatch('hl.dsp.window.kill({ window = "' + addr + '" })')
     }
 
     function exitSession() {
         Hyprland.dispatch("hl.dsp.exit()")
     }
 
-    function pinWindowByTitle(titleRegex) {
+    function pinWindowByTitle(titleRegex, desiredPinned) {
         if (!titleRegex) return
-        Quickshell.execDetached(["hyprctl", "dispatch", "pin", "title:" + titleRegex])
+        const pat = root._luaEscape(titleRegex)
+        const cond = (desiredPinned === undefined || desiredPinned === null)
+            ? "true"
+            : (desiredPinned ? "(not w.pinned)" : "w.pinned")
+        const script =
+            'for _,w in ipairs(hl.get_windows()) do ' +
+            'if w.title and w.title:match("' + pat + '") and ' + cond + ' then ' +
+            'hl.dispatch(hl.dsp.window.pin({ window = w })) ' +
+            'end end; return "ok"'
+        Quickshell.execDetached(["hyprctl", "repl", script])
     }
 
     function setNightLight(enabled, tempK) {

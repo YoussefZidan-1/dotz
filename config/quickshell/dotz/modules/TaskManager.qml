@@ -52,7 +52,7 @@ FloatingWindow {
             win._sizeArmed = false
             armSizeTimer.restart()
             win.pageToken++
-            if (TaskMgr.alwaysOnTop) Compositor.pinWindowByTitle("^Task Manager$")
+            if (TaskMgr.alwaysOnTop) Compositor.pinWindowByTitle("^Task Manager$", true)
         } else if (TaskMgr.open) {
             win._sizeArmed = false
             TaskMgr.open = false
@@ -62,7 +62,7 @@ FloatingWindow {
         target: TaskMgr
         function onAlwaysOnTopChanged() {
             if (!win.visible) return
-            Compositor.pinWindowByTitle("^Task Manager$")
+            Compositor.pinWindowByTitle("^Task Manager$", TaskMgr.alwaysOnTop)
         }
     }
 
