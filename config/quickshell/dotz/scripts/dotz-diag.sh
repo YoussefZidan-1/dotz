@@ -340,7 +340,7 @@ run_report() {
   [ "$thp_mb" -gt 64 ] && echo "  [WARN] High AnonHugePages (${thp_mb} MB) — add thp:never to MALLOC_CONF" || echo "  [OK]   Low THP (${thp_mb} MB)"
   [ "$js_mb" -gt 64 ] && echo "  [WARN] Large JS GC heap (${js_mb} MB) — possible QML/JS retention" || echo "  [OK]   Compact JS GC heap (${js_mb} MB)"
   [ "$pd_mb" -gt 300 ] && echo "  [WARN] High Private_Dirty (${pd_mb} MB) — check section [8] & [11]" || echo "  [OK]   Lean Private_Dirty (${pd_mb} MB)"
-  if [ -n "$latest_log" ] && grep -qi 'built against qt' "$latest_log" 2>/dev/null; then
+  if [ -n "$latest_log" ] && grep_cmd | grep -aqi 'built against qt' 2>/dev/null; then
     echo "  [WARN] Quickshell Qt ABI mismatch detected — rebuild quickshell!"
   fi
   if command -v hyprctl >/dev/null 2>&1 && hyprctl monitors 2>/dev/null | grep -qE 'vrr: *(1|true)'; then

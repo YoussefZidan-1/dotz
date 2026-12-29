@@ -11,6 +11,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -77,9 +78,6 @@ def dominant_hex(im) -> str:
     except Exception:
         pass
     return ""
-
-
-import re
 
 
 def is_safe_svg(data: bytes) -> bool:
