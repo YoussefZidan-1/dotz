@@ -195,16 +195,28 @@ PanelWindow {
                             }
                         }
 
-                        // CAPTURE tab (Screenshot Region/Screen/Window + 60fps Recorder!)
+                        // CAPTURE tab (Screenshot Region/Screen/Window/Timer + 60fps Recorder!)
                         Column {
                             visible: win.optTab === "capture"
-                            width: parent.width; spacing: 8
+                            width: parent.width; spacing: 7
                             Text { text: "Screenshots (PNG):"; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
-                            McButton { width: parent.width; barHeight: 28; fontSize: 10; text: "Capture Region"; onClicked: { win.closeRequested(); Screenshot.captureRegion() } }
-                            McButton { width: parent.width; barHeight: 28; fontSize: 10; text: "Capture Full Screen"; onClicked: { win.closeRequested(); Screenshot.captureScreen() } }
-                            McButton { width: parent.width; barHeight: 28; fontSize: 10; text: "Capture Active Window"; onClicked: { win.closeRequested(); Screenshot.captureWindow() } }
+                            McButton { width: parent.width; barHeight: 26; fontSize: 10; text: "Capture Region"; onClicked: { win.closeRequested(); Screenshot.captureDelayed("region", 250) } }
+                            McButton { width: parent.width; barHeight: 26; fontSize: 10; text: "Capture Full Screen"; onClicked: { win.closeRequested(); Screenshot.captureDelayed("screen", 250) } }
+                            McButton { width: parent.width; barHeight: 26; fontSize: 10; text: "Capture Active Window"; onClicked: { win.closeRequested(); Screenshot.captureDelayed("window", 250) } }
+                            McButton { width: parent.width; barHeight: 26; fontSize: 10; text: Screenshot.countdownSeconds > 0 ? ("Cancel Timer (" + Screenshot.countdownSeconds + "s)") : "3s Timer Shot"; onClicked: { if (Screenshot.countdownSeconds > 0) Screenshot.cancelTimer(); else { win.closeRequested(); Screenshot.captureWithTimer("screen", 3) } } }
                             Rectangle { width: parent.width; height: 2; color: Theme.gridLine }
-                            McButton { width: parent.width; barHeight: 30; fontSize: 10; darkMode: Screenshot.recording; text: Screenshot.recording ? "■ Stop Recording" : "● Record Screen (60 fps)"; onClicked: { win.closeRequested(); Screenshot.toggleRecording() } }
+                            Row {
+                                width: parent.width; spacing: 4
+                                McButton { width: (parent.width - 4) / 2; barHeight: 22; fontSize: 9; darkMode: Screenshot.captureBackend === "screen"; text: "Fast (Screen)"; onClicked: Screenshot.setCaptureBackend("screen") }
+                                McButton { width: (parent.width - 4) / 2; barHeight: 22; fontSize: 9; darkMode: Screenshot.captureBackend === "portal"; text: "Hide HUD (Portal)"; onClicked: Screenshot.setCaptureBackend("portal") }
+                            }
+                            Row {
+                                visible: Screenshot.recording
+                                width: parent.width; spacing: 4
+                                McButton { width: (parent.width - 4) / 2; barHeight: 28; fontSize: 10; darkMode: Screenshot.recordingPaused; text: Screenshot.recordingPaused ? "▶ Resume" : "‖ Pause"; onClicked: Screenshot.togglePauseRecording() }
+                                McButton { width: (parent.width - 4) / 2; barHeight: 28; fontSize: 10; darkMode: true; text: "■ Stop " + Screenshot.recordingTimeText; onClicked: Screenshot.toggleRecording() }
+                            }
+                            McButton { visible: !Screenshot.recording; width: parent.width; barHeight: 28; fontSize: 10; darkMode: true; text: "● Record Screen (" + Screenshot.captureFps + " fps)"; onClicked: { win.closeRequested(); Screenshot.toggleRecording() } }
                         }
                     }
                 }
