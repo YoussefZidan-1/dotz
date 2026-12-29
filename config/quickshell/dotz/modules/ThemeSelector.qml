@@ -29,7 +29,7 @@ PanelWindow {
     property bool entered: false
     readonly property bool isOpen: thWin.shown && thWin.entered
 
-    readonly property string activeId: Config.activeTheme === "" ? "mania" : Config.activeTheme
+    readonly property string activeId: Theme.requested || Config.activeTheme
 
     readonly property var filtered: {
         const q = thWin.query.trim().toLowerCase()

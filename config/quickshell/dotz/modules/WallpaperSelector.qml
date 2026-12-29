@@ -87,7 +87,7 @@ PanelWindow {
         const list = wpWin.filtered
         if (list.length === 0) return
         const p = list[Math.max(0, Math.min(list.length - 1, wpWin.focusIdx))]
-        const curTheme = Config.activeTheme === "" ? "mania" : Config.activeTheme
+        const curTheme = Theme.requested || Config.activeTheme
         const existing = ThemeEngine.moodForWallpaper(p)
         if (existing === curTheme) {
             ThemeEngine.pairWallpaperMood(p, "")
