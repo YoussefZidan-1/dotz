@@ -273,21 +273,67 @@ Singleton {
     }
 
     // Respect x-kde-passwordManagerHint so Bitwarden/KeePassXC/1Password secrets never persist!
+    // Also detects empty selections (__DOTZ_CLIP_EMPTY__) when a source app closes after copying
+    // and silently re-claims ownership so Ctrl+V keeps working on Wayland without extra daemons.
+    property bool _lastSeenWasSecret: false
+    property double _lastReclaimMs: 0
+
+    Timer {
+        id: reclaimTimer
+        interval: 120
+        onTriggered: {
+            if (root._lastSeenWasSecret || root._lastSecretCopied.length > 0) return
+            if (Date.now() - root._lastReclaimMs < 600) return
+            if (copyProc.running || copyImgProc.running) return
+            if (root.lastText.length > 0) {
+                if (ClipUtils.isSensitiveText(root.lastText) && Config.clipboardSecretPolicy !== "warn") return
+                root._lastReclaimMs = Date.now()
+                copyProc.queuedText = ""
+                copyProc.pendingText = root.lastText
+                copyProc.stdinEnabled = true
+                copyProc.running = true
+            } else if (root._lastImageHash.length > 0 && clipModel.count > 0) {
+                const top = clipModel.get(0)
+                if (top && top.isImage && top.imagePath) {
+                    root._lastReclaimMs = Date.now()
+                    copyImgProc.command = ["sh", "-c", "wl-copy --type image/png < \"$1\" >/dev/null 2>&1", "sh", String(top.imagePath)]
+                    copyImgProc.running = true
+                }
+            }
+        }
+    }
+
     Process {
         id: readProc
         command: [
             "sh", "-c",
-            "types=$(wl-paste --list-types 2>/dev/null) || exit 0; " +
+            "types=$(wl-paste --list-types 2>/dev/null) || { printf '__DOTZ_CLIP_EMPTY__\\n'; exit 0; }; " +
+            "[ -n \"$types\" ] || { printf '__DOTZ_CLIP_EMPTY__\\n'; exit 0; }; " +
             "if printf '%s\\n' \"$types\" | grep -qi 'x-kde-passwordManagerHint'; then " +
             "  hint=$(wl-paste --no-newline --type x-kde-passwordManagerHint 2>/dev/null || true); " +
-            "  [ \"$hint\" = \"secret\" ] && exit 0; " +
+            "  if [ \"$hint\" = \"secret\" ]; then printf '__DOTZ_CLIP_SECRET__\\n'; exit 0; fi; " +
             "fi; " +
             "wl-paste --no-newline --type text 2>/dev/null || true"
         ]
         stdout: StdioCollector {
             onStreamFinished: {
                 const txt = text || ""
-                if (txt.trim().length > 0) root.record(txt)
+                if (txt === "__DOTZ_CLIP_SECRET__\n" || txt === "__DOTZ_CLIP_SECRET__") {
+                    reclaimTimer.stop()
+                    root._lastSeenWasSecret = true
+                    return
+                }
+                if (txt === "__DOTZ_CLIP_EMPTY__\n" || txt === "__DOTZ_CLIP_EMPTY__") {
+                    if (!root._lastSeenWasSecret && root._lastSecretCopied.length === 0) {
+                        reclaimTimer.restart()
+                    }
+                    return
+                }
+                if (txt.trim().length > 0) {
+                    reclaimTimer.stop()
+                    root._lastSeenWasSecret = false
+                    root.record(txt)
+                }
             }
         }
     }
@@ -1320,6 +1366,9 @@ Singleton {
         if (!hash) return
         if (hash === root._lastImageHash) return
         root._lastImageHash = hash
+        root.lastText = ""
+        root._lastSeenWasSecret = false
+        reclaimTimer.stop()
 
         let existingFav = false
         let existingOcr = ""
@@ -1453,6 +1502,8 @@ Singleton {
         if (!s) return
         root.lastText = s
         root._lastSecretCopied = s
+        root._lastSeenWasSecret = true
+        reclaimTimer.stop()
         if (copyProc.running) {
             copyProc.queuedText = s
         } else {
@@ -1643,9 +1694,12 @@ Singleton {
         }
         if (isSecret) {
             root._lastSecretCopied = s
+            root._lastSeenWasSecret = true
+            reclaimTimer.stop()
             secretClearTimer.restart()
             Notifs.notifySystem("VAULT", "COPIED SECRET", "Copied to clipboard (auto-clears in " + Math.round(Config.clipboardSecretClearMs / 1000) + "s).", 1)
         } else if (label) {
+            root._lastSeenWasSecret = false
             secretClearTimer.stop()
             root._lastSecretCopied = ""
             Notifs.notifySystem("COPIED", label, s.length > 72 ? s.slice(0, 72) + "..." : s, 1)
@@ -1659,6 +1713,8 @@ Singleton {
         if (!r.isImage || !r.imagePath) return false
         root._lastImageHash = String(r.imgHash || "")
         root.lastText = ""
+        root._lastSeenWasSecret = false
+        reclaimTimer.stop()
         secretClearTimer.stop()
         root._lastSecretCopied = ""
         if (copyImgProc.running) copyImgProc.running = false
