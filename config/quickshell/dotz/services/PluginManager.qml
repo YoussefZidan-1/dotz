@@ -29,20 +29,31 @@ Singleton {
     property var widgetPlugins: []
     property var scanErrors: []
     property bool loaded: false
+    readonly property int apiMinVersion: 1
+    readonly property int apiMaxVersion: 2
     property bool safeMode: false
     property string safeModeReason: ""
+    property bool reloading: false
     property int _bootFailures: 0
+
+    function _isPluginCompatible(p) {
+        if (!p) return false
+        if (p.compatible === false) return false
+        const v = Number(p.apiVersion)
+        if (isFinite(v) && v > 0 && (v < root.apiMinVersion || v > root.apiMaxVersion)) return false
+        return true
+    }
 
     function _firstStablePluginId() {
         for (let i = 0; i < uiPlugins.length; i++) {
             const p = uiPlugins[i]
-            if (p && p.status === "stable" && String(p.entry || "").length > 0 && String(p.id || "").length > 0) {
+            if (root._isPluginCompatible(p) && p.status === "stable" && String(p.entry || "").length > 0 && String(p.id || "").length > 0) {
                 return String(p.id)
             }
         }
         for (let i = 0; i < uiPlugins.length; i++) {
             const p = uiPlugins[i]
-            if (p && String(p.entry || "").length > 0 && String(p.id || "").length > 0) {
+            if (root._isPluginCompatible(p) && String(p.entry || "").length > 0 && String(p.id || "").length > 0) {
                 return String(p.id)
             }
         }
@@ -205,7 +216,17 @@ Singleton {
         return ""
     }
 
+    function _resetThemePluginMetadata() {
+        Theme.pluginChrome = ({})
+        Theme.pluginFonts = ({})
+        Theme.pluginFontFiles = ({})
+    }
+
     function _syncThemePluginMetadata() {
+        if (root.safeMode) {
+            root._resetThemePluginMetadata()
+            return
+        }
         const ui = root.activeUi
         Theme.pluginChrome = (ui && ui.chrome && typeof ui.chrome === "object") ? ui.chrome : ({})
         Theme.pluginFonts = (ui && ui.fonts && typeof ui.fonts === "object") ? ui.fonts : ({})
@@ -224,9 +245,60 @@ Singleton {
 
     onActiveUiChanged: root._syncThemePluginMetadata()
 
+    function reloadActivePlugin() {
+        ShellState.panel = ""
+        ShellState.launcherPrefix = ""
+        ShellState.osdVisible = false
+        root.safeMode = false
+        root.safeModeReason = ""
+        root.reloading = true
+        root.refresh()
+        Qt.callLater(() => {
+            root._syncThemePluginMetadata()
+            root.reloading = false
+        })
+    }
+
+    function listUiPluginsSummary() {
+        const out = []
+        for (let i = 0; i < root.uiPlugins.length; i++) {
+            const p = root.uiPlugins[i]
+            if (!p) continue
+            out.push({
+                id: String(p.id || ""),
+                name: String(p.name || p.id || ""),
+                version: String(p.version || "1.0.0"),
+                status: String(p.status || "stable"),
+                source: String(p.source || "builtin"),
+                overrides: !!p.overrides,
+                apiVersion: Number(p.apiVersion) || 1,
+                compatible: root._isPluginCompatible(p),
+                active: p.id === root.activeUiId
+            })
+        }
+        return out
+    }
+
     function setUiPlugin(id, opts) {
         const target = String(id || "")
-        if (!target) return
+        if (!target) return false
+        let matched = null
+        for (let i = 0; i < uiPlugins.length; i++) {
+            if (uiPlugins[i] && uiPlugins[i].id === target) { matched = uiPlugins[i]; break }
+        }
+        if (root.loaded && !matched) {
+            console.warn("dotz: unknown UI plugin:", target)
+            return false
+        }
+        if (matched && !root._isPluginCompatible(matched)) {
+            Notifs.notifySystem("SKINS", matched.name || target, "Incompatible apiVersion " + matched.apiVersion + " (supported " + root.apiMinVersion + "–" + root.apiMaxVersion + ").", 2)
+            return false
+        }
+        if (matched && String(matched.entry || "").length === 0) {
+            Notifs.notifySystem("SKINS", matched.name || target, "Plugin has no valid entry QML file.", 2)
+            return false
+        }
+
         // Close transient overlays from the previous skin so zero state leaks into the new skin!
         ShellState.panel = ""
         ShellState.launcherPrefix = ""
@@ -234,10 +306,6 @@ Singleton {
 
         const applyRec = !!(opts && opts.applyRecommendedColors)
         const patch = { "plugins.ui": target }
-        let matched = null
-        for (let i = 0; i < uiPlugins.length; i++) {
-            if (uiPlugins[i].id === target) { matched = uiPlugins[i]; break }
-        }
         if (matched && matched.entry) {
             patch["plugins.cachedEntry"] = String(matched.entry)
         }
@@ -268,6 +336,7 @@ Singleton {
                 : "Your current color palette was kept."
             Notifs.notifySystem("SKINS", matched.name, hint, 1)
         }
+        return true
     }
 
     function setColorPlugin(id) {
@@ -341,7 +410,7 @@ Singleton {
         const map = (ui && ui.kit && typeof ui.kit === "object") ? ui.kit : null
         if (map && map[key] && ui.dir) {
             const rel = String(map[key])
-            if (rel.length > 0 && rel.indexOf("..") < 0) return root.fileUrl(ui.dir + "/" + rel)
+            if (rel.length > 0 && rel.indexOf("..") < 0 && rel.charAt(0) !== "/") return root.fileUrl(ui.dir + "/" + rel)
         }
         return root.fileUrl(root.coreKitDir + "/Dotz" + root._capFirst(key) + ".qml")
     }
@@ -353,15 +422,16 @@ Singleton {
         const map = (ui && ui.surfaces && typeof ui.surfaces === "object") ? ui.surfaces : null
         if (map && map[key] && ui.dir) {
             const rel = String(map[key])
-            if (rel.length > 0 && rel.indexOf("..") < 0) return root.fileUrl(ui.dir + "/" + rel)
+            if (rel.length > 0 && rel.indexOf("..") < 0 && rel.charAt(0) !== "/") return root.fileUrl(ui.dir + "/" + rel)
         }
-        return root.fileUrl(root.coreSurfacesDir + "/" + root._capFirst(key) + ".qml")
+        return root.fileUrl(root.coreSurfacesDir + "/Dotz" + root._capFirst(key) + ".qml")
     }
 
     // ---- Safe Mode / Boot Guard ----
     function enterSafeMode(reason) {
         root.safeMode = true
         root.safeModeReason = String(reason || "Active UI plugin failed to load.")
+        root._resetThemePluginMetadata()
         Config.setValue("plugins.cachedEntry", "")
     }
 
@@ -377,7 +447,7 @@ Singleton {
         const ex = String(excludeId || "")
         for (let i = 0; i < root.uiPlugins.length; i++) {
             const p = root.uiPlugins[i]
-            if (p && p.id !== ex && String(p.entry || "").length > 0) {
+            if (p && p.id !== ex && root._isPluginCompatible(p) && String(p.entry || "").length > 0) {
                 root.recoverWithPlugin(p.id)
                 return true
             }
