@@ -58,17 +58,34 @@ PanelWindow {
             width: 320
             spacing: 10
 
-            Text {
+            Row {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: "Game Menu"
-                color: Theme.white
-                font.family: Theme.uiMonoFamily; font.pixelSize: 18; font.bold: true
-                style: Text.Raised; styleColor: Theme.textShadow
+                spacing: 8
+                McPixelBlock { kind: "grass"; size: 22; anchors.verticalCenter: parent.verticalCenter }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Game Menu"
+                    color: Theme.white
+                    font.family: Theme.uiMonoFamily; font.pixelSize: 19; font.bold: true
+                    style: Text.Outline; styleColor: Theme.borderStrong
+                }
             }
 
             Item { width: 1; height: 8 }
 
             McButton { width: parent.width; barHeight: 34; darkMode: true; text: "Back to Game"; onClicked: ShellState.closePanel() }
+
+            Row {
+                width: parent.width; spacing: 8
+                McButton { width: (parent.width - 8) / 2; barHeight: 32; text: "Advancements"; onClicked: ShellState.togglePanel("notifications") }
+                McButton { width: (parent.width - 8) / 2; barHeight: 32; text: "Statistics"; onClicked: { ShellState.closePanel(); ShellState.toggleTaskManager() } }
+            }
+
+            Row {
+                width: parent.width; spacing: 8
+                McButton { width: (parent.width - 8) / 2; barHeight: 32; text: "Options..."; onClicked: ShellState.togglePanel("controlCenter") }
+                McButton { width: (parent.width - 8) / 2; barHeight: 32; text: "Settings..."; onClicked: { ShellState.closePanel(); ShellState.openSettings("themes") } }
+            }
 
             Row {
                 width: parent.width; spacing: 8
