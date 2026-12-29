@@ -349,18 +349,33 @@ FloatingWindow {
             }
 
             // ==================== GROUPED RESPONSIVE SIDEBAR ====================
-            Rectangle {
+            Item {
                 id: sidebar
                 anchors.left: parent.left
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
-                width: win.compactRail ? 64 : 216
-                radius: Theme.chromeIsSlanted ? 0 : 10
-                color: Theme.surfaceNav
-                border.color: Theme.ink
-                border.width: Theme.chromeIsSlanted ? 3 : 1.5
-                Behavior on color { enabled: !Config.reducedMotion; ColorAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                width: win.compactRail ? 64 : 220
                 Behavior on width { enabled: !Config.reducedMotion; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+
+                Rectangle {
+                    visible: Theme.chromeHasHardShadow
+                    anchors.fill: sideFace
+                    anchors.leftMargin: 4
+                    anchors.topMargin: 4
+                    anchors.rightMargin: -4
+                    anchors.bottomMargin: -4
+                    color: Theme.ink
+                }
+
+                Rectangle {
+                    id: sideFace
+                    anchors.fill: parent
+                    radius: Theme.chromeIsSlanted ? 0 : 10
+                    color: Theme.surfaceNav
+                    border.color: Theme.ink
+                    border.width: Theme.chromeIsSlanted ? 3 : 1.5
+                    Behavior on color { enabled: !Config.reducedMotion; ColorAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                }
 
                 Flickable {
                     anchors.left: parent.left
@@ -378,17 +393,36 @@ FloatingWindow {
                         width: parent.width
                         spacing: 4
 
-                        Text {
+                        Item {
                             visible: !win.compactRail
                             width: parent.width
-                            leftPadding: 6
-                            bottomPadding: 4
-                            text: "DOTZ SETTINGS"
-                            color: Theme.gold
-                            font.family: Theme.displayFamily
-                            font.pixelSize: 16
-                            font.bold: true
-                            elide: Text.ElideRight
+                            height: Theme.chromeHeaderStyle === "ribbon" ? 42 : 28
+
+                            ManiaHeader {
+                                visible: Theme.chromeHeaderStyle === "ribbon"
+                                anchors.centerIn: parent
+                                width: parent.width
+                                text: "SETTINGS"
+                                fontSize: 21
+                                ribbonHeight: 28
+                                pointSize: 16
+                                trimThickness: 4
+                                sidePadding: 14
+                                toothCount: 4
+                                minRibbonWidth: 140
+                            }
+
+                            Text {
+                                visible: Theme.chromeHeaderStyle !== "ribbon"
+                                anchors.verticalCenter: parent.verticalCenter
+                                leftPadding: 6
+                                text: "DOTZ SETTINGS"
+                                color: Theme.gold
+                                font.family: Theme.displayFamily
+                                font.pixelSize: 16
+                                font.bold: true
+                                elide: Text.ElideRight
+                            }
                         }
 
                         Repeater {
@@ -397,7 +431,7 @@ FloatingWindow {
                                 id: grpCol
                                 required property var modelData
                                 width: navCol.width
-                                spacing: 3
+                                spacing: 4
                                 topPadding: 6
 
                                 Text {
@@ -413,54 +447,70 @@ FloatingWindow {
 
                                 Repeater {
                                     model: grpCol.modelData.items
-                                    Rectangle {
-                                        id: navBtn
+                                    Item {
+                                        id: navWrap
                                         required property var modelData
                                         readonly property bool active: ShellState.settingsSection === modelData.id
                                         width: grpCol.width
-                                        height: 34
-                                        radius: Theme.chromeIsSlanted ? 0 : 6
-                                        color: active ? Theme.blue : (navM.containsMouse ? Theme.surfaceHover : "transparent")
-                                        border.color: active ? Theme.gold : "transparent"
-                                        border.width: active ? 1.5 : 0
+                                        height: 35
 
-                                        Row {
-                                            anchors.centerIn: win.compactRail ? parent : undefined
-                                            anchors.left: win.compactRail ? undefined : parent.left
-                                            anchors.leftMargin: 10
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            spacing: 9
-
-                                            PixelIcon {
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                kind: navBtn.modelData.icon
-                                                size: 16
-                                                color: navBtn.active ? Theme.gold : Theme.uiText
-                                                accentColor: navBtn.active ? Theme.goldDeep : Theme.cyanDeep
+                                        Slant {
+                                            id: navBtn
+                                            anchors.fill: parent
+                                            x: (navWrap.active || navM.containsMouse) && Theme.chromeIsSlanted ? 4 : 0
+                                            slant: Theme.chromeIsSlanted ? 8 : 0
+                                            fill: navWrap.active ? Theme.blue : (navM.containsMouse ? Theme.surfaceHover : "transparent")
+                                            borderColor: navWrap.active ? Theme.gold : (navM.containsMouse && Theme.chromeIsSlanted ? Theme.gridLine : "transparent")
+                                            borderWidth: navWrap.active ? 2 : (navM.containsMouse && Theme.chromeIsSlanted ? 1.5 : 0)
+                                            shadowVisible: navWrap.active && Theme.chromeHasHardShadow
+                                            shadowColor: Theme.ink
+                                            shadowX: 3
+                                            shadowY: 3
+                                            padLeft: Theme.chromeIsSlanted ? 10 : 8
+                                            padRight: Theme.chromeIsSlanted ? 10 : 8
+                                            Behavior on x {
+                                                enabled: !Config.reducedMotion
+                                                SpringAnimation { spring: 6.2; damping: 0.42 }
                                             }
+
+                                            Row {
+                                                anchors.centerIn: win.compactRail ? parent : undefined
+                                                anchors.left: win.compactRail ? undefined : parent.left
+                                                anchors.leftMargin: win.compactRail ? 0 : 2
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                spacing: 9
+
+                                                PixelIcon {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    kind: navWrap.modelData.icon
+                                                    size: 16
+                                                    color: navWrap.active ? Theme.gold : Theme.uiText
+                                                    accentColor: navWrap.active ? Theme.goldDeep : Theme.cyanDeep
+                                                }
+                                                Text {
+                                                    visible: !win.compactRail
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: navWrap.modelData.label
+                                                    color: navWrap.active ? Theme.gold : Theme.uiText
+                                                    font.family: Theme.uiMonoFamily
+                                                    font.pixelSize: 12
+                                                    font.bold: navWrap.active
+                                                    elide: Text.ElideRight
+                                                    width: Math.max(40, navBtn.width - (navWrap.modelData.id === "themes" ? 72 : 48))
+                                                }
+                                            }
+
                                             Text {
-                                                visible: !win.compactRail
+                                                visible: !win.compactRail && navWrap.modelData.id === "themes"
+                                                anchors.right: parent.right
+                                                anchors.rightMargin: 2
                                                 anchors.verticalCenter: parent.verticalCenter
-                                                text: navBtn.modelData.label
-                                                color: navBtn.active ? Theme.gold : Theme.uiText
+                                                text: String(win.themeCatalog.length)
+                                                color: navWrap.active ? Theme.gold : Theme.uiTextSub
                                                 font.family: Theme.uiMonoFamily
-                                                font.pixelSize: 12
-                                                font.bold: navBtn.active
-                                                elide: Text.ElideRight
-                                                width: Math.max(40, navBtn.width - (navBtn.modelData.id === "themes" ? 72 : 44))
+                                                font.pixelSize: 10
+                                                font.bold: true
                                             }
-                                        }
-
-                                        Text {
-                                            visible: !win.compactRail && navBtn.modelData.id === "themes"
-                                            anchors.right: parent.right
-                                            anchors.rightMargin: 8
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            text: String(win.themeCatalog.length)
-                                            color: navBtn.active ? Theme.gold : Theme.uiTextSub
-                                            font.family: Theme.uiMonoFamily
-                                            font.pixelSize: 10
-                                            font.bold: true
                                         }
 
                                         MouseArea {
@@ -468,7 +518,7 @@ FloatingWindow {
                                             anchors.fill: parent
                                             hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
-                                            onClicked: win.switchSection(navBtn.modelData.id)
+                                            onClicked: win.switchSection(navWrap.modelData.id)
                                         }
                                     }
                                 }
@@ -488,15 +538,22 @@ FloatingWindow {
 
                     Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
 
-                    Rectangle {
+                    Slant {
                         visible: !win.compactRail
                         width: parent.width
                         height: 32
-                        radius: Theme.chromeIsSlanted ? 0 : 6
-                        color: Theme.surfaceDeep
-                        border.color: Theme.gridLine; border.width: 1
+                        slant: Theme.chromeIsSlanted ? 6 : 0
+                        fill: Theme.surfaceDeep
+                        borderColor: Theme.chromeIsSlanted ? Theme.ink : Theme.gridLine
+                        borderWidth: Theme.chromeIsSlanted ? 1.5 : 1
+                        shadowVisible: Theme.chromeHasHardShadow
+                        shadowColor: Theme.ink
+                        shadowX: 2
+                        shadowY: 2
+                        padLeft: 10
+                        padRight: 10
                         Row {
-                            anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8; spacing: 6
+                            anchors.fill: parent; spacing: 6
                             Row {
                                 anchors.verticalCenter: parent.verticalCenter; spacing: 2
                                 Rectangle { width: 7; height: 14; color: Theme.canvas; border.color: Theme.ink; border.width: 1 }
@@ -546,21 +603,27 @@ FloatingWindow {
             }
 
             // ==================== TOP SEARCH & STATUS BAR ====================
-            Rectangle {
+            Slant {
                 id: topBar
                 z: 40
                 anchors.left: sidebar.right
                 anchors.leftMargin: 16
                 anchors.right: parent.right
                 anchors.top: parent.top
-                height: 40
-                radius: Theme.chromeIsSlanted ? 0 : 8
-                color: Theme.surfaceDark
-                border.color: searchInput.activeFocus ? Theme.gold : Theme.ink
-                border.width: Theme.chromeIsSlanted ? 2 : 1.5
+                height: 42
+                slant: Theme.chromeIsSlanted ? 8 : 0
+                fill: Theme.surfaceDark
+                borderColor: searchInput.activeFocus ? Theme.gold : Theme.ink
+                borderWidth: Theme.chromeIsSlanted ? 2.5 : 1.5
+                shadowVisible: Theme.chromeHasHardShadow
+                shadowColor: Theme.ink
+                shadowX: 4
+                shadowY: 4
+                padLeft: Theme.chromeIsSlanted ? 12 : 4
+                padRight: Theme.chromeIsSlanted ? 12 : 4
 
                 Row {
-                    anchors.left: parent.left; anchors.leftMargin: 12
+                    anchors.left: parent.left; anchors.leftMargin: 6
                     anchors.right: savedBadge.left; anchors.rightMargin: 10
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 10
