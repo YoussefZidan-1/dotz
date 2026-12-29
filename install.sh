@@ -226,15 +226,19 @@ fi
 
 TERM_COLOR_TIER=0
 if [[ -t 1 && -z "${NO_COLOR:-}" && $NO_COLOR_FLAG -eq 0 && $JSON_OUT -eq 0 ]]; then
-  case "${COLORTERM:-}" in
-    truecolor|24bit) TERM_COLOR_TIER=3 ;;
-    *)
-      case "${TERM:-}" in
-        *256color*) TERM_COLOR_TIER=2 ;;
-        dumb|"")   TERM_COLOR_TIER=0 ;;
-        *)         TERM_COLOR_TIER=1 ;;
-      esac ;;
-  esac
+  if [[ "${TERM:-}" == "linux" ]]; then
+    TERM_COLOR_TIER=1
+  else
+    case "${COLORTERM:-}" in
+      truecolor|24bit) TERM_COLOR_TIER=3 ;;
+      *)
+        case "${TERM:-}" in
+          *256color*) TERM_COLOR_TIER=2 ;;
+          dumb|"")   TERM_COLOR_TIER=0 ;;
+          *)         TERM_COLOR_TIER=1 ;;
+        esac ;;
+    esac
+  fi
 fi
 
 if [[ $TERM_COLOR_TIER -ge 3 ]]; then
@@ -279,7 +283,7 @@ else
 fi
 
 USE_UNICODE=1
-if [[ $ASCII_MODE -eq 1 ]]; then
+if [[ $ASCII_MODE -eq 1 || "${TERM:-}" == "linux" || "${TERM:-}" == "dumb" ]]; then
   USE_UNICODE=0
 else
   local_lc="${LC_ALL:-${LC_CTYPE:-${LANG:-}}}"
@@ -1621,6 +1625,85 @@ read_key() {
   esac
 }
 
+# Atomic flicker-free frame emitter (DEC Synchronized Output + per-line erase)
+tui_flush_frame() {
+  local raw="$1"
+  local max_lines out="" ln count=0
+  max_lines="$(term_lines)"
+  # Strip trailing blank line and clamp strictly to terminal height to prevent scroll flicker!
+  while IFS= read -r ln; do
+    count=$(( count + 1 ))
+    (( count >= max_lines )) && break
+    out+="${ln}"$'\033[K\n'
+  done <<< "$raw"
+  # Begin sync update (?2026h), home, paint clamped frame, clear leftover bottom, end sync (?2026l)
+  printf '\033[?2026h\033[H%s\033[J\033[?2026l' "$out"
+}
+
+# Friendly first-time Welcome screen ("saw a screenshot, never read the README")
+tui_welcome_screen() {
+  local cols w key frame
+  local dep_note=""
+  if [[ ${#MISSING_IDS[@]} -eq 0 ]]; then
+    dep_note="${C_GREEN}${ICO_OK} All packages ready — you can launch right away!${C_RST}"
+  else
+    dep_note="${C_GOLD}${ICO_INFO} ${#MISSING_IDS[@]} optional/required package(s) missing — we'll help install them.${C_RST}"
+  fi
+  local sel=0
+  tui_enter
+  while true; do
+    cols="$(term_cols)"
+    w=$(( cols - 4 ))
+    (( w > 88 )) && w=88
+    (( w < 64 )) && w=64
+    local inner=$(( w - 4 ))
+    local opts=(
+      "Express Install (Recommended — 1 Click)"
+      "Customize Step by Step (with Live Previews)"
+      "Check My System Only (Zero Changes)"
+    )
+    local odescs=(
+      "Best settings for your PC, safe backup, keeps your keybinds, launches dotz."
+      "Pick skin, live-preview all ${#THEME_IDS[@]} themes, tweak performance & keybinds."
+      "Read-only system health report — never touches any file."
+    )
+    frame=$'\n'
+    frame+="$(box_top "$w")"$'\n'
+    frame+="$(box_line "$w" "${C_GOLD}${C_BOLD}Welcome to dotz!${C_RST}  ${C_CYAN}A fast, customizable Hyprland desktop shell${C_RST}")"$'\n'
+    frame+="$(box_line "$w" "${C_DIM}No README required. Every change is backed up and 100% reversible.${C_RST}")"$'\n'
+    frame+="$(box_mid "$w")"$'\n'
+    frame+="$(box_line "$w" "${C_BOLD}Detected:${C_RST}  ${SYS_DISTRO}  •  Hyprland ${SYS_HYPR_VER:-not found}  •  ${SYS_RAM_MB} MB RAM")"$'\n'
+    frame+="$(box_line "$w" "${C_BOLD}Status:${C_RST}    ${dep_note}")"$'\n'
+    [[ $RECOMMEND_ECO -eq 1 ]] && frame+="$(box_line "$w" "${C_GOLD}${ICO_INFO} Tip:${C_RST}       Express mode will recommend ${C_CYAN}Eco / Low-VRAM${C_RST} for your GPU/RAM.")"$'\n'
+    frame+="$(box_mid "$w")"$'\n'
+    local i
+    for (( i=0; i<3; i++ )); do
+      if [[ $i -eq $sel ]]; then
+        local lt="${C_GOLD}${ICO_SEL}${C_RST} ${C_BOLD}${opts[$i]}${C_RST}"
+        local extra=$(( inner - $(vis_len "$lt") ))
+        (( extra < 0 )) && extra=0
+        frame+="  ${C_BLUE}${BX_V}${C_RST}${C_BG_SEL} ${lt}${C_BG_SEL}$(repeat_ch " " "$extra") ${C_RST}${C_BLUE}${BX_V}${C_RST}"$'\n'
+      else
+        frame+="$(box_line "$w" "  ${opts[$i]}")"$'\n'
+      fi
+    done
+    frame+="$(box_mid "$w")"$'\n'
+    frame+="$(box_line "$w" "${C_DIM}${odescs[$sel]}${C_RST}")"$'\n'
+    frame+="$(box_bot "$w")"$'\n'
+    frame+=$'\n'"  ${C_DIM}After install: SUPER = Launcher   SUPER+V = Clipboard   SUPER+SHIFT+T = Themes${C_RST}"$'\n'
+    frame+="  ${C_DIM}↑/↓ or j/k Move   Enter Choose   q Quit (nothing changed)${C_RST}"$'\n'
+
+    tui_flush_frame "$frame"
+    key="$(read_key)"
+    case "$key" in
+      UP)    (( sel > 0 )) && sel=$(( sel - 1 )) || sel=2 ;;
+      DOWN)  (( sel < 2 )) && sel=$(( sel + 1 )) || sel=0 ;;
+      ENTER) TUI_RESULT=$sel; return 0 ;;
+      QUIT|ESC|EOF) TUI_RESULT=-1; return 0 ;;
+    esac
+  done
+}
+
 # Breadcrumb rail: shows wizard step progress persistently at the top
 wizard_breadcrumbs() {
   local active_step="$1" w="$2"
@@ -1893,7 +1976,7 @@ tui_menu() {
     foot+="   q Quit${C_RST}"
     frame+="${foot}"$'\n'
 
-    printf '\033[H%s\033[J' "$frame"
+    tui_flush_frame "$frame"
 
     key="$(read_key)"
     case "$key" in
@@ -1969,7 +2052,7 @@ tui_checklist() {
     foot+="   q Quit${C_RST}"
     frame+="${foot}"$'\n'
 
-    printf '\033[H%s\033[J' "$frame"
+    tui_flush_frame "$frame"
 
     key="$(read_key)"
     case "$key" in
@@ -2039,7 +2122,7 @@ tui_review_card() {
     frame+="$(box_bot "$w")"$'\n'
     frame+=$'\n'"  ${C_DIM}Enter Install Now   w Toggle Wiring   l Toggle Launch   b Back   q Quit${C_RST}"$'\n'
 
-    printf '\033[H%s\033[J' "$frame"
+    tui_flush_frame "$frame"
     key="$(read_key)"
     case "$key" in
       WIRE)   DO_WIRE_APPS=$(( 1 - DO_WIRE_APPS )) ;;
@@ -2074,20 +2157,26 @@ run_with_spinner() {
   "$@" >"$tmp_out" 2>&1 &
   local pid=$!
   local drawn=0
+  printf '\033[?25l'
+  CURSOR_HIDDEN=1
   while kill -0 "$pid" 2>/dev/null; do
     local elapsed=$(( $(date +%s) - t0 ))
     local lines_buf=() ln
     while IFS= read -r ln; do lines_buf+=("$ln"); done < <(tail -n 5 "$tmp_out" 2>/dev/null || true)
-    # Move back up over previously drawn 7-line dashboard box
-    [[ $drawn -eq 1 ]] && printf '\033[8A'
-    box_top "$w" "$C_CYAN"
-    box_line "$w" "${C_CYAN}${SPINNER_FRAMES[$fi]}${C_RST} ${C_BOLD}${label}${C_RST}  ${C_DIM}${elapsed}s elapsed${C_RST}" "$C_CYAN"
+    local sframe=""
+    sframe+="$(box_top "$w" "$C_CYAN")"$'\n'
+    sframe+="$(box_line "$w" "${C_CYAN}${SPINNER_FRAMES[$fi]}${C_RST} ${C_BOLD}${label}${C_RST}  ${C_DIM}${elapsed}s elapsed${C_RST}" "$C_CYAN")"$'\n'
     local row
     for (( row=0; row<5; row++ )); do
       local txt="${lines_buf[$row]:-}"
-      box_line "$w" "${C_DIM}$(trunc_plain "$txt" "$inner")${C_RST}" "$C_CYAN"
+      sframe+="$(box_line "$w" "${C_DIM}$(trunc_plain "$txt" "$inner")${C_RST}" "$C_CYAN")"$'\n'
     done
-    box_bot "$w" "$C_CYAN"
+    sframe+="$(box_bot "$w" "$C_CYAN")"$'\n'
+    if [[ $drawn -eq 1 ]]; then
+      printf '\033[?2026h\033[8A%s\033[?2026l' "$sframe"
+    else
+      printf '\033[?2026h%s\033[?2026l' "$sframe"
+    fi
     drawn=1
     fi=$(( (fi + 1) % spin_n ))
     sleep 0.12
@@ -2095,7 +2184,12 @@ run_with_spinner() {
   wait "$pid" || rc=$?
   local elapsed=$(( $(date +%s) - t0 ))
   if [[ -n "$TX_LOG_FILE" ]]; then cat "$tmp_out" >> "$TX_LOG_FILE" 2>/dev/null || true; fi
-  [[ $drawn -eq 1 ]] && printf '\033[8A\033[J'
+  if [[ $drawn -eq 1 ]]; then
+    printf '\033[?2026h\033[8A\033[J\033[?25h\033[?2026l'
+  else
+    printf '\033[?25h'
+  fi
+  CURSOR_HIDDEN=0
   if [[ $rc -eq 0 ]]; then
     ok "${label} ${C_DIM}(${elapsed}s)${C_RST}"
   else
@@ -2139,16 +2233,38 @@ run_interactive_wizard() {
   # Default launch prompt ON in interactive flow unless explicitly unset
   [[ $DO_LAUNCH -eq 0 ]] && DO_LAUNCH=1
 
+  # Friendly first-time Welcome screen (1-click Express Install vs Step-by-Step vs Doctor)
+  if [[ $EXISTING_INSTALL -eq 0 && $CLI_MODE -eq 0 && $CLI_PROFILE -eq 0 && $CLI_SKIN -eq 0 && $CLI_THEME -eq 0 ]]; then
+    tui_welcome_screen
+    case "$TUI_RESULT" in
+      -1) tui_leave; echo "Cancelled — nothing was changed."; exit 0 ;;
+      2)  ACTION="doctor"; tui_leave; return 0 ;;
+      0)  # Express Install: smart defaults straight to Review & Confirm Card!
+          MODE="link"
+          if [[ $RECOMMEND_ECO -eq 1 ]]; then PROFILE="eco"; LOW_VRAM=1
+          else PROFILE="balanced"; LOW_VRAM=0; fi
+          skin_exists "mania" && INIT_SKIN="mania"
+          theme_exists "mania-enhanced" && INIT_THEME="mania-enhanced"
+          HYPR_MODE="auto"; BINDS_PRESET="full"
+          STARTUP_MODE="auto"; DO_LAUNCH=1
+          resolve_effective_hypr_mode
+          resolve_effective_startup
+          scan_bind_conflicts "$BINDS_PRESET"
+          step=8 ;;
+      1)  step=1 ;;
+    esac
+  fi
+
   while [[ $step -le 8 ]]; do
     TUI_PREVIEW_MODE=""
     TUI_WIZARD_STEP=$step
     case "$step" in
       1) # Install mode
         if [[ $CLI_MODE -eq 1 ]]; then step=2; continue; fi
-        MENU_LABELS=("Symlink (Recommended)" "Standalone Copy")
+        MENU_LABELS=("Link to this folder (Recommended)" "Copy files (Standalone)")
         MENU_DESCS=(
-          "Links ~/.config/quickshell/dotz -> repo. Instant updates via 'git pull'."
-          "Copies shell files into ~/.config/quickshell/dotz. Fully decoupled from repo."
+          "Keeps dotz linked to this cloned folder — update anytime with 'git pull'."
+          "Copies dotz into ~/.config/quickshell/dotz — safe to delete this folder later."
         )
         MENU_BADGES=("LIVE" "COPY")
         MENU_SWATCHES=("" "")
@@ -2328,11 +2444,11 @@ run_interactive_wizard() {
 
       7) # Startup method
         if [[ $CLI_STARTUP -eq 1 ]]; then step=8; continue; fi
-        MENU_LABELS=("systemd --user dotz.service (Recommended)" "Hyprland Autostart" "Manual Start Only")
+        MENU_LABELS=("Auto-start & crash recovery (Recommended)" "Start from Hyprland config" "Manual start only")
         MENU_DESCS=(
-          "Crash-safe restart limits, clean journalctl logs, makes Settings 'RESTART SHELL' work natively."
-          "Starts dotz from dotz.lua / dotz.conf (no systemd user unit created)."
-          "No autostart configured — run start-dotz.sh whenever you want."
+          "Uses systemd --user dotz.service so Settings 'RESTART SHELL' and crash recovery work."
+          "Starts dotz when Hyprland loads (no systemd user service created)."
+          "Don't auto-start — launch anytime by running start-dotz.sh."
         )
         MENU_BADGES=("REC" "HYPR" "MANUAL")
         MENU_SWATCHES=("" "" "")
@@ -3339,6 +3455,13 @@ esac
 # Interactive wizard if applicable
 if [[ $USE_TUI -eq 1 ]]; then
   run_interactive_wizard
+  if [[ "$ACTION" == "doctor" ]]; then
+    print_banner
+    render_preflight
+    section_hdr 1 1 "Doctor Self-Checks (read-only)"
+    run_self_checks || true
+    exit 0
+  fi
   resolve_effective_hypr_mode
   resolve_effective_startup
   scan_bind_conflicts "$BINDS_PRESET"
