@@ -242,6 +242,10 @@ ShellRoot {
         RecordingHud {}
     }
     LazyLoader {
+        active: Screenshot.countdownSeconds > 0
+        CountdownHud {}
+    }
+    LazyLoader {
         active: root.shotFlashActive
         PanelWindow {
             screen: ShellState.overlayScreen()
