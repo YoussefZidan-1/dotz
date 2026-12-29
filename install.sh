@@ -466,43 +466,119 @@ repeat_ch() {
   printf '%s' "$out"
 }
 
+# Track whether user completed interactive wizard (enables launch toggle & review)
+WIZARD_RAN=0
+# Per-bind override list (from interactive conflict resolver)
+OVERRIDE_BINDS=()
+# Opt-in competing daemons to stop cleanly
+STOP_CONFLICTS=()
+# Rolling log state
+SPINNER_WIDTH=64
+
+# ANSI-aware pure-Bash width helpers (single-width chars -> exact right borders!)
+strip_ansi() {
+  local s="$1"
+  local esc=$'\033'
+  # Remove CSI sequences \033[...m / \033[...K / \033[...H / \033[...J
+  while [[ "$s" == *"${esc}["* ]]; do
+    local before="${s%%"${esc}["*}"
+    local rest="${s#*"${esc}["}"
+    local trimmed=""
+    if [[ "$rest" =~ ^[0-9\;]*[A-Za-z](.*)$ ]]; then
+      trimmed="${BASH_REMATCH[1]}"
+    else
+      break
+    fi
+    s="${before}${trimmed}"
+  done
+  printf '%s' "$s"
+}
+
+vis_len() {
+  local plain
+  plain="$(strip_ansi "$1")"
+  printf '%d' "${#plain}"
+}
+
+pad_vis() {
+  # pad_vis <text> <target_width>
+  local txt="$1" target="$2" len pad
+  len="$(vis_len "$txt")"
+  pad=$(( target - len ))
+  printf '%s' "$txt"
+  if (( pad > 0 )); then
+    repeat_ch " " "$pad"
+  fi
+}
+
+trunc_plain() {
+  local txt="$1" max="$2"
+  if (( ${#txt} > max && max > 3 )); then
+    printf '%s...' "${txt:0:$((max - 3))}"
+  elif (( ${#txt} > max )); then
+    printf '%s' "${txt:0:max}"
+  else
+    printf '%s' "$txt"
+  fi
+}
+
 box_top() {
-  local w="$1"
-  printf '  %s%s%s%s%s\n' "$C_BLUE" "$BX_TL" "$(repeat_ch "$BX_H" "$((w - 2))")" "$BX_TR" "$C_RST"
+  local w="$1" col="${2:-$C_BLUE}"
+  printf '  %s%s%s%s%s\n' "$col" "$BX_TL" "$(repeat_ch "$BX_H" "$((w - 2))")" "$BX_TR" "$C_RST"
 }
 box_mid() {
-  local w="$1"
-  printf '  %s%s%s%s%s\n' "$C_BLUE" "$BX_ML" "$(repeat_ch "$BX_H" "$((w - 2))")" "$BX_MR" "$C_RST"
+  local w="$1" col="${2:-$C_BLUE}"
+  printf '  %s%s%s%s%s\n' "$col" "$BX_ML" "$(repeat_ch "$BX_H" "$((w - 2))")" "$BX_MR" "$C_RST"
 }
 box_bot() {
-  local w="$1"
-  printf '  %s%s%s%s%s\n' "$C_BLUE" "$BX_BL" "$(repeat_ch "$BX_H" "$((w - 2))")" "$BX_BR" "$C_RST"
+  local w="$1" col="${2:-$C_BLUE}"
+  printf '  %s%s%s%s%s\n' "$col" "$BX_BL" "$(repeat_ch "$BX_H" "$((w - 2))")" "$BX_BR" "$C_RST"
 }
 box_line() {
-  local w="$1" text="$2"
-  printf '  %s%s%s %b\n' "$C_BLUE" "$BX_V" "$C_RST" "$text"
+  local w="$1" text="$2" col="${3:-$C_BLUE}"
+  local inner=$(( w - 4 ))
+  local plain
+  plain="$(strip_ansi "$text")"
+  local vlen="${#plain}"
+  # If plain text overflows box, safely truncate unstyled to keep border razor sharp
+  if (( vlen > inner )); then
+    text="$(trunc_plain "$plain" "$inner")"
+    vlen="$(vis_len "$text")"
+  fi
+  local pad=$(( inner - vlen ))
+  (( pad < 0 )) && pad=0
+  printf '  %s%s%s %s%s%s %s%s%s\n' \
+    "$col" "$BX_V" "$C_RST" "$text" "$C_RST" "$(repeat_ch " " "$pad")" "$col" "$BX_V" "$C_RST"
+}
+
+box_title_line() {
+  local w="$1" title="$2" col="${3:-$C_BLUE}"
+  local inner=$(( w - 4 ))
+  local tlen
+  tlen="$(vis_len "$title")"
+  local left=$(( (inner - tlen) / 2 ))
+  (( left < 0 )) && left=0
+  local right=$(( inner - tlen - left ))
+  (( right < 0 )) && right=0
+  printf '  %s%s%s %s%s%s%s %s%s%s\n' \
+    "$col" "$BX_V" "$C_RST" "$(repeat_ch " " "$left")" "$title" "$C_RST" "$(repeat_ch " " "$right")" "$col" "$BX_V" "$C_RST"
 }
 
 print_banner() {
   [[ $JSON_OUT -eq 1 ]] && return 0
   local cols w
   cols="$(term_cols)"
-  w=68
+  w=72
   (( cols - 4 < w )) && w=$(( cols - 4 ))
   echo ""
   box_top "$w"
-  if [[ $w -ge 62 && $USE_UNICODE -eq 1 ]]; then
-    printf '  %s%s%s  %s██████╗   ██████╗  ████████╗ ███████╗%s   %sSONIC MANIA SHELL%s\n' \
-      "$C_BLUE" "$BX_V" "$C_RST" "$C_GOLD" "$C_RST" "$C_CYAN" "$C_RST"
-    printf '  %s%s%s  %s██╔══██╗ ██╔═══██╗ ╚══██╔══╝ ╚══███╔╝%s   %sQuickshell • Qt 6%s\n' \
-      "$C_BLUE" "$BX_V" "$C_RST" "$C_GOLD" "$C_RST" "$C_DIM" "$C_RST"
-    printf '  %s%s%s  %s██║  ██║ ██║   ██║    ██║      ███╔╝%s    %s%d Themes • %d Skins%s\n' \
-      "$C_BLUE" "$BX_V" "$C_RST" "$C_GOLD" "$C_RST" "$C_GREEN" "${#THEME_IDS[@]}" "${#SKIN_IDS[@]}" "$C_RST"
-    printf '  %s%s%s  %s██████╔╝ ╚██████╔╝    ██║     ███████╗%s  %sNative C11 Helpers%s\n' \
-      "$C_BLUE" "$BX_V" "$C_RST" "$C_GOLD" "$C_RST" "$C_MAG" "$C_RST"
+  if [[ $w -ge 66 && $USE_UNICODE -eq 1 ]]; then
+    box_line "$w" "  ${C_GOLD}██████╗   ██████╗  ████████╗ ███████╗${C_RST}   ${C_CYAN}SONIC MANIA SHELL${C_RST}"
+    box_line "$w" "  ${C_GOLD}██╔══██╗ ██╔═══██╗ ╚══██╔══╝ ╚══███╔╝${C_RST}   ${C_DIM}Quickshell • Qt 6${C_RST}"
+    box_line "$w" "  ${C_GOLD}██║  ██║ ██║   ██║    ██║      ███╔╝${C_RST}    ${C_GREEN}${#THEME_IDS[@]} Themes • ${#SKIN_IDS[@]} Skins${C_RST}"
+    box_line "$w" "  ${C_GOLD}██████╔╝ ╚██████╔╝    ██║     ███████╗${C_RST}  ${C_MAG}Native C11 Helpers${C_RST}"
   else
-    printf '  %s%s%s  %sDOTZ%s  %sQuickshell Desktop Shell Installer%s  (%d themes, %d skins)\n' \
-      "$C_BLUE" "$BX_V" "$C_RST" "$C_GOLD" "$C_RST" "$C_CYAN" "$C_RST" "${#THEME_IDS[@]}" "${#SKIN_IDS[@]}"
+    box_line "$w" "  ${C_GOLD}DOTZ${C_RST}  ${C_CYAN}Quickshell Desktop Shell${C_RST}  (${#THEME_IDS[@]} themes, ${#SKIN_IDS[@]} skins)"
   fi
   box_bot "$w"
   if [[ $DRY_RUN -eq 1 ]]; then
@@ -542,8 +618,14 @@ THEME_NAMES=()
 THEME_KINDS=()
 THEME_DESCS=()
 THEME_SWATCH_BG=()
+THEME_SWATCH_SURF=()
+THEME_SWATCH_BORDER=()
 THEME_SWATCH_ACCENT=()
 THEME_SWATCH_SEC=()
+THEME_SWATCH_TEXT=()
+THEME_SWATCH_DIM=()
+THEME_SWATCH_OK=()
+THEME_SWATCH_DANGER=()
 
 SKIN_IDS=()
 SKIN_NAMES=()
@@ -551,22 +633,35 @@ SKIN_DESCS=()
 SKIN_BARPOS=()
 SKIN_STATUS=()
 SKIN_REC_THEME=()
+SKIN_PREV_BG=()
+SKIN_PREV_SURF=()
+SKIN_PREV_ACCENT=()
+SKIN_PREV_GOLD=()
+SKIN_PREV_TEXT=()
 
 discover_themes() {
   THEME_IDS=(); THEME_NAMES=(); THEME_KINDS=(); THEME_DESCS=()
-  THEME_SWATCH_BG=(); THEME_SWATCH_ACCENT=(); THEME_SWATCH_SEC=()
+  THEME_SWATCH_BG=(); THEME_SWATCH_SURF=(); THEME_SWATCH_BORDER=()
+  THEME_SWATCH_ACCENT=(); THEME_SWATCH_SEC=(); THEME_SWATCH_TEXT=()
+  THEME_SWATCH_DIM=(); THEME_SWATCH_OK=(); THEME_SWATCH_DANGER=()
   local cdir="$SRC_SHELL/colors"
   [[ -d "$cdir" ]] || return 0
   if command -v python3 >/dev/null 2>&1; then
-    while IFS=$'\t' read -r tid tname tkind tdesc sbg sacc ssec; do
+    while IFS=$'\t' read -r tid tname tkind tdesc sbg ssurf sbord sacc ssec stxt sdim sok sdng; do
       [[ -n "$tid" ]] || continue
       THEME_IDS+=("$tid")
       THEME_NAMES+=("$tname")
       THEME_KINDS+=("$tkind")
       THEME_DESCS+=("$tdesc")
       THEME_SWATCH_BG+=("$sbg")
+      THEME_SWATCH_SURF+=("$ssurf")
+      THEME_SWATCH_BORDER+=("$sbord")
       THEME_SWATCH_ACCENT+=("$sacc")
       THEME_SWATCH_SEC+=("$ssec")
+      THEME_SWATCH_TEXT+=("$stxt")
+      THEME_SWATCH_DIM+=("$sdim")
+      THEME_SWATCH_OK+=("$sok")
+      THEME_SWATCH_DANGER+=("$sdng")
     done < <(python3 - "$cdir" <<'PY'
 import glob, json, os, sys
 cdir = sys.argv[1]
@@ -587,8 +682,14 @@ for p in sorted(glob.glob(os.path.join(cdir, "*.json"))):
         clean(d.get("kind") or "dark").upper(),
         clean(d.get("description") or ""),
         clean(cols.get("bg") or "#161D3A"),
+        clean(cols.get("surface") or "#111730"),
+        clean(cols.get("border") or "#283766"),
         clean(cols.get("accent") or "#2149C9"),
         clean(cols.get("secondary") or "#EBC846"),
+        clean(cols.get("text") or cols.get("textOnBg") or "#E8EEF8"),
+        clean(cols.get("textDim") or "#7A8CB2"),
+        clean(cols.get("success") or "#28AD5C"),
+        clean(cols.get("danger") or "#D93E32"),
     ]))
 PY
 )
@@ -597,23 +698,21 @@ PY
     for f in "$cdir"/*.json; do
       [[ -f "$f" ]] || continue
       tid="$(basename "$f" .json)"
-      THEME_IDS+=("$tid")
-      THEME_NAMES+=("$tid")
-      THEME_KINDS+=("DARK")
-      THEME_DESCS+=("")
-      THEME_SWATCH_BG+=("#161D3A")
-      THEME_SWATCH_ACCENT+=("#2149C9")
-      THEME_SWATCH_SEC+=("#EBC846")
+      THEME_IDS+=("$tid"); THEME_NAMES+=("$tid"); THEME_KINDS+=("DARK"); THEME_DESCS+=("")
+      THEME_SWATCH_BG+=("#161D3A"); THEME_SWATCH_SURF+=("#111730"); THEME_SWATCH_BORDER+=("#283766")
+      THEME_SWATCH_ACCENT+=("#2149C9"); THEME_SWATCH_SEC+=("#EBC846"); THEME_SWATCH_TEXT+=("#E8EEF8")
+      THEME_SWATCH_DIM+=("#7A8CB2"); THEME_SWATCH_OK+=("#28AD5C"); THEME_SWATCH_DANGER+=("#D93E32")
     done
   fi
 }
 
 discover_skins() {
   SKIN_IDS=(); SKIN_NAMES=(); SKIN_DESCS=(); SKIN_BARPOS=(); SKIN_STATUS=(); SKIN_REC_THEME=()
+  SKIN_PREV_BG=(); SKIN_PREV_SURF=(); SKIN_PREV_ACCENT=(); SKIN_PREV_GOLD=(); SKIN_PREV_TEXT=()
   local pdir="$SRC_SHELL/plugins/ui"
   [[ -d "$pdir" ]] || return 0
   if command -v python3 >/dev/null 2>&1; then
-    while IFS=$'\t' read -r sid sname sdesc sbar sstat srec; do
+    while IFS=$'\t' read -r sid sname sdesc sbar sstat srec pbg psurf pacc pgold ptxt; do
       [[ -n "$sid" ]] || continue
       SKIN_IDS+=("$sid")
       SKIN_NAMES+=("$sname")
@@ -621,6 +720,11 @@ discover_skins() {
       SKIN_BARPOS+=("$sbar")
       SKIN_STATUS+=("$sstat")
       SKIN_REC_THEME+=("$srec")
+      SKIN_PREV_BG+=("$pbg")
+      SKIN_PREV_SURF+=("$psurf")
+      SKIN_PREV_ACCENT+=("$pacc")
+      SKIN_PREV_GOLD+=("$pgold")
+      SKIN_PREV_TEXT+=("$ptxt")
     done < <(python3 - "$pdir" <<'PY'
 import glob, json, os, sys
 pdir = sys.argv[1]
@@ -630,6 +734,7 @@ for m in sorted(glob.glob(os.path.join(pdir, "*", "manifest.json"))):
         d = json.load(open(m, encoding="utf-8"))
     except Exception:
         continue
+    prev = d.get("preview") if isinstance(d.get("preview"), dict) else {}
     def clean(v):
         return str(v or "").replace("\t", " ").replace("\n", " ").strip()
     print("\t".join([
@@ -639,6 +744,11 @@ for m in sorted(glob.glob(os.path.join(pdir, "*", "manifest.json"))):
         clean(d.get("barPosition") or "top"),
         clean(d.get("status") or "stable"),
         clean(d.get("recommendedColorTheme") or ""),
+        clean(prev.get("bg") or "#161D3A"),
+        clean(prev.get("surface") or "#111730"),
+        clean(prev.get("accent") or "#2149C9"),
+        clean(prev.get("gold") or "#EBC846"),
+        clean(prev.get("text") or "#E8EEF8"),
     ]))
 PY
 )
@@ -647,24 +757,30 @@ PY
     for m in "$pdir"/*/manifest.json; do
       [[ -f "$m" ]] || continue
       sid="$(basename "$(dirname "$m")")"
-      SKIN_IDS+=("$sid")
-      SKIN_NAMES+=("$sid")
-      SKIN_DESCS+=("")
-      SKIN_BARPOS+=("top")
-      SKIN_STATUS+=("stable")
-      SKIN_REC_THEME+=("")
+      SKIN_IDS+=("$sid"); SKIN_NAMES+=("$sid"); SKIN_DESCS+=(""); SKIN_BARPOS+=("top")
+      SKIN_STATUS+=("stable"); SKIN_REC_THEME+=("")
+      SKIN_PREV_BG+=("#161D3A"); SKIN_PREV_SURF+=("#111730"); SKIN_PREV_ACCENT+=("#2149C9")
+      SKIN_PREV_GOLD+=("#EBC846"); SKIN_PREV_TEXT+=("#E8EEF8")
     done
   fi
+}
+
+ansi_fg_hex() {
+  local hex="${1#\#}"
+  [[ $TERM_COLOR_TIER -ge 3 && "$hex" =~ ^[0-9A-Fa-f]{6}$ ]] || return 0
+  printf '\033[38;2;%d;%d;%dm' "$((16#${hex:0:2}))" "$((16#${hex:2:2}))" "$((16#${hex:4:2}))"
+}
+
+ansi_bg_hex() {
+  local hex="${1#\#}"
+  [[ $TERM_COLOR_TIER -ge 3 && "$hex" =~ ^[0-9A-Fa-f]{6}$ ]] || return 0
+  printf '\033[48;2;%d;%d;%dm' "$((16#${hex:0:2}))" "$((16#${hex:2:2}))" "$((16#${hex:4:2}))"
 }
 
 hex_swatch() {
   local hex="${1#\#}"
   [[ $TERM_COLOR_TIER -ge 3 && "$hex" =~ ^[0-9A-Fa-f]{6}$ ]] || { printf '%s' "$SWATCH_CHR"; return 0; }
-  local r g b
-  r=$((16#${hex:0:2}))
-  g=$((16#${hex:2:2}))
-  b=$((16#${hex:4:2}))
-  printf '\033[48;2;%d;%d;%dm  \033[0m' "$r" "$g" "$b"
+  printf '\033[48;2;%d;%d;%dm  \033[0m' "$((16#${hex:0:2}))" "$((16#${hex:2:2}))" "$((16#${hex:4:2}))"
 }
 
 skin_exists() {
@@ -1455,11 +1571,11 @@ render_preflight() {
   echo ""
 }
 
-# ---------- Pure-Bash Interactive TUI Widgets ----------
+# ---------- Pure-Bash Flicker-Free Interactive TUI Engine ----------
 tui_enter() {
   [[ $IN_ALT_SCREEN -eq 1 ]] && return 0
   SAVED_STTY="$(stty -g 2>/dev/null || true)"
-  printf '\033[?1049h\033[?25l'
+  printf '\033[?1049h\033[?25l\033[2J\033[H'
   IN_ALT_SCREEN=1
   CURSOR_HIDDEN=1
 }
@@ -1481,6 +1597,8 @@ read_key() {
         B) echo "DOWN" ;;
         C) echo "RIGHT" ;;
         D) echo "LEFT" ;;
+        5) IFS= read -rsn1 -t 0.05 _ 2>/dev/null || true; echo "PGUP" ;;
+        6) IFS= read -rsn1 -t 0.05 _ 2>/dev/null || true; echo "PGDN" ;;
         *) echo "OTHER" ;;
       esac
     else
@@ -1496,69 +1614,293 @@ read_key() {
     b|B) echo "BACK" ;;
     a|A) echo "ALL" ;;
     n|N) echo "NONE" ;;
+    w|W) echo "WIRE" ;;
+    l|L) echo "LAUNCH" ;;
     "?") echo "HELP" ;;
     *)   echo "CHAR:$k" ;;
   esac
 }
 
+# Breadcrumb rail: shows wizard step progress persistently at the top
+wizard_breadcrumbs() {
+  local active_step="$1" w="$2"
+  local labels=("Mode" "Perf" "Skin" "Theme" "Deps" "Hypr" "Start" "Review")
+  local out="" i num mark sep="${C_DIM} › ${C_RST}"
+  [[ $USE_UNICODE -eq 0 ]] && sep="${C_DIM} > ${C_RST}"
+  for (( i=0; i<${#labels[@]}; i++ )); do
+    num=$(( i + 1 ))
+    if (( num < active_step )); then
+      mark="${C_GREEN}${ICO_OK} ${labels[$i]}${C_RST}"
+    elif (( num == active_step )); then
+      mark="${C_GOLD}${C_BOLD}${ICO_SEL} ${labels[$i]}${C_RST}"
+    else
+      mark="${C_DIM}${labels[$i]}${C_RST}"
+    fi
+    [[ $i -gt 0 ]] && out+="$sep"
+    out+="$mark"
+  done
+  box_line "$w" "${C_CYAN}DOTZ${C_RST} ${C_DIM}${BX_V}${C_RST} ${out}"
+}
+
+# Build a miniature live TrueColor mock shell preview array: PREVIEW_LINES[]
+PREVIEW_LINES=()
+build_theme_preview() {
+  local idx="$1" pw="$2"
+  PREVIEW_LINES=()
+  local name="${THEME_NAMES[$idx]}" kind="${THEME_KINDS[$idx]}"
+  local bg="${THEME_SWATCH_BG[$idx]}" surf="${THEME_SWATCH_SURF[$idx]}"
+  local bord="${THEME_SWATCH_BORDER[$idx]}" acc="${THEME_SWATCH_ACCENT[$idx]}"
+  local sec="${THEME_SWATCH_SEC[$idx]}" txt="${THEME_SWATCH_TEXT[$idx]}"
+  local dim="${THEME_SWATCH_DIM[$idx]}" okc="${THEME_SWATCH_OK[$idx]}"
+  local dng="${THEME_SWATCH_DANGER[$idx]}"
+  local inner=$(( pw - 4 ))
+  local p_fg_b p_bg_b p_fg_s p_bg_s p_fg_bd p_bg_a p_bg_sec p_fg_t p_fg_d p_fg_ok p_fg_dn
+  p_fg_b="$(ansi_fg_hex "$bg")"
+  p_bg_b="$(ansi_bg_hex "$bg")"
+  p_bg_s="$(ansi_bg_hex "$surf")"
+  p_fg_bd="$(ansi_fg_hex "$bord")"
+  p_bg_a="$(ansi_bg_hex "$acc")"
+  p_bg_sec="$(ansi_bg_hex "$sec")"
+  p_fg_t="$(ansi_fg_hex "$txt")"
+  p_fg_d="$(ansi_fg_hex "$dim")"
+  p_fg_ok="$(ansi_fg_hex "$okc")"
+  p_fg_dn="$(ansi_fg_hex "$dng")"
+  local fg_on_sec="$C_BOLD"
+  [[ $TERM_COLOR_TIER -ge 3 ]] && fg_on_sec=$'\033[1;38;2;20;18;24m'
+
+  local hline
+  hline="$(repeat_ch "$BX_H" "$((pw - 2))")"
+  PREVIEW_LINES+=("${p_fg_bd}${BX_TL}${hline}${BX_TR}${C_RST}")
+
+  local hdr_l="${name}"
+  local hdr_r="[${kind}]"
+  local hpad=$(( inner - ${#hdr_l} - ${#hdr_r} ))
+  (( hpad < 1 )) && hpad=1
+  PREVIEW_LINES+=("${p_fg_bd}${BX_V}${C_RST} ${p_fg_t}${C_BOLD}${hdr_l}${C_RST}$(repeat_ch " " "$hpad")${p_fg_d}${hdr_r}${C_RST} ${p_fg_bd}${BX_V}${C_RST}")
+  PREVIEW_LINES+=("${p_fg_bd}${BX_ML}${hline}${BX_MR}${C_RST}")
+
+  # Mock Top Bar painted in actual theme colors (exact vis_len alignment)
+  local bar_left="${p_bg_a}${p_fg_t}${C_BOLD} 1 ${C_RST}${p_bg_s}${p_fg_d} 2  3  ${p_bg_sec}${fg_on_sec} DOTZ ${C_RST}"
+  local bar_right="${p_bg_s}${p_fg_t}10:42 ${C_RST}"
+  local bar_gap=$(( inner - $(vis_len "$bar_left") - $(vis_len "$bar_right") ))
+  (( bar_gap < 0 )) && bar_gap=0
+  PREVIEW_LINES+=("${p_fg_bd}${BX_V}${C_RST} ${bar_left}${p_bg_s}$(repeat_ch " " "$bar_gap")${bar_right} ${p_fg_bd}${BX_V}${C_RST}")
+
+  # Mock Backdrop spacer
+  local bspace
+  bspace="$(repeat_ch " " "$inner")"
+  PREVIEW_LINES+=("${p_fg_bd}${BX_V}${C_RST} ${p_bg_b}${bspace}${C_RST} ${p_fg_bd}${BX_V}${C_RST}")
+
+  # Mock Spotlight / Card inside backdrop
+  local cw=$(( inner - 4 ))
+  local cl=" ${ICO_SEL} Smart Spotlight"
+  local cp1=$(( cw - ${#cl} ))
+  (( cp1 < 0 )) && cp1=0
+  PREVIEW_LINES+=("${p_fg_bd}${BX_V}${C_RST} ${p_bg_b}  ${p_bg_s}${p_fg_t}${C_BOLD}${cl}$(repeat_ch " " "$cp1")${C_RST}${p_bg_b}  ${C_RST} ${p_fg_bd}${BX_V}${C_RST}")
+
+  local c2="   wcag >= 4.5:1 verified"
+  local cp2=$(( cw - ${#c2} ))
+  (( cp2 < 0 )) && cp2=0
+  PREVIEW_LINES+=("${p_fg_bd}${BX_V}${C_RST} ${p_bg_b}  ${p_bg_s}${p_fg_d}${c2}$(repeat_ch " " "$cp2")${C_RST}${p_bg_b}  ${C_RST} ${p_fg_bd}${BX_V}${C_RST}")
+
+  local c3_ok=" ${ICO_OK} OK "
+  local c3_er=" ${ICO_ERR} ERR "
+  local c3_bt=" APPLY "
+  local cp3=$(( cw - ${#c3_ok} - ${#c3_er} - ${#c3_bt} - 3 ))
+  (( cp3 < 0 )) && cp3=0
+  PREVIEW_LINES+=("${p_fg_bd}${BX_V}${C_RST} ${p_bg_b}  ${p_bg_s}${p_fg_ok}${c3_ok}${p_fg_dn}${c3_er}$(repeat_ch " " "$cp3")${p_bg_a}${p_fg_t}${C_BOLD}${c3_bt}${C_RST}${p_bg_s}   ${C_RST}${p_bg_b}  ${C_RST} ${p_fg_bd}${BX_V}${C_RST}")
+
+  PREVIEW_LINES+=("${p_fg_bd}${BX_V}${C_RST} ${p_bg_b}${bspace}${C_RST} ${p_fg_bd}${BX_V}${C_RST}")
+
+  # Palette legend
+  PREVIEW_LINES+=("${p_fg_bd}${BX_ML}${hline}${BX_MR}${C_RST}")
+  local srow
+  srow="$(hex_swatch "$bg") ${p_fg_d}bg ${bg}${C_RST}  $(hex_swatch "$surf") ${p_fg_d}sf ${surf}${C_RST}"
+  PREVIEW_LINES+=("${p_fg_bd}${BX_V}${C_RST} $(pad_vis "$srow" "$inner") ${p_fg_bd}${BX_V}${C_RST}")
+  local srow2
+  srow2="$(hex_swatch "$acc") ${p_fg_d}ac ${acc}${C_RST}  $(hex_swatch "$sec") ${p_fg_d}2nd ${sec}${C_RST}"
+  PREVIEW_LINES+=("${p_fg_bd}${BX_V}${C_RST} $(pad_vis "$srow2" "$inner") ${p_fg_bd}${BX_V}${C_RST}")
+  PREVIEW_LINES+=("${p_fg_bd}${BX_BL}${hline}${BX_BR}${C_RST}")
+}
+
+build_skin_preview() {
+  local idx="$1" pw="$2"
+  PREVIEW_LINES=()
+  local name="${SKIN_NAMES[$idx]}" barpos="${SKIN_BARPOS[$idx]}"
+  local status="${SKIN_STATUS[$idx]}" rec="${SKIN_REC_THEME[$idx]:-any}"
+  local bg="${SKIN_PREV_BG[$idx]}" surf="${SKIN_PREV_SURF[$idx]}"
+  local acc="${SKIN_PREV_ACCENT[$idx]}" gold="${SKIN_PREV_GOLD[$idx]}"
+  local inner=$(( pw - 4 ))
+  local p_bg_b p_bg_s p_bg_a p_bg_g
+  p_bg_b="$(ansi_bg_hex "$bg")"
+  p_bg_s="$(ansi_bg_hex "$surf")"
+  p_bg_a="$(ansi_bg_hex "$acc")"
+  p_bg_g="$(ansi_bg_hex "$gold")"
+  local fg_w=""
+  [[ $TERM_COLOR_TIER -ge 3 ]] && fg_w=$'\033[1;38;2;245;247;252m'
+  local hline
+  hline="$(repeat_ch "$BX_H" "$((pw - 2))")"
+  PREVIEW_LINES+=("${C_BLUE}${BX_TL}${hline}${BX_TR}${C_RST}")
+  PREVIEW_LINES+=("${C_BLUE}${BX_V}${C_RST} $(pad_vis "${C_GOLD}${C_BOLD}${name}${C_RST} ${C_DIM}(${status})${C_RST}" "$inner") ${C_BLUE}${BX_V}${C_RST}")
+  PREVIEW_LINES+=("${C_BLUE}${BX_ML}${hline}${BX_MR}${C_RST}")
+
+  local blank
+  blank="$(repeat_ch " " "$inner")"
+  if [[ "$barpos" == "top" ]]; then
+    local sb_left="${p_bg_a}${fg_w} 1 ${p_bg_s} 2 3  ${p_bg_g} DOTZ ${C_RST}"
+    local sb_right="${p_bg_s}${fg_w}10:42 ${C_RST}"
+    local sb_gap=$(( inner - $(vis_len "$sb_left") - $(vis_len "$sb_right") ))
+    (( sb_gap < 0 )) && sb_gap=0
+    PREVIEW_LINES+=("${C_BLUE}${BX_V}${C_RST} ${sb_left}${p_bg_s}$(repeat_ch " " "$sb_gap")${sb_right} ${C_BLUE}${BX_V}${C_RST}")
+    PREVIEW_LINES+=("${C_BLUE}${BX_V}${C_RST} ${p_bg_b}${blank}${C_RST} ${C_BLUE}${BX_V}${C_RST}")
+    PREVIEW_LINES+=("${C_BLUE}${BX_V}${C_RST} ${p_bg_b}$(pad_vis "   [ Slanted Hub / Bar Top ]" "$inner")${C_RST} ${C_BLUE}${BX_V}${C_RST}")
+    PREVIEW_LINES+=("${C_BLUE}${BX_V}${C_RST} ${p_bg_b}${blank}${C_RST} ${C_BLUE}${BX_V}${C_RST}")
+    PREVIEW_LINES+=("${C_BLUE}${BX_V}${C_RST} ${p_bg_b}${blank}${C_RST} ${C_BLUE}${BX_V}${C_RST}")
+  else
+    PREVIEW_LINES+=("${C_BLUE}${BX_V}${C_RST} ${p_bg_b}${blank}${C_RST} ${C_BLUE}${BX_V}${C_RST}")
+    PREVIEW_LINES+=("${C_BLUE}${BX_V}${C_RST} ${p_bg_b}${blank}${C_RST} ${C_BLUE}${BX_V}${C_RST}")
+    PREVIEW_LINES+=("${C_BLUE}${BX_V}${C_RST} ${p_bg_b}$(pad_vis "  [ Classic Bottom Hotbar ]" "$inner")${C_RST} ${C_BLUE}${BX_V}${C_RST}")
+    local xp="==== XP LEVEL BAR ===="
+    PREVIEW_LINES+=("${C_BLUE}${BX_V}${C_RST} ${p_bg_b}$(pad_vis "  ${C_GREEN}${xp}${C_RST}" "$inner")${C_RST} ${C_BLUE}${BX_V}${C_RST}")
+    PREVIEW_LINES+=("${C_BLUE}${BX_V}${C_RST} ${p_bg_s}$(pad_vis " [1][2][3][4][5][6][7] 10:42" "$inner")${C_RST} ${C_BLUE}${BX_V}${C_RST}")
+  fi
+
+  PREVIEW_LINES+=("${C_BLUE}${BX_ML}${hline}${BX_MR}${C_RST}")
+  PREVIEW_LINES+=("${C_BLUE}${BX_V}${C_RST} $(pad_vis "${C_BOLD}Bar:${C_RST} ${barpos}   ${C_BOLD}Rec:${C_RST} ${C_CYAN}${rec}${C_RST}" "$inner") ${C_BLUE}${BX_V}${C_RST}")
+  PREVIEW_LINES+=("${C_BLUE}${BX_V}${C_RST} $(pad_vis "$(hex_swatch "$bg") $(hex_swatch "$surf") $(hex_swatch "$acc") $(hex_swatch "$gold") ${C_DIM}preview palette${C_RST}" "$inner") ${C_BLUE}${BX_V}${C_RST}")
+  PREVIEW_LINES+=("${C_BLUE}${BX_BL}${hline}${BX_BR}${C_RST}")
+}
+
 TUI_RESULT=-1
+TUI_WIZARD_STEP=0
+TUI_PREVIEW_MODE=""   # "" | "theme" | "skin"
+
 tui_menu() {
-  # Args: title subtitle default_idx item_count
-  # Uses global arrays: MENU_LABELS[], MENU_DESCS[], MENU_BADGES[], MENU_SWATCHES[]
   local title="$1" subtitle="$2" sel="$3" count="$4"
   local allow_back="${5:-1}"
-  local scroll=0 show_help=0 key cols lines view_h i
+  local scroll=0 show_help=0 key cols lines view_h i frame w list_w prev_w use_2col
   tui_enter
   while true; do
     cols="$(term_cols)"
     lines="$(term_lines)"
-    view_h=$(( lines - 10 ))
-    (( view_h < 4 )) && view_h=4
+    w=$(( cols - 4 ))
+    (( w > 112 )) && w=112
+    (( w < 64 )) && w=64
+    use_2col=0
+    if [[ -n "$TUI_PREVIEW_MODE" && $cols -ge 96 && $lines -ge 24 ]]; then
+      use_2col=1
+      prev_w=38
+      list_w=$(( w - prev_w - 2 ))
+    else
+      list_w=$w
+      prev_w=0
+    fi
+    view_h=$(( lines - 12 ))
+    (( TUI_WIZARD_STEP > 0 )) && view_h=$(( lines - 14 ))
+    (( view_h < 5 )) && view_h=5
     (( sel < scroll )) && scroll=$sel
     (( sel >= scroll + view_h )) && scroll=$(( sel - view_h + 1 ))
 
-    printf '\033[H\033[2J'
-    echo ""
-    echo "  ${C_GOLD}${C_BOLD}${title}${C_RST}"
-    echo "  ${C_DIM}${subtitle}${C_RST}"
-    echo "  ${C_BLUE}$(repeat_ch "$BX_H" "$(( cols > 76 ? 72 : cols - 4 ))")${C_RST}"
+    if [[ $use_2col -eq 1 ]]; then
+      if [[ "$TUI_PREVIEW_MODE" == "theme" ]]; then build_theme_preview "$sel" "$prev_w"
+      else build_skin_preview "$sel" "$prev_w"
+      fi
+    else
+      PREVIEW_LINES=()
+    fi
 
-    for (( i = scroll; i < scroll + view_h && i < count; i++ )); do
+    # Build entire frame into one string for zero-flicker single printf
+    frame=""
+    frame+=$'\n'
+    frame+="$(box_top "$w")"$'\n'
+    if [[ $TUI_WIZARD_STEP -gt 0 ]]; then
+      frame+="$(wizard_breadcrumbs "$TUI_WIZARD_STEP" "$w")"$'\n'
+      frame+="$(box_mid "$w")"$'\n'
+    fi
+    frame+="$(box_line "$w" "${C_GOLD}${C_BOLD}${title}${C_RST}")"$'\n'
+    frame+="$(box_line "$w" "${C_DIM}${subtitle}${C_RST}")"$'\n'
+    frame+="$(box_bot "$w")"$'\n'
+
+    local inner_l=$(( list_w - 4 ))
+    local ltop lbot
+    ltop="  ${C_BLUE}${BX_TL}$(repeat_ch "$BX_H" "$((list_w - 2))")${BX_TR}${C_RST}"
+    lbot="  ${C_BLUE}${BX_BL}$(repeat_ch "$BX_H" "$((list_w - 2))")${BX_BR}${C_RST}"
+
+    local rows=() r_idx=0
+    rows+=("$ltop")
+    for (( i = scroll; i < scroll + view_h; i++ )); do
+      if (( i >= count )); then
+        rows+=("  ${C_BLUE}${BX_V}${C_RST} $(repeat_ch " " "$inner_l") ${C_BLUE}${BX_V}${C_RST}")
+        continue
+      fi
       local sw="${MENU_SWATCHES[$i]:-}"
       local bd="${MENU_BADGES[$i]:-}"
-      local desc="${MENU_DESCS[$i]:-}"
       local lbl="${MENU_LABELS[$i]}"
+      local content=""
       if [[ $i -eq $sel ]]; then
-        printf '  %s%s %s%s' "$C_BG_SEL" "$C_GOLD$ICO_SEL" "${C_BOLD}${lbl}" "$C_RST"
-        [[ -n "$bd" ]] && printf ' %s[%s]%s' "$C_CYAN" "$bd" "$C_RST"
-        [[ -n "$sw" ]] && printf '  %s' "$sw"
-        printf '\n'
-        if [[ $show_help -eq 1 && -n "$desc" ]]; then
-          echo "     ${C_DIM}${desc}${C_RST}"
-        fi
+        content="${C_GOLD}${ICO_SEL}${C_RST} ${C_BOLD}${lbl}${C_RST}"
+        [[ -n "$bd" ]] && content+=" ${C_CYAN}[${bd}]${C_RST}"
+        [[ -n "$sw" ]] && content+="  ${sw}"
+        local padded
+        padded="$(pad_vis "$content" "$inner_l")"
+        # Re-apply uniform selection background across the entire row cleanly
+        local plain_pad
+        plain_pad="$(strip_ansi "$content")"
+        local extra=$(( inner_l - ${#plain_pad} ))
+        (( extra < 0 )) && extra=0
+        rows+=("  ${C_BLUE}${BX_V}${C_RST}${C_BG_SEL} ${content}${C_BG_SEL}$(repeat_ch " " "$extra") ${C_RST}${C_BLUE}${BX_V}${C_RST}")
       else
-        printf '    %s' "$lbl"
-        [[ -n "$bd" ]] && printf ' %s[%s]%s' "$C_DIM" "$bd" "$C_RST"
-        [[ -n "$sw" ]] && printf '  %s' "$sw"
-        printf '\n'
+        content="  ${lbl}"
+        [[ -n "$bd" ]] && content+=" ${C_DIM}[${bd}]${C_RST}"
+        [[ -n "$sw" ]] && content+="  ${sw}"
+        rows+=("  ${C_BLUE}${BX_V}${C_RST} $(pad_vis "$content" "$inner_l") ${C_BLUE}${BX_V}${C_RST}")
+      fi
+    done
+    # Scroll indicator row when list exceeds viewport
+    if (( count > view_h )); then
+      local above=$scroll
+      local below=$(( count - scroll - view_h ))
+      (( below < 0 )) && below=0
+      local pos_str="${C_DIM}${sel+1}/${count}"
+      (( above > 0 )) && pos_str+="  ↑${above}"
+      (( below > 0 )) && pos_str+="  ↓${below}"
+      pos_str+="${C_RST}"
+      rows+=("  ${C_BLUE}${BX_V}${C_RST} $(pad_vis "$pos_str" "$inner_l") ${C_BLUE}${BX_V}${C_RST}")
+    fi
+    rows+=("$lbot")
+
+    local max_rows="${#rows[@]}"
+    if [[ $use_2col -eq 1 && ${#PREVIEW_LINES[@]} -gt $max_rows ]]; then
+      max_rows="${#PREVIEW_LINES[@]}"
+    fi
+    for (( r_idx = 0; r_idx < max_rows; r_idx++ )); do
+      local left_part="${rows[$r_idx]:-$(repeat_ch " " "$((list_w + 2))")}"
+      if [[ $use_2col -eq 1 ]]; then
+        local right_part="${PREVIEW_LINES[$r_idx]:-}"
+        frame+="${left_part}  ${right_part}"$'\n'
+      else
+        frame+="${left_part}"$'\n'
       fi
     done
 
-    # Selected item description pinned cleanly
-    if [[ $show_help -eq 0 && -n "${MENU_DESCS[$sel]:-}" ]]; then
-      echo ""
-      echo "  ${C_CYAN}${ICO_INFO}${C_RST} ${C_DIM}${MENU_DESCS[$sel]}${C_RST}"
+    # Description bar + footer
+    local desc="${MENU_DESCS[$sel]:-}"
+    if [[ -n "$desc" ]]; then
+      frame+=$'\n'"  ${C_CYAN}${ICO_INFO}${C_RST} ${C_DIM}$(trunc_plain "$desc" "$((w - 6))")${C_RST}"$'\n'
     fi
-    echo ""
-    local foot="  ${C_DIM}↑/↓ or j/k Move   Enter Confirm   ? Details"
+    local foot="  ${C_DIM}↑/↓ j/k Move   PgUp/PgDn Jump   Enter Confirm"
     [[ $allow_back -eq 1 ]] && foot+="   b Back"
     foot+="   q Quit${C_RST}"
-    echo "$foot"
+    frame+="${foot}"$'\n'
+
+    printf '\033[H%s\033[J' "$frame"
 
     key="$(read_key)"
     case "$key" in
       UP)    (( sel > 0 )) && sel=$(( sel - 1 )) || sel=$(( count - 1 )) ;;
       DOWN)  (( sel < count - 1 )) && sel=$(( sel + 1 )) || sel=0 ;;
+      PGUP)  sel=$(( sel - view_h )); (( sel < 0 )) && sel=0 ;;
+      PGDN)  sel=$(( sel + view_h )); (( sel >= count )) && sel=$(( count - 1 )) ;;
       HELP)  show_help=$(( 1 - show_help )) ;;
       ENTER) TUI_RESULT=$sel; return 0 ;;
       BACK|ESC)
@@ -1570,40 +1912,64 @@ tui_menu() {
 }
 
 tui_checklist() {
-  # Uses globals: CHK_LABELS[], CHK_DESCS[], CHK_STATE[] (0/1)
   local title="$1" subtitle="$2" count="$3"
-  local sel=0 key cols lines view_h scroll=0 i
+  local allow_back="${4:-1}"
+  local sel=0 key cols lines view_h scroll=0 i w inner frame
   tui_enter
   while true; do
     cols="$(term_cols)"
     lines="$(term_lines)"
-    view_h=$(( lines - 10 ))
-    (( view_h < 4 )) && view_h=4
+    w=$(( cols - 4 ))
+    (( w > 100 )) && w=100
+    (( w < 64 )) && w=64
+    inner=$(( w - 4 ))
+    view_h=$(( lines - 13 ))
+    (( TUI_WIZARD_STEP > 0 )) && view_h=$(( lines - 15 ))
+    (( view_h < 5 )) && view_h=5
     (( sel < scroll )) && scroll=$sel
     (( sel >= scroll + view_h )) && scroll=$(( sel - view_h + 1 ))
 
-    printf '\033[H\033[2J'
-    echo ""
-    echo "  ${C_GOLD}${C_BOLD}${title}${C_RST}"
-    echo "  ${C_DIM}${subtitle}${C_RST}"
-    echo "  ${C_BLUE}$(repeat_ch "$BX_H" "$(( cols > 76 ? 72 : cols - 4 ))")${C_RST}"
+    frame=$'\n'
+    frame+="$(box_top "$w")"$'\n'
+    if [[ $TUI_WIZARD_STEP -gt 0 ]]; then
+      frame+="$(wizard_breadcrumbs "$TUI_WIZARD_STEP" "$w")"$'\n'
+      frame+="$(box_mid "$w")"$'\n'
+    fi
+    frame+="$(box_line "$w" "${C_GOLD}${C_BOLD}${title}${C_RST}")"$'\n'
+    frame+="$(box_line "$w" "${C_DIM}${subtitle}${C_RST}")"$'\n'
+    frame+="$(box_mid "$w")"$'\n'
 
     for (( i = scroll; i < scroll + view_h && i < count; i++ )); do
       local mark="${C_DIM}${ICO_CHK_OFF}${C_RST}"
       [[ "${CHK_STATE[$i]}" -eq 1 ]] && mark="${C_GREEN}${ICO_CHK_ON}${C_RST}"
+      local line_txt
       if [[ $i -eq $sel ]]; then
-        printf '  %s%s %s %s%s\n' "$C_BG_SEL" "$C_GOLD$ICO_SEL" "$mark" "${C_BOLD}${CHK_LABELS[$i]}" "$C_RST"
+        line_txt="${C_GOLD}${ICO_SEL}${C_RST} ${mark} ${C_BOLD}${CHK_LABELS[$i]}${C_RST}"
+        local p_len
+        p_len="$(vis_len "$line_txt")"
+        local extra=$(( inner - p_len ))
+        (( extra < 0 )) && extra=0
+        frame+="  ${C_BLUE}${BX_V}${C_RST}${C_BG_SEL} ${line_txt}${C_BG_SEL}$(repeat_ch " " "$extra") ${C_RST}${C_BLUE}${BX_V}${C_RST}"$'\n'
       else
-        printf '    %s %s\n' "$mark" "${CHK_LABELS[$i]}"
+        line_txt="  ${mark} ${CHK_LABELS[$i]}"
+        frame+="$(box_line "$w" "$line_txt")"$'\n'
       fi
     done
 
-    if [[ -n "${CHK_DESCS[$sel]:-}" ]]; then
-      echo ""
-      echo "  ${C_CYAN}${ICO_INFO}${C_RST} ${C_DIM}${CHK_DESCS[$sel]}${C_RST}"
+    if (( count > view_h )); then
+      frame+="$(box_line "$w" "${C_DIM}Showing $((scroll + 1))-$(( scroll + view_h > count ? count : scroll + view_h )) of ${count}${C_RST}")"$'\n'
     fi
-    echo ""
-    echo "  ${C_DIM}↑/↓ Move   Space Toggle   a All   n None   Enter Confirm   b Back   q Quit${C_RST}"
+    frame+="$(box_bot "$w")"$'\n'
+
+    if [[ -n "${CHK_DESCS[$sel]:-}" ]]; then
+      frame+=$'\n'"  ${C_CYAN}${ICO_INFO}${C_RST} ${C_DIM}$(trunc_plain "${CHK_DESCS[$sel]}" "$((w - 4))")${C_RST}"$'\n'
+    fi
+    local foot="  ${C_DIM}↑/↓ Move   Space Toggle   a All   n None   Enter Confirm"
+    [[ $allow_back -eq 1 ]] && foot+="   b Back"
+    foot+="   q Quit${C_RST}"
+    frame+="${foot}"$'\n'
+
+    printf '\033[H%s\033[J' "$frame"
 
     key="$(read_key)"
     case "$key" in
@@ -1613,13 +1979,79 @@ tui_checklist() {
       ALL)   for (( i=0; i<count; i++ )); do CHK_STATE[$i]=1; done ;;
       NONE)  for (( i=0; i<count; i++ )); do CHK_STATE[$i]=0; done ;;
       ENTER) TUI_RESULT=0; return 0 ;;
+      BACK|ESC)
+        if [[ $allow_back -eq 1 ]]; then TUI_RESULT=-2; return 0; fi ;;
+      QUIT|EOF) TUI_RESULT=-1; return 0 ;;
+    esac
+  done
+}
+
+# Step 8: Framed Review & Confirm Summary Card with live toggles
+tui_review_card() {
+  local cols w key frame
+  tui_enter
+  while true; do
+    cols="$(term_cols)"
+    w=$(( cols - 4 ))
+    (( w > 96 )) && w=96
+    (( w < 66 )) && w=66
+    local sw="" i
+    for ((i=0; i<${#THEME_IDS[@]}; i++)); do
+      if [[ "${THEME_IDS[$i]}" == "$INIT_THEME" ]]; then
+        sw="$(hex_swatch "${THEME_SWATCH_BG[$i]}")$(hex_swatch "${THEME_SWATCH_ACCENT[$i]}")$(hex_swatch "${THEME_SWATCH_SEC[$i]}")"
+        break
+      fi
+    done
+
+    resolve_effective_hypr_mode
+    resolve_effective_startup
+    local wire_str="${C_DIM}off${C_RST}"
+    [[ $DO_WIRE_APPS -eq 1 ]] && wire_str="${C_GREEN}ON (backed up, rollback-safe)${C_RST}"
+    local launch_str="${C_DIM}no${C_RST}"
+    [[ $DO_LAUNCH -eq 1 ]] && launch_str="${C_GREEN}YES (+ 2.5s health check)${C_RST}"
+    local packs_str="none"
+    [[ ${#SELECTED_PACKS[@]} -gt 0 ]] && packs_str="${SELECTED_PACKS[*]}"
+    [[ $DO_DEPTH_AI -eq 1 ]] && packs_str+=" + depth-ai (~1.2 GB)"
+    local ovr_str="0 overridden"
+    [[ ${#OVERRIDE_BINDS[@]} -gt 0 ]] && ovr_str="${#OVERRIDE_BINDS[@]} overridden"
+    local stop_str="none"
+    [[ ${#STOP_CONFLICTS[@]} -gt 0 ]] && stop_str="${STOP_CONFLICTS[*]}"
+
+    frame=$'\n'
+    frame+="$(box_top "$w")"$'\n'
+    frame+="$(wizard_breadcrumbs 8 "$w")"$'\n'
+    frame+="$(box_mid "$w")"$'\n'
+    frame+="$(box_line "$w" "${C_GOLD}${C_BOLD}Review & Confirm Installation Plan${C_RST}")"$'\n'
+    frame+="$(box_line "$w" "${C_DIM}Nothing has been modified yet. Press Enter to execute atomically.${C_RST}")"$'\n'
+    frame+="$(box_mid "$w")"$'\n'
+    frame+="$(box_line "$w" "${C_BOLD}Install Mode:${C_RST}   ${C_CYAN}${MODE}${C_RST}  (${TARGET_SHELL})")"$'\n'
+    frame+="$(box_line "$w" "${C_BOLD}Performance:${C_RST}    ${C_CYAN}${PROFILE}${C_RST}$( [[ $LOW_VRAM -eq 1 ]] && echo " ${C_GOLD}[low-vram]${C_RST}" )")"$'\n'
+    frame+="$(box_line "$w" "${C_BOLD}UI Skin:${C_RST}        ${C_GOLD}${INIT_SKIN:-default}${C_RST}")"$'\n'
+    frame+="$(box_line "$w" "${C_BOLD}Color Theme:${C_RST}    ${C_GOLD}${INIT_THEME:-default}${C_RST}  ${sw}")"$'\n'
+    frame+="$(box_line "$w" "${C_BOLD}Dep Packs:${C_RST}      ${packs_str}")"$'\n'
+    frame+="$(box_line "$w" "${C_BOLD}Hyprland:${C_RST}       mode=${HYPR_MODE} • binds=${BINDS_PRESET} • conflicts=${#BIND_CONFLICTS[@]} (${ovr_str})")"$'\n'
+    frame+="$(box_line "$w" "${C_BOLD}Stop Daemons:${C_RST}   ${stop_str}")"$'\n'
+    frame+="$(box_line "$w" "${C_BOLD}Startup:${C_RST}        ${STARTUP_MODE}")"$'\n'
+    frame+="$(box_line "$w" "${C_BOLD}Backup:${C_RST}         $( [[ $DO_BACKUP -eq 1 ]] && echo "Timestamped (preserves original pre-dotz)" || echo "Disabled (--no-backup)" )")"$'\n'
+    frame+="$(box_mid "$w")"$'\n'
+    frame+="$(box_line "$w" "${C_CYAN}[w]${C_RST} Theme Engine App Wiring:  ${wire_str}")"$'\n'
+    frame+="$(box_line "$w" "${C_CYAN}[l]${C_RST} Launch + Health Check:    ${launch_str}")"$'\n'
+    frame+="$(box_bot "$w")"$'\n'
+    frame+=$'\n'"  ${C_DIM}Enter Install Now   w Toggle Wiring   l Toggle Launch   b Back   q Quit${C_RST}"$'\n'
+
+    printf '\033[H%s\033[J' "$frame"
+    key="$(read_key)"
+    case "$key" in
+      WIRE)   DO_WIRE_APPS=$(( 1 - DO_WIRE_APPS )) ;;
+      LAUNCH) DO_LAUNCH=$(( 1 - DO_LAUNCH )) ;;
+      ENTER)  TUI_RESULT=0; return 0 ;;
       BACK|ESC) TUI_RESULT=-2; return 0 ;;
       QUIT|EOF) TUI_RESULT=-1; return 0 ;;
     esac
   done
 }
 
-# Live 5-line rolling runner for long tasks (e.g. C11 builds)
+# Live 5-line rolling framed runner for long tasks (C11 builds, venv, pip)
 run_with_spinner() {
   local label="$1"
   shift
@@ -1627,31 +2059,47 @@ run_with_spinner() {
     info "${C_DIM}[dry-run] $label${C_RST}"
     return 0
   fi
-  if [[ $USE_TUI -eq 0 && ! -t 1 ]]; then
+  if [[ ! -t 1 || $PLAIN_MODE -eq 1 ]]; then
     "$@" 2>&1 | tee -a "${TX_LOG_FILE:-/dev/null}"
     return "${PIPESTATUS[0]}"
   fi
-  local tmp_out t0 fi=0 spin_n="${#SPINNER_FRAMES[@]}" rc=0
+  local tmp_out t0 fi=0 spin_n="${#SPINNER_FRAMES[@]}" rc=0 w inner cols
+  cols="$(term_cols)"
+  w=$(( cols - 4 ))
+  (( w > 82 )) && w=82
+  (( w < 58 )) && w=58
+  inner=$(( w - 4 ))
   tmp_out="$(mktemp -t dotz-step-XXXXXX.log)"
   t0="$(date +%s)"
   "$@" >"$tmp_out" 2>&1 &
   local pid=$!
+  local drawn=0
   while kill -0 "$pid" 2>/dev/null; do
     local elapsed=$(( $(date +%s) - t0 ))
-    local last=""
-    last="$(tail -n1 "$tmp_out" 2>/dev/null | cut -c1-60 || true)"
-    printf '\r\033[K  %s%s%s %s %s(%ds)%s %s%s%s' \
-      "$C_CYAN" "${SPINNER_FRAMES[$fi]}" "$C_RST" "$label" "$C_DIM" "$elapsed" "$C_RST" "$C_DIM" "$last" "$C_RST"
+    local lines_buf=() ln
+    while IFS= read -r ln; do lines_buf+=("$ln"); done < <(tail -n 5 "$tmp_out" 2>/dev/null || true)
+    # Move back up over previously drawn 7-line dashboard box
+    [[ $drawn -eq 1 ]] && printf '\033[8A'
+    box_top "$w" "$C_CYAN"
+    box_line "$w" "${C_CYAN}${SPINNER_FRAMES[$fi]}${C_RST} ${C_BOLD}${label}${C_RST}  ${C_DIM}${elapsed}s elapsed${C_RST}" "$C_CYAN"
+    local row
+    for (( row=0; row<5; row++ )); do
+      local txt="${lines_buf[$row]:-}"
+      box_line "$w" "${C_DIM}$(trunc_plain "$txt" "$inner")${C_RST}" "$C_CYAN"
+    done
+    box_bot "$w" "$C_CYAN"
+    drawn=1
     fi=$(( (fi + 1) % spin_n ))
     sleep 0.12
   done
   wait "$pid" || rc=$?
   local elapsed=$(( $(date +%s) - t0 ))
   if [[ -n "$TX_LOG_FILE" ]]; then cat "$tmp_out" >> "$TX_LOG_FILE" 2>/dev/null || true; fi
+  [[ $drawn -eq 1 ]] && printf '\033[8A\033[J'
   if [[ $rc -eq 0 ]]; then
-    printf '\r\033[K  %s%s%s %s %s(%ds)%s\n' "$C_GREEN" "$ICO_OK" "$C_RST" "$label" "$C_DIM" "$elapsed" "$C_RST"
+    ok "${label} ${C_DIM}(${elapsed}s)${C_RST}"
   else
-    printf '\r\033[K  %s%s%s %s %s(failed in %ds)%s\n' "$C_RED" "$ICO_ERR" "$C_RST" "$label" "$C_RED" "$elapsed" "$C_RST"
+    fail "${label} ${C_RED}(failed in ${elapsed}s)${C_RST}"
     tail -n 6 "$tmp_out" | sed 's/^/      /' >&2
   fi
   rm -f "$tmp_out"
@@ -1660,7 +2108,9 @@ run_with_spinner() {
 
 # ---------- Interactive Wizard ----------
 run_interactive_wizard() {
-  local step=0
+  WIZARD_RAN=1
+  TUI_WIZARD_STEP=0
+  TUI_PREVIEW_MODE=""
 
   # If existing install, show Mode Hub first
   if [[ $EXISTING_INSTALL -eq 1 ]]; then
@@ -1683,13 +2133,15 @@ run_interactive_wizard() {
     esac
   fi
 
-  # Determine default indices
-  local def_skin_idx=0 def_theme_idx=0 i
+  local def_skin_idx=0 def_theme_idx=0 i step=1
   [[ -z "$INIT_SKIN" && ${#SKIN_IDS[@]} -gt 0 ]] && INIT_SKIN="${SKIN_IDS[0]}"
   for ((i=0; i<${#SKIN_IDS[@]}; i++)); do [[ "${SKIN_IDS[$i]}" == "$INIT_SKIN" ]] && def_skin_idx=$i; done
+  # Default launch prompt ON in interactive flow unless explicitly unset
+  [[ $DO_LAUNCH -eq 0 ]] && DO_LAUNCH=1
 
-  step=1
-  while [[ $step -le 7 ]]; do
+  while [[ $step -le 8 ]]; do
+    TUI_PREVIEW_MODE=""
+    TUI_WIZARD_STEP=$step
     case "$step" in
       1) # Install mode
         if [[ $CLI_MODE -eq 1 ]]; then step=2; continue; fi
@@ -1700,7 +2152,7 @@ run_interactive_wizard() {
         )
         MENU_BADGES=("LIVE" "COPY")
         MENU_SWATCHES=("" "")
-        tui_menu "Step 1/7 — Install Mode" "How should dotz be installed?" 0 2 0
+        tui_menu "Install Mode" "How should dotz be installed?" 0 2 0
         [[ $TUI_RESULT -eq -1 ]] && { tui_leave; echo "Cancelled."; exit 0; }
         [[ $TUI_RESULT -eq 0 ]] && MODE="link" || MODE="copy"
         step=2 ;;
@@ -1718,7 +2170,7 @@ run_interactive_wizard() {
         )
         MENU_BADGES=("DEFAULT" "FAST" "POWER" "$( [[ $RECOMMEND_ECO -eq 1 ]] && echo REC || echo LOW-RAM )")
         MENU_SWATCHES=("" "" "" "")
-        tui_menu "Step 2/7 — Performance Profile" "Tuned for your ${SYS_RAM_MB} MB RAM / ${SYS_VRAM_MB} MB VRAM hardware" "$def_p" 4 1
+        tui_menu "Performance Profile" "Tuned for your ${SYS_RAM_MB} MB RAM / ${SYS_VRAM_MB} MB VRAM hardware" "$def_p" 4 1
         case "$TUI_RESULT" in
           -1) tui_leave; echo "Cancelled."; exit 0 ;;
           -2) step=1; continue ;;
@@ -1729,16 +2181,17 @@ run_interactive_wizard() {
         esac
         step=3 ;;
 
-      3) # UI Skin (orthogonal!)
+      3) # UI Skin (wide two-column live wireframe preview!)
         if [[ $CLI_SKIN -eq 1 || ${#SKIN_IDS[@]} -eq 0 ]]; then step=4; continue; fi
+        TUI_PREVIEW_MODE="skin"
         MENU_LABELS=(); MENU_DESCS=(); MENU_BADGES=(); MENU_SWATCHES=()
         for ((i=0; i<${#SKIN_IDS[@]}; i++)); do
           MENU_LABELS+=("${SKIN_NAMES[$i]}")
           MENU_DESCS+=("${SKIN_DESCS[$i]} (bar: ${SKIN_BARPOS[$i]}, rec theme: ${SKIN_REC_THEME[$i]:-any})")
           MENU_BADGES+=("${SKIN_BARPOS[$i]^} • ${SKIN_STATUS[$i]}")
-          MENU_SWATCHES+=("")
+          MENU_SWATCHES+=("$(hex_swatch "${SKIN_PREV_BG[$i]}")$(hex_swatch "${SKIN_PREV_ACCENT[$i]}")$(hex_swatch "${SKIN_PREV_GOLD[$i]}")")
         done
-        tui_menu "Step 3/7 — UI Shell Skin" "Orthogonal from color themes — switch anytime in Settings" "$def_skin_idx" "${#SKIN_IDS[@]}" 1
+        tui_menu "UI Shell Skin" "Orthogonal from color themes — switch anytime in Settings" "$def_skin_idx" "${#SKIN_IDS[@]}" 1
         case "$TUI_RESULT" in
           -1) tui_leave; echo "Cancelled."; exit 0 ;;
           -2) step=2; continue ;;
@@ -1746,8 +2199,9 @@ run_interactive_wizard() {
         esac
         step=4 ;;
 
-      4) # Color Theme (live ANSI swatches!)
+      4) # Color Theme (wide two-column live TrueColor desktop preview!)
         if [[ $CLI_THEME -eq 1 || ${#THEME_IDS[@]} -eq 0 ]]; then step=5; continue; fi
+        TUI_PREVIEW_MODE="theme"
         local rec_t
         rec_t="$(skin_rec_theme "$INIT_SKIN")"
         MENU_LABELS=(); MENU_DESCS=(); MENU_BADGES=(); MENU_SWATCHES=()
@@ -1761,9 +2215,9 @@ run_interactive_wizard() {
             def_theme_idx=$i
           fi
           MENU_BADGES+=("$badge")
-          MENU_SWATCHES+=("$(hex_swatch "${THEME_SWATCH_BG[$i]}")$(hex_swatch "${THEME_SWATCH_ACCENT[$i]}")$(hex_swatch "${THEME_SWATCH_SEC[$i]}")")
+          MENU_SWATCHES+=("$(hex_swatch "${THEME_SWATCH_BG[$i]}")$(hex_swatch "${THEME_SWATCH_SURF[$i]}")$(hex_swatch "${THEME_SWATCH_ACCENT[$i]}")$(hex_swatch "${THEME_SWATCH_SEC[$i]}")")
         done
-        tui_menu "Step 4/7 — Color Theme (${#THEME_IDS[@]} palettes)" "WCAG >= 4.5:1 audited pure v2 palettes" "$def_theme_idx" "${#THEME_IDS[@]}" 1
+        tui_menu "Color Theme (${#THEME_IDS[@]} palettes)" "WCAG >= 4.5:1 audited pure v2 palettes — live preview on right" "$def_theme_idx" "${#THEME_IDS[@]}" 1
         case "$TUI_RESULT" in
           -1) tui_leave; echo "Cancelled."; exit 0 ;;
           -2) step=3; continue ;;
@@ -1790,7 +2244,7 @@ run_interactive_wizard() {
         CHK_LABELS+=("AI Depth Cutouts (rembg venv, ~1.2 GB)")
         CHK_DESCS+=("Optional neural cutout backend installed into ~/.local/share/dotz/depth-venv.")
         CHK_STATE+=("$DO_DEPTH_AI")
-        tui_checklist "Step 5/7 — Feature Dependency Packs" "Auto-install missing packages via ${SYS_PKG_MGR}" 8
+        tui_checklist "Feature Dependency Packs" "Auto-install missing packages via ${SYS_PKG_MGR}" 8 1
         case "$TUI_RESULT" in
           -1) tui_leave; echo "Cancelled."; exit 0 ;;
           -2) step=4; continue ;;
@@ -1803,35 +2257,77 @@ run_interactive_wizard() {
         esac
         step=6 ;;
 
-      6) # Hyprland integration & keybind preset
-        if [[ $CLI_HYPR -eq 1 && $CLI_BINDS -eq 1 ]]; then step=7; continue; fi
-        MENU_LABELS=(
-          "Full Preset (Recommended)"
-          "Minimal Preset"
-          "Rules & Autostart Only (No Binds)"
-          "Skip Hyprland Changes"
-        )
-        MENU_DESCS=(
-          "Layer/window rules (incl. no_screen_share) + smart binds for all 25 GlobalShortcuts (skips collisions)."
-          "Rules + 6 essentials: Launcher, Clipboard, Lock, Task Manager, Power, Edit Mode."
-          "Only adds layer/window rules (no keybinds touched)."
-          "Leaves ~/.config/hypr completely untouched."
-        )
-        MENU_BADGES=("25" "6" "RULES" "NONE")
-        MENU_SWATCHES=("" "" "" "")
-        tui_menu "Step 6/7 — Hyprland Integration (${SYS_HYPR_DETECTED_MODE})" "Rules include ^dotz-rec-.* no_screen_share = true" 0 4 1
-        case "$TUI_RESULT" in
-          -1) tui_leave; echo "Cancelled."; exit 0 ;;
-          -2) step=5; continue ;;
-          0)  HYPR_MODE="auto"; BINDS_PRESET="full" ;;
-          1)  HYPR_MODE="auto"; BINDS_PRESET="minimal" ;;
-          2)  HYPR_MODE="auto"; BINDS_PRESET="none" ;;
-          3)  HYPR_MODE="none"; BINDS_PRESET="none" ;;
-        esac
+      6) # Hyprland integration, Keybind Conflict Resolver, Competing Daemons
+        if [[ $CLI_HYPR -eq 0 || $CLI_BINDS -eq 0 ]]; then
+          MENU_LABELS=(
+            "Full Preset (Recommended)"
+            "Minimal Preset"
+            "Rules & Autostart Only (No Binds)"
+            "Skip Hyprland Changes"
+          )
+          MENU_DESCS=(
+            "Layer/window rules (incl. no_screen_share) + smart binds for all 25 GlobalShortcuts."
+            "Rules + 6 essentials: Launcher, Clipboard, Lock, Task Manager, Power, Edit Mode."
+            "Only adds layer/window rules (no keybinds touched)."
+            "Leaves ~/.config/hypr completely untouched."
+          )
+          MENU_BADGES=("25" "6" "RULES" "NONE")
+          MENU_SWATCHES=("" "" "" "")
+          tui_menu "Hyprland Integration (${SYS_HYPR_DETECTED_MODE})" "Rules include ^dotz-rec-.* no_screen_share = true" 0 4 1
+          case "$TUI_RESULT" in
+            -1) tui_leave; echo "Cancelled."; exit 0 ;;
+            -2) step=5; continue ;;
+            0)  HYPR_MODE="auto"; BINDS_PRESET="full" ;;
+            1)  HYPR_MODE="auto"; BINDS_PRESET="minimal" ;;
+            2)  HYPR_MODE="auto"; BINDS_PRESET="none" ;;
+            3)  HYPR_MODE="none"; BINDS_PRESET="none" ;;
+          esac
+        fi
+
+        # Interactive per-keybind conflict resolver
+        OVERRIDE_BINDS=()
+        scan_bind_conflicts "$BINDS_PRESET"
+        if [[ "$HYPR_MODE" != "none" && ${#BIND_CONFLICTS[@]} -gt 0 && $FORCE_BINDS -eq 0 ]]; then
+          CHK_LABELS=(); CHK_DESCS=(); CHK_STATE=()
+          for ((i=0; i<${#BIND_CONFLICTS[@]}; i++)); do
+            CHK_LABELS+=("Override: ${BIND_CONFLICTS[$i]}")
+            CHK_DESCS+=("Unchecked = safe SKIP (keep your existing bind). Checked = emit dotz bind anyway.")
+            CHK_STATE+=(0)
+          done
+          tui_checklist "Keybind Conflict Resolver (${#BIND_CONFLICTS[@]} found)" "Toggle any colliding bind you want dotz to override" "${#BIND_CONFLICTS[@]}" 1
+          case "$TUI_RESULT" in
+            -1) tui_leave; echo "Cancelled."; exit 0 ;;
+            -2) continue ;;
+            0)
+              for ((i=0; i<${#BIND_CONFLICTS[@]}; i++)); do
+                [[ "${CHK_STATE[$i]}" -eq 1 ]] && OVERRIDE_BINDS+=("${BIND_CONFLICTS[$i]}")
+              done ;;
+          esac
+        fi
+
+        # Opt-in competing daemons stopper
+        STOP_CONFLICTS=()
+        if [[ ${#RUNNING_CONFLICTS[@]} -gt 0 ]]; then
+          CHK_LABELS=(); CHK_DESCS=(); CHK_STATE=()
+          for ((i=0; i<${#RUNNING_CONFLICTS[@]}; i++)); do
+            CHK_LABELS+=("Stop running '${RUNNING_CONFLICTS[$i]}'")
+            CHK_DESCS+=("Unchecked = leave untouched. Checked = stop cleanly before launching dotz.")
+            CHK_STATE+=(0)
+          done
+          tui_checklist "Competing Daemons Detected" "Optional — nothing is ever stopped without your check" "${#RUNNING_CONFLICTS[@]}" 1
+          case "$TUI_RESULT" in
+            -1) tui_leave; echo "Cancelled."; exit 0 ;;
+            -2) continue ;;
+            0)
+              for ((i=0; i<${#RUNNING_CONFLICTS[@]}; i++)); do
+                [[ "${CHK_STATE[$i]}" -eq 1 ]] && STOP_CONFLICTS+=("${RUNNING_CONFLICTS[$i]}")
+              done ;;
+          esac
+        fi
         step=7 ;;
 
       7) # Startup method
-        if [[ $CLI_STARTUP -eq 1 ]]; then break; fi
+        if [[ $CLI_STARTUP -eq 1 ]]; then step=8; continue; fi
         MENU_LABELS=("systemd --user dotz.service (Recommended)" "Hyprland Autostart" "Manual Start Only")
         MENU_DESCS=(
           "Crash-safe restart limits, clean journalctl logs, makes Settings 'RESTART SHELL' work natively."
@@ -1840,7 +2336,7 @@ run_interactive_wizard() {
         )
         MENU_BADGES=("REC" "HYPR" "MANUAL")
         MENU_SWATCHES=("" "" "")
-        tui_menu "Step 7/7 — Startup Method" "How should dotz start on login?" 0 3 1
+        tui_menu "Startup Method" "How should dotz start on login?" 0 3 1
         case "$TUI_RESULT" in
           -1) tui_leave; echo "Cancelled."; exit 0 ;;
           -2) step=6; continue ;;
@@ -1848,10 +2344,20 @@ run_interactive_wizard() {
           1)  STARTUP_MODE="hyprland" ;;
           2)  STARTUP_MODE="manual" ;;
         esac
-        break ;;
+        step=8 ;;
+
+      8) # Review & Confirm Card (with live [w] wire-apps and [l] launch toggles!)
+        tui_review_card
+        case "$TUI_RESULT" in
+          -1) tui_leave; echo "Cancelled."; exit 0 ;;
+          -2) step=7; continue ;;
+          0)  break ;;
+        esac ;;
     esac
   done
 
+  TUI_WIZARD_STEP=0
+  TUI_PREVIEW_MODE=""
   tui_leave
 }
 
@@ -2234,6 +2740,12 @@ LUA
           for c in "${BIND_CONFLICTS[@]}"; do
             [[ "$c" == "$key ($sc)" ]] && conflict_hit=1
           done
+          if [[ $conflict_hit -eq 1 && ${#OVERRIDE_BINDS[@]} -gt 0 ]]; then
+            local ovr
+            for ovr in "${OVERRIDE_BINDS[@]}"; do
+              [[ "$ovr" == "$key ($sc)" ]] && conflict_hit=0
+            done
+          fi
         fi
         if [[ $conflict_hit -eq 1 ]]; then
           printf -- '-- SKIPPED (conflict): hl.bind("%s", hl.dsp.global("%s"))\n' "$key" "$sc"
@@ -2336,6 +2848,12 @@ CONF
           for c in "${BIND_CONFLICTS[@]}"; do
             [[ "$c" == "$key ($sc)" ]] && conflict_hit=1
           done
+          if [[ $conflict_hit -eq 1 && ${#OVERRIDE_BINDS[@]} -gt 0 ]]; then
+            local ovr
+            for ovr in "${OVERRIDE_BINDS[@]}"; do
+              [[ "$ovr" == "$key ($sc)" ]] && conflict_hit=0
+            done
+          fi
         fi
         # Split "MOD1 + MOD2 + KEY" -> "MOD1 MOD2, KEY"
         local parts=() mods="" kpart="" tok
@@ -2451,12 +2969,15 @@ theme_engine_assistant() {
   local tbin="$SRC_SHELL/scripts/theme-engine/dotz-theme"
   [[ -x "$tbin" ]] || return 0
   command -v python3 >/dev/null 2>&1 || return 0
-  local doc_json
+  local doc_json tx_file=""
   doc_json="$("$tbin" doctor 2>/dev/null || true)"
   [[ -n "$doc_json" ]] || return 0
-  python3 - "$doc_json" "$DO_WIRE_APPS" "$DRY_RUN" <<'PY'
+  if [[ $DO_WIRE_APPS -eq 1 && $DRY_RUN -eq 0 ]]; then
+    tx_file="$(mktemp -t dotz-wire-XXXXXX.list)"
+  fi
+  python3 - "$doc_json" "$DO_WIRE_APPS" "$DRY_RUN" "$tx_file" <<'PY'
 import json, os, sys
-raw, wire_s, dry_s = sys.argv[1:4]
+raw, wire_s, dry_s, tx_file = sys.argv[1:5]
 wire = (wire_s == "1")
 dry = (dry_s == "1")
 try:
@@ -2483,20 +3004,34 @@ if wire and not dry:
         (os.path.join(xcfg, "tmux", "tmux.conf"), "source-file ~/.config/tmux/dotz-theme.conf", "# >>> dotz-theme >>>", "# <<< dotz-theme <<<"),
         (os.path.join(xcfg, "rofi", "config.rasi"), '@import "~/.config/rofi/dotz-theme.rasi"', "/* >>> dotz-theme >>> */", "/* <<< dotz-theme <<< */"),
     ]
+    tx_rows = []
     for path, line, m1, m2 in candidates:
         if not os.path.isfile(path):
             continue
         txt = open(path, encoding="utf-8", errors="ignore").read()
         if "dotz-theme" in txt or "dotz.toml" in txt or "dotz.ini" in txt:
             continue
-        with open(path + ".dotz-bak", "w", encoding="utf-8") as bf:
+        bak = path + ".dotz-bak"
+        with open(bak, "w", encoding="utf-8") as bf:
             bf.write(txt)
         with open(path, "a", encoding="utf-8") as fh:
             fh.write(f"\n{m1}\n{line}\n{m2}\n")
+        tx_rows.append(f"{path}\t{bak}")
         wired.append(os.path.basename(path))
+    if tx_file and tx_rows:
+        with open(tx_file, "w", encoding="utf-8") as tf:
+            tf.write("\n".join(tx_rows) + "\n")
     if wired:
-        print(f"  ✔ Wired (with .dotz-bak): {', '.join(wired)}")
+        print(f"  ✔ Wired (with .dotz-bak, rollback-tracked): {', '.join(wired)}")
 PY
+  if [[ -n "$tx_file" && -f "$tx_file" ]]; then
+    local wf wbak
+    while IFS=$'\t' read -r wf wbak; do
+      [[ -n "$wf" && -n "$wbak" ]] || continue
+      TX_UNDO+=("restore:${wf}:${wbak}")
+    done < "$tx_file"
+    rm -f "$tx_file"
+  fi
 }
 
 # ---------- Verification / Doctor ----------
@@ -2541,12 +3076,16 @@ run_self_checks() {
   fi
 
   if command -v hyprctl >/dev/null 2>&1 && [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
-    local cerrs
-    cerrs="$(hyprctl configerrors 2>/dev/null || true)"
-    if [[ -z "$cerrs" ]]; then
-      r_hypr="ok"; ok "hyprctl configerrors: clean"
+    if hyprctl version >/dev/null 2>&1; then
+      local cerrs
+      cerrs="$(hyprctl configerrors 2>/dev/null || true)"
+      if [[ -z "$cerrs" ]]; then
+        r_hypr="ok"; ok "hyprctl configerrors: clean"
+      else
+        r_hypr="warn"; warn "hyprctl configerrors: $cerrs"
+      fi
     else
-      r_hypr="warn"; warn "hyprctl configerrors: $cerrs"
+      r_hypr="skip"; info "Hyprland socket unreachable — skipped live configerrors check"
     fi
   fi
 
@@ -2618,6 +3157,12 @@ launch_and_check() {
     warn "Cannot launch: 'qs' (Quickshell) not found in PATH."
     return 0
   fi
+  if [[ ${#STOP_CONFLICTS[@]} -gt 0 ]]; then
+    local dc
+    for dc in "${STOP_CONFLICTS[@]}"; do
+      pkill -x "$dc" 2>/dev/null && ok "Stopped competing daemon: $dc" || true
+    done
+  fi
   info "Launching dotz and running 2.5s startup health check..."
   if [[ "$STARTUP_MODE" == "systemd" ]] && command -v systemctl >/dev/null 2>&1 && [[ -f "$SERVICE_FILE" ]]; then
     stop_dotz_processes
@@ -2661,7 +3206,7 @@ print_stage_clear() {
   (( cols - 4 < w )) && w=$(( cols - 4 ))
   echo ""
   box_top "$w"
-  box_line "$w" "${C_GOLD}★  STAGE CLEAR!  dotz is installed and ready!  ★${C_RST}"
+  box_line "$w" "${C_GOLD}${ICO_OK}  STAGE CLEAR!  dotz is installed and ready!  ${ICO_OK}${C_RST}"
   box_mid "$w"
   box_line "$w" "${C_BOLD}Mode / Profile:${C_RST}  ${C_CYAN}${MODE}${C_RST} • ${C_CYAN}${PROFILE}${C_RST}$( [[ $LOW_VRAM -eq 1 ]] && echo " [low-vram]" )"
   box_line "$w" "${C_BOLD}Skin / Theme:${C_RST}    ${C_GOLD}${INIT_SKIN:-current}${C_RST} • ${C_GOLD}${INIT_THEME:-current}${C_RST}"
