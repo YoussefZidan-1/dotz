@@ -33,18 +33,24 @@ Item {
 
     readonly property var chars: String(root.text || "").split("")
     readonly property real padShadow: root.shadowEnabled ? (Math.ceil(root.shadowBlur * 1.4) + Math.max(Math.abs(root.shadowOffsetX), Math.abs(root.shadowOffsetY))) : 0
+    readonly property real padFace: Math.ceil(root.outlineWidth) + Math.max(Math.abs(root.shadeX), Math.abs(root.shadeY)) + 4
+    readonly property bool animateDigits: root.morphEnabled && !Config.reducedMotion
 
     implicitWidth: charRow.implicitWidth + Math.ceil(root.outlineWidth * 2) + root.padShadow + 12
     implicitHeight: charRow.implicitHeight + Math.ceil(root.outlineWidth * 2) + root.padShadow + 12
 
     // Live face container: allocate MultiEffect GPU FBO ONLY when Gaussian shadowBlur > 0!
     // Hard shadows (shadowBlur <= 0) draw a zero-FBO offset duplicate directly.
+    // Quantize textureSize to 16px steps so subtle digit width deltas don't reallocate the FBO!
     Item {
         id: faceLayer
         anchors.fill: parent
         layer.enabled: root.shadowEnabled && root.shadowBlur > 0
         layer.smooth: true
-        layer.textureSize: Qt.size(Math.min(2048, Math.max(1, Math.ceil(width * 1.5))), Math.min(2048, Math.max(1, Math.ceil(height * 1.5))))
+        layer.textureSize: Qt.size(
+            Math.min(2048, Math.max(16, Math.ceil(width * 1.5 / 16) * 16)),
+            Math.min(2048, Math.max(16, Math.ceil(height * 1.5 / 16) * 16))
+        )
         layer.effect: MultiEffect {
             shadowEnabled: true
             shadowColor: root.shadowColor
@@ -84,13 +90,16 @@ Item {
                     property string currentChar: targetChar
                     property string prevChar: ""
                     property real morph: 1.0
+                    readonly property real travel: Math.max(10, root.fontSize * 0.42)
+                    readonly property bool isMorphing: slot.prevChar.length > 0 && slot.morph < 0.999
 
                     width: Math.max(measureText.implicitWidth, 4)
                     height: Math.max(measureText.implicitHeight, root.fontSize * 1.02)
 
                     onTargetCharChanged: {
                         if (slot.currentChar === slot.targetChar) return
-                        if (!root.morphEnabled || !slot.visible) {
+                        if (!root.animateDigits || !slot.visible) {
+                            morphAnim.stop()
                             slot.currentChar = slot.targetChar
                             slot.prevChar = ""
                             slot.morph = 1.0
@@ -108,9 +117,8 @@ Item {
                             target: slot
                             property: "morph"
                             to: 1.0
-                            duration: 340
-                            easing.type: Easing.OutBack
-                            easing.overshoot: 1.35
+                            duration: 260
+                            easing.type: Easing.OutCubic
                         }
                         ScriptAction { script: slot.prevChar = "" }
                     }
@@ -125,59 +133,88 @@ Item {
                         textFormat: Text.PlainText
                     }
 
-                    // Outgoing digit morphing out cleanly
-                    Text {
-                        visible: slot.prevChar.length > 0 && slot.morph < 0.99
-                        anchors.centerIn: parent
-                        text: slot.prevChar
-                        font.family: root.fontFamily
-                        font.pixelSize: Math.max(1, Math.round(root.fontSize))
-                        color: root.color
-                        style: Text.Outline
-                        styleColor: root.outlineColor
-                        opacity: Math.max(0, 1.0 - slot.morph * 1.25)
-                        scale: 1.0 - slot.morph * 0.22
-                        transform: Translate { y: -slot.morph * root.fontSize * 0.28 }
-                        textFormat: Text.PlainText
-                    }
-
-                    // Incoming digit: main 3D face (uses CutoutText when autoShade is ON!)
+                    // Vertical reel clip with generous horizontal/vertical extrusion padding
                     Item {
                         anchors.centerIn: parent
-                        width: measureText.implicitWidth + 16
-                        height: measureText.implicitHeight + 16
-                        opacity: Math.min(1, slot.morph * 1.25)
-                        scale: 0.78 + slot.morph * 0.22
-                        transform: Translate { y: (1.0 - slot.morph) * root.fontSize * 0.26 }
+                        width: slot.width + root.padFace * 2 + 16
+                        height: slot.height + root.padFace * 2 + 8
+                        clip: slot.isMorphing
 
-                        // Authentic Bar-style internal 3D cutout shading on the digits themselves!
-                        CutoutText {
-                            visible: root.autoShade && !root.hollow
+                        // Outgoing digit: IDENTICAL face/3D shading as incoming (zero flat-to-3D jump!)
+                        Item {
+                            visible: slot.isMorphing
                             anchors.centerIn: parent
-                            text: slot.currentChar
-                            color: root.color
-                            bottomColor: root.bottomColor
-                            outlineColor: root.outlineColor
-                            shadowColor: root.outlineColor
-                            outlineWidth: Math.max(1.2, root.outlineWidth)
-                            shadowX: root.shadeX
-                            shadowY: root.shadeY
-                            shadowSteps: Math.max(1, Math.min(5, root.shadeSteps))
-                            font.family: root.fontFamily
-                            font.pixelSize: Math.max(1, Math.round(root.fontSize))
+                            width: measureText.implicitWidth + 16
+                            height: measureText.implicitHeight + 16
+                            opacity: Math.max(0, 1.0 - slot.morph * 1.45)
+                            scale: 1.0 - slot.morph * 0.12
+                            transform: Translate { y: -slot.morph * slot.travel }
+
+                            CutoutText {
+                                visible: root.autoShade && !root.hollow
+                                anchors.centerIn: parent
+                                text: slot.prevChar
+                                color: root.color
+                                bottomColor: root.bottomColor
+                                outlineColor: root.outlineColor
+                                shadowColor: root.outlineColor
+                                outlineWidth: Math.max(1.2, root.outlineWidth)
+                                shadowX: root.shadeX
+                                shadowY: root.shadeY
+                                shadowSteps: Math.max(1, Math.min(5, root.shadeSteps))
+                                font.family: root.fontFamily
+                                font.pixelSize: Math.max(1, Math.round(root.fontSize))
+                            }
+
+                            Text {
+                                visible: !root.autoShade || root.hollow
+                                anchors.centerIn: parent
+                                text: slot.prevChar
+                                font.family: root.fontFamily
+                                font.pixelSize: Math.max(1, Math.round(root.fontSize))
+                                color: root.hollow ? Qt.alpha(root.outlineColor, 0.06) : root.color
+                                style: root.outlineWidth > 0 ? Text.Outline : Text.Normal
+                                styleColor: root.outlineColor
+                                textFormat: Text.PlainText
+                            }
                         }
 
-                        // Flat or hollow-outlined digit face
-                        Text {
-                            visible: !root.autoShade || root.hollow
+                        // Incoming digit: smooth vertical reel settle with identical extrusion alignment
+                        Item {
                             anchors.centerIn: parent
-                            text: slot.currentChar
-                            font.family: root.fontFamily
-                            font.pixelSize: Math.max(1, Math.round(root.fontSize))
-                            color: root.hollow ? Qt.alpha(root.outlineColor, 0.06) : root.color
-                            style: root.outlineWidth > 0 ? Text.Outline : Text.Normal
-                            styleColor: root.outlineColor
-                            textFormat: Text.PlainText
+                            width: measureText.implicitWidth + 16
+                            height: measureText.implicitHeight + 16
+                            opacity: slot.isMorphing ? Math.min(1.0, slot.morph * 1.2) : 1.0
+                            scale: slot.isMorphing ? (0.90 + slot.morph * 0.10) : 1.0
+                            transform: Translate { y: slot.isMorphing ? ((1.0 - slot.morph) * slot.travel) : 0 }
+
+                            CutoutText {
+                                visible: root.autoShade && !root.hollow
+                                anchors.centerIn: parent
+                                text: slot.currentChar
+                                color: root.color
+                                bottomColor: root.bottomColor
+                                outlineColor: root.outlineColor
+                                shadowColor: root.outlineColor
+                                outlineWidth: Math.max(1.2, root.outlineWidth)
+                                shadowX: root.shadeX
+                                shadowY: root.shadeY
+                                shadowSteps: Math.max(1, Math.min(5, root.shadeSteps))
+                                font.family: root.fontFamily
+                                font.pixelSize: Math.max(1, Math.round(root.fontSize))
+                            }
+
+                            Text {
+                                visible: !root.autoShade || root.hollow
+                                anchors.centerIn: parent
+                                text: slot.currentChar
+                                font.family: root.fontFamily
+                                font.pixelSize: Math.max(1, Math.round(root.fontSize))
+                                color: root.hollow ? Qt.alpha(root.outlineColor, 0.06) : root.color
+                                style: root.outlineWidth > 0 ? Text.Outline : Text.Normal
+                                styleColor: root.outlineColor
+                                textFormat: Text.PlainText
+                            }
                         }
                     }
                 }
