@@ -44,6 +44,7 @@ Singleton {
     property int frameCounter: 0
     property bool hasSignal: false
     property int _silentTicks: 0
+    property double _lastFrameMs: 0
 
     property int _crashCount: 0
     property double _lastStartMs: 0
@@ -53,7 +54,7 @@ Singleton {
         "[general]\n" +
         "bars = " + root.rawBinCount + "\n" +
         "framerate = " + Math.max(15, Math.min(120, root.engineFramerate)) + "\n" +
-        "sleep_timer = 2\n" +
+        "sleep_timer = 0\n" +
         "autosens = " + (root.engineAutosens ? 1 : 0) + "\n" +
         "sensitivity = " + Math.max(10, Math.min(500, root.engineSensitivity)) + "\n" +
         "[input]\n" +
@@ -126,10 +127,51 @@ Singleton {
             crashRetry.stop()
             root._crashCount = 0
             proc.running = false
-            for (let i = 0; i < root._rawBuf.length; i++) root._rawBuf[i] = 0
-            for (let j = 0; j < root._legacyBuf.length; j++) root._legacyBuf[j] = 0
-            root.hasSignal = false
-            root._silentTicks = 0
+            root._zeroBuffers(false)
+        }
+    }
+
+    function _zeroBuffers(onlyIfNonZero) {
+        let changed = false
+        for (let i = 0; i < root._rawBuf.length; i++) {
+            if (root._rawBuf[i] !== 0) { root._rawBuf[i] = 0; changed = true }
+        }
+        for (let j = 0; j < root._legacyBuf.length; j++) {
+            if (root._legacyBuf[j] !== 0) { root._legacyBuf[j] = 0; changed = true }
+        }
+        root.hasSignal = false
+        root._silentTicks = 0
+        root._lastFrameMs = 0
+        if (!onlyIfNonZero || changed) root.frameCounter++
+    }
+
+    // When PipeWire suspends the monitor stream on pause/stop, cava stops emitting
+    // lines completely. Smoothly decay any leftover bars to 0 instead of lagging
+    // or freezing mid-air; stops automatically (0% idle CPU) once silent.
+    Timer {
+        id: silenceWatch
+        interval: 45
+        repeat: true
+        running: root.shouldRun && root.hasSignal
+        onTriggered: {
+            if (Date.now() - root._lastFrameMs < 140) return
+            let anyLeft = false
+            const raw = root._rawBuf
+            const leg = root._legacyBuf
+            for (let i = 0; i < raw.length; i++) {
+                const nv = raw[i] * 0.68
+                if (nv < 0.02) raw[i] = 0
+                else { raw[i] = nv; anyLeft = true }
+            }
+            for (let j = 0; j < leg.length; j++) {
+                const nv = leg[j] * 0.68
+                if (nv < 0.02) leg[j] = 0
+                else { leg[j] = nv; anyLeft = true }
+            }
+            if (!anyLeft) {
+                root.hasSignal = false
+                root._silentTicks = 0
+            }
             root.frameCounter++
         }
     }
@@ -194,13 +236,14 @@ Singleton {
                 }
 
                 if (maxVal <= 0.001) {
-                    if (root._silentTicks >= 18) {
-                        root.hasSignal = false
+                    if (root._silentTicks >= 8) {
+                        root._zeroBuffers(true)
                         return
                     }
                     root._silentTicks++
                 } else {
                     root._silentTicks = 0
+                    root._lastFrameMs = Date.now()
                     root.hasSignal = true
                 }
 

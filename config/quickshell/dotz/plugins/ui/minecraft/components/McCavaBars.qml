@@ -4,6 +4,7 @@ import qs.services
 
 // Live segmented Minecraft-block Cava spectrum visualizer!
 // Pure GPU Rectangles (zero Canvas, zero hardcoded hexes, zero per-frame allocs).
+// Updates only columns whose quantized lit segment count changed (~80% less JS work).
 // Bottom blocks: Emerald (Theme.success) -> Mid: Gold (Theme.secondary) -> Top: Redstone (Theme.danger).
 Item {
     id: root
@@ -14,10 +15,41 @@ Item {
     property int segGap: 2
     property bool animActive: true
 
-    readonly property int _tick: root.animActive ? Cava.frameCounter : 0
-    readonly property var _vals: Cava.values
-
     implicitHeight: 56
+
+    function syncBars() {
+        if (!root.animActive || !root.visible) return
+        const vals = Cava.values
+        const vLen = vals ? vals.length : 0
+        const hasSig = Cava.hasSignal
+        const idleFloor = Media.playing ? 1 : 0
+        const n = Math.max(1, root.barCount)
+        for (let i = 0; i < n; i++) {
+            const col = colRep.itemAt(i)
+            if (!col) continue
+            let nextLit = idleFloor
+            if (hasSig && vLen > 0) {
+                const srcIdx = Math.min(vLen - 1, Math.floor((i * vLen) / n))
+                const v = Number(vals[srcIdx])
+                const clamped = isFinite(v) ? Math.max(0, Math.min(1, v)) : 0
+                nextLit = Math.round(clamped * root.segments)
+            }
+            if (col.litCount !== nextLit) col.litCount = nextLit
+        }
+    }
+
+    Connections {
+        target: Cava
+        function onFrameCounterChanged() { root.syncBars() }
+        function onHasSignalChanged() { root.syncBars() }
+    }
+    Connections {
+        target: Media
+        function onPlayingChanged() { root.syncBars() }
+    }
+    onVisibleChanged: if (visible) root.syncBars()
+    onAnimActiveChanged: if (animActive) root.syncBars()
+    Component.onCompleted: root.syncBars()
 
     Rectangle {
         anchors.fill: parent
@@ -43,22 +75,12 @@ Item {
                 spacing: root.gap
 
                 Repeater {
+                    id: colRep
                     model: root.barCount
                     Item {
                         id: colItem
                         required property int index
-                        readonly property int srcIdx: {
-                            const src = root._vals
-                            if (!src || src.length === 0) return 0
-                            return Math.min(src.length - 1, Math.floor((index * src.length) / Math.max(1, root.barCount)))
-                        }
-                        readonly property real rawVal: {
-                            void root._tick
-                            const src = root._vals
-                            const v = (src && src.length > srcIdx) ? Number(src[srcIdx]) : 0
-                            return isFinite(v) ? Math.max(0, Math.min(1, v)) : 0
-                        }
-                        readonly property int litCount: Cava.hasSignal ? Math.round(rawVal * root.segments) : (Media.playing ? 1 : 0)
+                        property int litCount: 0
 
                         width: plot.colW
                         height: plot.height

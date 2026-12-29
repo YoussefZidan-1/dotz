@@ -13,6 +13,7 @@ Item {
     property real gap: 4
     property real segGap: 2
 
+    property bool _hasPeaks: false
     property var _peaks: {
         const p = new Array(28)
         for (let i = 0; i < 28; i++) p[i] = 0
@@ -27,6 +28,34 @@ Item {
     readonly property real barW: Math.max(2, (width - gap * (n - 1)) / n)
     readonly property real segH: Math.max(2, (height - segGap * (segs - 1)) / segs)
 
+    function _decayOnly() {
+        const n = root.n
+        const segs = root.segs
+        let any = false
+        for (let i = 0; i < n; i++) {
+            const prev = root._peaks[i]
+            const pk = Math.max(0, prev - 0.045)
+            root._peaks[i] = pk
+            if (pk > 0.04) any = true
+            const col = colRep.itemAt(i)
+            if (!col) continue
+            const nextPkSeg = Math.min(segs - 1, Math.floor(pk * segs))
+            if (col.peakSeg !== nextPkSeg) col.peakSeg = nextPkSeg
+            const vis = pk > 0.04
+            if (col.showPeak !== vis) col.showPeak = vis
+        }
+        root._hasPeaks = any
+    }
+
+    // Finishes gliding white peak-hold dots down to 0 after Cava stops sending frames.
+    Timer {
+        id: peakDecayTimer
+        interval: 33
+        repeat: true
+        running: root.visible && root._hasPeaks && !Cava.hasSignal
+        onTriggered: root._decayOnly()
+    }
+
     Connections {
         target: Cava
         function onFrameCounterChanged() {
@@ -39,11 +68,13 @@ Item {
                 for (let k = 0; k < n; k++) p[k] = k < root._peaks.length ? root._peaks[k] : 0
                 root._peaks = p
             }
+            let anyPeak = false
             for (let i = 0; i < n; i++) {
                 const v = i < vals.length ? (Number(vals[i]) || 0) : 0
                 const prev = root._peaks[i]
-                const pk = v >= prev ? v : Math.max(0, prev - 0.028)
+                const pk = v >= prev ? v : Math.max(0, prev - 0.032)
                 root._peaks[i] = pk
+                if (pk > 0.04) anyPeak = true
 
                 const col = colRep.itemAt(i)
                 if (!col) continue
@@ -54,6 +85,7 @@ Item {
                 const vis = pk > 0.04
                 if (col.showPeak !== vis) col.showPeak = vis
             }
+            root._hasPeaks = anyPeak
         }
     }
 
