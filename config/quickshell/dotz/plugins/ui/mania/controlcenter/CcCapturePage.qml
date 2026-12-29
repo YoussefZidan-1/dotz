@@ -76,13 +76,39 @@ Column {
             CcActionBtn { width: parent.aw; height: 24; fontSize: 9; active: Screenshot.captureAudio === "both"; label: "SYS + MIC"; onClicked: Screenshot.setCaptureAudio("both") }
         }
 
+        Row {
+            width: parent.width; spacing: 6
+            Text { width: 46; anchors.verticalCenter: parent.verticalCenter; text: "MODE"; color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+            readonly property real mw: Math.floor((width - 52 - 6) / 2)
+            CcActionBtn { width: parent.mw; height: 24; fontSize: 9; active: Screenshot.captureBackend === "screen"; label: "FAST (SCREEN)"; onClicked: Screenshot.setCaptureBackend("screen") }
+            CcActionBtn { width: parent.mw; height: 24; fontSize: 9; active: Screenshot.captureBackend === "portal"; label: "HIDE HUD (PORTAL)"; onClicked: Screenshot.setCaptureBackend("portal") }
+        }
+
+        Row {
+            visible: Screenshot.recording
+            width: parent.width; spacing: 6
+            readonly property real rw: Math.floor((width - 6) / 2)
+            CcActionBtn {
+                width: parent.rw; height: 36; fontSize: 10
+                active: Screenshot.recordingPaused
+                label: Screenshot.recordingPaused ? "▶ RESUME" : "‖ PAUSE"
+                onClicked: Screenshot.togglePauseRecording()
+            }
+            CcActionBtn {
+                width: parent.rw; height: 36; fontSize: 10
+                danger: true
+                label: "■ STOP (" + Screenshot.recordingTimeText + ")"
+                onClicked: Screenshot.toggleRecording()
+            }
+        }
+
         CcActionBtn {
+            visible: !Screenshot.recording
             width: parent.width; height: 36; fontSize: 11
-            active: !Screenshot.recording
-            danger: Screenshot.recording
-            label: Screenshot.recording ? ("■ STOP RECORDING (" + Screenshot.recordingTimeText + ")") : "● START RECORDING"
+            active: true
+            label: "● START RECORDING"
             onClicked: {
-                if (!Screenshot.recording) ShellState.closePanel()
+                ShellState.closePanel()
                 Screenshot.toggleRecording()
             }
         }

@@ -13,7 +13,7 @@ Slant {
     property bool showVolume: true
     property bool showNotifs: true
     property var hoveredTrayKeys: ({})
-    readonly property bool hovered: Object.keys(hoveredTrayKeys).length > 0 || volMouse.containsMouse || bellMouse.containsMouse
+    readonly property bool hovered: Object.keys(hoveredTrayKeys).length > 0 || recMouse.containsMouse || volMouse.containsMouse || bellMouse.containsMouse
 
     function setTrayHover(key, on) {
         const next = Object.assign({}, hoveredTrayKeys)
@@ -107,6 +107,63 @@ Slant {
             color: Theme.ringSlate
             opacity: 0.7
             anchors.verticalCenter: parent.verticalCenter
+        }
+
+        // Live Recording pill button inside the tray dock (left-click stop, right-click pause/resume)
+        Item {
+            id: recWrap
+            visible: Screenshot.recording
+            width: recRow.implicitWidth + 12
+            height: 24
+            anchors.verticalCenter: parent.verticalCenter
+
+            Rectangle {
+                anchors.fill: parent
+                radius: 4
+                color: Screenshot.recordingPaused ? Theme.goldDeep : Theme.red
+                border.color: recMouse.containsMouse ? Theme.gold : Theme.ink
+                border.width: 1.5
+            }
+
+            Row {
+                id: recRow
+                anchors.centerIn: parent
+                spacing: 5
+
+                Rectangle {
+                    width: 7; height: 7; radius: 3.5
+                    color: Screenshot.recordingPaused ? Theme.ink : Theme.white
+                    anchors.verticalCenter: parent.verticalCenter
+                    SequentialAnimation on opacity {
+                        running: Screenshot.recording && !Screenshot.recordingPaused && !Config.reducedMotion
+                        loops: Animation.Infinite
+                        NumberAnimation { from: 1.0; to: 0.25; duration: 600; easing.type: Easing.InOutSine }
+                        NumberAnimation { from: 0.25; to: 1.0; duration: 600; easing.type: Easing.InOutSine }
+                    }
+                }
+
+                Text {
+                    text: (Screenshot.recordingPaused ? "II " : "") + Screenshot.recordingTimeText
+                    color: Screenshot.recordingPaused ? Theme.ink : Theme.white
+                    font.family: Theme.uiMonoFamily
+                    font.pixelSize: 10
+                    font.bold: true
+                    anchors.verticalCenter: parent.verticalCenter
+                    textFormat: Text.PlainText
+                }
+            }
+
+            MouseArea {
+                id: recMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                cursorShape: Qt.PointingHandCursor
+                onClicked: (m) => {
+                    if (m.button === Qt.RightButton) Screenshot.togglePauseRecording()
+                    else Screenshot.toggleRecording()
+                }
+            }
         }
 
         // Crisp 16-bit pixel Control Center icon (matches speaker & bell sprites!)
@@ -277,13 +334,15 @@ Slant {
 
     // Compact hover tooltip for dock utility icons (non-interactive)
     Rectangle {
-        readonly property string tipText: netMouse.containsMouse
-            ? (Network.online ? ("NET · " + (Network.connectedSsid || "ONLINE")) : "OFFLINE")
-            : (volMouse.containsMouse
-                ? (Audio.muted ? "MUTED · CLICK UNMUTE" : ("VOL " + Math.round(Audio.shown * 100) + "%"))
-                : (bellMouse.containsMouse
-                    ? (Notifs.dnd ? "DND ON · MID-CLICK OFF" : (Notifs.unreadCount + " UNREAD · MID DND"))
-                    : ""))
+        readonly property string tipText: recMouse.containsMouse
+            ? ((Screenshot.recordingPaused ? "PAUSED " : "REC ") + Screenshot.recordingTimeText + " · L-STOP / R-PAUSE")
+            : (netMouse.containsMouse
+                ? (Network.online ? ("NET · " + (Network.connectedSsid || "ONLINE")) : "OFFLINE")
+                : (volMouse.containsMouse
+                    ? (Audio.muted ? "MUTED · CLICK UNMUTE" : ("VOL " + Math.round(Audio.shown * 100) + "%"))
+                    : (bellMouse.containsMouse
+                        ? (Notifs.dnd ? "DND ON · MID-CLICK OFF" : (Notifs.unreadCount + " UNREAD · MID DND"))
+                        : "")))
         visible: tipText.length > 0
         z: 30
         anchors.top: parent.bottom
