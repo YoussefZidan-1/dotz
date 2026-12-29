@@ -27,7 +27,15 @@ Item {
         onExited: (code) => { tabRoot.lowVramOn = (code === 0) }
     }
 
-    Component.onCompleted: lowVramCheck.running = true
+    Component.onCompleted: {
+        lowVramCheck.running = true
+        syncExpandedFromHost()
+    }
+
+    function syncExpandedFromHost() {
+        if (tabRoot.host.highlightRowId === "perf_timings" || tabRoot.host.expandAdvanced)
+            tabRoot.timingsOpen = true
+    }
 
     function setLowVram(enable) {
         tabRoot.lowVramOn = enable
@@ -47,7 +55,7 @@ Item {
             "stats.intervalMs": 4000,
             "motion.overlayUnloadHoldMs": 180,
             "motion.idleGcDelayMs": 1000,
-            "clipboard.maxItems": 100,
+            "clipboard.maxEntries": 100,
             "clipboard.linkPreviews": false,
             "clipboard.autoOcr": false
         })
@@ -71,10 +79,7 @@ Item {
 
     Connections {
         target: tabRoot.host
-        function onHighlightRowIdChanged() {
-            if (tabRoot.host.highlightRowId === "perf_timings" || tabRoot.host.expandAdvanced)
-                tabRoot.timingsOpen = true
-        }
+        function onHighlightRowIdChanged() { tabRoot.syncExpandedFromHost() }
     }
 
     ManiaSlideItem {
