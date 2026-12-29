@@ -2,6 +2,7 @@
 # Lossless PNG screenshot & gpu-screen-recorder wrapper for dotz.
 # Modes: region | screen | window | record-toggle [fps] [audio:none|output|both] [backend:screen|portal] | record-pause | record-status | delete <path> | reveal <path>
 set -eu
+exec < /dev/null
 
 mode="${1:-region}"
 pic_dir="${XDG_PICTURES_DIR:-$HOME/Pictures}/Screenshots"
@@ -22,7 +23,7 @@ case "$mode" in
     region)
         mkdir -p "$pic_dir"
         out="$pic_dir/shot-$stamp.png"
-        geom="$(slurp 2>/dev/null || true)"
+        geom="$(slurp -d < /dev/null 2>/dev/null || true)"
         [ -n "$geom" ] || { echo '{"ok":false,"cancelled":true}'; exit 0; }
         grim -g "$geom" "$out"
         wl-copy --type image/png < "$out" 2>/dev/null || true
