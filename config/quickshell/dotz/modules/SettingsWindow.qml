@@ -370,7 +370,7 @@ FloatingWindow {
                 Rectangle {
                     id: sideFace
                     anchors.fill: parent
-                    radius: Theme.chromeIsSlanted ? 0 : 10
+                    radius: Theme.radius > 0 ? 10 : 0
                     color: Theme.surfaceNav
                     border.color: Theme.ink
                     border.width: Theme.chromeIsSlanted ? 3 : 1.5
@@ -686,7 +686,7 @@ FloatingWindow {
                         visible: win.searchQuery.length > 0
                         anchors.verticalCenter: parent.verticalCenter
                         width: 22; height: 22
-                        radius: Theme.chromeIsSlanted ? 0 : 4
+                        radius: Theme.radius > 0 ? 4 : 0
                         color: clrM.containsMouse ? Theme.red : Theme.tagFill
                         border.color: Theme.ink; border.width: 1
                         Text { anchors.centerIn: parent; text: "×"; color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
@@ -702,7 +702,7 @@ FloatingWindow {
                     anchors.right: parent.right; anchors.rightMargin: 10
                     anchors.verticalCenter: parent.verticalCenter
                     width: svTxt.implicitWidth + 14; height: 22
-                    radius: Theme.chromeIsSlanted ? 0 : 4
+                    radius: Theme.radius > 0 ? 4 : 0
                     color: win.savedFlash ? Theme.green : Theme.surfaceDeep
                     border.color: win.savedFlash ? Theme.gold : Theme.gridLine
                     border.width: 1
@@ -737,7 +737,7 @@ FloatingWindow {
                 anchors.top: topBar.bottom
                 anchors.topMargin: 4
                 height: Math.min(360, dropList.contentHeight + 16)
-                radius: Theme.chromeIsSlanted ? 0 : 8
+                radius: Theme.radius > 0 ? 8 : 0
                 color: Theme.surfaceDark
                 border.color: Theme.gold
                 border.width: 2
@@ -769,7 +769,7 @@ FloatingWindow {
                         readonly property bool isSel: index === win.searchIdx || sRowM.containsMouse
                         width: dropList.width
                         height: 44
-                        radius: Theme.chromeIsSlanted ? 0 : 5
+                        radius: Theme.radius > 0 ? 5 : 0
                         color: isSel ? Theme.surfaceHover : Theme.surfaceDeep
                         border.color: isSel ? Theme.gold : Theme.gridLine
                         border.width: 1
@@ -796,7 +796,7 @@ FloatingWindow {
                             Rectangle {
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: 112; height: 20
-                                radius: Theme.chromeIsSlanted ? 0 : 4
+                                radius: Theme.radius > 0 ? 4 : 0
                                 color: Theme.blue; border.color: Theme.ink; border.width: 1
                                 Text {
                                     anchors.centerIn: parent

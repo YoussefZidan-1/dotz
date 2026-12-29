@@ -101,7 +101,7 @@ Item {
                 y: 3
                 width: stLbl.implicitWidth + 14
                 height: 20
-                radius: Theme.chromeIsBevel ? 0 : 10
+                radius: Theme.radius > 0 ? 10 : 0
                 color: Theme.surfaceDark
                 border.color: hdr.statusColor
                 border.width: Theme.chromeIsBevel ? Theme.chromeFrameBorder : 1.5

@@ -76,7 +76,7 @@ Item {
                             readonly property var pv: (modelData.preview && typeof modelData.preview === "object") ? modelData.preview : ({})
                             width: parent.cardW
                             height: 112
-                            radius: Theme.chromeIsSlanted ? 0 : 8
+                            radius: Theme.radius > 0 ? 8 : 0
                             color: Theme.surfaceDeep
                             border.color: isActive ? Theme.gold : (uM.containsMouse ? Theme.cyan : Theme.gridLine)
                             border.width: isActive ? 2.5 : 1.5
@@ -86,7 +86,7 @@ Item {
                                 id: skPrev
                                 anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 6
                                 height: 42
-                                radius: 4
+                                radius: Theme.radius > 0 ? 4 : 0
                                 color: uCard.pv.bg || Theme.canvas
                                 border.color: Theme.ink; border.width: 1
 
