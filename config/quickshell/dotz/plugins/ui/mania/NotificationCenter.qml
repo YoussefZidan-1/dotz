@@ -52,14 +52,14 @@ Item {
 
     function imageSource(val) {
         if (!val) return ""
-        if (val.indexOf("/") === 0) return "file://" + val
+        if (val.indexOf("/") === 0) return PluginManager.fileUrl(val)
         if (val.indexOf("file:") === 0 || val.indexOf("image:") === 0) return val
         return Quickshell.iconPath(val, "")
     }
 
     function iconSource(name) {
         if (!name) return ""
-        if (name.indexOf("/") === 0) return "file://" + name
+        if (name.indexOf("/") === 0) return PluginManager.fileUrl(name)
         if (name.indexOf("file:") === 0 || name.indexOf("image:") === 0)
             return name
         return Quickshell.iconPath(name, "dialog-information")

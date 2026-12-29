@@ -26,7 +26,7 @@ Item {
 
     function iconSource(name) {
         if (!name) return ""
-        if (name.indexOf("/") === 0) return "file://" + name
+        if (name.indexOf("/") === 0) return PluginManager.fileUrl(name)
         if (name.indexOf("file:") === 0 || name.indexOf("image:") === 0)
             return name
         return Quickshell.iconPath(name, "dialog-information")
