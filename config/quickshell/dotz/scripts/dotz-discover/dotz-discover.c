@@ -27,6 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include "../common/dotz_json.h"
 #include <unistd.h>
 
 #ifndef PATH_MAX
@@ -2098,11 +2099,47 @@ static int cmd_import_state(int argc, char **argv) {
     return 0;
 }
 
-int main(int argc, char **argv) {
-    if (argc < 2) {
-        fprintf(stderr, "Usage: dotz-discover <themes|plugins|audit-colors|validate-manifests|audit-isolation|scaffold|export-state|import-state> ...\n");
+static int cmd_write_color(int argc, char **argv) {
+    if (argc < 3 || !valid_slug(argv[2])) {
+        fprintf(stderr, "Usage: dotz-discover write-color <slug> (JSON via stdin)\n");
         return 2;
     }
+    char cfg_dir[PATH_MAX], data_dir[PATH_MAX], colors_dir[PATH_MAX], dest[PATH_MAX];
+    get_state_dirs(cfg_dir, data_dir);
+    if (snprintf(colors_dir, sizeof(colors_dir), "%s/colors", cfg_dir) >= (int)sizeof(colors_dir)) return 1;
+    if (!mkdir_p(colors_dir)) return 1;
+    if (snprintf(dest, sizeof(dest), "%s/%s.json", colors_dir, argv[2]) >= (int)sizeof(dest)) return 1;
+
+    Buf in;
+    buf_init(&in);
+    char chunk[4096];
+    size_t n;
+    while ((n = fread(chunk, 1, sizeof(chunk), stdin)) > 0) {
+        if (in.len + n > 1024u * 1024u) {
+            buf_free(&in);
+            fprintf(stderr, "Color JSON exceeds 1 MiB limit\n");
+            return 1;
+        }
+        buf_append_n(&in, chunk, n);
+    }
+    if (!in.data || *dotz_json_skip_ws(in.data) != '{') {
+        buf_free(&in);
+        fprintf(stderr, "Invalid JSON object on stdin\n");
+        return 1;
+    }
+    bool ok = write_text_file_0600(dest, in.data, in.len);
+    buf_free(&in);
+    if (!ok) return 1;
+    printf("{\"ok\":true,\"id\":\"%s\"}\n", argv[2]);
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    if (argc < 2) {
+        fprintf(stderr, "Usage: dotz-discover <themes|plugins|audit-colors|validate-manifests|audit-isolation|scaffold|export-state|import-state|write-color> ...\n");
+        return 2;
+    }
+    if (strcmp(argv[1], "write-color") == 0) return cmd_write_color(argc, argv);
     if (strcmp(argv[1], "themes") == 0) return cmd_themes(argc, argv);
     if (strcmp(argv[1], "plugins") == 0) return cmd_plugins(argc, argv);
     if (strcmp(argv[1], "audit-colors") == 0) return cmd_audit_colors(argc, argv);

@@ -185,15 +185,10 @@ Singleton {
             description: String(description || "Custom color palette.").trim(),
             colors: root.buildV2Palette(safeKind, coreColors || ({}))
         }
-        const dest = root.userColorsDir + id + ".json"
         saveUserThemeProc.targetId = id
         saveUserThemeProc.activateAfter = (activateAfter !== false)
         saveUserThemeProc.payloadJson = JSON.stringify(doc, null, 2) + "\n"
-        saveUserThemeProc.command = [
-            "python3", "-c",
-            "import os,sys,tempfile; p=sys.argv[1]; d=os.path.dirname(p); os.makedirs(d,exist_ok=True); data=sys.stdin.read(); fd,t=tempfile.mkstemp(prefix='.theme-',suffix='.tmp',dir=d); f=os.fdopen(fd,'w',encoding='utf-8'); f.write(data); f.close(); os.chmod(t,0o600); os.replace(t,p)",
-            dest
-        ]
+        saveUserThemeProc.command = [root.discoverBin, "write-color", id]
         saveUserThemeProc.running = true
         return true
     }
