@@ -190,15 +190,24 @@ function shortcutsData() {
         {
             group: "Spotlight Smart Prefixes & Keys",
             items: [
+                { keys: "@", title: "Open Windows", desc: "Switch, float, fullscreen, pin, or close running windows." },
+                { keys: "f  / ~/ / /", title: "File Search", desc: "Fast offline file search via fd (fallback: find)." },
+                { keys: "? / !g !gh !yt !arch !w !ddg", title: "Web Bangs", desc: "Open detached browser search using your default or chosen bang." },
+                { keys: "s  / ;", title: "Snippets", desc: "Expand {{date}}, {{time}}, {{datetime}}, {{uuid}}, {{clipboard}}." },
+                { keys: "n  / al  / nf ", title: "Notes, Alarms & Alerts", desc: "Jump to notes, toggle alarms, or copy saved notifications." },
+                { keys: "ssh  / kill  / pkg  / svc  / $ ", title: "System Providers", desc: "SSH hosts, kill processes, pacman info, systemd user units, run shell." },
                 { keys: ":", title: "Emoji Mode", desc: "Type :fire, :heart, :star, etc." },
                 { keys: "kao ", title: "Kaomoji Mode", desc: "Search expressive text faces." },
-                { keys: "clip ", title: "Clipboard Mode", desc: "Supports #img, #link, #color, #code, #fav, #secret filters." },
-                { keys: "fav ", title: "Vault Mode", desc: "Pinned and encrypted favorites only." },
-                { keys: "=", title: "Calculator & Units", desc: "Supports 15% of 240, 0xff, sqrt(144), 100 km to mi." },
-                { keys: ">", title: "Commands Mode", desc: "Quick actions like Clear History, Screenshot, Settings." },
+                { keys: "clip ", title: "Clipboard Mode", desc: "Supports #img, #link, #color, #code, #jwt, #epoch, #tag:, #fav, #secret." },
+                { keys: "fav ", title: "Vault Mode", desc: "Pinned and Argon2id-encrypted favorites only." },
+                { keys: "=", title: "Calculator, NLP & Units", desc: "Tape, ans, loan, quad, prime, chmod, bmi, stats, 100 km to mi." },
+                { keys: ">", title: "Commands Mode", desc: "Quick actions, >note, >theme, >skin, toggles & screenshots." },
                 { keys: "Tab / Shift+Tab", title: "Cycle Modes", desc: "Step through Spotlight modes without leaving the keyboard." },
-                { keys: "Ctrl+D / Ctrl+S / Ctrl+O", title: "Clipboard Actions", desc: "Delete unlocked item, toggle favorite, or open URL." },
-                { keys: "Ctrl+1..6", title: "Clipboard Filters", desc: "Switch All, Img, Link, Code, Color, or Fav." }
+                { keys: "Ctrl+K / Ctrl+Y", title: "Actions & Quick Look", desc: "Open universal action panel or side preview pane." },
+                { keys: "Ctrl+Space / Ctrl+M / Ctrl+E / Ctrl+T", title: "Clipboard Studio", desc: "Paste Stack, mark/compare diff, inline edit, or edit tags." },
+                { keys: "Ctrl+D / Ctrl+S / Ctrl+O / Ctrl+R", title: "Clipboard Actions", desc: "Delete unlocked item, toggle favorite, open URL, or reset." },
+                { keys: "Alt+Up / Alt+Down", title: "Query History", desc: "Step backward and forward through previous Spotlight queries." },
+                { keys: "Ctrl+1..8", title: "Clipboard Filters", desc: "Switch All, Img, Link, Code, Color, JWT, Secrets, or Fav." }
             ]
         },
         {
@@ -260,6 +269,9 @@ function searchIndex(themeCount, pluginSettings) {
         { section: "system_apps", rowId: "sys_doctor", advanced: true, title: "Health Check & Diagnostics", desc: "Inspect installed tools, synced files, and app wiring.", keywords: ["doctor", "health", "check", "diagnostic", "missing", "wiring", "fix"] },
         // Launcher & Clipboard
         { section: "launcher", rowId: "spot_width", advanced: false, title: "Spotlight Panel Width", desc: "Maximum width of the Smart Spotlight launcher.", keywords: ["launcher", "spotlight", "width", "size", "panel"] },
+        { section: "launcher", rowId: "spot_bang", advanced: false, title: "Default Web Search Bang", desc: "Choose default engine for ? and fallback web searches.", keywords: ["web", "bang", "search", "google", "ddg", "github", "spotlight", "default"] },
+        { section: "launcher", rowId: "clip_enter_paste", advanced: false, title: "Enter Pastes Directly", desc: "Type Ctrl+V automatically via wtype after activating a clip.", keywords: ["paste", "enter", "wtype", "direct", "clipboard"] },
+        { section: "launcher", rowId: "clip_secret_policy", advanced: false, title: "Secret Shield Policy", desc: "Warn, expire ephemerally (60s), prompt lock, or ignore detected secrets.", keywords: ["secret", "password", "token", "shield", "policy", "ephemeral", "vault"] },
         { section: "launcher", rowId: "spot_rows", advanced: false, title: "Visible Rows", desc: "How many results show before scrolling.", keywords: ["rows", "results", "height", "launcher", "spotlight"] },
         { section: "launcher", rowId: "spot_emoji", advanced: false, title: "Emoji Result Cap", desc: "Maximum emoji matches per search query.", keywords: ["emoji", "kaomoji", "limit", "cap"] },
         { section: "launcher", rowId: "spot_link_sz", advanced: false, title: "Website Icon Size", desc: "Diameter of website favicons in Clipboard history.", keywords: ["favicon", "icon", "link", "website", "url", "size"] },
@@ -277,6 +289,7 @@ function searchIndex(themeCount, pluginSettings) {
         { section: "notifications", rowId: "notif_clear", advanced: false, title: "Clear Notification History", desc: "Delete all saved alerts from history.", keywords: ["clear", "delete", "history", "alerts", "notifications"] },
         // Performance
         { section: "performance", rowId: "perf_presets", advanced: false, title: "Performance Mode Presets", desc: "Switch between Smooth, Battery Saver, and Snappy.", keywords: ["preset", "battery", "saver", "smooth", "snappy", "power", "performance", "lag", "fps"] },
+        { section: "performance", rowId: "perf_low_end", advanced: false, title: "Eco Profile & Ultra-Low VRAM Mode", desc: "One-click low-RAM Eco profile and QSG_RENDER_LOOP=basic toggle.", keywords: ["eco", "low", "vram", "basic", "ram", "old", "laptop", "memory", "gpu"] },
         { section: "performance", rowId: "perf_motion", advanced: false, title: "Reduce Motion & Ambient Rings", desc: "Turn off spinning rings, pulsing dots, and heavy transitions.", keywords: ["motion", "reduced", "animation", "rings", "battery", "lag", "fps", "slow"] },
         { section: "performance", rowId: "perf_timings", advanced: true, title: "Advanced Timings", desc: "Tune meter refresh interval, overlay memory hold, and idle cleanup delay.", keywords: ["interval", "poll", "gc", "memory", "ram", "unload", "hold", "cpu", "advanced"] },
         { section: "performance", rowId: "perf_reset", advanced: false, title: "Reset All dotz Settings", desc: "Restore config overrides without deleting Notes, Alarms, or Vault.", keywords: ["reset", "default", "restore", "factory", "config"] },
