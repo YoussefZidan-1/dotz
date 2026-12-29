@@ -753,6 +753,25 @@ Singleton {
         printErrors: false
     }
 
+    function _deleteBlob(bp) {
+        const p = String(bp || "")
+        if (p.length > 0) Quickshell.execDetached(["rm", "-f", p])
+    }
+
+    function _stripFromUiState(id) {
+        const nid = Number(id)
+        let changed = false
+        if (root.stackIds.indexOf(nid) >= 0) {
+            root.stackIds = root.stackIds.filter(x => Number(x) !== nid)
+            changed = true
+        }
+        if (root.diffMarkId === nid) {
+            root.diffMarkId = -1
+            changed = true
+        }
+        if (changed) root.metaVersion++
+    }
+
     function fullTextFor(id) {
         const idx = root.indexOfId(id)
         if (idx < 0) return ""
@@ -848,7 +867,10 @@ Singleton {
                 }
             }
             root.nextId = Math.max(Number(data.nextId) || 1, maxId + 1)
-            if (clipModel.count > 0 && !clipModel.get(0).isImage) root.lastText = clipModel.get(0).text
+            if (clipModel.count > 0) {
+                const top = clipModel.get(0)
+                if (!top.isImage && !top.locked) root.lastText = root.fullTextFor(top.id)
+            }
             root.pumpPreviewQueue()
             pruneTimer.restart()
             if (root._persistDirty) persistTimer.restart()
@@ -956,7 +978,10 @@ Singleton {
     }
 
     function _applyV2Cipher(idx, enc) {
+        const oldBlob = String(clipModel.get(idx).blobPath || "")
         clipModel.setProperty(idx, "text", "")
+        clipModel.setProperty(idx, "blobPath", "")
+        clipModel.setProperty(idx, "fullLen", 0)
         clipModel.setProperty(idx, "legacyText", "")
         clipModel.setProperty(idx, "cipherHex", String(enc.cipher || ""))
         clipModel.setProperty(idx, "cipherNonce", String(enc.nonce || ""))
@@ -969,6 +994,7 @@ Singleton {
         clipModel.setProperty(idx, "locked", true)
         clipModel.setProperty(idx, "lockSalt", String(enc.salt || ""))
         clipModel.setProperty(idx, "lockHash", "")
+        root._deleteBlob(oldBlob)
         root.persist()
     }
 
@@ -978,7 +1004,8 @@ Singleton {
         if (idx < 0 || pw.length === 0) { if (cb) cb(false, "ENTER A PASSWORD"); return }
         const r = clipModel.get(idx)
         if (r.isImage) { if (cb) cb(false, "TEXT ONLY"); return }
-        const plain = r.locked ? (root.unlockedTexts[String(id)] || String(r.legacyText || "")) : String(r.text || "")
+        const oldBlob = String(r.blobPath || "")
+        const plain = r.locked ? (root.unlockedTexts[String(id)] || String(r.legacyText || "")) : root.fullTextFor(id)
         root._runVault("encrypt", { password: pw, plaintext: plain }, function(res) {
             if (!res || !res.ok) {
                 if (cb) cb(false, "VAULT ERROR")
@@ -987,6 +1014,7 @@ Singleton {
             const curIdx = indexOfId(id)
             if (curIdx < 0) { if (cb) cb(false, "ITEM REMOVED"); return }
             root._applyV2Cipher(curIdx, res)
+            root._deleteBlob(oldBlob)
             const nextMap = Object.assign({}, root.unlockedIds)
             const nextTxt = Object.assign({}, root.unlockedTexts)
             delete nextMap[String(id)]
@@ -1041,7 +1069,10 @@ Singleton {
     }
 
     function _clearLockFields(idx, plain) {
+        const oldBlob = String(clipModel.get(idx).blobPath || "")
         clipModel.setProperty(idx, "text", plain)
+        clipModel.setProperty(idx, "blobPath", "")
+        clipModel.setProperty(idx, "fullLen", 0)
         clipModel.setProperty(idx, "legacyText", "")
         clipModel.setProperty(idx, "cipherHex", "")
         clipModel.setProperty(idx, "cipherNonce", "")
@@ -1053,6 +1084,7 @@ Singleton {
         clipModel.setProperty(idx, "locked", false)
         clipModel.setProperty(idx, "lockSalt", "")
         clipModel.setProperty(idx, "lockHash", "")
+        root._deleteBlob(oldBlob)
         root.persist()
     }
 
@@ -1099,7 +1131,8 @@ Singleton {
         if (idx < 0 || pw.length === 0) return false
         const r = clipModel.get(idx)
         if (r.isImage) return false
-        const plain = r.locked ? (root.unlockedTexts[String(id)] || String(r.legacyText || "")) : String(r.text || "")
+        const oldBlob = String(r.blobPath || "")
+        const plain = r.locked ? (root.unlockedTexts[String(id)] || String(r.legacyText || "")) : root.fullTextFor(id)
         const salt = root.randomSalt()
         const nonce = root.randomSalt()
         if (!salt || !nonce) {
@@ -1110,6 +1143,8 @@ Singleton {
         const enc = Crypto.encryptText(plain, keyHex, nonce)
         const verifier = root.sha256("verify:" + keyHex)
         clipModel.setProperty(idx, "text", "")
+        clipModel.setProperty(idx, "blobPath", "")
+        clipModel.setProperty(idx, "fullLen", 0)
         clipModel.setProperty(idx, "legacyText", "")
         clipModel.setProperty(idx, "cipherHex", enc.cipherHex)
         clipModel.setProperty(idx, "cipherNonce", nonce)
@@ -1119,6 +1154,7 @@ Singleton {
         clipModel.setProperty(idx, "locked", true)
         clipModel.setProperty(idx, "lockSalt", salt)
         clipModel.setProperty(idx, "lockHash", verifier)
+        root._deleteBlob(oldBlob)
         const nextMap = Object.assign({}, root.unlockedIds)
         const nextTxt = Object.assign({}, root.unlockedTexts)
         delete nextMap[String(id)]
@@ -1202,7 +1238,10 @@ Singleton {
                 plain = r.cipherHex ? (Crypto.decryptText(r.cipherHex, res.keyHex, r.cipherNonce, r.cipherMac) || "") : String(r.legacyText || r.text || "")
             }
         }
+        const oldBlob = String(r.blobPath || "")
         clipModel.setProperty(idx, "text", plain)
+        clipModel.setProperty(idx, "blobPath", "")
+        clipModel.setProperty(idx, "fullLen", 0)
         clipModel.setProperty(idx, "legacyText", "")
         clipModel.setProperty(idx, "cipherHex", "")
         clipModel.setProperty(idx, "cipherNonce", "")
@@ -1214,6 +1253,7 @@ Singleton {
         clipModel.setProperty(idx, "locked", false)
         clipModel.setProperty(idx, "lockSalt", "")
         clipModel.setProperty(idx, "lockHash", "")
+        root._deleteBlob(oldBlob)
         const nextMap = Object.assign({}, root.unlockedIds)
         const nextTxt = Object.assign({}, root.unlockedTexts)
         delete nextMap[String(id)]
@@ -1337,10 +1377,16 @@ Singleton {
     }
 
     function _evictOverflow() {
+        const evictedBlobs = []
+        const evictedIds = []
         if (clipModel.count > root.maxEntries) {
             for (let j = clipModel.count - 1; j >= 0 && clipModel.count > root.maxEntries; j--) {
                 const rr = clipModel.get(j)
-                if (!rr.favorite && !rr.locked) clipModel.remove(j)
+                if (!rr.favorite && !rr.locked) {
+                    if (rr.blobPath) evictedBlobs.push(String(rr.blobPath))
+                    evictedIds.push(rr.id)
+                    clipModel.remove(j)
+                }
             }
         }
         // Keep image disk usage bounded (never evict favorited images)
@@ -1353,12 +1399,15 @@ Singleton {
             for (let j = clipModel.count - 1; j >= 0 && imgCount > imgCap; j--) {
                 const rr = clipModel.get(j)
                 if (rr.isImage && !rr.favorite) {
+                    evictedIds.push(rr.id)
                     clipModel.remove(j)
                     imgCount--
                 }
             }
             pruneTimer.restart()
         }
+        for (let b = 0; b < evictedBlobs.length; b++) root._deleteBlob(evictedBlobs[b])
+        for (let k = 0; k < evictedIds.length; k++) root._stripFromUiState(evictedIds[k])
     }
 
     function recordImage(info) {
@@ -1433,7 +1482,11 @@ Singleton {
         let existingCount = 0
         for (let i = 0; i < clipModel.count; i++) {
             const cur = clipModel.get(i)
-            if (!cur.isImage && !cur.locked && cur.text === txt) {
+            if (cur.isImage || cur.locked) continue
+            const matches = (Number(cur.fullLen) > 0)
+                ? (Number(cur.fullLen) === txt.length && root.fullTextFor(cur.id) === txt)
+                : (cur.text === txt)
+            if (matches) {
                 existingPreview = cur.previewPath
                 existingOg = cur.linkPreviewPath
                 existingTitle = cur.linkTitle
@@ -1441,6 +1494,8 @@ Singleton {
                 existingDark = !!cur.darkIcon
                 existingFav = !!cur.favorite
                 existingCount = Number(cur.copyCount) || 1
+                if (cur.blobPath) root._deleteBlob(cur.blobPath)
+                root._stripFromUiState(cur.id)
                 clipModel.remove(i)
                 break
             }
@@ -1577,10 +1632,23 @@ Singleton {
         if (r.isImage || r.locked) return false
         const txt = String(newText || "")
         if (!txt.trim()) return false
+        const oldBlob = String(r.blobPath || "")
         const urlFlag = root.isUrl(txt)
         const cType = ClipUtils.detectType(txt)
+        let saveTxt = txt
+        let nextBlob = ""
+        let nextFullLen = 0
+        if (txt.length > 8192) {
+            nextBlob = root._writeBlob(id, txt)
+            nextFullLen = txt.length
+            saveTxt = txt.slice(0, 4096)
+        } else if (oldBlob.length > 0) {
+            root._deleteBlob(oldBlob)
+        }
         clipModel.set(idx, {
-            text: txt,
+            text: saveTxt,
+            blobPath: nextBlob,
+            fullLen: nextFullLen,
             isUrl: urlFlag,
             clipType: cType,
             codeLang: (cType === "code" || cType === "json") ? ClipUtils.codeLanguage(txt) : "",
@@ -1604,7 +1672,7 @@ Singleton {
         if (idx < 0) return false
         const r = clipModel.get(idx)
         if (r.isImage) return false
-        const txt = r.locked ? (root.unlockedTexts[String(id)] || "") : String(r.text || "")
+        const txt = root.fullTextFor(id)
         if (!txt.trim()) return false
         const title = txt.trim().split("\n")[0].slice(0, 42) || "Clip Note"
         Notes.createNote(title, txt)
@@ -1648,7 +1716,7 @@ Singleton {
             root._pendingDirectPaste = "pasteImg"
             if (!root.copyImage(id)) root._pendingDirectPaste = ""
         } else {
-            const txt = r.locked ? (root.unlockedTexts[String(id)] || "") : String(r.text || "")
+            const txt = root.fullTextFor(id)
             if (!txt) return false
             root.pasteTextDirect(txt, "STACK (" + rem + " LEFT)", !!r.locked || !!r.sensitive)
         }
@@ -1664,7 +1732,7 @@ Singleton {
             if (idx < 0) continue
             const r = clipModel.get(idx)
             if (r.isImage || (r.locked && !root.isUnlocked(r.id))) continue
-            const txt = r.locked ? (root.unlockedTexts[String(r.id)] || "") : String(r.text || "")
+            const txt = root.fullTextFor(r.id)
             if (txt) parts.push(txt)
         }
         if (parts.length === 0) return false
@@ -1786,7 +1854,8 @@ Singleton {
             root._lastImageHash = ""
         }
         clipModel.remove(idx)
-        if (deadBlob.length > 0) Quickshell.execDetached(["rm", "-f", deadBlob])
+        root._deleteBlob(deadBlob)
+        root._stripFromUiState(id)
         const nextMap = Object.assign({}, root.unlockedIds)
         const nextTxt = Object.assign({}, root.unlockedTexts)
         delete nextMap[String(id)]
@@ -1804,12 +1873,19 @@ Singleton {
             const r = clipModel.get(i)
             if (!r.favorite && !r.locked) {
                 if (r.isImage) removedImg = true
-                if (r.blobPath) Quickshell.execDetached(["rm", "-f", String(r.blobPath)])
+                if (r.blobPath) root._deleteBlob(r.blobPath)
+                root._stripFromUiState(r.id)
                 clipModel.remove(i)
             }
         }
-        root.lastText = (clipModel.count > 0 && !clipModel.get(0).isImage) ? clipModel.get(0).text : ""
-        root._lastImageHash = (clipModel.count > 0 && clipModel.get(0).isImage) ? clipModel.get(0).imgHash : ""
+        if (clipModel.count > 0) {
+            const top = clipModel.get(0)
+            root.lastText = (!top.isImage && !top.locked) ? root.fullTextFor(top.id) : ""
+            root._lastImageHash = top.isImage ? String(top.imgHash || "") : ""
+        } else {
+            root.lastText = ""
+            root._lastImageHash = ""
+        }
         root.persist()
         if (removedImg) pruneTimer.restart()
     }

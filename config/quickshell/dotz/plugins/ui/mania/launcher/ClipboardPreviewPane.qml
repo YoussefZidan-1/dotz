@@ -37,7 +37,7 @@ Rectangle {
     readonly property bool isColor: hasItem && !lockedMasked && item.clipType === "color" && !!item.colorInfo
     readonly property bool isJwt: hasItem && !lockedMasked && item.clipType === "jwt"
     readonly property bool isEpoch: hasItem && !lockedMasked && item.clipType === "epoch"
-    readonly property string rawText: (hasItem && !lockedMasked && !isImg) ? String(item.text || "") : ""
+    readonly property string rawText: (hasItem && !lockedMasked && !isImg) ? (Clipboard.fullTextFor(item.id) || String(item.text || "")) : ""
     readonly property var jwtInfo: isJwt ? Clipboard.decodeJwt(rawText) : null
     readonly property var epochInfo: isEpoch ? Clipboard.parseEpoch(rawText) : null
     readonly property var queryParams: isUrl ? Clipboard.parseQueryParams(rawText) : []
@@ -50,8 +50,7 @@ Rectangle {
         if (mid < 0 || mid === root.item.id) return []
         const idx = Clipboard.indexOfId(mid)
         if (idx < 0) return []
-        const r = Clipboard.model.get(idx)
-        const aTxt = r.locked ? (Clipboard.unlockedText(mid) || "") : String(r.text || "")
+        const aTxt = Clipboard.fullTextFor(mid)
         return Clipboard.computeLineDiff(aTxt, root.rawText)
     }
 

@@ -1139,7 +1139,7 @@ Singleton {
             out.push({ id: "trash", label: "Move to Trash", hint: "", run: () => { Quickshell.execDetached(["gio", "trash", item.path]); Notifs.notifySystem("FILES", "TRASHED", item.name, 1) } })
         } else if (k === "clip") {
             out.push({ id: "copy", label: "Copy", hint: "Enter", run: () => root.activate(item, null, {}) })
-            if (!item.isImage && item.unlocked) out.push({ id: "paste", label: "Paste Directly", hint: "Shift+Enter", run: () => { Clipboard.pasteTextDirect(item.text, "PASTED", item.locked); ShellState.closePanel() } })
+            if (!item.isImage && item.unlocked) out.push({ id: "paste", label: "Paste Directly", hint: "Shift+Enter", run: () => { Clipboard.pasteTextDirect(Clipboard.fullTextFor(item.id) || item.text, "PASTED", item.locked); ShellState.closePanel() } })
             if (item.isUrl && item.unlocked) out.push({ id: "openurl", label: "Open URL", hint: "Ctrl+O", run: () => { Clipboard.openUrl(item.text); ShellState.closePanel() } })
             out.push({ id: "stack", label: Clipboard.stackPosition(item.id) > 0 ? "Remove from Paste Stack" : "Add to Paste Stack", hint: "Ctrl+Space", run: () => Clipboard.toggleStack(item.id) })
             out.push({ id: "diff", label: Clipboard.diffMarkId === item.id ? "Clear Diff Mark" : "Mark for Diff", hint: "Ctrl+M", run: () => Clipboard.toggleDiffMark(item.id) })
