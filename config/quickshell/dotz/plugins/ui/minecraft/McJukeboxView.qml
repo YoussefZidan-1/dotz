@@ -11,12 +11,12 @@ Item {
 
     Column {
         anchors.fill: parent
-        spacing: 14
+        spacing: 10
 
         // Top Jukebox chamber: large disc / album art + metadata
         Rectangle {
             width: parent.width
-            height: 210
+            height: 176
             color: Theme.bgAlt
             border.color: Theme.borderStrong
             border.width: 2
@@ -33,8 +33,8 @@ Item {
 
                 // Recessed Jukebox slot with album art OR spinning pixel disc
                 Rectangle {
-                    width: 170
-                    height: 170
+                    width: 140
+                    height: 140
                     anchors.verticalCenter: parent.verticalCenter
                     color: Theme.track
                     border.color: Theme.borderStrong
@@ -61,7 +61,7 @@ Item {
                         visible: !artImg.visible
                         anchors.centerIn: parent
                         kind: "disc"
-                        size: 132
+                        size: 110
                         spinning: Media.playing
                     }
                 }
@@ -138,6 +138,17 @@ Item {
                     }
                 }
             }
+        }
+
+        // Live segmented Minecraft-block CAVA FFT spectrum visualizer!
+        McCavaBars {
+            width: parent.width
+            height: 76
+            barCount: 28
+            segments: 8
+            gap: 4
+            segGap: 2
+            animActive: root.visible
         }
 
         // Wide classic emerald XP seek bar

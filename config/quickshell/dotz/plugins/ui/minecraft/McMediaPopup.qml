@@ -35,7 +35,7 @@ PanelWindow {
 
         McPanel {
             width: 396
-            height: 226
+            height: 268
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 98
             anchors.right: parent.right
@@ -113,6 +113,17 @@ PanelWindow {
                             color: Theme.gold; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
                         }
                     }
+                }
+
+                // Compact live Minecraft-block CAVA strip
+                McCavaBars {
+                    width: parent.width
+                    height: 34
+                    barCount: 18
+                    segments: 5
+                    gap: 3
+                    segGap: 2
+                    animActive: win.visible
                 }
 
                 // Classic XP-style seek bar
