@@ -62,15 +62,16 @@ Item {
         }
     }
 
-    // Juicy spring expansion: slim 5px -> bold 14px Mania thumb on hover/drag!
-    property real barW: sb.expanded ? sb.expandedWidth : sb.restingWidth
-    property real slantAmt: sb.expanded ? 5.5 : 2.0
-    property real shadowAmt: sb.expanded ? 3.0 : 0.0
+    // Juicy spring expansion on slanted skins; clean crisp flat/beveled thumb otherwise!
+    readonly property bool isSlanted: Theme.chromeIsSlanted
+    property real barW: sb.expanded ? (sb.isSlanted ? sb.expandedWidth : 10) : sb.restingWidth
+    property real slantAmt: sb.isSlanted ? (sb.expanded ? 5.5 : 2.0) : 0
+    property real shadowAmt: (sb.isSlanted && sb.expanded) ? 3.0 : 0.0
     Behavior on barW { enabled: !Config.reducedMotion; SpringAnimation { spring: 6.8; damping: 0.40; mass: 0.6 } }
     Behavior on slantAmt { enabled: !Config.reducedMotion; NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
     Behavior on shadowAmt { enabled: !Config.reducedMotion; NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
 
-    // Sharp Mania track rail (subtle when idle, crisp ink-framed when expanded)
+    // Track rail
     Rectangle {
         anchors.right: parent.right
         anchors.rightMargin: 2
@@ -78,15 +79,32 @@ Item {
         anchors.bottom: parent.bottom
         width: sb.barW
         color: sb.expanded ? Qt.alpha(Theme.ink, 0.72) : Qt.alpha(Theme.ink, 0.24)
-        border.color: sb.expanded ? Theme.blue : "transparent"
+        border.color: sb.expanded ? (sb.isSlanted ? Theme.blue : Theme.borderStrong) : "transparent"
         border.width: sb.expanded ? 1.5 : 0
         opacity: sb.expanded ? 1.0 : 0.65
+        Behavior on opacity { enabled: !Config.reducedMotion; NumberAnimation { duration: 140 } }
+    }
+
+    // Crisp rectangular/beveled thumb for non-slanted skins (Minecraft, Dotz OS, etc.)
+    Rectangle {
+        visible: !sb.isSlanted
+        anchors.right: parent.right
+        anchors.rightMargin: 2
+        y: sb.thumbY
+        width: sb.barW
+        height: sb.thumbH
+        radius: Theme.radius > 0 ? Math.floor(sb.barW / 2) : 0
+        color: sb.dragging ? Theme.accent : (sb.expanded ? Theme.surfaceHover : Theme.bevelLight)
+        border.color: Theme.borderStrong
+        border.width: Theme.chromeIsBevel ? 1.5 : 1
+        opacity: sb.expanded ? 1.0 : 0.72
         Behavior on opacity { enabled: !Config.reducedMotion; NumberAnimation { duration: 140 } }
     }
 
     // Authentic Sonic Mania slanted parallelogram thumb (/) with crimson under-bar!
     Item {
         id: thumb
+        visible: sb.isSlanted
         anchors.right: parent.right
         anchors.rightMargin: 2
         y: sb.thumbY
