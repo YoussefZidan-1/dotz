@@ -389,7 +389,7 @@ Rectangle {
                 color: Theme.track; border.color: Theme.success; border.width: 1
                 Column {
                     id: epCol; anchors.fill: parent; anchors.margins: 7; spacing: 2
-                    Text { text: root.epochInfo ? ("UTC: " + root.epochInfo.utc) : ""; color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true; textFormat: Text.PlainText }
+                    Text { text: root.epochInfo ? ("UTC: " + root.epochInfo.iso) : ""; color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true; textFormat: Text.PlainText }
                     Text { text: root.epochInfo ? ("Local: " + root.epochInfo.local) : ""; color: Theme.success; font.family: Theme.uiMonoFamily; font.pixelSize: 9; textFormat: Text.PlainText }
                 }
             }
