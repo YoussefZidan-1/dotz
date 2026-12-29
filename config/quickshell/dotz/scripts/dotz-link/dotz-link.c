@@ -1418,9 +1418,9 @@ static void parse_html_info(const char *html, size_t len, const char *base_url, 
             extract_attr(lt, tlen, "name", name, sizeof(name));
             if (extract_attr(lt, tlen, "content", content, sizeof(content))) {
                 if (strcasecmp(prop, "og:title") == 0 && !hi->title[0]) {
-                    snprintf(hi->title, sizeof(hi->title), "%s", content);
+                    snprintf(hi->title, sizeof(hi->title), "%.159s", content);
                 } else if (strcasecmp(prop, "og:site_name") == 0 && !hi->site[0]) {
-                    snprintf(hi->site, sizeof(hi->site), "%s", content);
+                    snprintf(hi->site, sizeof(hi->site), "%.79s", content);
                 } else if (strcasecmp(prop, "og:image") == 0 || strcasecmp(prop, "og:image:secure_url") == 0 ||
                            strcasecmp(name, "twitter:image") == 0 || strcasecmp(name, "twitter:image:src") == 0) {
                     char resolved[MAX_URL_LEN];
