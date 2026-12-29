@@ -3,7 +3,6 @@ import Quickshell.Widgets
 import qs.theme
 import qs.components
 import qs.services
-import "../../utils/clipUtils.js" as ClipUtils
 
 // Expressive Sonic Mania Two-Pane Clipboard Studio List:
 //   - Inline Slant section headers (PASTE STACK, PINNED & VAULT, TODAY, YESTERDAY, EARLIER)
@@ -326,9 +325,9 @@ Item {
                             spacing: 6
                             Text {
                                 text: {
-                                    const rel = wrap.modelData.timestamp > 0 ? ClipUtils.relativeTime(wrap.modelData.timestamp, Date.now()) : String(wrap.modelData.stamp || "")
+                                    const rel = wrap.modelData.timestamp > 0 ? Clipboard.relativeTime(wrap.modelData.timestamp, Date.now()) : String(wrap.modelData.stamp || "")
                                     if (wrap.lockedMasked) return rel + " · VAULT"
-                                    if (!!wrap.modelData.isImage) return rel + " · " + ClipUtils.formatBytes(wrap.modelData.imgBytes) + (wrap.modelData.ocrText ? " · OCR" : "")
+                                    if (!!wrap.modelData.isImage) return rel + " · " + Clipboard.formatBytes(wrap.modelData.imgBytes) + (wrap.modelData.ocrText ? " · OCR" : "")
                                     if (!!wrap.modelData.isUrl) return rel + " · " + (wrap.modelData.domain || "LINK")
                                     if (!!wrap.modelData.sensitive) return "⚠ SECRET · " + rel
                                     if (wrap.modelData.clipType === "jwt") return "JWT · " + rel

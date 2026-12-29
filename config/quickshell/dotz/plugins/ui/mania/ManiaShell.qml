@@ -2,7 +2,6 @@ import QtQuick
 import Quickshell
 import qs.theme
 import qs.services
-import qs.modules
 
 // First-class Sonic Mania UI Shell Plugin!
 // Now loaded identically to Minecraft Classic or any user plugin via

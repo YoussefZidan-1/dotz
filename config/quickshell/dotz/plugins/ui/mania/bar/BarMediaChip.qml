@@ -2,7 +2,6 @@ import QtQuick
 import qs.theme
 import qs.components
 import qs.services
-import "../../utils/barWidgets.js" as BarWidgets
 
 // Always-visible compact media chip on the right side of the Bar:
 // Left click = mini MediaPopup, Right click = full SOUND TEST tab, Middle = play/pause.
@@ -67,7 +66,7 @@ Slant {
         acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
         cursorShape: Qt.PointingHandCursor
         onClicked: (m) => {
-            const act = BarWidgets.mediaClickAction(m.button === Qt.RightButton, m.button === Qt.MiddleButton)
+            const act = PluginManager.mediaClickAction(m.button === Qt.RightButton, m.button === Qt.MiddleButton)
             if (act === "soundTest") {
                 if (ShellState.panel === "dashboard" && ShellState.dashboardTab === "media")
                     ShellState.closePanel()

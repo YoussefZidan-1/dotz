@@ -4,7 +4,6 @@ import Quickshell.Widgets
 import qs.theme
 import qs.components
 import qs.services
-import "../../utils/clipUtils.js" as ClipUtils
 
 // Rich Next-Level Clipboard Studio Inspector:
 //   - Secret Shield 1-click LOCK NOW banner
@@ -38,12 +37,12 @@ Rectangle {
     readonly property bool isJwt: hasItem && !lockedMasked && item.clipType === "jwt"
     readonly property bool isEpoch: hasItem && !lockedMasked && item.clipType === "epoch"
     readonly property string rawText: (hasItem && !lockedMasked && !isImg) ? String(item.text || "") : ""
-    readonly property var jwtInfo: isJwt ? ClipUtils.decodeJwt(rawText) : null
-    readonly property var epochInfo: isEpoch ? ClipUtils.parseEpoch(rawText) : null
-    readonly property var queryParams: isUrl ? ClipUtils.parseQueryParams(rawText) : []
-    readonly property var wcagInfo: isColor ? ClipUtils.wcagBadges(item.colorInfo) : null
-    readonly property var shades: isColor ? ClipUtils.colorShades(item.colorInfo) : []
-    readonly property var textStats: (!isImg && !lockedMasked) ? ClipUtils.statsFor(rawText) : ({ chars: 0, words: 0, lines: 0 })
+    readonly property var jwtInfo: isJwt ? Clipboard.decodeJwt(rawText) : null
+    readonly property var epochInfo: isEpoch ? Clipboard.parseEpoch(rawText) : null
+    readonly property var queryParams: isUrl ? Clipboard.parseQueryParams(rawText) : []
+    readonly property var wcagInfo: isColor ? Clipboard.wcagBadges(item.colorInfo) : null
+    readonly property var shades: isColor ? Clipboard.colorShades(item.colorInfo) : []
+    readonly property var textStats: (!isImg && !lockedMasked) ? Clipboard.statsFor(rawText) : ({ chars: 0, words: 0, lines: 0 })
     readonly property var diffLines: {
         if (!root.diffMode || !root.hasItem || root.lockedMasked || root.isImg) return []
         const mid = Clipboard.diffMarkId
@@ -52,7 +51,7 @@ Rectangle {
         if (idx < 0) return []
         const r = Clipboard.model.get(idx)
         const aTxt = r.locked ? (Clipboard.unlockedText(mid) || "") : String(r.text || "")
-        return ClipUtils.computeLineDiff(aTxt, root.rawText)
+        return Clipboard.computeLineDiff(aTxt, root.rawText)
     }
 
     onItemChanged: {
@@ -249,7 +248,7 @@ Rectangle {
 
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: root.hasItem ? (root.item.timestamp > 0 ? ClipUtils.relativeTime(root.item.timestamp, Date.now()) : String(root.item.stamp || "")) : ""
+                    text: root.hasItem ? (root.item.timestamp > 0 ? Clipboard.relativeTime(root.item.timestamp, Date.now()) : String(root.item.stamp || "")) : ""
                     color: Theme.muted
                     font.family: Theme.monoFamily
                     font.pixelSize: 9
@@ -550,7 +549,7 @@ Rectangle {
                     spacing: 6
                     PillBtn { label: "OPEN URL"; active: true; onClicked: { Clipboard.openUrl(root.rawText); ShellState.closePanel() } }
                     PillBtn { label: "CLEAN URL"; onClicked: Clipboard.copyTransformed(root.rawText, "clean_url", "CLEAN URL") }
-                    PillBtn { visible: Object.keys(root._skipParams).length > 0; label: "COPY FILTERED"; onClicked: Clipboard.copyText(ClipUtils.buildUrlWithoutParams(root.rawText, root._skipParams), "FILTERED URL", false) }
+                    PillBtn { visible: Object.keys(root._skipParams).length > 0; label: "COPY FILTERED"; onClicked: Clipboard.copyText(Clipboard.buildUrlWithoutParams(root.rawText, root._skipParams), "FILTERED URL", false) }
                     PillBtn { label: "QR"; onClicked: root.toggleQr() }
                 }
             }
@@ -563,7 +562,7 @@ Rectangle {
                 width: parent.width; spacing: 8
 
                 Text {
-                    text: bodyCol.fullLen + " chars · " + root.textStats.words + " words · " + root.textStats.lines + " lines · ~" + ClipUtils.tokenEstimate(root.rawText) + " tok"
+                    text: bodyCol.fullLen + " chars · " + root.textStats.words + " words · " + root.textStats.lines + " lines · ~" + Clipboard.tokenEstimate(root.rawText) + " tok"
                     color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 9
                 }
 
