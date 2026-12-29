@@ -72,7 +72,9 @@ if gcc -std=c11 -O2 -Wall -Wextra -Werror -Wpedantic \
     else
         err "Plugin manifest validation gate failed"
     fi
-    if /tmp/dotz-check-discover audit-isolation "$DOTZ_DIR"; then
+    # --allow-modules=mania is temporary until Mania's Bar/Drawers move from modules/ into plugins/ui/mania/.
+    # Any other UI plugin (minecraft, dotz-os, or new user skins) immediately FAILS if it imports qs.modules or qs.components.
+    if /tmp/dotz-check-discover audit-isolation "$DOTZ_DIR" --allow-modules=mania; then
         ok "Plugin isolation, core-leak & hex-leak gate passed"
     else
         err "Plugin isolation / leak gate failed"
@@ -142,6 +144,27 @@ if [ -x "$DOTZ_DIR/scripts/dotz-discover/dotz-discover" ] \
     ok "dotz-discover, dotz-theme doctor, taskmgr-probe JSON smoke tests OK"
 else
     err "native CLI smoke test failed"
+fi
+
+# Solo UI plugin isolation test: each UI plugin must validate & discover cleanly alone
+if [ -x "$DOTZ_DIR/scripts/dotz-discover/dotz-discover" ]; then
+    _SOLO_FAIL=0
+    for _pdir in "$DOTZ_DIR"/plugins/ui/*; do
+        [ -d "$_pdir" ] || continue
+        _pid="$(basename "$_pdir")"
+        _SOLO_DIR="$(mktemp -d -t dotz-solo-XXXXXX)"
+        mkdir -p "$_SOLO_DIR/ui"
+        cp -a "$_pdir" "$_SOLO_DIR/ui/$_pid"
+        if ! "$DOTZ_DIR/scripts/dotz-discover/dotz-discover" validate-manifests "$_SOLO_DIR" >/dev/null \
+            || ! "$DOTZ_DIR/scripts/dotz-discover/dotz-discover" plugins "$_SOLO_DIR" "/nonexistent" | python3 -c 'import json,sys; pid=sys.argv[1]; d=json.load(sys.stdin); assert d.get("errors")==[], d.get("errors"); ui=d.get("ui",[]); assert len(ui)==1 and ui[0]["id"]==pid and ui[0]["entry"], ui' "$_pid"; then
+            err "Solo UI plugin isolation failed for '$_pid'"
+            _SOLO_FAIL=1
+        fi
+        rm -rf "$_SOLO_DIR"
+    done
+    if [ "$_SOLO_FAIL" -eq 0 ]; then
+        ok "Each UI plugin validates & discovers cleanly in complete isolation"
+    fi
 fi
 
 if command -v cc >/dev/null 2>&1; then
