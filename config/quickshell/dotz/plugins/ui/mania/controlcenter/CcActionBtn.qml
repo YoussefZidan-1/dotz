@@ -5,7 +5,7 @@ import qs.core.kit
 
 // Crisp, guaranteed-hitbox slanted action button for Control Center.
 // Supports text, crisp DotzIcon pure-QML pixel sprite, or both (zero emojis!).
-// Never clips labels, supports active/danger/confirm states, contrast-safe across all 26 palettes!
+// Never clips labels, supports active/danger/confirm states, contrast-safe across all theme palettes!
 Slant {
     id: ab
 

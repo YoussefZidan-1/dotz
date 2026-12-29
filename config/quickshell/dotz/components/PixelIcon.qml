@@ -1,8 +1,8 @@
 import QtQuick
 import qs.theme
 
-// Authentic 20x20 16-bit pixel-art icons rendered from crisp static RLE SVGs
-// (`components/icons/*.svg`) instead of per-instance Canvas FBO textures:
+// Authentic 20x20 16-bit pixel-art icons rendered from crisp static 40x40 PNG
+// sprites (`components/icons/*.png`) instead of per-instance Canvas FBO textures:
 //   - Zero Canvas / zero JS onPaint / shared QPixmapCache across all instances!
 //   - Pixel-exact 20x20 crispEdges output at any DPI/scale.
 //   - Supported kinds: speaker, muted, sun, lock, unlock, gear, moon, logout,
