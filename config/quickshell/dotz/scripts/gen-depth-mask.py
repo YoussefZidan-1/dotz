@@ -330,6 +330,12 @@ def prune_depth_cache(cache_dir: str) -> None:
                 total -= sz
             except OSError:
                 pass
+            rect_p = p + ".rect.json"
+            if os.path.isfile(rect_p):
+                try:
+                    os.remove(rect_p)
+                except OSError:
+                    pass
     except Exception:
         pass
 
@@ -399,11 +405,25 @@ def main() -> int:
             edge_ok = try_auto_edge_cutout(bg, tmp_edge, max_w, max_h)
         if edge_ok:
             os.replace(tmp_edge, out_path)
+            tmp_rect = tmp_edge + ".rect.json"
+            out_rect = out_path + ".rect.json"
+            if os.path.isfile(tmp_rect):
+                os.replace(tmp_rect, out_rect)
+            elif os.path.isfile(out_rect):
+                try:
+                    os.remove(out_rect)
+                except OSError:
+                    pass
             prune_depth_cache(cache_dir)
             emit({"ok": True, "fgPath": out_path, "source": "auto-edge"})
             return 0
         if os.path.exists(tmp_edge):
             os.remove(tmp_edge)
+        if os.path.exists(tmp_edge + ".rect.json"):
+            try:
+                os.remove(tmp_edge + ".rect.json")
+            except OSError:
+                pass
         if req_model == "flood":
             emit({"ok": False, "error": "flood_failed", "hint": "Image does not have a smooth outline-bounded backdrop; try --model birefnet-general-lite"})
             return 2
@@ -436,6 +456,12 @@ def main() -> int:
             return 3
         sharpen_cutout(tmp_path, max_w, max_h)
         os.replace(tmp_path, out_path)
+        stale_rect = out_path + ".rect.json"
+        if os.path.isfile(stale_rect):
+            try:
+                os.remove(stale_rect)
+            except OSError:
+                pass
         prune_depth_cache(cache_dir)
         emit({"ok": True, "fgPath": out_path, "source": "rembg", "model": nn_model})
         return 0

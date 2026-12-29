@@ -573,7 +573,8 @@ int main(int argc, char **argv) {
     }
 
     char rect_path[4096];
-    snprintf(rect_path, sizeof(rect_path), "%s.rect.json", out_path);
+    int rect_len = snprintf(rect_path, sizeof(rect_path), "%s.rect.json", out_path);
+    bool has_rect_path = (rect_len > 0 && rect_len < (int)sizeof(rect_path));
     bool ok = false;
     if (max_x >= min_x && max_y >= min_y) {
         if (min_x > 0) min_x--;
@@ -594,7 +595,7 @@ int main(int argc, char **argv) {
                 Image cim = { .w = cw, .h = ch, .rgba = cropped };
                 ok = write_png_rgba(out_path, &cim);
                 free(cropped);
-                if (ok) {
+                if (ok && has_rect_path) {
                     FILE *rf = fopen(rect_path, "wb");
                     if (rf) {
                         fprintf(rf, "{\"x\":%.6f,\"y\":%.6f,\"w\":%.6f,\"h\":%.6f,\"srcW\":%d,\"srcH\":%d}\n",
@@ -610,7 +611,7 @@ int main(int argc, char **argv) {
         }
     }
     if (!ok) {
-        remove(rect_path);
+        if (has_rect_path) remove(rect_path);
         ok = write_png_rgba(out_path, &im);
     }
     free(grad); free(flags); free(queue);
