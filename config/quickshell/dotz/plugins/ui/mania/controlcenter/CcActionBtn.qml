@@ -1,13 +1,17 @@
 import QtQuick
 import qs.theme
 import qs.components
+import qs.core.kit
 
 // Crisp, guaranteed-hitbox slanted action button for Control Center.
+// Supports text, crisp DotzIcon pure-QML pixel sprite, or both (zero emojis!).
 // Never clips labels, supports active/danger/confirm states, contrast-safe across all 26 palettes!
 Slant {
     id: ab
 
     property string label: ""
+    property string iconKind: ""
+    property real iconSize: 12
     property bool active: false
     property bool danger: false
     property bool busy: false
@@ -36,23 +40,35 @@ Slant {
     padLeft: 6
     padRight: 6
     opacity: ab.enabledBtn ? (ab.busy ? 0.72 : 1.0) : 0.45
-    implicitWidth: Math.max(44, txt.implicitWidth + 18)
+    implicitWidth: Math.max(ab.label.length > 0 ? 44 : 28, innerRow.implicitWidth + (ab.label.length > 0 ? 18 : 12))
 
     Behavior on fill { enabled: !Config.reducedMotion; ColorAnimation { duration: 110 } }
 
-    Text {
-        id: txt
+    Row {
+        id: innerRow
         anchors.centerIn: parent
-        width: Math.max(0, parent.width)
-        horizontalAlignment: Text.AlignHCenter
-        text: ab.label
-        color: ab.labelColor
-        font.family: Theme.uiMonoFamily
-        font.pixelSize: ab.fontSize
-        font.bold: true
-        elide: Text.ElideRight
-        maximumLineCount: 1
-        textFormat: Text.PlainText
+        spacing: 4
+
+        DotzIcon {
+            visible: ab.iconKind.length > 0
+            kind: ab.iconKind
+            size: ab.iconSize
+            color: ab.labelColor
+            anchors.verticalCenter: parent.verticalCenter
+        }
+
+        Text {
+            visible: ab.label.length > 0
+            anchors.verticalCenter: parent.verticalCenter
+            text: ab.label
+            color: ab.labelColor
+            font.family: Theme.uiMonoFamily
+            font.pixelSize: ab.fontSize
+            font.bold: true
+            elide: Text.ElideRight
+            maximumLineCount: 1
+            textFormat: Text.PlainText
+        }
     }
 
     MouseArea {

@@ -1,5 +1,6 @@
 import QtQuick
 import qs.theme
+import qs.core.kit
 
 // Authentic Sonic Mania Menu Button:
 // Compact pure black (#000000) right-leaning slanted bar with oversized,
@@ -12,6 +13,8 @@ Item {
     property string text: ""
     property string glyph: ""
     property string iconKind: ""       // optional crisp PixelIcon kind
+    property string dotzIcon: ""       // optional crisp DotzIcon pure-QML pixel sprite
+    property real dotzIconSize: 0
     property color iconColor: "transparent"
     property color iconAccent: "transparent"
     property bool accent: false        // shows crimson under-bar & gold accent text
@@ -92,6 +95,14 @@ Item {
         Behavior on scale {
             enabled: !Config.reducedMotion
             SpringAnimation { spring: 6.0; damping: 0.32 }
+        }
+
+        DotzIcon {
+            visible: root.dotzIcon !== "" && root.iconKind === ""
+            kind: root.dotzIcon
+            size: root.dotzIconSize > 0 ? root.dotzIconSize : Math.max(13, Math.round(root.fontSize * 0.95))
+            color: root.iconColor.a > 0 ? root.iconColor : (root.elevated && !root.danger ? Theme.gold : root.fgColor)
+            anchors.verticalCenter: parent.verticalCenter
         }
 
         PixelIcon {
