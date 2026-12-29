@@ -64,7 +64,7 @@ Item {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 6
         height: 6
-        radius: 3
+        radius: Theme.radius > 0 ? 3 : 0
         color: Theme.track
 
         Rectangle {
@@ -72,14 +72,14 @@ Item {
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             width: Math.round(parent.width * root.clamped)
-            radius: 3
+            radius: Theme.radius > 0 ? 3 : 0
             color: root.accentColor
         }
 
         Rectangle {
             width: 14
             height: 14
-            radius: 7
+            radius: Theme.radius > 0 ? 7 : 0
             anchors.verticalCenter: parent.verticalCenter
             x: Math.round(parent.width * root.clamped) - width / 2
             color: Theme.white

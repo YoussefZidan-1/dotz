@@ -28,7 +28,7 @@ Rectangle {
 
     implicitWidth: contentRow.implicitWidth + (root.compact ? 18 : 26)
     implicitHeight: root.compact ? 26 : 32
-    radius: Math.max(4, Math.min(10, Theme.radius > 0 ? Theme.radius - 2 : 6))
+    radius: Theme.radius > 0 ? Math.max(2, Math.min(10, Theme.radius - 2)) : 0
     color: root.pressed ? Qt.darker(root.baseFill, 1.15)
         : (root.hovered ? (root.variant === "ghost" ? Theme.surfaceHover : Qt.lighter(root.baseFill, 1.12)) : root.baseFill)
     border.color: root.variant === "ghost" ? (root.hovered ? Theme.border : "transparent")

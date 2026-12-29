@@ -109,7 +109,7 @@ Item {
                                 readonly property bool sel: Notes.selectedId === noteRow.id
                                 width: parent.width
                                 height: 44
-                                radius: 6
+                                radius: Theme.radius > 0 ? 6 : 0
                                 color: sel ? Theme.surfaceHover : Theme.surface
                                 border.color: sel ? Theme.accent : Theme.border
                                 border.width: 1
@@ -178,7 +178,7 @@ Item {
                 Rectangle {
                     width: parent.width
                     height: 30
-                    radius: 6
+                    radius: Theme.radius > 0 ? 6 : 0
                     color: Theme.surface
                     border.color: titleEdit.activeFocus ? Theme.accent : Theme.border
                     border.width: 1
@@ -200,7 +200,7 @@ Item {
                 Rectangle {
                     width: parent.width
                     height: Math.max(80, parent.height - 82)
-                    radius: 6
+                    radius: Theme.radius > 0 ? 6 : 0
                     color: Theme.surface
                     border.color: bodyEdit.activeFocus ? Theme.accent : Theme.border
                     border.width: 1

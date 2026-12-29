@@ -14,7 +14,7 @@ Rectangle {
     implicitHeight: 24
     width: implicitWidth
     height: implicitHeight
-    radius: height / 2
+    radius: Theme.radius > 0 ? height / 2 : 0
     color: root.checked ? Theme.success : Theme.track
     border.color: root.checked ? Theme.successDeep : Theme.border
     border.width: 1
@@ -25,7 +25,7 @@ Rectangle {
     Rectangle {
         width: 18
         height: 18
-        radius: 9
+        radius: Theme.radius > 0 ? 9 : 0
         anchors.verticalCenter: parent.verticalCenter
         x: root.checked ? (parent.width - width - 3) : 3
         color: Theme.white

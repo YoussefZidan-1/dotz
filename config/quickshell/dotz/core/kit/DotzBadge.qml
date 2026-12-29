@@ -17,7 +17,7 @@ Rectangle {
     implicitHeight: 20
     width: implicitWidth
     height: implicitHeight
-    radius: height / 2
+    radius: Theme.radius > 0 ? height / 2 : 0
     color: root.tone === "neutral" ? Theme.surfaceHover : Qt.alpha(root.toneCol, 0.18)
     border.color: root.toneCol
     border.width: 1

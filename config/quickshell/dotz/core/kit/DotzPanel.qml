@@ -12,7 +12,7 @@ Rectangle {
     default property alias content: inner.data
 
     color: Theme.surface
-    radius: Math.max(8, Theme.radius)
+    radius: Theme.radius
     border.color: Theme.border
     border.width: 1
 

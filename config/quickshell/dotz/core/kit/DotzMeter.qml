@@ -19,7 +19,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        radius: 4
+        radius: Theme.radius > 0 ? 4 : 0
         color: Theme.track
         border.color: Theme.border
         border.width: 1
@@ -47,7 +47,7 @@ Item {
                     readonly property bool lit: (index + 1) / Math.max(1, root.segments) <= root.clamped + 0.001
                     width: Math.max(2, (parent.width - Math.max(0, root.segments - 1) * 2) / Math.max(1, root.segments))
                     height: parent.height
-                    radius: 2
+                    radius: Theme.radius > 0 ? 2 : 0
                     color: lit ? (root.charging ? Theme.success : root.color) : Qt.alpha(Theme.surface, 0.45)
                 }
             }

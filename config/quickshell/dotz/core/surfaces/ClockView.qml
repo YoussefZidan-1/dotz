@@ -166,7 +166,7 @@ Item {
                         required property bool enabled
                         width: parent.width
                         height: 36
-                        radius: 6
+                        radius: Theme.radius > 0 ? 6 : 0
                         color: Theme.surface
                         border.color: alRow.enabled ? Theme.accent : Theme.border
                         border.width: 1

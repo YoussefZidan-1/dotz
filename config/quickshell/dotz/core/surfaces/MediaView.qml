@@ -26,7 +26,7 @@ Item {
                 Rectangle {
                     width: 88
                     height: 88
-                    radius: 8
+                    radius: Theme.radius > 0 ? 8 : 0
                     color: Theme.surface
                     border.color: Theme.border
                     border.width: 1

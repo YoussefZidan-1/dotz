@@ -100,7 +100,7 @@ Item {
                     required property var modelData
                     width: parent.cellW - 4
                     height: 30
-                    radius: 6
+                    radius: Theme.radius > 0 ? 6 : 0
                     color: modelData.isToday ? Theme.accent : (dayM.containsMouse ? Theme.surfaceHover : "transparent")
                     border.color: modelData.isToday ? Theme.secondary : "transparent"
                     border.width: modelData.isToday ? 1.5 : 0
@@ -122,7 +122,7 @@ Item {
                         anchors.bottomMargin: 2
                         width: 4
                         height: 4
-                        radius: 2
+                        radius: Theme.radius > 0 ? 2 : 0
                         color: Theme.secondary
                     }
 

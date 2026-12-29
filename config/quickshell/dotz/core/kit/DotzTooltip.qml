@@ -10,7 +10,7 @@ Rectangle {
 
     implicitWidth: Math.min(280, col.implicitWidth + 18)
     implicitHeight: col.implicitHeight + 12
-    radius: 6
+    radius: Theme.radius > 0 ? 6 : 0
     color: Theme.surfaceDeep
     border.color: Theme.border
     border.width: 1
