@@ -240,6 +240,7 @@ Singleton {
         const mins = Math.max(1, Math.round(Number(minutes) || 5))
         root.snoozeLabel = root.ringLabel || "ALARM"
         root.snoozeDueAt = Date.now() + mins * 60000
+        root.armNextTimer()
         root.persist()
         root.stopRinging()
         Notifs.notifySystem("ALARM", "SNOOZED " + mins + "M", root.snoozeLabel + " will ring again soon.", 1)
