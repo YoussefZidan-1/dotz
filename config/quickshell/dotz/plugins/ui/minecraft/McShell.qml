@@ -151,13 +151,13 @@ Item {
                     }
                 }
 
-                // Full-width bottom zone hit area used while revealed (never drops hover beside the hotbar!)
+                // Bounded bottom hotbar hit area (lets ultrawide corner clicks pass through!)
                 Item {
                     id: hotbarPanelArea
                     anchors.bottom: parent.bottom
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    height: hudWin.implicitHeight
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Math.min(hudWin.width, Math.max(200, Math.round(hotbarWrap.implicitWidth * root.guiScale) + 28))
+                    height: Math.min(hudWin.implicitHeight, Math.max(64, Math.round(hotbarWrap.implicitHeight * root.guiScale) + 16))
                     HoverHandler { id: zoneHover }
                 }
 
@@ -605,9 +605,29 @@ Item {
         }
     }
 
+    // Hold timers so McOsd/McToasts fade/slide out smoothly before LazyLoader unmounts!
+    property bool holdOsd: false
+    property bool holdToasts: false
+    Timer { id: osdHoldTimer; interval: Math.max(120, Config.overlayUnloadHoldMs); onTriggered: { if (!ShellState.osdVisible) root.holdOsd = false } }
+    Timer { id: toastHoldTimer; interval: Math.max(160, Config.toastUnloadHoldMs); onTriggered: { if (Notifs.activeModel.count === 0) root.holdToasts = false } }
+    Connections {
+        target: ShellState
+        function onOsdVisibleChanged() {
+            if (ShellState.osdVisible) { osdHoldTimer.stop(); root.holdOsd = true }
+            else osdHoldTimer.restart()
+        }
+    }
+    Connections {
+        target: Notifs.activeModel
+        function onCountChanged() {
+            if (Notifs.activeModel.count > 0) { toastHoldTimer.stop(); root.holdToasts = true }
+            else toastHoldTimer.restart()
+        }
+    }
+
     // 100% Skin-native Overlays (ZERO Mania Drawers loaded!)
-    LazyLoader { active: ShellState.osdVisible; McOsd {} }
-    LazyLoader { active: root.advancementToasts && Notifs.activeModel.count > 0; McToasts {} }
+    LazyLoader { active: ShellState.osdVisible || root.holdOsd; McOsd {} }
+    LazyLoader { active: root.advancementToasts && (Notifs.activeModel.count > 0 || root.holdToasts); McToasts {} }
     LazyLoader { active: ShellState.panel === "dashboard"; McHub {} }
     LazyLoader { active: ShellState.panel === "launcher"; McLauncher {} }
     LazyLoader { active: ShellState.panel === "mediaPopup"; McMediaPopup {} }
@@ -615,5 +635,5 @@ Item {
     LazyLoader { active: ShellState.panel === "notifications"; McNotifications {} }
     LazyLoader { active: ShellState.panel === "power"; McPowerMenu {} }
     LazyLoader { active: Alarms.ringing; McAlarmRing {} }
-    LazyLoader { active: ShellState.panel === "controlCenter"; McControlDrawer { onCloseRequested: ShellState.closePanel() } }
+    LazyLoader { active: ShellState.panel === "controlCenter"; McControlDrawer { hotbarHeight: Math.round(98 * root.guiScale); onCloseRequested: ShellState.closePanel() } }
 }

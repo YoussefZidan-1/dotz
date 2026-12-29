@@ -212,9 +212,9 @@ Item {
 
         Item {
             id: collapsedInputMask
-            x: 0
+            x: Math.max(0, Math.round((barWin.width - width) / 2))
             y: 0
-            width: barWin.width
+            width: Math.min(barWin.width, host.barWidth + 24)
             height: Math.min(barWin.height, Math.max(Config.barReserveHeight, 74))
             HoverHandler { id: topZoneHover }
         }

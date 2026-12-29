@@ -18,6 +18,7 @@ PanelWindow {
     WlrLayershell.namespace: "dotz-minecraft-options"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
+    property int hotbarHeight: 98
     signal closeRequested()
     property string optTab: "general" // "general" | "audio" | "capture"
 
@@ -45,7 +46,7 @@ PanelWindow {
             width: 520
             height: 410
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: 98
+            anchors.bottomMargin: win.hotbarHeight
             anchors.horizontalCenter: parent.horizontalCenter
             pad: 12
 
