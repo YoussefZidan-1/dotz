@@ -50,7 +50,7 @@ Item {
                 required property ShellScreen modelData
                 screen: modelData
                 anchors { bottom: true; left: true; right: true }
-                implicitHeight: Math.round(122 * root.guiScale)
+                implicitHeight: Math.round(138 * root.guiScale)
                 color: "transparent"
                 exclusionMode: ExclusionMode.Ignore
                 WlrLayershell.layer: WlrLayer.Top
@@ -82,11 +82,14 @@ Item {
 
                 readonly property int activeWsId: Workspaces.activeId
 
+                readonly property var _bat: UPower.displayDevice
+                readonly property bool _hasBat: _bat !== null && _bat.isPresent && _bat.percentage >= 0
+                readonly property real heartFraction: _hasBat ? Math.max(0, Math.min(1, _bat.percentage)) : Math.max(0, Math.min(1, 1.0 - (SysStats.cpu || 0)))
+                readonly property real armorFraction: Math.max(0, Math.min(1, 1.0 - (SysStats.mem || 0)))
                 readonly property real xpFraction: {
                     if (root.xpSource === "ram") return Math.max(0, Math.min(1, (SysStats.mem || 0)))
                     if (root.xpSource === "cpu") return Math.max(0, Math.min(1, (SysStats.cpu || 0)))
-                    const bat = UPower.displayDevice
-                    if (bat && bat.isPresent && bat.percentage >= 0) return Math.max(0, Math.min(1, bat.percentage))
+                    if (_hasBat) return Math.max(0, Math.min(1, _bat.percentage))
                     return Math.max(0, Math.min(1, 1.0 - (SysStats.mem || 0)))
                 }
                 readonly property int xpLevel: Math.round(xpFraction * 100)
@@ -200,6 +203,34 @@ Item {
                             font.pixelSize: 11
                             font.bold: true
                             textFormat: Text.PlainText
+                        }
+                    }
+
+                    // Classic Survival HUD Row: Pixel Hearts (Health/Battery) & Armor (RAM Free)
+                    Item {
+                        visible: root.showXpBar
+                        width: Math.max(300, Math.min(640, barRow.implicitWidth))
+                        height: 11
+                        anchors.horizontalCenter: parent.horizontalCenter
+
+                        McPixelBar {
+                            anchors.left: parent.left
+                            anchors.verticalCenter: parent.verticalCenter
+                            kind: "heart"
+                            value: hudWin.heartFraction
+                            pulseLow: hudWin.heartFraction <= 0.2
+                            iconSize: 10
+                            iconGap: 1
+                        }
+
+                        McPixelBar {
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            kind: "armor"
+                            value: hudWin.armorFraction
+                            fillColor: Theme.info
+                            iconSize: 10
+                            iconGap: 1
                         }
                     }
 
