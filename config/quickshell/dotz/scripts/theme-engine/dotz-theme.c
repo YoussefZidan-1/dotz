@@ -318,11 +318,52 @@ static const char *find_json_key_in(const char *json, const char *key, int targe
     return NULL;
 }
 
+static int hex_val(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+static bool parse_u4(const char *s, unsigned int *out) {
+    unsigned int v = 0;
+    for (int i = 0; i < 4; i++) {
+        int h = hex_val(s[i]);
+        if (h < 0) return false;
+        v = (v << 4) | (unsigned int)h;
+    }
+    *out = v;
+    return true;
+}
+
+static size_t append_utf8(char *out, size_t pos, size_t outsz, unsigned int cp) {
+    if (cp <= 0x7F) {
+        if (pos + 1 < outsz) out[pos++] = (char)cp;
+    } else if (cp <= 0x7FF) {
+        if (pos + 2 < outsz) {
+            out[pos++] = (char)(0xC0 | (cp >> 6));
+            out[pos++] = (char)(0x80 | (cp & 0x3F));
+        }
+    } else if (cp <= 0xFFFF) {
+        if (pos + 3 < outsz) {
+            out[pos++] = (char)(0xE0 | (cp >> 12));
+            out[pos++] = (char)(0x80 | ((cp >> 6) & 0x3F));
+            out[pos++] = (char)(0x80 | (cp & 0x3F));
+        }
+    } else if (cp <= 0x10FFFF) {
+        if (pos + 4 < outsz) {
+            out[pos++] = (char)(0xF0 | (cp >> 18));
+            out[pos++] = (char)(0x80 | ((cp >> 12) & 0x3F));
+            out[pos++] = (char)(0x80 | ((cp >> 6) & 0x3F));
+            out[pos++] = (char)(0x80 | (cp & 0x3F));
+        }
+    }
+    return pos;
+}
+
 static const char *find_json_key(const char *json, const char *key) {
-    /* Prefer top-level match first (avoids nested key collisions), fall back to nested for palette tokens. */
-    const char *top = find_json_key_in(json, key, 1);
-    if (top) return top;
-    return find_json_key_in(json, key, -1);
+    /* Strictly match top-level keys of the provided JSON object (avoids nested collisions). */
+    return find_json_key_in(json, key, 1);
 }
 
 static bool json_get_str(const char *json, const char *key, char *out, size_t outsz) {
@@ -342,6 +383,24 @@ static bool json_get_str(const char *json, const char *key, char *out, size_t ou
                 case '\\': out[i++] = '\\'; v++; continue;
                 case '"':  out[i++] = '"';  v++; continue;
                 case '/':  out[i++] = '/';  v++; continue;
+                case 'u': {
+                    unsigned int cp = 0;
+                    if (v[1] && v[2] && v[3] && v[4] && parse_u4(v + 1, &cp)) {
+                        v += 5;
+                        if (cp >= 0xD800 && cp <= 0xDBFF && v[0] == '\\' && v[1] == 'u' &&
+                            v[2] && v[3] && v[4] && v[5]) {
+                            unsigned int lo = 0;
+                            if (parse_u4(v + 2, &lo) && lo >= 0xDC00 && lo <= 0xDFFF) {
+                                cp = 0x10000 + (((cp - 0xD800) << 10) | (lo - 0xDC00));
+                                v += 6;
+                            }
+                        }
+                        i = append_utf8(out, i, outsz, cp);
+                        continue;
+                    }
+                    out[i++] = *v++;
+                    continue;
+                }
                 default:   out[i++] = *v++; continue;
             }
         }
@@ -2734,6 +2793,10 @@ static bool is_proc_running(const char *name) {
 
 /* Multi-shape cursor preview strip: arrow, pointer, text, wait */
 static void cmd_cursor_strip(const char *name) {
+    if (!name || !*name || strchr(name, '/') || strchr(name, '\\') || strstr(name, "..")) {
+        printf("{\"ok\":false,\"error\":\"invalid_name\",\"shapes\":{}}\n");
+        return;
+    }
     char d1[MAX_PATH], d2[MAX_PATH];
     snprintf(d1, sizeof(d1), "%s/icons", g_data);
     snprintf(d2, sizeof(d2), "%s/.icons", g_home);
