@@ -135,12 +135,12 @@ PanelWindow {
                         Rectangle {
                             width: parent.width
                             height: 112
-                            color: Theme.surfaceDeep
+                            color: Theme.bgAlt
                             border.color: Theme.borderStrong
                             border.width: 2
                             Rectangle {
                                 anchors.fill: parent; anchors.margins: 2
-                                color: "transparent"; border.color: Theme.border; border.width: 2
+                                color: "transparent"; border.color: Theme.bevelDark; border.width: 2
                             }
                             Column {
                                 anchors.centerIn: parent
@@ -180,12 +180,12 @@ PanelWindow {
                                 Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: Theme.insetDark }
                                 Column {
                                     anchors.fill: parent; anchors.margins: 12; spacing: 8
-                                    Text { text: "CPU  —  " + Math.round(SysStats.cpu * 100) + "%"; color: Theme.uiText; style: Text.Raised; styleColor: Theme.textShadow; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
+                                    Text { text: "CPU  —  " + Math.round(SysStats.cpu * 100) + "%"; color: Theme.white; style: Text.Outline; styleColor: Theme.borderStrong; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
                                     Rectangle {
-                                        width: parent.width; height: 14; color: Theme.track; border.color: Theme.borderStrong; border.width: 2
+                                        width: parent.width; height: 14; color: Theme.bgAlt; border.color: Theme.borderStrong; border.width: 2
                                         Rectangle { x: 2; y: 2; height: parent.height - 4; width: Math.max(0, (parent.width - 4) * Math.max(0, Math.min(1, SysStats.cpu))); color: Theme.info }
                                     }
-                                    Text { text: "Processor load"; color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10 }
+                                    Text { text: "Processor load"; color: Qt.alpha(Theme.white, 0.85); font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
                                 }
                             }
 
@@ -198,12 +198,12 @@ PanelWindow {
                                 Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: Theme.insetDark }
                                 Column {
                                     anchors.fill: parent; anchors.margins: 12; spacing: 8
-                                    Text { text: "RAM  —  " + Math.round(SysStats.mem * 100) + "%"; color: Theme.uiText; style: Text.Raised; styleColor: Theme.textShadow; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
+                                    Text { text: "RAM  —  " + Math.round(SysStats.mem * 100) + "%"; color: Theme.white; style: Text.Outline; styleColor: Theme.borderStrong; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
                                     Rectangle {
-                                        width: parent.width; height: 14; color: Theme.track; border.color: Theme.borderStrong; border.width: 2
+                                        width: parent.width; height: 14; color: Theme.bgAlt; border.color: Theme.borderStrong; border.width: 2
                                         Rectangle { x: 2; y: 2; height: parent.height - 4; width: Math.max(0, (parent.width - 4) * Math.max(0, Math.min(1, SysStats.mem))); color: Theme.success }
                                     }
-                                    Text { text: SysStats.memText; color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10 }
+                                    Text { text: SysStats.memText; color: Qt.alpha(Theme.white, 0.85); font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
                                 }
                             }
 
@@ -217,12 +217,12 @@ PanelWindow {
                                 Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: Theme.insetDark }
                                 Column {
                                     anchors.fill: parent; anchors.margins: 12; spacing: 8
-                                    Text { text: "PWR  —  " + Math.round(win.bat.percentage * 100) + "%"; color: Theme.uiText; style: Text.Raised; styleColor: Theme.textShadow; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
+                                    Text { text: "PWR  —  " + Math.round(win.bat.percentage * 100) + "%"; color: Theme.white; style: Text.Outline; styleColor: Theme.borderStrong; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
                                     Rectangle {
-                                        width: parent.width; height: 14; color: Theme.track; border.color: Theme.borderStrong; border.width: 2
+                                        width: parent.width; height: 14; color: Theme.bgAlt; border.color: Theme.borderStrong; border.width: 2
                                         Rectangle { x: 2; y: 2; height: parent.height - 4; width: Math.max(0, (parent.width - 4) * Math.max(0, Math.min(1, win.bat.percentage))); color: win.charging ? Theme.info : (win.bat.percentage > 0.25 ? Theme.secondary : Theme.danger) }
                                     }
-                                    Text { text: win.charging ? "Charging" : "Discharging"; color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10 }
+                                    Text { text: win.charging ? "Charging" : "Discharging"; color: Qt.alpha(Theme.white, 0.85); font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
                                 }
                             }
                         }
