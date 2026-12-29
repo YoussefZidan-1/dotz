@@ -91,20 +91,11 @@ PanelWindow {
                     width: parent.width
                     height: 30
 
-                    Row {
+                    McPixelBlock {
                         anchors.left: parent.left
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 7
-                        McPixelBlock { kind: "grass"; size: 18; anchors.verticalCenter: parent.verticalCenter }
-                        Text {
-                            id: titleTxt
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "dotz Craft"
-                            color: Theme.uiText
-                            font.family: Theme.uiMonoFamily
-                            font.pixelSize: 13
-                            font.bold: true
-                        }
+                        kind: "grass"
+                        size: 20
                     }
 
                     Row {
@@ -342,12 +333,12 @@ PanelWindow {
                         sourceComponent: ClockView {}
                     }
 
-                    // 6) MEDIA (skin-neutral core/surfaces)
+                    // 6) MEDIA (Full-size authentic Minecraft Jukebox!)
                     Loader {
                         anchors.fill: parent
                         anchors.margins: 8
                         active: win.tab === "media"
-                        sourceComponent: MediaView {}
+                        sourceComponent: McJukeboxView {}
                     }
                 }
             }
