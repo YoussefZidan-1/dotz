@@ -166,6 +166,20 @@ if [ -x "$DOTZ_DIR/scripts/dotz-discover/dotz-discover" ]; then
     if [ "$_SOLO_FAIL" -eq 0 ]; then
         ok "Each UI plugin validates & discovers cleanly in complete isolation"
     fi
+
+    # Scaffold round-trip smoke test: freshly generated plugins must pass ALL gates out of the box!
+    _SCAF_DIR="$(mktemp -d -t dotz-scaf-XXXXXX)"
+    if "$DOTZ_DIR/scripts/dotz-discover/dotz-discover" scaffold ui test-skin "$_SCAF_DIR" >/dev/null \
+        && "$DOTZ_DIR/scripts/dotz-discover/dotz-discover" scaffold colors test-pal "$_SCAF_DIR" >/dev/null \
+        && "$DOTZ_DIR/scripts/dotz-discover/dotz-discover" scaffold widget test-wid "$_SCAF_DIR" >/dev/null \
+        && "$DOTZ_DIR/scripts/dotz-discover/dotz-discover" audit-colors "$_SCAF_DIR/colors" >/dev/null \
+        && "$DOTZ_DIR/scripts/dotz-discover/dotz-discover" validate-manifests "$_SCAF_DIR/plugins" >/dev/null \
+        && "$DOTZ_DIR/scripts/dotz-discover/dotz-discover" audit-isolation "$_SCAF_DIR" >/dev/null; then
+        ok "Scaffolded ui/colors/widget starters pass audit-colors, validate-manifests & audit-isolation"
+    else
+        err "Scaffold round-trip validation failed"
+    fi
+    rm -rf "$_SCAF_DIR"
 fi
 
 if command -v cc >/dev/null 2>&1; then
