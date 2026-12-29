@@ -228,6 +228,15 @@ Singleton {
         root[key] = val
         root.save()
         if (key === "cursorTheme") root.refreshCursorStrip()
+        if (key === "mediaAccentSync" && !val) {
+            mediaAccentResetTimer.stop()
+            root._lastArtPath = ""
+            root._mediaAccentOverride = ""
+            root._applyLightMode = true
+            root._applyFastMode = true
+            if (root.enabled) applyDebounce.restart()
+            return
+        }
         if (autoApply !== false && root.enabled) {
             applyDebounce.restart()
         }
@@ -632,7 +641,8 @@ Singleton {
             return
         }
         mediaAccentResetTimer.stop()
-        const p = url.replace(/^file:\/\//, "")
+        let p = url.replace(/^file:\/\//, "")
+        try { p = decodeURIComponent(p) } catch (e) {}
         if (p === root._lastArtPath || mediaAccProc.running) return
         root._lastArtPath = p
         mediaAccProc.command = [root.binPath, "extract-accent", p]
