@@ -502,6 +502,16 @@ Rectangle {
                 McButton { visible: root.isImage; text: "Open"; minWidth: 48; barHeight: 24; fontSize: 9; onClicked: { if (root.item && root.item.imagePath) Clipboard.openFile(root.item.imagePath) } }
                 McButton { text: "Delete"; minWidth: 54; barHeight: 24; fontSize: 9; onClicked: Clipboard.removeEntry(root.itemId) }
             }
+
+            // Friendly one-line legend for power actions (always readable for new users!)
+            Text {
+                width: parent.width
+                wrapMode: Text.Wrap
+                text: "Tip: Diff A marks Clip A to compare lines  •  + Stack queues items to paste in order  •  Strip MD removes Markdown  •  B64 encodes Base64"
+                color: Qt.alpha(Theme.white, 0.58)
+                font.family: Theme.uiMonoFamily
+                font.pixelSize: 9
+            }
         }
     }
 }

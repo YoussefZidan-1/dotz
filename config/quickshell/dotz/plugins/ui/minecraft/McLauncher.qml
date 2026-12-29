@@ -33,6 +33,7 @@ PanelWindow {
     property string pwKind: "unlock"
     property int pwTargetId: -1
     property string pwError: ""
+    property string hoverHint: ""
 
     readonly property bool isGridMode: mode === "apps" || mode === "emoji"
     readonly property int gridCols: mode === "emoji" ? 10 : 9
@@ -486,7 +487,12 @@ PanelWindow {
                                 color: lRow.modelData.favorite ? Theme.track : Theme.bgAlt
                                 border.color: Theme.border; border.width: 1
                                 DotzIcon { anchors.centerIn: parent; kind: lRow.modelData.favorite ? "star" : "star_empty"; size: 12; color: lRow.modelData.favorite ? Theme.secondary : Theme.white }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Clipboard.toggleFavorite(lRow.modelData.id) }
+                                MouseArea {
+                                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onEntered: win.hoverHint = lRow.modelData.favorite ? "Unpin from Favorites" : "Pin to Favorites Vault"
+                                    onExited: win.hoverHint = ""
+                                    onClicked: Clipboard.toggleFavorite(lRow.modelData.id)
+                                }
                             }
                             Rectangle {
                                 visible: !lRow.modelData.isImage
@@ -495,7 +501,9 @@ PanelWindow {
                                 border.color: lRow.isLocked ? Theme.secondary : Theme.border; border.width: 1
                                 DotzIcon { anchors.centerIn: parent; kind: lRow.isLocked ? "unlock" : (lRow.modelData.locked ? "key" : "lock"); size: 12; color: lRow.isLocked ? Theme.secondary : Theme.white }
                                 MouseArea {
-                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onEntered: win.hoverHint = lRow.isLocked ? "Unlock encrypted Vault item" : (lRow.modelData.locked ? "Remove Vault password lock" : "Encrypt with Vault password")
+                                    onExited: win.hoverHint = ""
                                     onClicked: {
                                         if (lRow.modelData.locked) win.openPw(lRow.isLocked ? "unlock" : "removelock", lRow.modelData.id)
                                         else win.openPw("set", lRow.modelData.id)
@@ -507,7 +515,12 @@ PanelWindow {
                                 width: 22; height: 22
                                 color: Theme.bgAlt; border.color: Theme.border; border.width: 1
                                 DotzIcon { anchors.centerIn: parent; kind: "trash"; size: 12; color: Theme.danger }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Clipboard.removeEntry(lRow.modelData.id) }
+                                MouseArea {
+                                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onEntered: win.hoverHint = "Delete this entry from history"
+                                    onExited: win.hoverHint = ""
+                                    onClicked: Clipboard.removeEntry(lRow.modelData.id)
+                                }
                             }
                         }
                     }
@@ -577,10 +590,10 @@ PanelWindow {
             Item {
                 width: parent.width; height: 28
                 McTooltip {
-                    visible: win.showTip && !win.pwOpen && win.selectedLabel().length > 0
+                    visible: win.showTip && !win.pwOpen && (win.hoverHint.length > 0 || win.selectedLabel().length > 0)
                     anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
-                    text: win.selectedLabel()
-                    subText: win.selectedSub()
+                    text: win.hoverHint.length > 0 ? win.hoverHint : win.selectedLabel()
+                    subText: win.hoverHint.length > 0 ? "Click to run" : win.selectedSub()
                     bgColor: PluginManager.skinColor("tooltipBg", Qt.alpha(Theme.scrim, 0.88))
                     borderColor: PluginManager.skinColor("tooltipBorder", Theme.accent)
                 }
