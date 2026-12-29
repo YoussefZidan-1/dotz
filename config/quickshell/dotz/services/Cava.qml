@@ -146,26 +146,35 @@ Singleton {
     }
 
     // When PipeWire suspends the monitor stream on pause/stop, cava stops emitting
-    // lines completely. Smoothly decay any leftover bars to 0 instead of lagging
+    // lines completely. Smoothly decay any leftover bars at 60 FPS instead of lagging
     // or freezing mid-air; stops automatically (0% idle CPU) once silent.
     Timer {
         id: silenceWatch
-        interval: 45
+        interval: 16
         repeat: true
         running: root.shouldRun && root.hasSignal
+        property double _lastTickMs: 0
+        onRunningChanged: _lastTickMs = running ? Date.now() : 0
         onTriggered: {
-            if (Date.now() - root._lastFrameMs < 140) return
+            const now = Date.now()
+            if (now - root._lastFrameMs < 70) {
+                _lastTickMs = now
+                return
+            }
+            const dt = Math.max(8, Math.min(48, now - (_lastTickMs || (now - 16))))
+            _lastTickMs = now
+            const decay = Math.pow(0.84, dt / 16.6)
             let anyLeft = false
             const raw = root._rawBuf
             const leg = root._legacyBuf
             for (let i = 0; i < raw.length; i++) {
-                const nv = raw[i] * 0.68
-                if (nv < 0.02) raw[i] = 0
+                const nv = raw[i] * decay
+                if (nv < 0.015) raw[i] = 0
                 else { raw[i] = nv; anyLeft = true }
             }
             for (let j = 0; j < leg.length; j++) {
-                const nv = leg[j] * 0.68
-                if (nv < 0.02) leg[j] = 0
+                const nv = leg[j] * decay
+                if (nv < 0.015) leg[j] = 0
                 else { leg[j] = nv; anyLeft = true }
             }
             if (!anyLeft) {

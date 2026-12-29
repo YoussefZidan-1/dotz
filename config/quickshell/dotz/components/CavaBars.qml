@@ -34,7 +34,7 @@ Item {
         let any = false
         for (let i = 0; i < n; i++) {
             const prev = root._peaks[i]
-            const pk = Math.max(0, prev - 0.045)
+            const pk = Math.max(0, prev - 0.024)
             root._peaks[i] = pk
             if (pk > 0.04) any = true
             const col = colRep.itemAt(i)
@@ -47,10 +47,10 @@ Item {
         root._hasPeaks = any
     }
 
-    // Finishes gliding white peak-hold dots down to 0 after Cava stops sending frames.
+    // Finishes gliding white peak-hold dots down to 0 at 60 FPS after Cava stops sending frames.
     Timer {
         id: peakDecayTimer
-        interval: 33
+        interval: 16
         repeat: true
         running: root.visible && root._hasPeaks && !Cava.hasSignal
         onTriggered: root._decayOnly()
