@@ -34,6 +34,7 @@
 #include <jpeglib.h>
 #include <setjmp.h>
 #include <webp/decode.h>
+#include "../common/dotz_img.h"
 
 #define MAX_IMAGE_BYTES (25UL * 1024UL * 1024UL)
 #define MAX_STDIN_TEXT  (2UL * 1024UL * 1024UL)
@@ -149,18 +150,9 @@ static unsigned char *read_stream_all(FILE *fp, size_t max_bytes, size_t *out_le
     return buf;
 }
 
-static bool has_magic_png(const unsigned char *b, size_t n) {
-    static const unsigned char sig[8] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
-    return n >= 8 && memcmp(b, sig, 8) == 0;
-}
-
-static bool has_magic_jpeg(const unsigned char *b, size_t n) {
-    return n >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF;
-}
-
-static bool has_magic_webp(const unsigned char *b, size_t n) {
-    return n >= 12 && memcmp(b, "RIFF", 4) == 0 && memcmp(b + 8, "WEBP", 4) == 0;
-}
+static bool has_magic_png(const unsigned char *b, size_t n) { return dotz_has_magic_png(b, n); }
+static bool has_magic_jpeg(const unsigned char *b, size_t n) { return dotz_has_magic_jpeg(b, n); }
+static bool has_magic_webp(const unsigned char *b, size_t n) { return dotz_has_magic_webp(b, n); }
 
 static bool has_svg_head(const unsigned char *b, size_t n) {
     size_t i = 0;

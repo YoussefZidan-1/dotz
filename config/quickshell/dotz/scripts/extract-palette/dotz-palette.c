@@ -19,6 +19,7 @@
 #include <strings.h>
 #include <jpeglib.h>
 #include <webp/decode.h>
+#include "../common/dotz_img.h"
 
 #define GRID_W 96
 #define GRID_H 54
@@ -45,18 +46,9 @@ static void img_free(Image *im) {
     }
 }
 
-static bool has_magic_png(const unsigned char *buf, size_t n) {
-    static const unsigned char sig[8] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
-    return n >= 8 && memcmp(buf, sig, 8) == 0;
-}
-
-static bool has_magic_jpeg(const unsigned char *buf, size_t n) {
-    return n >= 3 && buf[0] == 0xFF && buf[1] == 0xD8 && buf[2] == 0xFF;
-}
-
-static bool has_magic_webp(const unsigned char *buf, size_t n) {
-    return n >= 12 && memcmp(buf, "RIFF", 4) == 0 && memcmp(buf + 8, "WEBP", 4) == 0;
-}
+static bool has_magic_png(const unsigned char *buf, size_t n) { return dotz_has_magic_png(buf, n); }
+static bool has_magic_jpeg(const unsigned char *buf, size_t n) { return dotz_has_magic_jpeg(buf, n); }
+static bool has_magic_webp(const unsigned char *buf, size_t n) { return dotz_has_magic_webp(buf, n); }
 
 static unsigned char *slurp_file(const char *path, size_t *out_n) {
     FILE *f = fopen(path, "rb");

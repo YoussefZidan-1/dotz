@@ -46,6 +46,8 @@
 #include <time.h>
 #include <unistd.h>
 #include <webp/decode.h>
+#include "../common/dotz_img.h"
+#include "../common/dotz_json.h"
 
 #define MAX_HTML_BYTES     (512UL * 1024UL)
 #define MAX_MANIFEST_BYTES (128UL * 1024UL)
@@ -645,16 +647,9 @@ static bool fetch_url(CURL *curl, const char *start_url, size_t max_bytes, const
 }
 
 /* ---- Image decoders (PNG / JPEG / WebP / ICO / safe SVG via rsvg-convert) ---- */
-static bool has_magic_png(const unsigned char *b, size_t n) {
-    static const unsigned char sig[8] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
-    return n >= 8 && memcmp(b, sig, 8) == 0;
-}
-static bool has_magic_jpeg(const unsigned char *b, size_t n) {
-    return n >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF;
-}
-static bool has_magic_webp(const unsigned char *b, size_t n) {
-    return n >= 12 && memcmp(b, "RIFF", 4) == 0 && memcmp(b + 8, "WEBP", 4) == 0;
-}
+static bool has_magic_png(const unsigned char *b, size_t n) { return dotz_has_magic_png(b, n); }
+static bool has_magic_jpeg(const unsigned char *b, size_t n) { return dotz_has_magic_jpeg(b, n); }
+static bool has_magic_webp(const unsigned char *b, size_t n) { return dotz_has_magic_webp(b, n); }
 static bool has_magic_ico(const unsigned char *b, size_t n) {
     return n >= 6 && b[0] == 0 && b[1] == 0 && b[2] == 1 && b[3] == 0;
 }

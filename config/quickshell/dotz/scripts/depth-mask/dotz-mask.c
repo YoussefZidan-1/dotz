@@ -20,6 +20,7 @@
 #include <string.h>
 #include <jpeglib.h>
 #include <webp/decode.h>
+#include "../common/dotz_img.h"
 
 #define MAX_PIXELS (16384UL * 16384UL)
 
@@ -32,18 +33,9 @@ static void img_free(Image *im) {
     if (im && im->rgba) { free(im->rgba); im->rgba = NULL; }
 }
 
-static bool has_magic_png(const unsigned char *b, size_t n) {
-    static const unsigned char sig[8] = {0x89,'P','N','G',0x0D,0x0A,0x1A,0x0A};
-    return n >= 8 && memcmp(b, sig, 8) == 0;
-}
-
-static bool has_magic_jpeg(const unsigned char *b, size_t n) {
-    return n >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF;
-}
-
-static bool has_magic_webp(const unsigned char *b, size_t n) {
-    return n >= 12 && memcmp(b, "RIFF", 4) == 0 && memcmp(b + 8, "WEBP", 4) == 0;
-}
+static bool has_magic_png(const unsigned char *b, size_t n) { return dotz_has_magic_png(b, n); }
+static bool has_magic_jpeg(const unsigned char *b, size_t n) { return dotz_has_magic_jpeg(b, n); }
+static bool has_magic_webp(const unsigned char *b, size_t n) { return dotz_has_magic_webp(b, n); }
 
 static unsigned char *slurp_file(const char *path, size_t *out_n) {
     FILE *f = fopen(path, "rb");
