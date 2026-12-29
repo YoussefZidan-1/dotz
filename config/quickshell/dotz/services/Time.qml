@@ -11,7 +11,6 @@ Singleton {
     id: root
 
     property date now: new Date()
-    property int tick: 0
 
     // Persisted preferences
     property bool use24h: true

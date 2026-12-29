@@ -499,7 +499,6 @@ Item {
         text: {
             switch (root.kind) {
                 case "menu":      return "≡"
-                case "search":    return "⌕"
                 case "wifi":      return "◔"
                 case "bluetooth": return "ᛒ"
                 case "mic":       return "◉"
@@ -511,9 +510,6 @@ Item {
                 case "ring":      return "○"
                 case "control":   return "⊞"
                 case "camera":    return "◎"
-                case "close":     return "✕"
-                case "check":     return "✓"
-                case "plus":      return "+"
                 default:          return "•"
             }
         }

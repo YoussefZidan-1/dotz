@@ -444,7 +444,8 @@ Singleton {
         command: [
             "sh", "-c",
             "p=''; " +
-            "if command -v swww >/dev/null 2>&1; then p=$(swww query 2>/dev/null | sed -n 's/.*image: //p' | head -n1); fi; " +
+            "if command -v awww >/dev/null 2>&1; then p=$(awww query 2>/dev/null | sed -n 's/.*image: //p' | head -n1); fi; " +
+            "if [ -z \"$p\" ] && command -v swww >/dev/null 2>&1; then p=$(swww query 2>/dev/null | sed -n 's/.*image: //p' | head -n1); fi; " +
             "if [ -z \"$p\" ] && [ -f \"$1\" ]; then p=\"$1\"; fi; " +
             "if [ -z \"$p\" ] && command -v hyprctl >/dev/null 2>&1; then p=$(hyprctl hyprpaper listloaded 2>/dev/null | head -n1); fi; " +
             "printf '%s' \"$p\"",
