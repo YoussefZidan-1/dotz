@@ -595,7 +595,11 @@ static bool fetch_url(CURL *curl, const char *start_url, size_t max_bytes, const
         curl_easy_setopt(curl, CURLOPT_TIMEOUT, timeout_sec);
         curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, timeout_sec);
         curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");
+#if LIBCURL_VERSION_NUM >= 0x075500
         curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
+#else
+        curl_easy_setopt(curl, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
+#endif
         curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
         curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
 
@@ -839,6 +843,74 @@ static bool ci_contains(const char *hay, size_t hlen, const char *needle) {
     return false;
 }
 
+static bool ci_starts_with(const char *s, size_t rem, const char *prefix) {
+    size_t pl = strlen(prefix);
+    return rem >= pl && strncasecmp(s, prefix, pl) == 0;
+}
+
+static bool has_external_ref(const char *s, size_t len) {
+    for (size_t i = 0; i < len; i++) {
+        if (i + 4 <= len && strncasecmp(s + i, "href", 4) == 0 &&
+            (i == 0 || !((unsigned char)s[i - 1] == '-' || (unsigned char)s[i - 1] == '_'))) {
+            size_t j = i + 4;
+            while (j < len && (s[j] == ' ' || s[j] == '\t' || s[j] == '\r' || s[j] == '\n')) j++;
+            if (j < len && s[j] == '=') {
+                j++;
+                while (j < len && (s[j] == ' ' || s[j] == '\t' || s[j] == '\r' || s[j] == '\n')) j++;
+                if (j < len && (s[j] == '"' || s[j] == '\'')) j++;
+                while (j < len && (s[j] == ' ' || s[j] == '\t' || s[j] == '\r' || s[j] == '\n')) j++;
+                const char *v = s + j;
+                size_t rem = len - j;
+                if (ci_starts_with(v, rem, "http:") || ci_starts_with(v, rem, "https:") ||
+                    ci_starts_with(v, rem, "file:") || ci_starts_with(v, rem, "ftp:") ||
+                    ci_starts_with(v, rem, "//")) {
+                    return true;
+                }
+            }
+        }
+        if (i + 3 <= len && strncasecmp(s + i, "url", 3) == 0 &&
+            (i == 0 || !(isalnum((unsigned char)s[i - 1]) || s[i - 1] == '-' || s[i - 1] == '_'))) {
+            size_t j = i + 3;
+            while (j < len && (s[j] == ' ' || s[j] == '\t' || s[j] == '\r' || s[j] == '\n')) j++;
+            if (j < len && s[j] == '(') {
+                j++;
+                while (j < len && (s[j] == ' ' || s[j] == '\t' || s[j] == '\r' || s[j] == '\n')) j++;
+                if (j < len && (s[j] == '"' || s[j] == '\'')) j++;
+                while (j < len && (s[j] == ' ' || s[j] == '\t' || s[j] == '\r' || s[j] == '\n')) j++;
+                const char *v = s + j;
+                size_t rem = len - j;
+                if (ci_starts_with(v, rem, "http:") || ci_starts_with(v, rem, "https:") ||
+                    ci_starts_with(v, rem, "file:") || ci_starts_with(v, rem, "ftp:") ||
+                    ci_starts_with(v, rem, "//")) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+static bool has_doctype_system(const char *s, size_t len) {
+    for (size_t i = 0; i + 9 <= len; i++) {
+        if (strncasecmp(s + i, "<!doctype", 9) != 0) continue;
+        size_t j = i + 9;
+        int depth = 1;
+        while (j < len && depth > 0) {
+            if (s[j] == '<') depth++;
+            else if (s[j] == '>') depth--;
+            else if (depth == 1 && j + 6 <= len && strncasecmp(s + j, "system", 6) == 0) {
+                char prev = s[j - 1];
+                char next = (j + 6 < len) ? s[j + 6] : '>';
+                bool left_ws = (prev == ' ' || prev == '\t' || prev == '\r' || prev == '\n');
+                bool right_ws = (next == ' ' || next == '\t' || next == '\r' || next == '\n' || next == '"' || next == '\'');
+                if (left_ws && right_ws) return true;
+            }
+            j++;
+        }
+    }
+    return false;
+}
+
 static bool is_safe_svg(const unsigned char *data, size_t len) {
     if (!data || len < 20 || len > MAX_SVG_BYTES) return false;
     size_t i = 0;
@@ -850,9 +922,8 @@ static bool is_safe_svg(const unsigned char *data, size_t len) {
         return false;
     }
     if (ci_contains((const char *)data, len, "<!entity")) return false;
-    if (ci_contains((const char *)data, len, "href=\"http") || ci_contains((const char *)data, len, "href='http")) return false;
-    if (ci_contains((const char *)data, len, "href=\"file:") || ci_contains((const char *)data, len, "href='file:")) return false;
-    if (ci_contains((const char *)data, len, "url(http") || ci_contains((const char *)data, len, "url(\"http") || ci_contains((const char *)data, len, "url('http")) return false;
+    if (has_doctype_system((const char *)data, len)) return false;
+    if (has_external_ref((const char *)data, len)) return false;
     return true;
 }
 
@@ -1192,7 +1263,10 @@ typedef struct {
 static bool extract_attr(const char *tag, size_t tlen, const char *name, char *out, size_t osz) {
     size_t nl = strlen(name);
     for (size_t i = 0; i + nl < tlen; i++) {
-        if (i > 0 && isalnum((unsigned char)tag[i - 1])) continue;
+        if (i > 0) {
+            unsigned char prev = (unsigned char)tag[i - 1];
+            if (isalnum(prev) || prev == '-' || prev == '_' || prev == ':') continue;
+        }
         if (strncasecmp(tag + i, name, nl) != 0) continue;
         size_t j = i + nl;
         while (j < tlen && isspace((unsigned char)tag[j])) j++;
@@ -1637,17 +1711,37 @@ static void write_dom_meta(const char *path, bool dark_icon, bool has_alpha) {
     if (n > 0) (void)atomic_write_bytes(path, (const unsigned char *)buf, (size_t)n);
 }
 
+static bool meta_buf_append_escaped(char *buf, size_t bsz, size_t *pos, const char *s, size_t reserve) {
+    for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
+        size_t need = 1;
+        char esc[2] = {0, 0};
+        if (*p == '"')       { esc[0] = '\\'; esc[1] = '"';  need = 2; }
+        else if (*p == '\\') { esc[0] = '\\'; esc[1] = '\\'; need = 2; }
+        else if (*p == '\n') { esc[0] = '\\'; esc[1] = 'n';  need = 2; }
+        else if (*p == '\r') { esc[0] = '\\'; esc[1] = 'r';  need = 2; }
+        else if (*p == '\t') { esc[0] = '\\'; esc[1] = 't';  need = 2; }
+        else if (*p < 0x20)  { continue; }
+        else                 { esc[0] = (char)*p; need = 1; }
+        if (*pos + need + reserve >= bsz) return false;
+        memcpy(buf + *pos, esc, need);
+        *pos += need;
+    }
+    return true;
+}
+
 static void write_url_meta(const char *path, bool ok, const char *preview, const char *title, const char *site) {
-    char buf[2048];
+    char buf[4096];
     size_t pos = 0;
-    pos += (size_t)snprintf(buf + pos, sizeof(buf) - pos, "{\"ok\":%s,\"ts\":%ld,\"preview\":\"", ok ? "true" : "false", (long)time(NULL));
+    int head = snprintf(buf, sizeof(buf), "{\"ok\":%s,\"ts\":%ld,\"preview\":\"", ok ? "true" : "false", (long)time(NULL));
+    if (head <= 0 || (size_t)head >= sizeof(buf)) return;
+    pos = (size_t)head;
     const char *fields[3] = {preview ? preview : "", title ? title : "", site ? site : ""};
     const char *seps[3] = {"\",\"title\":\"", "\",\"site\":\"", "\"}"};
+    /* Always reserve enough space for remaining separators + NUL terminator */
     for (int f = 0; f < 3; f++) {
-        for (const char *p = fields[f]; *p && pos + 8 < sizeof(buf); p++) {
-            if (*p == '"' || *p == '\\') { buf[pos++] = '\\'; buf[pos++] = *p; }
-            else if ((unsigned char)*p >= 0x20) buf[pos++] = *p;
-        }
+        size_t rem_seps = 0;
+        for (int k = f; k < 3; k++) rem_seps += strlen(seps[k]);
+        (void)meta_buf_append_escaped(buf, sizeof(buf), &pos, fields[f], rem_seps + 1);
         size_t sl = strlen(seps[f]);
         if (pos + sl < sizeof(buf)) { memcpy(buf + pos, seps[f], sl); pos += sl; }
     }
