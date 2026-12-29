@@ -243,6 +243,9 @@ Singleton {
         const cmd = [root.binPath, "apply", Theme.activePath, "-"]
         if (root._mediaAccentOverride.length === 7 && root._mediaAccentOverride.startsWith("#")) {
             cmd.push("--accent-override", root._mediaAccentOverride, "--fast")
+        } else if (root._applyFastMode) {
+            cmd.push("--fast")
+            root._applyFastMode = false
         }
         if (root._applyLightMode) {
             cmd.push("--light")
@@ -266,6 +269,7 @@ Singleton {
     property bool _retryApplyAfterBuild: false
     property string _mediaAccentOverride: ""
     property bool _applyLightMode: false
+    property bool _applyFastMode: false
 
     Timer {
         id: applyDebounce
@@ -600,18 +604,34 @@ Singleton {
         }
     }
 
-    function syncMediaAccent() {
-        if (!root.loaded || !root.enabled || !root.mediaAccentSync) return
-        const url = (typeof Media !== "undefined" && Media.playing && Media.artUrl) ? String(Media.artUrl) : ""
-        if (!url || !url.startsWith("file://")) {
+    // Debounce clearing media accent when player closes / clears art so rapid track
+    // changes or brief pauses never trigger a desktop-wide theme + Hyprland reload stutter!
+    Timer {
+        id: mediaAccentResetTimer
+        interval: 1500
+        onTriggered: {
+            const url = (typeof Media !== "undefined" && Media.hasPlayer && Media.artUrl) ? String(Media.artUrl) : ""
+            if (url && url.startsWith("file://")) return
             if (root._lastArtPath !== "") {
                 root._lastArtPath = ""
                 root._mediaAccentOverride = ""
                 root._applyLightMode = true
+                root._applyFastMode = true
                 if (root.enabled) applyDebounce.restart()
             }
+        }
+    }
+
+    function syncMediaAccent() {
+        if (!root.loaded || !root.enabled || !root.mediaAccentSync) return
+        // Keep the accent tied to the loaded track's cover art rather than Media.playing
+        // so pausing/resuming the same song NEVER triggers dotz-theme apply or hyprctl reload!
+        const url = (typeof Media !== "undefined" && Media.hasPlayer && Media.artUrl) ? String(Media.artUrl) : ""
+        if (!url || !url.startsWith("file://")) {
+            if (root._lastArtPath !== "") mediaAccentResetTimer.restart()
             return
         }
+        mediaAccentResetTimer.stop()
         const p = url.replace(/^file:\/\//, "")
         if (p === root._lastArtPath || mediaAccProc.running) return
         root._lastArtPath = p
@@ -622,7 +642,7 @@ Singleton {
     Connections {
         target: Media
         function onArtUrlChanged() { root.syncMediaAccent() }
-        function onPlayingChanged() { root.syncMediaAccent() }
+        function onHasPlayerChanged() { root.syncMediaAccent() }
     }
 
     function releasePreviewCaches() {
