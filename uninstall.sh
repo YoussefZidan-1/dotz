@@ -179,11 +179,11 @@ fi
 
 if [[ $USE_UNICODE -eq 1 ]]; then
   BX_TL="╭"; BX_TR="╮"; BX_BL="╰"; BX_BR="╯"; BX_H="─"; BX_V="│"; BX_ML="├"; BX_MR="┤"
-  ICO_OK="✔"; ICO_WARN="!"; ICO_ERR="✖"; ICO_INFO="•"; ICO_ASK="?"
+  ICO_OK="✔"; ICO_WARN="!"; ICO_INFO="•"; ICO_ASK="?"
   ICO_SEL="▸"; ICO_CHK_ON="◉"; ICO_CHK_OFF="○"
 else
   BX_TL="+"; BX_TR="+"; BX_BL="+"; BX_BR="+"; BX_H="-"; BX_V="|"; BX_ML="+"; BX_MR="+"
-  ICO_OK="+"; ICO_WARN="!"; ICO_ERR="x"; ICO_INFO="*"; ICO_ASK="?"
+  ICO_OK="+"; ICO_WARN="!"; ICO_INFO="*"; ICO_ASK="?"
   ICO_SEL=">"; ICO_CHK_ON="[x]"; ICO_CHK_OFF="[ ]"
 fi
 

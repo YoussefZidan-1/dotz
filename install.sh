@@ -1910,8 +1910,6 @@ tui_menu() {
         content="${C_GOLD}${ICO_SEL}${C_RST} ${C_BOLD}${lbl}${C_RST}"
         [[ -n "$bd" ]] && content+=" ${C_CYAN}[${bd}]${C_RST}"
         [[ -n "$sw" ]] && content+="  ${sw}"
-        local padded
-        padded="$(pad_vis "$content" "$inner_l")"
         # Re-apply uniform selection background across the entire row cleanly
         local plain_pad
         plain_pad="$(strip_ansi "$content")"
