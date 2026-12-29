@@ -693,8 +693,12 @@ fi
 
 # 4. qmllint sweep
 step "qmllint sweep"
-if command -v qmllint >/dev/null 2>&1; then
-    if qmllint \
+QMLLINT_BIN="$(command -v qmllint || command -v qmllint6 || true)"
+if [ -z "$QMLLINT_BIN" ] && [ -x /usr/lib/qt6/bin/qmllint ]; then
+    QMLLINT_BIN=/usr/lib/qt6/bin/qmllint
+fi
+if [ -n "$QMLLINT_BIN" ]; then
+    if "$QMLLINT_BIN" \
         "$DOTZ_DIR"/services/*.qml \
         "$DOTZ_DIR"/theme/*.qml \
         "$DOTZ_DIR"/core/kit/*.qml \
