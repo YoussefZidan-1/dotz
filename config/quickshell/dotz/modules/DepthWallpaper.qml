@@ -100,6 +100,22 @@ PanelWindow {
     readonly property int physH: Math.max(1, Math.round(win.height * win.dpr))
     readonly property bool isEditingThisScreen: Depth.editMode && (!Depth.editScreenName || Depth.editScreenName === (modelData ? modelData.name : ""))
     readonly property real uiScale: Math.max(0.65, Math.min(1.45, Math.min(win.width / 1920, win.height / 1080) * 1.15))
+    // Stable ID list so Repeater NEVER destroys & reloads widgets during drag, resize,
+    // Inspector edits, or undo/redo — only when the set of enabled widget IDs changes!
+    property var activeWidgetIds: []
+    property string _activeIdsKey: ""
+    function _syncActiveWidgetIds() {
+        const ids = []
+        const arr = Depth.widgets || []
+        for (let i = 0; i < arr.length; i++) {
+            if (arr[i] && arr[i].enabled) ids.push(String(arr[i].id))
+        }
+        const key = ids.join("\x1f")
+        if (key !== win._activeIdsKey) {
+            win._activeIdsKey = key
+            win.activeWidgetIds = ids
+        }
+    }
     readonly property var activeWidgets: {
         const _v = Depth.widgetsVersion
         return Depth.widgets.filter(w => !!w.enabled)
@@ -108,9 +124,11 @@ PanelWindow {
         const _v = Depth.widgetsVersion
         return Depth.selectedWidget()
     }
+    Component.onCompleted: win._syncActiveWidgetIds()
     Connections {
         target: Depth
         function onWidgetsVersionChanged() {
+            win._syncActiveWidgetIds()
             const alive = ({})
             for (let i = 0; i < Depth.widgets.length; i++) alive[Depth.widgets[i].id] = true
             let pruned = false
@@ -130,10 +148,12 @@ PanelWindow {
     property real dragStartMouseY: 0
     property real dragStartFracX: 0.5
     property real dragStartFracY: 0.23
+    property real dragCurFracX: 0.5
+    property real dragCurFracY: 0.23
     property bool snappedX: false
     property bool snappedY: false
 
-    // Window-style 8-handle resize state (NO upper size limit!)
+    // Window-style 8-handle resize state (local preview until release -> 60 FPS!)
     property string resizingId: ""
     property string resizeEdge: ""   // "l","r","t","b","tl","tr","bl","br"
     property real rsStartMX: 0
@@ -142,6 +162,10 @@ PanelWindow {
     property real rsStartH: 120
     property real rsStartCX: 0
     property real rsStartCY: 0
+    property real rsCurW: 260
+    property real rsCurH: 120
+    property real rsCurCX: 0
+    property real rsCurCY: 0
     property real rsAspect: 2.0
 
     property var widgetSizes: ({})  // widgetId -> { w, h } natural unscaled sizes
@@ -193,6 +217,9 @@ PanelWindow {
 
     function visualSizeFor(w) {
         const _sv = win.sizesVersion
+        if (w && win.resizingId === w.id) {
+            return { w: Math.max(24, win.rsCurW), h: Math.max(24, win.rsCurH) }
+        }
         const sz = win.widgetSizes[w.id]
         const direct = WidgetRegistry.hasCapability(w.type, "directResize")
         const defSz = WidgetRegistry.defaultSizeFor(w.type)
@@ -206,13 +233,25 @@ PanelWindow {
         return { w: Math.max(24, bw), h: Math.max(24, bh) }
     }
 
+    function effectiveCenterFor(w) {
+        if (!w) return { x: win.width * 0.5, y: win.height * 0.23 }
+        if (win.draggingId === w.id) {
+            return { x: win.width * win.dragCurFracX, y: win.height * win.dragCurFracY }
+        }
+        if (win.resizingId === w.id) {
+            return { x: win.rsCurCX, y: win.rsCurCY }
+        }
+        return { x: win.width * (Number(w.x) || 0.5), y: win.height * (Number(w.y) || 0.23) }
+    }
+
     function boxForWidget(w) {
         const vs = win.visualSizeFor(w)
+        const c = win.effectiveCenterFor(w)
         const bw = vs.w + 16
         const bh = vs.h + 16
         return {
-            x: Math.round(win.width * (Number(w.x) || 0.5) - bw / 2),
-            y: Math.round(win.height * (Number(w.y) || 0.23) - bh / 2),
+            x: Math.round(c.x - bw / 2),
+            y: Math.round(c.y - bh / 2),
             w: Math.round(bw),
             h: Math.round(bh)
         }
@@ -222,16 +261,20 @@ PanelWindow {
         if (!w || win.width <= 0 || win.height <= 0) return
         const vs = win.visualSizeFor(w)
         Depth.selectedWidgetId = w.id
-        win.resizingId = w.id
-        win.resizeEdge = edge
         win.rsStartMX = mx
         win.rsStartMY = my
         win.rsStartW = vs.w
         win.rsStartH = vs.h
         win.rsStartCX = win.width * (Number(w.x) || 0.5)
         win.rsStartCY = win.height * (Number(w.y) || 0.23)
+        win.rsCurW = win.rsStartW
+        win.rsCurH = win.rsStartH
+        win.rsCurCX = win.rsStartCX
+        win.rsCurCY = win.rsStartCY
+        win.resizeEdge = edge
         // Always lock to the widget's TRUE original aspect ratio!
         win.rsAspect = Depth.originalAspectFor(w)
+        win.resizingId = w.id
     }
 
     function applyResize(w, mx, my) {
@@ -278,12 +321,42 @@ PanelWindow {
         if (hasT) newCY = startBottom - newH / 2
         else if (hasB) newCY = startTop + newH / 2
 
-        Depth.updateWidget(w.id, {
-            x: newCX / win.width,
-            y: newCY / win.height,
-            customWidth: Math.round(newW),
-            customHeight: Math.round(newH)
-        })
+        // Update local preview only — committed once on release for locked 60 FPS!
+        win.rsCurW = newW
+        win.rsCurH = newH
+        win.rsCurCX = newCX
+        win.rsCurCY = newCY
+    }
+
+    function commitResize(w) {
+        if (!w || win.resizingId !== w.id || win.width <= 0 || win.height <= 0) {
+            win.resizingId = ""
+            return
+        }
+        const id = w.id
+        const nx = win.rsCurCX / win.width
+        const ny = win.rsCurCY / win.height
+        const nw = Math.round(win.rsCurW)
+        const nh = Math.round(win.rsCurH)
+        win.resizingId = ""
+        Depth.updateWidget(id, { x: nx, y: ny, customWidth: nw, customHeight: nh })
+    }
+
+    function commitDrag(id) {
+        if (!id || win.draggingId !== id) {
+            win.draggingId = ""
+            win.snappedX = false
+            win.snappedY = false
+            return
+        }
+        const nx = win.dragCurFracX
+        const ny = win.dragCurFracY
+        win.draggingId = ""
+        win.snappedX = false
+        win.snappedY = false
+        if (Math.abs(nx - win.dragStartFracX) > 0.0001 || Math.abs(ny - win.dragStartFracY) > 0.0001) {
+            Depth.updateWidget(id, { x: nx, y: ny })
+        }
     }
 
     Item { id: fullMask; anchors.fill: parent }
@@ -292,22 +365,26 @@ PanelWindow {
     // Dynamic per-widget hit slots outside Edit Mode — z-order & interactivity driven strictly by WidgetRegistry!
     Repeater {
         id: hitRepeater
-        model: win.activeWidgets
+        model: win.activeWidgetIds
         onCountChanged: Qt.callLater(win._syncHitRegions)
         onItemAdded: Qt.callLater(win._syncHitRegions)
         onItemRemoved: Qt.callLater(win._syncHitRegions)
         delegate: Item {
             id: hitSlot
-            required property var modelData
-            readonly property var bx: win.boxForWidget(modelData)
-            readonly property bool isInteractive: WidgetRegistry.hasCapability(modelData ? modelData.type : "", "interactive")
+            required property string modelData
+            readonly property var widgetObj: {
+                const _v = Depth.widgetsVersion
+                return Depth.widgetById(hitSlot.modelData)
+            }
+            readonly property var bx: widgetObj ? win.boxForWidget(widgetObj) : ({ x: 0, y: 0, w: 0, h: 0 })
+            readonly property bool isInteractive: WidgetRegistry.hasCapability(widgetObj ? widgetObj.type : "", "interactive")
             x: bx.x; y: bx.y; width: bx.w; height: bx.h
-            z: WidgetRegistry.hitZFor(modelData ? modelData.type : "")
+            z: WidgetRegistry.hitZFor(widgetObj ? widgetObj.type : "")
             MouseArea {
                 visible: !Depth.editMode && !hitSlot.isInteractive
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
-                onClicked: win.registerTap(hitSlot.modelData ? hitSlot.modelData.id : "")
+                onClicked: win.registerTap(hitSlot.modelData)
             }
         }
     }
@@ -398,22 +475,33 @@ PanelWindow {
                 anchors.fill: parent
 
                 Repeater {
-                    model: win.activeWidgets
+                    model: win.activeWidgetIds
                     DepthWidgetItem {
                         id: wItem
-                        required property var modelData
+                        required property string modelData
+                        readonly property var widgetObj: {
+                            const _v = Depth.widgetsVersion
+                            return Depth.widgetById(wItem.modelData)
+                        }
+                        readonly property var effCenter: win.effectiveCenterFor(widgetObj)
                         readonly property string activeEditId: win.draggingId !== "" ? win.draggingId : win.resizingId
-                        visible: !!modelData
-                        widget: modelData
+                        visible: !!widgetObj
+                        widget: widgetObj
                         uiScale: win.uiScale
-                        opacity: (activeEditId !== "" && modelData && modelData.id !== activeEditId) ? 0.65 : 1.0
+                        opacity: (activeEditId !== "" && wItem.modelData !== activeEditId) ? 0.65 : 1.0
                         Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-                        x: modelData ? Math.round(widgetLayer.width * (Number(modelData.x) || 0.5) - width / 2) : 0
-                        y: modelData ? Math.round(widgetLayer.height * (Number(modelData.y) || 0.23) - height / 2) : 0
+                        x: Math.round(effCenter.x - width / 2)
+                        y: Math.round(effCenter.y - height / 2)
+                        transform: Scale {
+                            origin.x: wItem.width / 2
+                            origin.y: wItem.height / 2
+                            xScale: (win.resizingId === wItem.modelData && win.rsStartW > 0) ? (win.rsCurW / win.rsStartW) : 1.0
+                            yScale: (win.resizingId === wItem.modelData && win.rsStartH > 0) ? (win.rsCurH / win.rsStartH) : 1.0
+                        }
 
-                        onNaturalWidthChanged: if (modelData) win.recordWidgetSize(modelData.id, naturalWidth, naturalHeight)
-                        onNaturalHeightChanged: if (modelData) win.recordWidgetSize(modelData.id, naturalWidth, naturalHeight)
-                        Component.onCompleted: if (modelData) win.recordWidgetSize(modelData.id, naturalWidth, naturalHeight)
+                        onNaturalWidthChanged: if (widgetObj && win.draggingId !== modelData && win.resizingId !== modelData) win.recordWidgetSize(modelData, naturalWidth, naturalHeight)
+                        onNaturalHeightChanged: if (widgetObj && win.draggingId !== modelData && win.resizingId !== modelData) win.recordWidgetSize(modelData, naturalWidth, naturalHeight)
+                        Component.onCompleted: if (widgetObj) win.recordWidgetSize(modelData, naturalWidth, naturalHeight)
                     }
                 }
             }
@@ -520,11 +608,14 @@ PanelWindow {
 
             // Interactive draggable + 8-HANDLE RESIZABLE frames with KDE-style compact floating action handle!
             Repeater {
-                model: Depth.editMode ? win.activeWidgets.length : 0
+                model: Depth.editMode ? win.activeWidgetIds.length : 0
                 Item {
                     id: frameWrap
                     required property int index
-                    readonly property var modelData: index < win.activeWidgets.length ? win.activeWidgets[index] : null
+                    readonly property var modelData: {
+                        const _v = Depth.widgetsVersion
+                        return index < win.activeWidgetIds.length ? Depth.widgetById(win.activeWidgetIds[index]) : null
+                    }
                     readonly property bool isSel: !!modelData && Depth.selectedWidgetId === modelData.id
                     readonly property bool locked: !modelData || modelData.lockAspect !== false
                     readonly property bool isResizing: !!modelData && win.resizingId === modelData.id
@@ -564,13 +655,15 @@ PanelWindow {
                             if (!frameWrap.modelData) return
                             const pt = mapToItem(editStage, m.x, m.y)
                             Depth.selectedWidgetId = frameWrap.modelData.id
-                            win.draggingId = frameWrap.modelData.id
                             win.dragStartMouseX = pt.x
                             win.dragStartMouseY = pt.y
                             win.dragStartFracX = Number(frameWrap.modelData.x) || 0.5
                             win.dragStartFracY = Number(frameWrap.modelData.y) || 0.23
+                            win.dragCurFracX = win.dragStartFracX
+                            win.dragCurFracY = win.dragStartFracY
                             win.snappedX = false
                             win.snappedY = false
+                            win.draggingId = frameWrap.modelData.id
                         }
                         onPositionChanged: (m) => {
                             if (!frameWrap.modelData || win.draggingId !== frameWrap.modelData.id || win.width <= 0 || win.height <= 0) return
@@ -583,9 +676,10 @@ PanelWindow {
                             win.snappedY = Math.abs(ny - 0.5) < snapY
                             if (win.snappedX) nx = 0.5
                             if (win.snappedY) ny = 0.5
-                            Depth.updateWidget(frameWrap.modelData.id, { x: nx, y: ny })
+                            win.dragCurFracX = nx
+                            win.dragCurFracY = ny
                         }
-                        onReleased: { win.draggingId = ""; win.snappedX = false; win.snappedY = false }
+                        onReleased: if (frameWrap.modelData) win.commitDrag(frameWrap.modelData.id)
                         onCanceled: { win.draggingId = ""; win.snappedX = false; win.snappedY = false }
                     }
 
@@ -617,7 +711,7 @@ PanelWindow {
                                 const pt = mapToItem(editStage, m.x, m.y)
                                 win.applyResize(frameWrap.modelData, pt.x, pt.y)
                             }
-                            onReleased: win.resizingId = ""
+                            onReleased: if (frameWrap.modelData) win.commitResize(frameWrap.modelData)
                             onCanceled: win.resizingId = ""
 
                             Rectangle {
@@ -669,7 +763,7 @@ PanelWindow {
                                     const pt = mapToItem(editStage, m.x, m.y)
                                     win.applyResize(frameWrap.modelData, pt.x, pt.y)
                                 }
-                                onReleased: win.resizingId = ""
+                                onReleased: if (frameWrap.modelData) win.commitResize(frameWrap.modelData)
                                 onCanceled: win.resizingId = ""
                             }
                         }
