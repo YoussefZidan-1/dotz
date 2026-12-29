@@ -4,6 +4,13 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DOTZ_DIR="$(dirname "$SCRIPT_DIR")"
 FAIL=0
+TMP_PROBE=/tmp/dotz-check-probe
+TMP_THEME=/tmp/dotz-check-theme
+TMP_DISCOVER=/tmp/dotz-check-discover
+cleanup_tmp_bins() {
+    rm -f "$TMP_PROBE" "$TMP_THEME" "$TMP_DISCOVER" /tmp/dotz-check-vault /tmp/dotz-check-palette /tmp/dotz-check-mask /tmp/dotz-check-clip /tmp/dotz-check-link
+}
+trap cleanup_tmp_bins EXIT
 
 step() { printf "\n\033[1;34m==> %s\033[0m\n" "$1"; }
 ok()   { printf "\033[1;32m  ✓ %s\033[0m\n" "$1"; }
@@ -12,16 +19,14 @@ err()  { printf "\033[1;31m  ✗ %s\033[0m\n" "$1"; FAIL=1; }
 # 1. Strict C11 builds
 step "C11 strict compile checks"
 if gcc -std=c11 -O2 -Wall -Wextra -Werror -Wpedantic -D_POSIX_C_SOURCE=200809L \
-    -o /tmp/dotz-check-probe "$DOTZ_DIR/scripts/taskmgr-probe/taskmgr-probe.c"; then
-    rm -f /tmp/dotz-check-probe
+    -o "$TMP_PROBE" "$DOTZ_DIR/scripts/taskmgr-probe/taskmgr-probe.c"; then
     ok "taskmgr-probe.c (-Wall -Wextra -Werror -Wpedantic)"
 else
     err "taskmgr-probe.c failed strict compile"
 fi
 
 if gcc -std=c11 -O2 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L \
-    -o /tmp/dotz-check-theme "$DOTZ_DIR/scripts/theme-engine/dotz-theme.c" -lm -lpng -ljpeg -lwebp; then
-    rm -f /tmp/dotz-check-theme
+    -o "$TMP_THEME" "$DOTZ_DIR/scripts/theme-engine/dotz-theme.c" -lm -lpng -ljpeg -lwebp; then
     ok "dotz-theme.c (-Wall -Wextra -Werror)"
 else
     err "dotz-theme.c failed strict compile"
@@ -75,12 +80,11 @@ if gcc -std=c11 -O2 -Wall -Wextra -Werror -Wpedantic \
     # Zero UI plugins may import qs.modules!
     # --allow-components=mania is temporary until the 7 host modules in shell.qml move off qs.components
     # so components/ can move directly into plugins/ui/mania/components/.
-    if /tmp/dotz-check-discover audit-isolation "$DOTZ_DIR" --allow-components=mania; then
+    if "$TMP_DISCOVER" audit-isolation "$DOTZ_DIR" --allow-components=mania; then
         ok "Plugin isolation, core-leak & hex-leak gate passed"
     else
         err "Plugin isolation / leak gate failed"
     fi
-    rm -f /tmp/dotz-check-discover
 else
     err "dotz-discover.c failed strict compile"
 fi
@@ -135,20 +139,27 @@ fi
 
 # 3b. Native CLI smoke checks & ASAN/UBSAN round-trip test for dotz-discover
 step "Native CLI smoke tests"
-if [ -x "$DOTZ_DIR/scripts/dotz-discover/dotz-discover" ] \
-    && "$DOTZ_DIR/scripts/dotz-discover/dotz-discover" themes "$DOTZ_DIR/colors" "/nonexistent" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert isinstance(d,list) and len(d)>0' \
-    && "$DOTZ_DIR/scripts/dotz-discover/dotz-discover" plugins "$DOTZ_DIR/plugins" "/nonexistent" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert isinstance(d.get("ui"),list)' \
-    && [ -x "$DOTZ_DIR/scripts/theme-engine/dotz-theme" ] \
-    && "$DOTZ_DIR/scripts/theme-engine/dotz-theme" doctor | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("ok") is True and isinstance(d.get("targets"),list)' \
-    && [ -x "$DOTZ_DIR/scripts/taskmgr-probe/taskmgr-probe" ] \
-    && "$DOTZ_DIR/scripts/taskmgr-probe/taskmgr-probe" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert "cpu" in d or "mem" in d or "procs" in d'; then
+DISCOVER_BIN="$TMP_DISCOVER"
+THEME_BIN="$TMP_THEME"
+PROBE_BIN="$TMP_PROBE"
+[ -x "$DISCOVER_BIN" ] || DISCOVER_BIN="$DOTZ_DIR/scripts/dotz-discover/dotz-discover"
+[ -x "$THEME_BIN" ] || THEME_BIN="$DOTZ_DIR/scripts/theme-engine/dotz-theme"
+[ -x "$PROBE_BIN" ] || PROBE_BIN="$DOTZ_DIR/scripts/taskmgr-probe/taskmgr-probe"
+
+if [ -x "$DISCOVER_BIN" ] \
+    && "$DISCOVER_BIN" themes "$DOTZ_DIR/colors" "/nonexistent" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert isinstance(d,list) and len(d)>0' \
+    && "$DISCOVER_BIN" plugins "$DOTZ_DIR/plugins" "/nonexistent" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert isinstance(d.get("ui"),list)' \
+    && [ -x "$THEME_BIN" ] \
+    && "$THEME_BIN" doctor | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("ok") is True and isinstance(d.get("targets"),list)' \
+    && [ -x "$PROBE_BIN" ] \
+    && "$PROBE_BIN" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert "cpu" in d or "mem" in d or "procs" in d'; then
     ok "dotz-discover, dotz-theme doctor, taskmgr-probe JSON smoke tests OK"
 else
     err "native CLI smoke test failed"
 fi
 
 # Solo UI plugin isolation test: each UI plugin must validate & discover cleanly alone
-if [ -x "$DOTZ_DIR/scripts/dotz-discover/dotz-discover" ]; then
+if [ -x "$DISCOVER_BIN" ]; then
     _SOLO_FAIL=0
     for _pdir in "$DOTZ_DIR"/plugins/ui/*; do
         [ -d "$_pdir" ] || continue
@@ -156,8 +167,8 @@ if [ -x "$DOTZ_DIR/scripts/dotz-discover/dotz-discover" ]; then
         _SOLO_DIR="$(mktemp -d -t dotz-solo-XXXXXX)"
         mkdir -p "$_SOLO_DIR/ui"
         cp -a "$_pdir" "$_SOLO_DIR/ui/$_pid"
-        if ! "$DOTZ_DIR/scripts/dotz-discover/dotz-discover" validate-manifests "$_SOLO_DIR" >/dev/null \
-            || ! "$DOTZ_DIR/scripts/dotz-discover/dotz-discover" plugins "$_SOLO_DIR" "/nonexistent" | python3 -c 'import json,sys; pid=sys.argv[1]; d=json.load(sys.stdin); assert d.get("errors")==[], d.get("errors"); ui=d.get("ui",[]); assert len(ui)==1 and ui[0]["id"]==pid and ui[0]["entry"], ui' "$_pid"; then
+        if ! "$DISCOVER_BIN" validate-manifests "$_SOLO_DIR" >/dev/null \
+            || ! "$DISCOVER_BIN" plugins "$_SOLO_DIR" "/nonexistent" | python3 -c 'import json,sys; pid=sys.argv[1]; d=json.load(sys.stdin); assert d.get("errors")==[], d.get("errors"); ui=d.get("ui",[]); assert len(ui)==1 and ui[0]["id"]==pid and ui[0]["entry"], ui' "$_pid"; then
             err "Solo UI plugin isolation failed for '$_pid'"
             _SOLO_FAIL=1
         fi
@@ -169,12 +180,12 @@ if [ -x "$DOTZ_DIR/scripts/dotz-discover/dotz-discover" ]; then
 
     # Scaffold round-trip smoke test: freshly generated plugins must pass ALL gates out of the box!
     _SCAF_DIR="$(mktemp -d -t dotz-scaf-XXXXXX)"
-    if "$DOTZ_DIR/scripts/dotz-discover/dotz-discover" scaffold ui test-skin "$_SCAF_DIR" >/dev/null \
-        && "$DOTZ_DIR/scripts/dotz-discover/dotz-discover" scaffold colors test-pal "$_SCAF_DIR" >/dev/null \
-        && "$DOTZ_DIR/scripts/dotz-discover/dotz-discover" scaffold widget test-wid "$_SCAF_DIR" >/dev/null \
-        && "$DOTZ_DIR/scripts/dotz-discover/dotz-discover" audit-colors "$_SCAF_DIR/colors" >/dev/null \
-        && "$DOTZ_DIR/scripts/dotz-discover/dotz-discover" validate-manifests "$_SCAF_DIR/plugins" >/dev/null \
-        && "$DOTZ_DIR/scripts/dotz-discover/dotz-discover" audit-isolation "$_SCAF_DIR" >/dev/null; then
+    if "$DISCOVER_BIN" scaffold ui test-skin "$_SCAF_DIR" >/dev/null \
+        && "$DISCOVER_BIN" scaffold colors test-pal "$_SCAF_DIR" >/dev/null \
+        && "$DISCOVER_BIN" scaffold widget test-wid "$_SCAF_DIR" >/dev/null \
+        && "$DISCOVER_BIN" audit-colors "$_SCAF_DIR/colors" >/dev/null \
+        && "$DISCOVER_BIN" validate-manifests "$_SCAF_DIR/plugins" >/dev/null \
+        && "$DISCOVER_BIN" audit-isolation "$_SCAF_DIR" >/dev/null; then
         ok "Scaffolded ui/colors/widget starters pass audit-colors, validate-manifests & audit-isolation"
     else
         err "Scaffold round-trip validation failed"
