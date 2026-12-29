@@ -1,8 +1,9 @@
 import QtQuick
+import QtQuick.Effects
 import qs.theme
 
 // Authentic 20x20 16-bit pixel-art icons rendered from crisp static 40x40 PNG
-// sprites (`components/icons/*.png`) instead of per-instance Canvas FBO textures:
+// sprites (`core/kit/icons/*.png`) instead of per-instance Canvas FBO textures:
 //   - Zero Canvas / zero JS onPaint / shared QPixmapCache across all instances!
 //   - Pixel-exact 20x20 crispEdges output at any DPI/scale.
 //   - Supported kinds: speaker, muted, sun, lock, unlock, gear, moon, logout,
@@ -16,6 +17,8 @@ Item {
     property color accentColor: Theme.goldDeep
     property color outlineColor: Theme.ink
     property color biteColor: Theme.ink     // color used to "eat" the sun (matches bar bg)
+    property bool tintEnabled: false        // opt-in MultiEffect colorize (zero FBO overhead when false!)
+    property real tintAmount: 0.72
     property real level: 1.0                // for "speaker": 0..1 controls wave arcs
     property real eclipse: 0.0              // for "sun": 0 = full sun, 1 = completely eaten
 
@@ -57,6 +60,7 @@ Item {
     }
 
     Image {
+        id: sprite
         anchors.fill: parent
         source: Qt.resolvedUrl("icons/" + root._spriteName + ".png")
         fillMode: Image.PreserveAspectFit
@@ -66,6 +70,11 @@ Item {
         // first GL upload, causing black/corrupted squares when another QSGRenderThread
         // window (Bar vs Hub vs Settings) tries to upload the same cached icon!
         cache: false
+        layer.enabled: root.tintEnabled
+        layer.effect: MultiEffect {
+            colorization: root.tintAmount
+            colorizationColor: root.color
+        }
     }
 
     // Smooth GPU eclipse disc for "sun" (0 repaints during brightness drags)

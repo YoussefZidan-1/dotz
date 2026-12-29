@@ -1,2 +1,4 @@
 module qs.core.behaviors
 AutoHideController 1.0 AutoHideController.qml
+FocusTrap 1.0 FocusTrap.qml
+SeekController 1.0 SeekController.qml
