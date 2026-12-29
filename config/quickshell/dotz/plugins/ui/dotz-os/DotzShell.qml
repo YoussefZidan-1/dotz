@@ -4,6 +4,7 @@ import Quickshell.Wayland
 import qs.theme
 import qs.services
 import qs.core.behaviors
+import qs.core.kit
 import qs.core.surfaces
 
 // First-class "Dotz OS" UI Shell Plugin (macOS / iOS frosted glass inspired).
@@ -146,9 +147,15 @@ Item {
                     }
 
                     Rectangle {
-                        height: 24; width: volTxt.implicitWidth + 16; radius: 12
+                        height: 24; width: volRow.implicitWidth + 16; radius: 12
                         color: Qt.alpha(Theme.tagFill, 0.85)
-                        Text { id: volTxt; anchors.centerIn: parent; text: (Audio.muted ? "🔇 " : "♪ ") + Math.round(Audio.shown * 100) + "%"; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                        Row {
+                            id: volRow
+                            anchors.centerIn: parent
+                            spacing: 4
+                            DotzIcon { anchors.verticalCenter: parent.verticalCenter; kind: Audio.muted ? "muted" : "volume"; size: 12; level: Audio.volume; color: Audio.muted ? Theme.danger : Theme.uiText }
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: Math.round(Audio.shown * 100) + "%"; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true }
+                        }
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.togglePanel("controlCenter") }
                     }
 
