@@ -1061,6 +1061,89 @@ static int cmd_validate_manifests(int argc, char **argv) {
                 validate_subpath_map(root, "surfaces", pdir, pid, false, &failures);
                 validate_subpath_map(root, "fonts", pdir, pid, true, &failures);
                 validate_subpath_map(root, "fontFiles", pdir, pid, true, &failures);
+
+                /* Strict v2 metadata & settings schema checks */
+                int api_v = 0;
+                if (json_find_key(root, "apiVersion")) {
+                    if (!json_get_int(root, "apiVersion", &api_v) || api_v < 1) {
+                        fprintf(stderr, "FAIL %s: apiVersion must be an integer >= 1\n", pid);
+                        failures++;
+                    }
+                }
+                char bar_pos[32] = {0};
+                if (json_get_str(root, "barPosition", bar_pos, sizeof(bar_pos)) && bar_pos[0]) {
+                    if (strcmp(bar_pos, "top") != 0 && strcmp(bar_pos, "bottom") != 0 &&
+                        strcmp(bar_pos, "left") != 0 && strcmp(bar_pos, "right") != 0) {
+                        fprintf(stderr, "FAIL %s: invalid barPosition '%s' (expected top|bottom|left|right)\n", pid, bar_pos);
+                        failures++;
+                    }
+                }
+                int reserve_h = 0;
+                if (json_find_key(root, "reserveHeight")) {
+                    if (!json_get_int(root, "reserveHeight", &reserve_h) || reserve_h < 0) {
+                        fprintf(stderr, "FAIL %s: reserveHeight must be an integer >= 0\n", pid);
+                        failures++;
+                    }
+                }
+                const char *own_rz = json_find_key(root, "ownsReserveZone");
+                if (own_rz) {
+                    const char *op = skip_ws(own_rz);
+                    if (strncmp(op, "true", 4) != 0 && strncmp(op, "false", 5) != 0) {
+                        fprintf(stderr, "FAIL %s: ownsReserveZone must be boolean\n", pid);
+                        failures++;
+                    }
+                }
+                const char *sarr = json_find_key(root, "settings");
+                if (sarr) {
+                    const char *sp = skip_ws(sarr);
+                    if (*sp != '[') {
+                        fprintf(stderr, "FAIL %s: 'settings' must be an array\n", pid);
+                        failures++;
+                    } else {
+                        sp++;
+                        int idx = 0;
+                        while (*sp) {
+                            sp = skip_ws(sp);
+                            if (*sp == ']') break;
+                            if (*sp == ',') { sp++; continue; }
+                            if (*sp != '{') {
+                                fprintf(stderr, "FAIL %s: settings[%d] must be an object\n", pid, idx);
+                                failures++;
+                                break;
+                            }
+                            char skey[64] = {0}, stype[32] = {0}, slbl[128] = {0};
+                            if (!json_get_str(sp, "key", skey, sizeof(skey)) || !skey[0]) {
+                                fprintf(stderr, "FAIL %s: settings[%d] missing 'key'\n", pid, idx);
+                                failures++;
+                            }
+                            if (!json_get_str(sp, "label", slbl, sizeof(slbl)) || !slbl[0]) {
+                                fprintf(stderr, "FAIL %s: settings[%d] missing 'label'\n", pid, idx);
+                                failures++;
+                            }
+                            if (!json_get_str(sp, "type", stype, sizeof(stype)) ||
+                                (strcmp(stype, "bool") != 0 && strcmp(stype, "int") != 0 &&
+                                 strcmp(stype, "choice") != 0 && strcmp(stype, "string") != 0 &&
+                                 strcmp(stype, "color") != 0)) {
+                                fprintf(stderr, "FAIL %s: settings[%d] invalid type '%s'\n", pid, idx, stype);
+                                failures++;
+                            } else if (strcmp(stype, "choice") == 0) {
+                                const char *opts = json_find_key(sp, "options");
+                                if (!opts || *skip_ws(opts) != '[') {
+                                    fprintf(stderr, "FAIL %s: settings[%d] choice requires 'options' array\n", pid, idx);
+                                    failures++;
+                                }
+                            } else if (strcmp(stype, "int") == 0) {
+                                int mn = 0, mx = 0;
+                                if (json_get_int(sp, "min", &mn) && json_get_int(sp, "max", &mx) && mn > mx) {
+                                    fprintf(stderr, "FAIL %s: settings[%d] int min (%d) > max (%d)\n", pid, idx, mn, mx);
+                                    failures++;
+                                }
+                            }
+                            sp = skip_json_val(sp);
+                            idx++;
+                        }
+                    }
+                }
                 free(raw);
             }
             closedir(dp);
@@ -1205,13 +1288,13 @@ static bool line_has_escaping_relpath(const char *line, int rel_depth) {
 
 static void scan_plugin_isolation_file(const char *path, const char *self_id, int rel_depth,
                                        char **other_ids, size_t n_others,
-                                       const char *allow_modules_id, int *failures) {
+                                       const char *allow_components_id, int *failures) {
     size_t len = 0;
     char *raw = read_file_all(path, &len);
     if (!raw) return;
     bool is_qml_or_js = has_ext_ci(path, ".qml") || has_ext_ci(path, ".js");
     bool is_qml = has_ext_ci(path, ".qml");
-    bool allow_mods = (allow_modules_id && allow_modules_id[0] && strcmp(self_id, allow_modules_id) == 0);
+    bool allow_comps = (allow_components_id && allow_components_id[0] && strcmp(self_id, allow_components_id) == 0);
     int ln = 1;
     char *line = raw;
     while (*line) {
@@ -1234,11 +1317,11 @@ static void scan_plugin_isolation_file(const char *path, const char *self_id, in
                 (*failures)++;
             }
             if (is_qml) {
-                if (line_imports_module(line, "qs.components")) {
+                if (line_imports_module(line, "qs.components") && !allow_comps) {
                     fprintf(stderr, "FAIL layer-leak %s:%d: UI plugin imports qs.components\n", path, ln);
                     (*failures)++;
                 }
-                if (line_imports_module(line, "qs.modules") && !allow_mods) {
+                if (line_imports_module(line, "qs.modules")) {
                     fprintf(stderr, "FAIL layer-leak %s:%d: UI plugin imports qs.modules\n", path, ln);
                     (*failures)++;
                 }
@@ -1253,7 +1336,7 @@ static void scan_plugin_isolation_file(const char *path, const char *self_id, in
 
 static void scan_plugin_isolation_dir(const char *dir, const char *self_id, int rel_depth,
                                       char **other_ids, size_t n_others,
-                                      const char *allow_modules_id, int *failures) {
+                                      const char *allow_components_id, int *failures) {
     if (!is_dir(dir)) return;
     DIR *dp = opendir(dir);
     if (!dp) return;
@@ -1264,9 +1347,9 @@ static void scan_plugin_isolation_dir(const char *dir, const char *self_id, int 
         int n = snprintf(full, sizeof(full), "%s/%s", dir, de->d_name);
         if (n < 0 || (size_t)n >= sizeof(full)) continue;
         if (is_dir(full)) {
-            scan_plugin_isolation_dir(full, self_id, rel_depth + 1, other_ids, n_others, allow_modules_id, failures);
+            scan_plugin_isolation_dir(full, self_id, rel_depth + 1, other_ids, n_others, allow_components_id, failures);
         } else if (is_scannable_plugin_file(de->d_name)) {
-            scan_plugin_isolation_file(full, self_id, rel_depth, other_ids, n_others, allow_modules_id, failures);
+            scan_plugin_isolation_file(full, self_id, rel_depth, other_ids, n_others, allow_components_id, failures);
         }
     }
     closedir(dp);
@@ -1365,13 +1448,13 @@ static void scan_dir_recursive_isolation(const char *dir, char **plugin_ids, siz
 
 static int cmd_audit_isolation(int argc, char **argv) {
     if (argc < 3) {
-        fprintf(stderr, "Usage: dotz-discover audit-isolation <dotz_root> [--allow-modules=<plugin-id>]\n");
+        fprintf(stderr, "Usage: dotz-discover audit-isolation <dotz_root> [--allow-components=<plugin-id>]\n");
         return 2;
     }
     const char *root = argv[2];
-    const char *allow_modules_id = NULL;
+    const char *allow_components_id = NULL;
     for (int i = 3; i < argc; i++) {
-        if (strncmp(argv[i], "--allow-modules=", 16) == 0) allow_modules_id = argv[i] + 16;
+        if (strncmp(argv[i], "--allow-components=", 19) == 0) allow_components_id = argv[i] + 19;
     }
     int failures = 0;
 
@@ -1402,7 +1485,7 @@ static int cmd_audit_isolation(int argc, char **argv) {
         char pdir[PATH_MAX];
         int np2 = snprintf(pdir, sizeof(pdir), "%s/%s", ui_dir, ids[i]);
         if (np2 < 0 || (size_t)np2 >= sizeof(pdir)) continue;
-        scan_plugin_isolation_dir(pdir, ids[i], 0, ids, n_ids, allow_modules_id, &failures);
+        scan_plugin_isolation_dir(pdir, ids[i], 0, ids, n_ids, allow_components_id, &failures);
     }
 
     /* 3. Shell host, ALL services/, ALL theme/, and recursive core/ */
