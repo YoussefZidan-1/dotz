@@ -143,11 +143,17 @@ Singleton {
     // Delegated to pure-JS utils/crypto.js (FIPS 180-4 SHA-256 + stretched KDF + CTR-MAC cipher)
     function sha256(str) { return Crypto.sha256(str) }
     function stretchKey(pw, salt) { return Crypto.stretchKey(pw, salt, 2000) }
+    function consumeEntropyHex(nBytes) {
+        const want = Math.max(1, Math.min(256, Math.round(Number(nBytes) || 16))) * 2
+        const out = root._entropyPool.length >= want ? root._entropyPool.slice(0, want) : root._entropyPool
+        if (out.length > 0) root._entropyPool = root._entropyPool.slice(out.length)
+        if (root._entropyPool.length < 128 && !rngProc.running) rngProc.running = true
+        return out
+    }
+
     function randomSalt() {
-        const chunk = root._entropyPool.length >= 32 ? root._entropyPool.slice(0, 32) : ""
-        if (chunk.length === 32) root._entropyPool = root._entropyPool.slice(32)
-        if (root._entropyPool.length < 64 && !rngProc.running) rngProc.running = true
-        return Crypto.randomSalt(chunk)
+        const chunk = root.consumeEntropyHex(16)
+        return Crypto.randomSalt(chunk.length >= 32 ? chunk : "")
     }
 
     // Seed CSPRNG pool from /dev/urandom asynchronously

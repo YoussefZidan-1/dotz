@@ -69,9 +69,13 @@ Singleton {
     property string _pendingPkgQuery: ""
     property bool pkgBusy: false
     property var killResults: []
+    property double _lastKillRefreshMs: 0
     property var sshHosts: []
     property bool _sshLoaded: false
     property var svcResults: []
+    property double _lastSvcRefreshMs: 0
+    property var _cachedSettingsIndex: []
+    property string _cachedSettingsKey: ""
 
     property var _appIndex: []
     readonly property var apps: DesktopEntries.applications ? DesktopEntries.applications.values : []
@@ -211,13 +215,43 @@ Singleton {
 
     function launchInTerminal(cmdArgs, keepOpen) {
         const script = keepOpen
-            ? "for t in kitty foot alacritty wezterm xterm; do command -v \"$t\" >/dev/null 2>&1 && exec \"$t\" sh -c \"$1; printf '\\nPress Enter...'; read _\"; done"
-            : "for t in kitty foot alacritty wezterm xterm; do command -v \"$t\" >/dev/null 2>&1 && exec \"$t\" -e \"$@\"; done"
+            ? "for t in kitty foot alacritty wezterm xterm; do " +
+              "  if command -v \"$t\" >/dev/null 2>&1; then " +
+              "    case \"$t\" in " +
+              "      wezterm) exec \"$t\" start -- sh -c \"$1; printf '\\nPress Enter...'; read _\" ;; " +
+              "      *) exec \"$t\" -e sh -c \"$1; printf '\\nPress Enter...'; read _\" ;; " +
+              "    esac; " +
+              "  fi; " +
+              "done"
+            : "for t in kitty foot alacritty wezterm xterm; do " +
+              "  if command -v \"$t\" >/dev/null 2>&1; then " +
+              "    case \"$t\" in " +
+              "      wezterm) exec \"$t\" start -- \"$@\" ;; " +
+              "      *) exec \"$t\" -e \"$@\" ;; " +
+              "    esac; " +
+              "  fi; " +
+              "done"
         if (keepOpen) {
-            root.launchIsolated(["sh", "-c", script, "sh", String(cmdArgs)], "term", "")
+            const cmdStr = Array.isArray(cmdArgs) ? cmdArgs.map(a => String(a)).join(" ") : String(cmdArgs)
+            root.launchIsolated(["sh", "-c", script, "sh", cmdStr], "term", "")
         } else {
-            root.launchIsolated(["sh", "-c", script, "sh"].concat(cmdArgs), "term", "")
+            const arr = Array.isArray(cmdArgs) ? cmdArgs : ["sh", "-c", String(cmdArgs)]
+            root.launchIsolated(["sh", "-c", script, "sh"].concat(arr), "term", "")
         }
+    }
+
+    function launchPkgInfoInTerminal(pkgName) {
+        const pkg = String(pkgName || "").trim()
+        if (!pkg || !/^[a-zA-Z0-9@._+-]+$/.test(pkg)) return
+        const script = "for t in kitty foot alacritty wezterm xterm; do " +
+            "  if command -v \"$t\" >/dev/null 2>&1; then " +
+            "    case \"$t\" in " +
+            "      wezterm) exec \"$t\" start -- sh -c 'pacman -Qi -- \"$1\"; printf \"\\nPress Enter...\"; read _' sh \"$1\" ;; " +
+            "      *) exec \"$t\" -e sh -c 'pacman -Qi -- \"$1\"; printf \"\\nPress Enter...\"; read _' sh \"$1\" ;; " +
+            "    esac; " +
+            "  fi; " +
+            "done"
+        root.launchIsolated(["sh", "-c", script, "sh", pkg], "term", "")
     }
 
     // ---- On-demand Providers (fd files, pacman pkgs, taskmgr-probe kill, ssh, systemd) ----
@@ -322,16 +356,17 @@ Singleton {
             onStreamFinished: {
                 try {
                     const d = JSON.parse((this.text || "{}").trim())
-                    const procs = Array.isArray(d.procs) ? d.procs.slice() : []
+                    const procs = Array.isArray(d.processes) ? d.processes.slice() : []
                     procs.sort((a, b) => (Number(b.memMb) || 0) - (Number(a.memMb) || 0))
                     root.killResults = procs.slice(0, 40).map(p => ({
                         kind: "kill",
                         pid: Number(p.pid) || 0,
                         procName: String(p.name || ""),
                         memMb: Number(p.memMb) || 0,
-                        cpu: Number(p.cpu) || 0,
+                        user: String(p.user || ""),
+                        status: String(p.status || ""),
                         name: String(p.name || "") + "  (PID " + p.pid + ")",
-                        sub: (Number(p.memMb) || 0).toFixed(1) + " MB  ·  " + (Number(p.cpu) || 0).toFixed(1) + "% CPU  ·  Enter SIGTERM / Shift+Enter SIGKILL"
+                        sub: (Number(p.memMb) || 0).toFixed(1) + " MB  ·  " + String(p.status || "?") + "  ·  " + String(p.user || "?") + "  ·  Enter SIGTERM / Shift+Enter SIGKILL"
                     }))
                     root.dataVersion++
                 } catch (e) {}
@@ -340,6 +375,7 @@ Singleton {
     }
 
     function refreshKillList() {
+        root._lastKillRefreshMs = Date.now()
         if (!killProc.running) killProc.running = true
     }
 
@@ -362,6 +398,7 @@ Singleton {
     }
 
     function refreshSvcList() {
+        root._lastSvcRefreshMs = Date.now()
         if (!svcProc.running) svcProc.running = true
     }
 
@@ -408,7 +445,7 @@ Singleton {
         { id: "power",       name: "Power Menu",            sub: "Open shutdown / reboot / sleep menu",  icon: "power",  act: () => ShellState.openPanel("power") },
         { id: "reboot",      name: "Reboot",                sub: "Restart the computer",                 icon: "reboot", act: () => { ShellState.closePanel(); ShellState.runPowerAction("reboot", "REBOOT") } },
         { id: "suspend",     name: "Suspend / Sleep",       sub: "Put device to sleep",                  icon: "moon",   act: () => { ShellState.closePanel(); ShellState.runPowerAction("suspend", "SUSPEND") } },
-        { id: "logout",      name: "Logout",                sub: "Exit compositor session",              icon: "logout", act: () => { ShellState.closePanel(); ShellState.runPowerAction("logout", "LOG OUT") } },
+        { id: "logout",      name: "Logout",                sub: "Exit compositor session",              icon: "logout", act: () => { ShellState.closePanel(); ShellState.exitSession() } },
         { id: "hub",         name: "Main Menu Hub",         sub: "Open Hub dashboard",                   icon: "star",   act: () => ShellState.openDashboardTab("home") },
         { id: "media",       name: "Sound Test / Media",    sub: "Open music player & real cava",        icon: "note",   act: () => ShellState.openDashboardTab("media") },
         { id: "notes",       name: "Notes",                 sub: "Persistent notes with timers",         icon: "note",   act: () => ShellState.openDashboardTab("notes") },
@@ -677,13 +714,18 @@ Singleton {
     function _makePassword(len) {
         const n = Math.max(8, Math.min(64, Math.round(Number(len) || 20)))
         const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%^&*-_=+"
+        const limit = Math.floor(256 / chars.length) * chars.length
         let out = ""
-        const pool = String(Clipboard._entropyPool || "")
-        for (let i = 0; i < n; i++) {
-            const idx = (i * 2 + 1 < pool.length)
-                ? (parseInt(pool.slice(i * 2, i * 2 + 2), 16) % chars.length)
-                : Math.floor(Math.random() * chars.length)
-            out += chars[idx]
+        let pool = Clipboard.consumeEntropyHex(Math.max(48, n * 2))
+        let pos = 0
+        let mixCounter = 0
+        while (out.length < n) {
+            if (pos + 1 >= pool.length) {
+                pool += Crypto.sha256(Date.now() + ":" + (mixCounter++) + ":" + Math.random() + ":" + out.length)
+            }
+            const b = parseInt(pool.slice(pos, pos + 2), 16)
+            pos += 2
+            if (!isNaN(b) && b < limit) out += chars[b % chars.length]
         }
         return out
     }
@@ -704,7 +746,7 @@ Singleton {
         }
         if (ql.startsWith("hash sha256 ")) {
             const txt = q.slice(12)
-            const h = Crypto.sha256Hex(txt)
+            const h = Crypto.sha256(txt)
             return { kind: "calc", value: h, name: h.slice(0, 32) + "...", sub: "SHA-256 · Enter to copy full hex", copyText: h }
         }
         if (ql.startsWith("b64 ")) {
@@ -864,7 +906,7 @@ Singleton {
             return { mode: "cmd", headerLabel: "SSH", results: out }
         }
         if (ql === "kill" || ql.startsWith("kill ")) {
-            if (root.killResults.length === 0) root.refreshKillList()
+            if (root.killResults.length === 0 || (Date.now() - root._lastKillRefreshMs) > 2500) root.refreshKillList()
             const kt = q.slice(4).trim().toLowerCase()
             return { mode: "cmd", headerLabel: "KILL", results: root.killResults.filter(p => !kt || p.name.toLowerCase().indexOf(kt) >= 0) }
         }
@@ -873,7 +915,7 @@ Singleton {
             return { mode: "cmd", headerLabel: "PACKAGES", results: root.pkgResults }
         }
         if (ql === "svc" || ql.startsWith("svc ")) {
-            if (root.svcResults.length === 0) root.refreshSvcList()
+            if (root.svcResults.length === 0 || (Date.now() - root._lastSvcRefreshMs) > 2500) root.refreshSvcList()
             const vt = q.slice(3).trim().toLowerCase()
             return { mode: "cmd", headerLabel: "SERVICES", results: root.svcResults.filter(u => !vt || u.unit.toLowerCase().indexOf(vt) >= 0) }
         }
@@ -961,7 +1003,7 @@ Singleton {
         }
 
         // 9) COMMANDS MODE (plus quick >note, >alarm, >timer, >theme, >skin!)
-        if (q.startsWith(">") || q.startsWith("/")) {
+        if (q.startsWith(">")) {
             const body = q.slice(1).trim()
             const bl = body.toLowerCase()
             if (bl.startsWith("note ")) {
@@ -993,13 +1035,13 @@ Singleton {
         if (q === "=") {
             const tapeRows = root.calcTape.map(t => ({ kind: "calc", value: t.value, expr: t.expr, name: "= " + t.value, sub: t.expr + " · Enter copies", copyText: t.value }))
             const hints = tapeRows.length > 0 ? tapeRows : [
-                { kind: "calc", value: "loan 20000 at 6.5% for 5 years", name: "loan 20000 at 6.5% for 5 years", sub: "Finance · monthly payment & total interest", copyText: "loan 20000 at 6.5% for 5 years" },
-                { kind: "calc", value: "download 50gb at 100mbps", name: "download 50gb at 100mbps", sub: "Network · exact download ETA", copyText: "download 50gb at 100mbps" },
-                { kind: "calc", value: "quad 1 -5 6", name: "quad 1 -5 6", sub: "Algebra · roots, discriminant & vertex", copyText: "quad 1 -5 6" },
-                { kind: "calc", value: "is 97 prime", name: "is 97 prime", sub: "Number theory · primality & prime factors", copyText: "is 97 prime" },
-                { kind: "calc", value: "chmod 755", name: "chmod 755", sub: "Dev · octal ↔ rwxr-xr-x · CIDR · HTTP · ASCII", copyText: "chmod 755" },
-                { kind: "calc", value: "bmi 75 180", name: "bmi 75 180", sub: "Health · BMI category & healthy range", copyText: "bmi 75 180" },
-                { kind: "calc", value: "avg 10, 20, 30, 40", name: "avg 10, 20, 30, 40", sub: "Stats · avg, sum, median, min, max, stddev", copyText: "avg 10, 20, 30, 40" }
+                { kind: "calc", action: "populate_query", value: "loan 20000 at 6.5% for 5 years", name: "loan 20000 at 6.5% for 5 years", sub: "Finance · monthly payment & total interest", copyText: "loan 20000 at 6.5% for 5 years" },
+                { kind: "calc", action: "populate_query", value: "download 50gb at 100mbps", name: "download 50gb at 100mbps", sub: "Network · exact download ETA", copyText: "download 50gb at 100mbps" },
+                { kind: "calc", action: "populate_query", value: "quad 1 -5 6", name: "quad 1 -5 6", sub: "Algebra · roots, discriminant & vertex", copyText: "quad 1 -5 6" },
+                { kind: "calc", action: "populate_query", value: "is 97 prime", name: "is 97 prime", sub: "Number theory · primality & prime factors", copyText: "is 97 prime" },
+                { kind: "calc", action: "populate_query", value: "chmod 755", name: "chmod 755", sub: "Dev · octal ↔ rwxr-xr-x · CIDR · HTTP · ASCII", copyText: "chmod 755" },
+                { kind: "calc", action: "populate_query", value: "bmi 75 180", name: "bmi 75 180", sub: "Health · BMI category & healthy range", copyText: "bmi 75 180" },
+                { kind: "calc", action: "populate_query", value: "avg 10, 20, 30, 40", name: "avg 10, 20, 30, 40", sub: "Stats · avg, sum, median, min, max, stddev", copyText: "avg 10, 20, 30, 40" }
             ]
             return {
                 mode: "calc",
@@ -1008,7 +1050,8 @@ Singleton {
             }
         }
         const rawExpr = q.startsWith("=") ? q.slice(1).trim() : q
-        const subExpr = root.lastCalcAns ? rawExpr.replace(/\bans\b/gi, root.lastCalcAns) : rawExpr
+        const ansNumeric = /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(String(root.lastCalcAns || "").trim())
+        const subExpr = ansNumeric ? rawExpr.replace(/\bans\b/gi, String(root.lastCalcAns).trim()) : rawExpr
         if (q.startsWith("=") && subExpr.length > 0) {
             const nlpHit = NlpQuick.evalNlp(subExpr)
             if (nlpHit) {
@@ -1082,8 +1125,15 @@ Singleton {
         }
 
         if (terms.length > 0) {
-            // Settings Registry deep-jump matches
-            const sIdx = SettingsRegistry.searchIndex((Theme.catalog || []).length, [])
+            // Settings Registry deep-jump matches (cached across keystrokes)
+            const tCount = (Theme.catalog || []).length
+            const pSettings = (PluginManager.activeUi && Array.isArray(PluginManager.activeUi.settings)) ? PluginManager.activeUi.settings : []
+            const sKey = tCount + ":" + PluginManager.activeUiId + ":" + pSettings.length
+            if (root._cachedSettingsKey !== sKey) {
+                root._cachedSettingsKey = sKey
+                root._cachedSettingsIndex = SettingsRegistry.searchIndex(tCount, pSettings)
+            }
+            const sIdx = root._cachedSettingsIndex
             for (let si = 0; si < sIdx.length; si++) {
                 const sit = sIdx[si]
                 const hay = (String(sit.title) + " " + String(sit.desc) + " " + (Array.isArray(sit.keywords) ? sit.keywords.join(" ") : "")).toLowerCase()
@@ -1201,10 +1251,13 @@ Singleton {
             return true
         }
         if (item.kind === "calc") {
+            if (item.action === "populate_query") {
+                ShellState.launcherPrefix = "=" + String(item.value || "")
+                return true
+            }
             if (item.action === "nlp_timer") {
-                const n = Notes.createNote(item.label, "Reminder timer")
-                if (n && n.id !== undefined) Notes.setNoteTimer(n.id, item.minutes)
-                else if (Notes.selectedId >= 0) Notes.setNoteTimer(Notes.selectedId, item.minutes)
+                const noteId = Notes.createNote(item.label, "Reminder timer")
+                if (noteId >= 0) Notes.setNoteTimer(noteId, item.minutes)
                 Notifs.notifySystem("REMINDER", "SET (" + item.minutes + "M)", item.label, 1)
                 closeIfNeeded()
                 return true
@@ -1242,7 +1295,7 @@ Singleton {
             return true
         }
         if (item.kind === "setting") {
-            ShellState.openSettings(item.section)
+            ShellState.openSettings(item.section, item.rowId, item.advanced)
             return true
         }
         if (item.kind === "note") {
@@ -1278,7 +1331,7 @@ Singleton {
             return true
         }
         if (item.kind === "pkg") {
-            root.launchInTerminal("pacman -Qi " + item.pkgName, true)
+            root.launchPkgInfoInTerminal(item.pkgName)
             closeIfNeeded()
             return true
         }
