@@ -12,7 +12,9 @@ Singleton {
 
     readonly property string scriptPath: Qt.resolvedUrl("../scripts/dotz-shot.sh").toString().replace(/^file:\/\//, "")
     property bool recording: false
+    property bool recordingPaused: false
     property int recordingSeconds: 0
+    property int flashToken: 0
     readonly property string recordingTimeText: {
         const s = Math.max(0, root.recordingSeconds)
         const m = Math.floor(s / 60)
@@ -21,12 +23,17 @@ Singleton {
     }
     property int countdownSeconds: 0
     property string lastShotPath: ""
+    property string lastRecordingPath: ""
     property bool busy: false
 
     readonly property int captureFps: Number(Config.get("capture.fps", 60)) === 30 ? 30 : 60
     readonly property string captureAudio: {
         const a = String(Config.get("capture.audio", "output") || "output")
         return (a === "none" || a === "both") ? a : "output"
+    }
+    readonly property string captureBackend: {
+        const b = String(Config.get("capture.backend", "screen") || "screen")
+        return b === "portal" ? "portal" : "screen"
     }
 
     function setCaptureFps(fps) {
@@ -38,6 +45,10 @@ Singleton {
         Config.setValue("capture.audio", (a === "none" || a === "both") ? a : "output")
     }
 
+    function setCaptureBackend(backend) {
+        Config.setValue("capture.backend", String(backend) === "portal" ? "portal" : "screen")
+    }
+
     property string _delayedMode: ""
     property string _countdownMode: ""
 
@@ -45,7 +56,7 @@ Singleton {
         id: recTick
         interval: 1000
         repeat: true
-        running: root.recording
+        running: root.recording && !root.recordingPaused
         onTriggered: root.recordingSeconds++
     }
 
@@ -82,7 +93,11 @@ Singleton {
         root.busy = true
         const m = String(mode || "region")
         if (m === "record-toggle") {
-            proc.command = ["sh", root.scriptPath, "record-toggle", String(root.captureFps), root.captureAudio]
+            proc.command = ["sh", root.scriptPath, "record-toggle", String(root.captureFps), root.captureAudio, root.captureBackend]
+        } else if (m === "record-pause") {
+            proc.command = ["sh", root.scriptPath, "record-pause"]
+        } else if (m === "record-status") {
+            proc.command = ["sh", root.scriptPath, "record-status"]
         } else {
             proc.command = ["sh", root.scriptPath, m]
         }
@@ -114,6 +129,10 @@ Singleton {
     function captureScreen() { root.capture("screen") }
     function captureWindow() { root.capture("window") }
     function toggleRecording() { root.capture("record-toggle") }
+    function togglePauseRecording() { if (root.recording) root.capture("record-pause") }
+    function syncRecordingStatus() { root.capture("record-status") }
+
+    Component.onCompleted: root.syncRecordingStatus()
 
     function copyLastShotImage() {
         if (!root.lastShotPath) return
@@ -126,13 +145,21 @@ Singleton {
         Clipboard.copyText(root.lastShotPath, "SHOT PATH", false)
     }
 
+    function openPath(p) {
+        if (!p) return
+        Clipboard.openFile(p)
+    }
+
     function openLastShot() {
-        if (!root.lastShotPath) return
-        Clipboard.openFile(root.lastShotPath)
+        root.openPath(root.lastShotPath)
+    }
+
+    function revealPathFolder(p) {
+        Quickshell.execDetached(["sh", root.scriptPath, "reveal", p || root.lastShotPath])
     }
 
     function revealLastShotFolder() {
-        Quickshell.execDetached(["sh", root.scriptPath, "reveal", root.lastShotPath])
+        root.revealPathFolder(root.lastShotPath)
     }
 
     function deleteLastShot() {
@@ -155,24 +182,77 @@ Singleton {
                             Notifs.notifySystem("RECORDER", "MISSING DEPENDENCY", "Install gpu-screen-recorder to record.", 2)
                         } else if (res.error === "gsr_failed") {
                             Notifs.notifySystem("RECORDER", "FAILED TO START", "gpu-screen-recorder exited immediately.", 2)
+                        } else if (res.error === "no_active_window") {
+                            Notifs.notifySystem("SCREENSHOT", "NO ACTIVE WINDOW", "Focus a window first.", 2)
+                        } else if (res.error === "not_recording") {
+                            root.recording = false
+                            root.recordingPaused = false
                         }
                         return
                     }
                     if (res.deleted) {
                         root.lastShotPath = ""
                         Notifs.notifySystem("SCREENSHOT", "DELETED", "Removed last screenshot.", 1)
-                    } else if (res.recording !== undefined) {
-                        root.recording = !!res.recording
-                        root.recordingSeconds = 0
+                    } else if (res.paused !== undefined && res.recording === true && proc.command && proc.command[2] === "record-pause") {
+                        root.recordingPaused = !!res.paused
                         Notifs.notifySystem(
                             "RECORDER",
-                            root.recording ? "RECORDING STARTED" : "RECORDING SAVED",
-                            root.recording ? ("Active at " + root.captureFps + " fps (" + root.captureAudio + ").") : "Saved to ~/Videos/Recordings/",
+                            root.recordingPaused ? "RECORDING PAUSED" : "RECORDING RESUMED",
+                            root.recordingPaused ? ("Paused at " + root.recordingTimeText) : ("Resumed at " + root.recordingTimeText),
                             1
                         )
+                    } else if (res.recording !== undefined && proc.command && proc.command[2] === "record-status") {
+                        root.recording = !!res.recording
+                        root.recordingPaused = !!res.paused
+                        if (res.path) root.lastRecordingPath = String(res.path)
+                    } else if (res.recording !== undefined) {
+                        const wasRec = root.recording
+                        root.recording = !!res.recording
+                        root.recordingPaused = false
+                        root.recordingSeconds = 0
+                        if (res.path) root.lastRecordingPath = String(res.path)
+                        if (root.recording) {
+                            const hiddenNote = (res.backend === "portal")
+                                ? "HUD hidden in recording (portal)."
+                                : "Use the pill or tray to pause/stop."
+                            Notifs.notifySystem(
+                                "RECORDER",
+                                "RECORDING STARTED",
+                                root.captureFps + " fps · " + root.captureAudio + " · " + hiddenNote,
+                                1
+                            )
+                        } else if (wasRec || res.path) {
+                            const saved = root.lastRecordingPath
+                            const fname = saved ? saved.split("/").pop() : "Saved to ~/Videos/Recordings/"
+                            Notifs.notifyRich({
+                                appName: "RECORDER",
+                                summary: "RECORDING SAVED",
+                                body: fname,
+                                urgency: 1,
+                                expireMs: 6500,
+                                actions: saved ? [
+                                    { text: "OPEN", run: () => root.openPath(saved) },
+                                    { text: "FOLDER", run: () => root.revealPathFolder(saved) }
+                                ] : []
+                            })
+                        }
                     } else if (res.path) {
-                        root.lastShotPath = String(res.path)
-                        Notifs.notifySystem("SCREENSHOT", "COPIED & SAVED", root.lastShotPath.split("/").pop(), 1)
+                        const savedShot = String(res.path)
+                        root.lastShotPath = savedShot
+                        root.flashToken++
+                        Notifs.notifyRich({
+                            appName: "SCREENSHOT",
+                            summary: "COPIED & SAVED",
+                            body: savedShot.split("/").pop(),
+                            image: savedShot,
+                            urgency: 1,
+                            expireMs: 6000,
+                            actions: [
+                                { text: "OPEN", run: () => root.openPath(savedShot) },
+                                { text: "FOLDER", run: () => root.revealPathFolder(savedShot) },
+                                { text: "COPY", run: () => root.copyLastShotImage() }
+                            ]
+                        })
                     }
                 } catch (e) {}
             }
