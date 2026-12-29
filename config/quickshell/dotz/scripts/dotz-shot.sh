@@ -16,7 +16,8 @@ token_file="$state_dir/gsr-portal.token"
 stamp="$(date +%Y-%m-%d_%H-%M-%S)"
 
 json_esc() {
-    printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
+    printf '%s' "$1" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read())[1:-1], end="")' 2>/dev/null \
+        || printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr -d '\000-\037'
 }
 
 case "$mode" in
@@ -53,7 +54,13 @@ case "$mode" in
                 is_paused="false"
                 [ -f "$paused_file" ] && is_paused="true"
                 rpath="$(cat "$path_file" 2>/dev/null || true)"
-                printf '{"ok":true,"recording":true,"paused":%s,"path":"%s"}\n' "$is_paused" "$(json_esc "$rpath")"
+                started_ts="$(stat -c %Y "$pid_file" 2>/dev/null || echo 0)"
+                now_ts="$(date +%s)"
+                elapsed=0
+                if [ "$started_ts" -gt 0 ] 2>/dev/null && [ "$now_ts" -ge "$started_ts" ] 2>/dev/null; then
+                    elapsed=$((now_ts - started_ts))
+                fi
+                printf '{"ok":true,"recording":true,"paused":%s,"elapsedSec":%d,"path":"%s"}\n' "$is_paused" "$elapsed" "$(json_esc "$rpath")"
                 exit 0
             fi
             rm -f "$pid_file" "$paused_file" "$path_file"
@@ -146,20 +153,25 @@ case "$mode" in
         ;;
     delete)
         target="${2:-}"
+        real_dir="$(realpath -m "$pic_dir" 2>/dev/null || printf '%s' "$pic_dir")"
+        real_target="$(realpath -m "$target" 2>/dev/null || true)"
         case "$target" in
-            "$pic_dir"/*.png)
-                if [ -f "$target" ]; then
-                    rm -f "$target"
-                    echo '{"ok":true,"deleted":true}'
-                else
-                    echo '{"ok":false,"error":"not_found"}'
-                fi
-                ;;
-            *)
+            *..*)
                 echo '{"ok":false,"error":"invalid_path"}'
                 exit 1
                 ;;
         esac
+        if [ -n "$real_target" ] && [ ! -L "$target" ] && [ "$(dirname "$real_target")" = "$real_dir" ] && [ "${real_target%.png}" != "$real_target" ]; then
+            if [ -f "$real_target" ]; then
+                rm -f "$real_target"
+                echo '{"ok":true,"deleted":true}'
+            else
+                echo '{"ok":false,"error":"not_found"}'
+            fi
+        else
+            echo '{"ok":false,"error":"invalid_path"}'
+            exit 1
+        fi
         ;;
     reveal)
         target="${2:-$pic_dir}"

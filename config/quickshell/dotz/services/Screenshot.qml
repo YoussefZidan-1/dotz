@@ -256,6 +256,7 @@ Singleton {
                     } else if (mode === "record-status" && res.recording !== undefined) {
                         root.recording = !!res.recording
                         root.recordingPaused = !!res.paused
+                        if (res.elapsedSec !== undefined) root.recordingSeconds = Math.max(0, Math.round(Number(res.elapsedSec) || 0))
                         if (res.path) root.lastRecordingPath = String(res.path)
                     } else if (res.recording !== undefined) {
                         const wasRec = root.recording
