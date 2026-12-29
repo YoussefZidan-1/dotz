@@ -98,7 +98,11 @@ Singleton {
     }
 
     function refreshWifiInfo() {
-        if (!root.nmAvailable || !root.connectedSsid || wifiInfoProc.running) return
+        if (!root.nmAvailable || !root.connectedSsid) {
+            root.wifiInfo = ({})
+            return
+        }
+        if (wifiInfoProc.running) return
         wifiInfoProc.running = true
     }
 
@@ -133,6 +137,7 @@ Singleton {
                 root.connectedSsid = ssid
                 root.signal = sig
                 root.ipAddress = ip
+                if (!ssid) root.wifiInfo = ({})
             }
         }
     }
@@ -448,7 +453,9 @@ Singleton {
         command: [
             "sh", "-c",
             Compositor.nightLightCheckCmd +
-            "if command -v rfkill >/dev/null 2>&1; then rfkill list 2>/dev/null | grep -q 'Soft blocked: yes' && echo 'AIR:1' || echo 'AIR:0'; else echo 'AIR:0'; fi"
+            "if command -v rfkill >/dev/null 2>&1; then " +
+            "  rfkill list 2>/dev/null | awk '/Soft blocked:/{tot++; if($3==\"yes\") blk++} END{if(tot>0 && blk==tot) print \"AIR:1\"; else print \"AIR:0\"}'; " +
+            "else echo 'AIR:0'; fi"
         ]
         stdout: StdioCollector {
             onStreamFinished: {
@@ -470,7 +477,7 @@ Singleton {
             Quickshell.execDetached(["sh", "-c", "rfkill block all"])
         } else {
             root.airplaneMode = false
-            const cmd = "rfkill unblock all; " +
+            const cmd = "rfkill unblock all; sleep 0.35; " +
                 (root._prevWifiBeforeAir ? "nmcli radio wifi on >/dev/null 2>&1; " : "nmcli radio wifi off >/dev/null 2>&1; ") +
                 (root._prevBtBeforeAir ? "bluetoothctl power on >/dev/null 2>&1" : "bluetoothctl power off >/dev/null 2>&1")
             Quickshell.execDetached(["sh", "-c", cmd])

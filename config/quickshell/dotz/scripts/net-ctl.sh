@@ -86,7 +86,22 @@ case "$cmd" in
         [ -n "$ssid" ] || { echo "Error: Missing SSID" >&2; exit 2; }
         pw=""
         IFS= read -r pw || true
-        timeout 20 nmcli dev wifi connect "$ssid" password "$pw"
+        pwfile=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/.dotz-nm-pw.XXXXXX")
+        trap 'rm -f "$pwfile"' EXIT INT TERM
+        chmod 600 "$pwfile"
+        printf '802-11-wireless-security.psk:%s\n' "$pw" > "$pwfile"
+        uuid=$(find_wifi_uuid_by_ssid "$ssid" || true)
+        if [ -n "$uuid" ]; then
+            timeout 20 nmcli con up uuid "$uuid" passwd-file "$pwfile"
+        else
+            dev=$(nmcli -t -f DEVICE,TYPE dev status 2>/dev/null | awk -F: '$2=="wifi"{print $1; exit}')
+            if [ -n "$dev" ]; then
+                nmcli con add type wifi ifname "$dev" con-name "$ssid" ssid "$ssid" wifi-sec.key-mgmt wpa-psk >/dev/null 2>&1 || true
+                timeout 20 nmcli con up "$ssid" passwd-file "$pwfile"
+            else
+                timeout 20 nmcli dev wifi connect "$ssid" password "$pw"
+            fi
+        fi
         ;;
     wifi-hidden)
         command -v nmcli >/dev/null 2>&1 || { echo "Error: nmcli not installed" >&2; exit 1; }
@@ -96,7 +111,17 @@ case "$cmd" in
         pw=""
         if [ "$sec" != "open" ]; then
             IFS= read -r pw || true
-            timeout 20 nmcli dev wifi connect "$ssid" hidden yes password "$pw"
+            pwfile=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/.dotz-nm-pw.XXXXXX")
+            trap 'rm -f "$pwfile"' EXIT INT TERM
+            chmod 600 "$pwfile"
+            printf '802-11-wireless-security.psk:%s\n' "$pw" > "$pwfile"
+            dev=$(nmcli -t -f DEVICE,TYPE dev status 2>/dev/null | awk -F: '$2=="wifi"{print $1; exit}')
+            if [ -n "$dev" ]; then
+                nmcli con add type wifi ifname "$dev" con-name "$ssid" ssid "$ssid" 802-11-wireless.hidden yes wifi-sec.key-mgmt wpa-psk >/dev/null 2>&1 || true
+                timeout 20 nmcli con up "$ssid" passwd-file "$pwfile"
+            else
+                timeout 20 nmcli dev wifi connect "$ssid" hidden yes password "$pw"
+            fi
         else
             timeout 20 nmcli dev wifi connect "$ssid" hidden yes
         fi
