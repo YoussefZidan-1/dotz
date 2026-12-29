@@ -1528,18 +1528,28 @@ static int cmd_audit_isolation(int argc, char **argv) {
     int nu = snprintf(ui_dir, sizeof(ui_dir), "%s/plugins/ui", root);
     if (nu < 0 || (size_t)nu >= sizeof(ui_dir)) return 2;
 
-    char *ids[64];
-    size_t n_ids = 0;
+    char **ids = NULL;
+    size_t n_ids = 0, ids_cap = 0;
     if (is_dir(ui_dir)) {
         DIR *dp = opendir(ui_dir);
         if (dp) {
             struct dirent *de;
-            while ((de = readdir(dp)) != NULL && n_ids < 64) {
+            while ((de = readdir(dp)) != NULL) {
                 if (de->d_name[0] == '.') continue;
                 char pdir[PATH_MAX];
                 int np = snprintf(pdir, sizeof(pdir), "%s/%s", ui_dir, de->d_name);
                 if (np < 0 || (size_t)np >= sizeof(pdir)) continue;
-                if (is_dir(pdir)) ids[n_ids++] = strdup(de->d_name);
+                if (is_dir(pdir)) {
+                    if (n_ids == ids_cap) {
+                        size_t ncap = ids_cap ? ids_cap * 2 : 16;
+                        char **tmp = realloc(ids, ncap * sizeof(*ids));
+                        if (!tmp) break;
+                        ids = tmp;
+                        ids_cap = ncap;
+                    }
+                    char *dup = strdup(de->d_name);
+                    if (dup) ids[n_ids++] = dup;
+                }
             }
             closedir(dp);
         }
@@ -1617,6 +1627,7 @@ static int cmd_audit_isolation(int argc, char **argv) {
     }
 
     for (size_t i = 0; i < n_ids; i++) free(ids[i]);
+    free(ids);
 
     if (failures > 0) {
         fprintf(stderr, "audit-isolation: %d isolation violation(s) found\n", failures);
@@ -1914,13 +1925,25 @@ static bool write_text_file_0600(const char *path, const char *content, size_t l
     return true;
 }
 
-static void export_json_dir(Buf *out, const char *dir, bool *first, int *count) {
+static bool has_txt_ext(const char *name) {
+    size_t len = strlen(name);
+    return len > 4 && strcmp(name + len - 4, ".txt") == 0;
+}
+
+static bool safe_blob_filename(const char *fn) {
+    if (!fn || !*fn || !has_txt_ext(fn)) return false;
+    if (strchr(fn, '/') || strchr(fn, '\\') || strstr(fn, "..")) return false;
+    return true;
+}
+
+static void export_ext_dir(Buf *out, const char *dir, bool (*ext_fn)(const char *), const char *skip_name, bool *first, int *count) {
     if (!is_dir(dir)) return;
     DIR *dp = opendir(dir);
     if (!dp) return;
     struct dirent *de;
     while ((de = readdir(dp)) != NULL) {
-        if (de->d_name[0] == '.' || !has_json_ext(de->d_name)) continue;
+        if (de->d_name[0] == '.' || !ext_fn(de->d_name)) continue;
+        if (skip_name && strcmp(de->d_name, skip_name) == 0) continue;
         char full[PATH_MAX];
         int n = snprintf(full, sizeof(full), "%s/%s", dir, de->d_name);
         if (n < 0 || (size_t)n >= sizeof(full) || !is_file(full)) continue;
@@ -1938,18 +1961,33 @@ static void export_json_dir(Buf *out, const char *dir, bool *first, int *count) 
     closedir(dp);
 }
 
+static void export_json_dir(Buf *out, const char *dir, bool *first, int *count) {
+    export_ext_dir(out, dir, has_json_ext, NULL, first, count);
+}
+
 static int cmd_export_state(int argc, char **argv) {
     if (argc < 3) {
-        fprintf(stderr, "Usage: dotz-discover export-state <out.json>\n");
+        fprintf(stderr, "Usage: dotz-discover export-state <out.json> [--include-clipboard]\n");
         return 2;
     }
-    char cfg_dir[PATH_MAX], data_dir[PATH_MAX], colors_dir[PATH_MAX];
+    const char *out_path = NULL;
+    bool include_clipboard = false;
+    for (int i = 2; i < argc; i++) {
+        if (strcmp(argv[i], "--include-clipboard") == 0) include_clipboard = true;
+        else if (!out_path) out_path = argv[i];
+    }
+    if (!out_path) {
+        fprintf(stderr, "Usage: dotz-discover export-state <out.json> [--include-clipboard]\n");
+        return 2;
+    }
+    char cfg_dir[PATH_MAX], data_dir[PATH_MAX], colors_dir[PATH_MAX], blobs_dir[PATH_MAX];
     get_state_dirs(cfg_dir, data_dir);
     snprintf(colors_dir, sizeof(colors_dir), "%.3900s/colors", cfg_dir);
+    snprintf(blobs_dir, sizeof(blobs_dir), "%.3900s/clipboard-blobs", data_dir);
 
     Buf out;
     buf_init(&out);
-    int n_cfg = 0, n_data = 0, n_colors = 0;
+    int n_cfg = 0, n_data = 0, n_colors = 0, n_blobs = 0;
     bool first = true;
     buf_append(&out, "{\"format\":\"dotz-state\",\"version\":1,\"config\":{");
     export_json_dir(&out, cfg_dir, &first, &n_cfg);
@@ -1958,19 +1996,25 @@ static int cmd_export_state(int argc, char **argv) {
     export_json_dir(&out, colors_dir, &first, &n_colors);
     first = true;
     buf_append(&out, "},\"data\":{");
-    export_json_dir(&out, data_dir, &first, &n_data);
+    export_ext_dir(&out, data_dir, has_json_ext, include_clipboard ? NULL : "clipboard.json", &first, &n_data);
+    first = true;
+    buf_append(&out, "},\"blobs\":{");
+    if (include_clipboard) {
+        export_ext_dir(&out, blobs_dir, has_txt_ext, NULL, &first, &n_blobs);
+    }
     buf_append(&out, "}}\n");
 
-    if (!out.data || !write_text_file_0600(argv[2], out.data, out.len)) {
-        fprintf(stderr, "Failed writing state bundle to %s\n", argv[2]);
+    if (!out.data || !write_text_file_0600(out_path, out.data, out.len)) {
+        fprintf(stderr, "Failed writing state bundle to %s\n", out_path);
         buf_free(&out);
         return 1;
     }
     printf("{\"ok\":true,\"path\":");
-    Buf pbuf; buf_init(&pbuf); buf_json_str(&pbuf, argv[2]);
+    Buf pbuf; buf_init(&pbuf); buf_json_str(&pbuf, out_path);
     if (pbuf.data) fputs(pbuf.data, stdout); else fputs("\"\"", stdout);
     buf_free(&pbuf);
-    printf(",\"configFiles\":%d,\"colorFiles\":%d,\"dataFiles\":%d,\"bytes\":%zu}\n", n_cfg, n_colors, n_data, out.len);
+    printf(",\"includeClipboard\":%s,\"configFiles\":%d,\"colorFiles\":%d,\"dataFiles\":%d,\"blobFiles\":%d,\"bytes\":%zu}\n",
+           include_clipboard ? "true" : "false", n_cfg, n_colors, n_data, n_blobs, out.len);
     buf_free(&out);
     return 0;
 }
@@ -1981,7 +2025,7 @@ static bool safe_json_filename(const char *fn) {
     return true;
 }
 
-static int import_json_obj(const char *obj, const char *dest_dir) {
+static int import_obj_with_filter(const char *obj, const char *dest_dir, bool (*name_ok)(const char *)) {
     if (!obj) return 0;
     const char *p = skip_ws(obj);
     if (*p != '{') return 0;
@@ -1999,7 +2043,7 @@ static int import_json_obj(const char *obj, const char *dest_dir) {
         if (*p != ':') break;
         p = skip_ws(p + 1);
         const char *val_end = skip_json_val(p);
-        if (safe_json_filename(fname) && *p == '"') {
+        if (name_ok(fname) && *p == '"') {
             size_t cap = (size_t)(val_end - p) + 4;
             char *decoded = malloc(cap);
             if (decoded && json_parse_str(p, decoded, cap)) {
@@ -2014,6 +2058,10 @@ static int import_json_obj(const char *obj, const char *dest_dir) {
         p = val_end;
     }
     return restored;
+}
+
+static int import_json_obj(const char *obj, const char *dest_dir) {
+    return import_obj_with_filter(obj, dest_dir, safe_json_filename);
 }
 
 static int cmd_import_state(int argc, char **argv) {
@@ -2037,14 +2085,16 @@ static int cmd_import_state(int argc, char **argv) {
         free(raw);
         return 1;
     }
-    char cfg_dir[PATH_MAX], data_dir[PATH_MAX], colors_dir[PATH_MAX];
+    char cfg_dir[PATH_MAX], data_dir[PATH_MAX], colors_dir[PATH_MAX], blobs_dir[PATH_MAX];
     get_state_dirs(cfg_dir, data_dir);
     snprintf(colors_dir, sizeof(colors_dir), "%.3900s/colors", cfg_dir);
+    snprintf(blobs_dir, sizeof(blobs_dir), "%.3900s/clipboard-blobs", data_dir);
     int n_cfg = import_json_obj(json_find_key(root, "config"), cfg_dir);
     int n_colors = import_json_obj(json_find_key(root, "colors"), colors_dir);
     int n_data = import_json_obj(json_find_key(root, "data"), data_dir);
+    int n_blobs = import_obj_with_filter(json_find_key(root, "blobs"), blobs_dir, safe_blob_filename);
     free(raw);
-    printf("{\"ok\":true,\"restoredConfig\":%d,\"restoredColors\":%d,\"restoredData\":%d}\n", n_cfg, n_colors, n_data);
+    printf("{\"ok\":true,\"restoredConfig\":%d,\"restoredColors\":%d,\"restoredData\":%d,\"restoredBlobs\":%d}\n", n_cfg, n_colors, n_data, n_blobs);
     return 0;
 }
 
