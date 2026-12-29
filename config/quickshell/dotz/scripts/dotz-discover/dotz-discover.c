@@ -1943,15 +1943,19 @@ static int cmd_export_state(int argc, char **argv) {
         fprintf(stderr, "Usage: dotz-discover export-state <out.json>\n");
         return 2;
     }
-    char cfg_dir[PATH_MAX], data_dir[PATH_MAX];
+    char cfg_dir[PATH_MAX], data_dir[PATH_MAX], colors_dir[PATH_MAX];
     get_state_dirs(cfg_dir, data_dir);
+    snprintf(colors_dir, sizeof(colors_dir), "%.3900s/colors", cfg_dir);
 
     Buf out;
     buf_init(&out);
-    int n_cfg = 0, n_data = 0;
+    int n_cfg = 0, n_data = 0, n_colors = 0;
     bool first = true;
     buf_append(&out, "{\"format\":\"dotz-state\",\"version\":1,\"config\":{");
     export_json_dir(&out, cfg_dir, &first, &n_cfg);
+    first = true;
+    buf_append(&out, "},\"colors\":{");
+    export_json_dir(&out, colors_dir, &first, &n_colors);
     first = true;
     buf_append(&out, "},\"data\":{");
     export_json_dir(&out, data_dir, &first, &n_data);
@@ -1966,7 +1970,7 @@ static int cmd_export_state(int argc, char **argv) {
     Buf pbuf; buf_init(&pbuf); buf_json_str(&pbuf, argv[2]);
     if (pbuf.data) fputs(pbuf.data, stdout); else fputs("\"\"", stdout);
     buf_free(&pbuf);
-    printf(",\"configFiles\":%d,\"dataFiles\":%d,\"bytes\":%zu}\n", n_cfg, n_data, out.len);
+    printf(",\"configFiles\":%d,\"colorFiles\":%d,\"dataFiles\":%d,\"bytes\":%zu}\n", n_cfg, n_colors, n_data, out.len);
     buf_free(&out);
     return 0;
 }
@@ -2033,12 +2037,14 @@ static int cmd_import_state(int argc, char **argv) {
         free(raw);
         return 1;
     }
-    char cfg_dir[PATH_MAX], data_dir[PATH_MAX];
+    char cfg_dir[PATH_MAX], data_dir[PATH_MAX], colors_dir[PATH_MAX];
     get_state_dirs(cfg_dir, data_dir);
+    snprintf(colors_dir, sizeof(colors_dir), "%.3900s/colors", cfg_dir);
     int n_cfg = import_json_obj(json_find_key(root, "config"), cfg_dir);
+    int n_colors = import_json_obj(json_find_key(root, "colors"), colors_dir);
     int n_data = import_json_obj(json_find_key(root, "data"), data_dir);
     free(raw);
-    printf("{\"ok\":true,\"restoredConfig\":%d,\"restoredData\":%d}\n", n_cfg, n_data);
+    printf("{\"ok\":true,\"restoredConfig\":%d,\"restoredColors\":%d,\"restoredData\":%d}\n", n_cfg, n_colors, n_data);
     return 0;
 }
 
