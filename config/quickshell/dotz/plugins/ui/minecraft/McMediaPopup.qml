@@ -82,14 +82,14 @@ PanelWindow {
                             source: Media.artUrl
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
+                            cache: false
                         }
-                        DotzEqBars {
+                        McPixelBlock {
                             visible: Media.artUrl.length === 0
                             anchors.centerIn: parent
-                            width: implicitWidth; height: 26
-                            playing: Media.playing
-                            bars: 5; barWidth: 5; gap: 3
-                            color: Theme.success; idleColor: Theme.track
+                            kind: "disc"
+                            size: 50
+                            spinning: Media.playing
                         }
                     }
 
