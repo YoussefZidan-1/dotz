@@ -72,9 +72,10 @@ if gcc -std=c11 -O2 -Wall -Wextra -Werror -Wpedantic \
     else
         err "Plugin manifest validation gate failed"
     fi
-    # --allow-modules=mania is temporary until Mania's Bar/Drawers move from modules/ into plugins/ui/mania/.
-    # Any other UI plugin (minecraft, dotz-os, or new user skins) immediately FAILS if it imports qs.modules or qs.components.
-    if /tmp/dotz-check-discover audit-isolation "$DOTZ_DIR" --allow-modules=mania; then
+    # Zero UI plugins may import qs.modules!
+    # --allow-components=mania is temporary until the 7 host modules in shell.qml move off qs.components
+    # so components/ can move directly into plugins/ui/mania/components/.
+    if /tmp/dotz-check-discover audit-isolation "$DOTZ_DIR" --allow-components=mania; then
         ok "Plugin isolation, core-leak & hex-leak gate passed"
     else
         err "Plugin isolation / leak gate failed"
@@ -477,12 +478,12 @@ if command -v qmllint >/dev/null 2>&1; then
         "$DOTZ_DIR"/core/behaviors/*.qml \
         "$DOTZ_DIR"/core/surfaces/*.qml \
         "$DOTZ_DIR"/plugins/ui/*/*.qml \
+        "$DOTZ_DIR"/plugins/ui/*/bar/*.qml \
+        "$DOTZ_DIR"/plugins/ui/*/controlcenter/*.qml \
+        "$DOTZ_DIR"/plugins/ui/*/launcher/*.qml \
         "$DOTZ_DIR"/plugins/ui/*/components/*.qml \
         "$DOTZ_DIR"/plugins/widgets/*/*.qml \
         "$DOTZ_DIR"/modules/*.qml \
-        "$DOTZ_DIR"/modules/bar/*.qml \
-        "$DOTZ_DIR"/modules/controlcenter/*.qml \
-        "$DOTZ_DIR"/modules/launcher/*.qml \
         "$DOTZ_DIR"/modules/lock/*.qml \
         "$DOTZ_DIR"/modules/depth/*.qml \
         "$DOTZ_DIR"/modules/depth/inspector/*.qml \
