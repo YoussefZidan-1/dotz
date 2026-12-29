@@ -43,9 +43,26 @@ Item {
 
         Flow {
             width: parent.width
-            spacing: 8
+            spacing: 10
+
+            CutoutText {
+                visible: Theme.chromeUseCutoutText
+                text: hdr.title
+                uppercase: true
+                color: Theme.gold
+                bottomColor: Theme.goldDeep
+                outlineColor: Theme.ink
+                shadowColor: Theme.ink
+                outlineWidth: 2.2
+                shadowX: 2
+                shadowY: 2.5
+                shadowSteps: 2
+                font.family: Theme.logoFamily
+                font.pixelSize: 28
+            }
 
             Text {
+                visible: !Theme.chromeUseCutoutText
                 text: hdr.title
                 color: Theme.textOnCanvas
                 font.family: Theme.displayFamily
@@ -54,15 +71,40 @@ Item {
                 textFormat: Text.PlainText
             }
 
+            Slant {
+                visible: hdr.statusText.length > 0 && Theme.chromeIsSlanted
+                y: Theme.chromeUseCutoutText ? 8 : 3
+                width: stSlantLbl.implicitWidth + 24
+                height: 22
+                slant: 7
+                fill: Theme.surfaceDark
+                borderColor: hdr.statusColor
+                borderWidth: 2
+                shadowVisible: Theme.chromeHasHardShadow
+                shadowColor: Theme.ink
+                shadowX: 2
+                shadowY: 2
+                Text {
+                    id: stSlantLbl
+                    anchors.centerIn: parent
+                    text: hdr.statusText
+                    color: hdr.statusColor
+                    font.family: Theme.uiMonoFamily
+                    font.pixelSize: 10
+                    font.bold: true
+                    textFormat: Text.PlainText
+                }
+            }
+
             Rectangle {
-                visible: hdr.statusText.length > 0
+                visible: hdr.statusText.length > 0 && !Theme.chromeIsSlanted
                 y: 3
                 width: stLbl.implicitWidth + 14
                 height: 20
-                radius: Theme.chromeIsSlanted ? 0 : 10
+                radius: Theme.chromeIsBevel ? 0 : 10
                 color: Theme.surfaceDark
                 border.color: hdr.statusColor
-                border.width: 1.5
+                border.width: Theme.chromeIsBevel ? Theme.chromeFrameBorder : 1.5
                 Text {
                     id: stLbl
                     anchors.centerIn: parent
