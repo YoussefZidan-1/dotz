@@ -32,9 +32,9 @@ else
     err "taskmgr-probe.c failed strict compile"
 fi
 
-if gcc -std=c11 -O2 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L \
+if gcc -std=c11 -O2 -Wall -Wextra -Werror -Wpedantic -D_POSIX_C_SOURCE=200809L \
     -o "$TMP_THEME" "$DOTZ_DIR/scripts/theme-engine/dotz-theme.c" -lm -lpng -ljpeg -lwebp; then
-    ok "dotz-theme.c (-Wall -Wextra -Werror)"
+    ok "dotz-theme.c (-Wall -Wextra -Werror -Wpedantic)"
 else
     err "dotz-theme.c failed strict compile"
 fi
@@ -178,9 +178,34 @@ ss_members = set(re.findall(r"^\s*(?:readonly\s+)?property\s+\S+\s+(\w+)", ss_tx
 ss_members |= set(re.findall(r"^\s*function\s+(\w+)\s*\(", ss_txt, re.M))
 ss_members |= set(re.findall(r"^\s*signal\s+(\w+)\s*\(", ss_txt, re.M))
 
-# 2. utils/crypto.js exported functions
+# 2. utils/crypto.js, utils/clipUtils.js, utils/math.js exported functions
 crypto_txt = open(os.path.join(root, "utils", "crypto.js"), encoding="utf-8").read()
 crypto_fns = set(re.findall(r"^\s*function\s+(\w+)\s*\(", crypto_txt, re.M))
+clip_txt = open(os.path.join(root, "utils", "clipUtils.js"), encoding="utf-8").read()
+clip_fns = set(re.findall(r"^\s*function\s+(\w+)\s*\(", clip_txt, re.M))
+math_txt = open(os.path.join(root, "utils", "math.js"), encoding="utf-8").read()
+math_fns = set(re.findall(r"^\s*function\s+(\w+)\s*\(", math_txt, re.M))
+
+# 3. Config.qml declared keys (strictly checks static string literals, allowing dynamic plugins.*)
+cfg_txt = open(os.path.join(root, "theme", "Config.qml"), encoding="utf-8").read()
+cfg_keys = set(re.findall(r'get\("([a-zA-Z0-9_]+\.[a-zA-Z0-9_]+)"', cfg_txt))
+cfg_keys |= set(re.findall(r'setValue\("([a-zA-Z0-9_]+\.[a-zA-Z0-9_]+)"', cfg_txt))
+# Also allow explicit keys from settingsRegistry.js + known ad-hoc keys persisted directly
+reg_txt = open(os.path.join(root, "utils", "settingsRegistry.js"), encoding="utf-8").read()
+cfg_keys |= set(re.findall(r'"([a-zA-Z0-9_]+\.[a-zA-Z0-9_]+)"', reg_txt))
+cfg_keys |= {
+    "bar.autoHide",
+    "audio.boostEnabled",
+    "capture.fps",
+    "capture.audio",
+    "capture.backend",
+    "settings.windowWidth",
+    "settings.windowHeight",
+    "settings.lastSection",
+    "settings.themeFilter",
+    "taskmgr.windowWidth",
+    "taskmgr.windowHeight",
+}
 
 errs = []
 for f in sorted(qml_files):
@@ -192,6 +217,21 @@ for f in sorted(qml_files):
     for m in re.finditer(r"\bCrypto\.(\w+)\s*\(", txt):
         if m.group(1) not in crypto_fns:
             errs.append(f"{rel}: unknown Crypto.{m.group(1)}()")
+    for m in re.finditer(r"\bClipUtils\.(\w+)\s*\(", txt):
+        if m.group(1) not in clip_fns:
+            errs.append(f"{rel}: unknown ClipUtils.{m.group(1)}()")
+    for m in re.finditer(r"\bMathUtil\.(\w+)\s*\(", txt):
+        if m.group(1) not in math_fns:
+            errs.append(f"{rel}: unknown MathUtil.{m.group(1)}()")
+    for m in re.finditer(r'Config\.(?:get|setValue)\("([a-zA-Z0-9_]+\.[a-zA-Z0-9_]+)"', txt):
+        k = m.group(1)
+        if not k.startswith("plugins.") and k not in cfg_keys:
+            errs.append(f"{rel}: undeclared Config key '{k}'")
+    for bm in re.finditer(r"Config\.setValues\s*\(\s*\{([^}]*)\}", txt, re.S):
+        for km in re.finditer(r'"([a-zA-Z0-9_]+\.[a-zA-Z0-9_]+)"\s*:', bm.group(1)):
+            k = km.group(1)
+            if not k.startswith("plugins.") and k not in cfg_keys:
+                errs.append(f"{rel}: undeclared Config key '{k}' in setValues")
     if re.search(r'runPowerAction\s*\(\s*"logout"', txt):
         errs.append(f"{rel}: forbidden runPowerAction(\"logout\") — use exitSession()")
     if re.search(r"\bd\.procs\b", txt):
@@ -203,8 +243,47 @@ if errs:
     for e in errs:
         print(f"  ✗ contract: {e}")
     sys.exit(1)
-print("  ✓ Cross-file QML/JS contract audit OK (ShellState, Crypto, logout, probe, cache)")
+print("  ✓ Cross-file QML/JS contract audit OK (ShellState, Crypto, ClipUtils, MathUtil, Config, logout, probe, cache)")
 PY
+
+# C11 vs Python taskmgr-probe schema parity test
+if [ -x "$PROBE_BIN" ] && [ -f "$DOTZ_DIR/scripts/taskmgr-probe.py" ]; then
+    if python3 - "$PROBE_BIN" "$DOTZ_DIR/scripts/taskmgr-probe.py" <<'PY'
+import json, subprocess, sys
+c_out = json.loads(subprocess.check_output([sys.argv[1]], text=True))
+py_out = json.loads(subprocess.check_output([sys.executable, sys.argv[2]], text=True))
+for key in ("cpuTotal", "cpuIdle", "mem", "processes", "diskUsage"):
+    assert key in c_out, f"C probe missing {key}"
+    assert key in py_out, f"Py probe missing {key}"
+assert isinstance(c_out["processes"], list) and isinstance(py_out["processes"], list)
+if c_out["processes"] and py_out["processes"]:
+    for pk in ("pid", "name", "user", "status", "ticks", "memMb"):
+        assert pk in c_out["processes"][0], f"C proc missing {pk}"
+        assert pk in py_out["processes"][0], f"Py proc missing {pk}"
+PY
+    then
+        ok "taskmgr-probe C11 vs Python schema parity OK"
+    else
+        err "taskmgr-probe C11 vs Python schema parity failed"
+    fi
+fi
+
+# dotz-clip SIGPIPE/missing-binary resilience & dotz-theme --fast no-reload smoke tests
+if [ -x "$TMP_CLIP" ] && [ -x "$TMP_THEME" ]; then
+    _T_DIR="$(mktemp -d -t dotz-smoke-XXXXXX)"
+    if PATH="$_T_DIR" "$TMP_CLIP" qr "$_T_DIR/qr.png" <<< "hello" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("ok") is False' \
+        && mkdir -p "$_T_DIR/bin" "$_T_DIR/cfg/hypr" \
+        && printf '#!/bin/sh\necho CALLED >> "%s/reload"\n' "$_T_DIR" > "$_T_DIR/bin/hyprctl" \
+        && chmod +x "$_T_DIR/bin/hyprctl" \
+        && printf '{"enabled":true,"syncHyprland":true,"reloadHypr":true,"syncGtk":false,"syncQt":false,"syncKvantum":false,"syncTerminals":false,"syncElectron":false,"syncBrowsers":false,"syncZed":false,"syncShellTools":false,"syncEditors":false,"syncFlatpak":false,"syncCursors":false,"syncKde":false}' > "$_T_DIR/settings.json" \
+        && XDG_CONFIG_HOME="$_T_DIR/cfg" XDG_DATA_HOME="$_T_DIR/data" XDG_CACHE_HOME="$_T_DIR/cache" XDG_STATE_HOME="$_T_DIR/state" PATH="$_T_DIR/bin:$PATH" "$TMP_THEME" apply "$DOTZ_DIR/colors/mania-enhanced.json" "$_T_DIR/settings.json" --fast >/dev/null \
+        && [ ! -f "$_T_DIR/reload" ]; then
+        ok "dotz-clip SIGPIPE & dotz-theme --fast no-reload smoke tests OK"
+    else
+        err "dotz-clip SIGPIPE or dotz-theme --fast smoke test failed"
+    fi
+    rm -rf "$_T_DIR"
+fi
 
 # Depth cutout .rect.json sidecar smoke test
 if [ -x "$DOTZ_DIR/scripts/depth-mask/dotz-mask" ]; then
@@ -285,6 +364,31 @@ if command -v cc >/dev/null 2>&1; then
         err "dotz-discover ASAN/UBSAN test failed"
     fi
     rm -rf "$_DD_ASAN" "$_DD_DIR"
+
+    # Additional ASAN/UBSAN smoke tests for vault, clip, mask, palette, link
+    _ASAN_DIR="$(mktemp -d -t dotz-asan-all-XXXXXX)"
+    _ASAN_OK=1
+    if cc -std=c11 -O1 -g -Wall -Wextra -Werror -Wpedantic -D_POSIX_C_SOURCE=200809L -fsanitize=address,undefined "$DOTZ_DIR/scripts/dotz-vault/dotz-vault.c" -lsodium -o "$_ASAN_DIR/vault" 2>/dev/null; then
+        printf '{"password":"pw","plaintext":"hello"}' | "$_ASAN_DIR/vault" encrypt | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["ok"] and d["cipher"]' || _ASAN_OK=0
+    fi
+    if cc -std=c11 -O1 -g -Wall -Wextra -Werror -Wpedantic -D_POSIX_C_SOURCE=200809L -fsanitize=address,undefined "$DOTZ_DIR/scripts/dotz-clip/dotz-clip.c" -lpng -ljpeg -lwebp -lsodium -lm -o "$_ASAN_DIR/clip" 2>/dev/null; then
+        printf '[]' | XDG_DATA_HOME="$_ASAN_DIR/d" XDG_CACHE_HOME="$_ASAN_DIR/c" "$_ASAN_DIR/clip" prune >/dev/null || _ASAN_OK=0
+    fi
+    if cc -std=c11 -O1 -g -Wall -Wextra -Werror -Wpedantic -D_POSIX_C_SOURCE=200809L -fsanitize=address,undefined "$DOTZ_DIR/scripts/depth-mask/dotz-mask.c" -lpng -ljpeg -lwebp -lm -o "$_ASAN_DIR/mask" 2>/dev/null; then
+        ! "$_ASAN_DIR/mask" "/nonexistent.png" "$_ASAN_DIR/out.png" 200 200 >/dev/null 2>&1 || _ASAN_OK=0
+    fi
+    if cc -std=c11 -O1 -g -Wall -Wextra -Werror -Wpedantic -D_POSIX_C_SOURCE=200809L -fsanitize=address,undefined "$DOTZ_DIR/scripts/extract-palette/dotz-palette.c" -lpng -ljpeg -lwebp -lm -o "$_ASAN_DIR/pal" 2>/dev/null; then
+        "$_ASAN_DIR/pal" "/nonexistent.png" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert isinstance(d.get("palette"), list)' || _ASAN_OK=0
+    fi
+    if pkg-config --exists libcurl 2>/dev/null && cc -std=c11 -O1 -g -Wall -Wextra -Werror -Wpedantic -D_POSIX_C_SOURCE=200809L -fsanitize=address,undefined "$DOTZ_DIR/scripts/dotz-link/dotz-link.c" -lcurl -lpng -ljpeg -lwebp -lsodium -lm -o "$_ASAN_DIR/link" 2>/dev/null; then
+        DOTZ_LINK_PREVIEW_DISABLE=1 "$_ASAN_DIR/link" --json "https://example.com" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("ok") is False' || _ASAN_OK=0
+    fi
+    if [ "$_ASAN_OK" -eq 1 ]; then
+        ok "dotz-vault, dotz-clip, dotz-mask, dotz-palette, dotz-link ASAN/UBSAN smoke tests OK"
+    else
+        err "One or more native helper ASAN/UBSAN smoke tests failed"
+    fi
+    rm -rf "$_ASAN_DIR"
 fi
 
 # 4. Pure-JS utility unit tests via Node.js
