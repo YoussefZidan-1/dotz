@@ -44,6 +44,7 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include "../common/dotz_json.h"
 #include <sys/time.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -236,21 +237,9 @@ static bool dir_exists(const char *p) {
     return stat(p, &st) == 0 && S_ISDIR(st.st_mode);
 }
 
-/* ---- JSON escaping helper (matches taskmgr-probe.c, handles quotes/backslashes/ctrl) ---- */
+/* ---- JSON escaping helper (shared dotz_json.h) ---- */
 static void json_escape(const char *src, char *dst, size_t dstsz) {
-    if (!dst || dstsz == 0) return;
-    if (!src) { dst[0] = '\0'; return; }
-    size_t j = 0;
-    for (size_t i = 0; src[i] && j + 7 < dstsz; i++) {
-        unsigned char c = (unsigned char)src[i];
-        if (c == '"' || c == '\\') { dst[j++] = '\\'; dst[j++] = (char)c; }
-        else if (c == '\n') { dst[j++] = '\\'; dst[j++] = 'n'; }
-        else if (c == '\r') { dst[j++] = '\\'; dst[j++] = 'r'; }
-        else if (c == '\t') { dst[j++] = '\\'; dst[j++] = 't'; }
-        else if (c < 0x20) { j += (size_t)snprintf(dst + j, dstsz - j, "\\u%04x", c); }
-        else dst[j++] = (char)c;
-    }
-    dst[j] = '\0';
+    dotz_json_escape_buf(src, dst, dstsz);
 }
 
 /* Strip control chars / quotes / backslashes for safe single-line Lua/INI/TOML/CSS config values */
@@ -281,14 +270,7 @@ static const char *skip_ws(const char *p) {
 }
 
 static const char *skip_json_string(const char *p) {
-    if (*p != '"') return p;
-    p++;
-    while (*p) {
-        if (*p == '\\' && p[1]) { p += 2; continue; }
-        if (*p == '"') return p + 1;
-        p++;
-    }
-    return p;
+    return dotz_json_skip_str(p);
 }
 
 static const char *find_json_key_in(const char *json, const char *key, int target_depth) {
@@ -318,49 +300,6 @@ static const char *find_json_key_in(const char *json, const char *key, int targe
     return NULL;
 }
 
-static int hex_val(char c) {
-    if (c >= '0' && c <= '9') return c - '0';
-    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-    return -1;
-}
-
-static bool parse_u4(const char *s, unsigned int *out) {
-    unsigned int v = 0;
-    for (int i = 0; i < 4; i++) {
-        int h = hex_val(s[i]);
-        if (h < 0) return false;
-        v = (v << 4) | (unsigned int)h;
-    }
-    *out = v;
-    return true;
-}
-
-static size_t append_utf8(char *out, size_t pos, size_t outsz, unsigned int cp) {
-    if (cp <= 0x7F) {
-        if (pos + 1 < outsz) out[pos++] = (char)cp;
-    } else if (cp <= 0x7FF) {
-        if (pos + 2 < outsz) {
-            out[pos++] = (char)(0xC0 | (cp >> 6));
-            out[pos++] = (char)(0x80 | (cp & 0x3F));
-        }
-    } else if (cp <= 0xFFFF) {
-        if (pos + 3 < outsz) {
-            out[pos++] = (char)(0xE0 | (cp >> 12));
-            out[pos++] = (char)(0x80 | ((cp >> 6) & 0x3F));
-            out[pos++] = (char)(0x80 | (cp & 0x3F));
-        }
-    } else if (cp <= 0x10FFFF) {
-        if (pos + 4 < outsz) {
-            out[pos++] = (char)(0xF0 | (cp >> 18));
-            out[pos++] = (char)(0x80 | ((cp >> 12) & 0x3F));
-            out[pos++] = (char)(0x80 | ((cp >> 6) & 0x3F));
-            out[pos++] = (char)(0x80 | (cp & 0x3F));
-        }
-    }
-    return pos;
-}
-
 static const char *find_json_key(const char *json, const char *key) {
     /* Strictly match top-level keys of the provided JSON object (avoids nested collisions). */
     return find_json_key_in(json, key, 1);
@@ -369,45 +308,7 @@ static const char *find_json_key(const char *json, const char *key) {
 static bool json_get_str(const char *json, const char *key, char *out, size_t outsz) {
     const char *v = find_json_key(json, key);
     if (!v || *v != '"') return false;
-    v++;
-    size_t i = 0;
-    while (*v && *v != '"' && i + 1 < outsz) {
-        if (*v == '\\' && v[1]) {
-            v++;
-            switch (*v) {
-                case 'n':  out[i++] = '\n'; v++; continue;
-                case 'r':  out[i++] = '\r'; v++; continue;
-                case 't':  out[i++] = '\t'; v++; continue;
-                case 'b':  out[i++] = '\b'; v++; continue;
-                case 'f':  out[i++] = '\f'; v++; continue;
-                case '\\': out[i++] = '\\'; v++; continue;
-                case '"':  out[i++] = '"';  v++; continue;
-                case '/':  out[i++] = '/';  v++; continue;
-                case 'u': {
-                    unsigned int cp = 0;
-                    if (v[1] && v[2] && v[3] && v[4] && parse_u4(v + 1, &cp)) {
-                        v += 5;
-                        if (cp >= 0xD800 && cp <= 0xDBFF && v[0] == '\\' && v[1] == 'u' &&
-                            v[2] && v[3] && v[4] && v[5]) {
-                            unsigned int lo = 0;
-                            if (parse_u4(v + 2, &lo) && lo >= 0xDC00 && lo <= 0xDFFF) {
-                                cp = 0x10000 + (((cp - 0xD800) << 10) | (lo - 0xDC00));
-                                v += 6;
-                            }
-                        }
-                        i = append_utf8(out, i, outsz, cp);
-                        continue;
-                    }
-                    out[i++] = *v++;
-                    continue;
-                }
-                default:   out[i++] = *v++; continue;
-            }
-        }
-        out[i++] = *v++;
-    }
-    out[i] = '\0';
-    return true;
+    return dotz_json_parse_str(v, out, outsz, NULL);
 }
 
 static bool json_get_bool(const char *json, const char *key, bool fallback) {
@@ -1416,11 +1317,13 @@ static void apply_kvantum(const Palette *p, const Settings *s) {
     );
     write_atomic(path, buf);
 
-    /* Dynamically re-tint real full Colloid SVG (dark or light!) for 100% native widgets */
+    /* Dynamically re-tint real full Colloid SVG when installed; otherwise emit a
+     * self-contained native SVG template so Kvantum works with ZERO Colloid dependency! */
     char src_svg[MAX_PATH];
     snprintf(src_svg, sizeof(src_svg), "%s/Kvantum/Colloid/%s", g_cfg,
              p->is_dark ? "ColloidDark.svg" : "Colloid.svg");
     char *svg = read_file(src_svg);
+    snprintf(path, sizeof(path), "%s/Kvantum/dotz/dotz.svg", g_cfg);
     if (svg) {
         if (p->is_dark) {
             const char *from[] = { "#2c2c2c","#242424","#1a1a1a","#31363b","#3c3c3c","#414141","#5b9bf8","#b74aff","#f04a50" };
@@ -1431,9 +1334,44 @@ static void apply_kvantum(const Palette *p, const Settings *s) {
             const char *to[]   = { p->canvas, p->surface_dark, p->grid, p->track, p->accent, p->accent_deep, p->accent, p->ansi[5], p->red };
             tint_svg_colors(svg, from, to, 9);
         }
-        snprintf(path, sizeof(path), "%s/Kvantum/dotz/dotz.svg", g_cfg);
         write_atomic(path, svg);
         free(svg);
+    } else {
+        char self_svg[4096];
+        snprintf(self_svg, sizeof(self_svg),
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"240\" height=\"160\" viewBox=\"0 0 240 160\">\n"
+            "  <g id=\"generic-frame-normal\"><rect x=\"1\" y=\"1\" width=\"22\" height=\"22\" rx=\"%d\" fill=\"%s\" stroke=\"%s\" stroke-width=\"1\"/></g>\n"
+            "  <g id=\"button-normal\"><rect x=\"32\" y=\"1\" width=\"28\" height=\"22\" rx=\"%d\" fill=\"%s\" stroke=\"%s\" stroke-width=\"1\"/></g>\n"
+            "  <g id=\"button-focused\"><rect x=\"64\" y=\"1\" width=\"28\" height=\"22\" rx=\"%d\" fill=\"%s\" stroke=\"%s\" stroke-width=\"1.5\"/></g>\n"
+            "  <g id=\"button-pressed\"><rect x=\"96\" y=\"1\" width=\"28\" height=\"22\" rx=\"%d\" fill=\"%s\" stroke=\"%s\" stroke-width=\"1\"/></g>\n"
+            "  <g id=\"button-toggled\"><rect x=\"128\" y=\"1\" width=\"28\" height=\"22\" rx=\"%d\" fill=\"%s\" stroke=\"%s\" stroke-width=\"1\"/></g>\n"
+            "  <g id=\"lineedit-normal\"><rect x=\"1\" y=\"32\" width=\"48\" height=\"22\" rx=\"%d\" fill=\"%s\" stroke=\"%s\" stroke-width=\"1\"/></g>\n"
+            "  <g id=\"lineedit-focused\"><rect x=\"56\" y=\"32\" width=\"48\" height=\"22\" rx=\"%d\" fill=\"%s\" stroke=\"%s\" stroke-width=\"1.5\"/></g>\n"
+            "  <g id=\"tooltip-normal\"><rect x=\"1\" y=\"64\" width=\"32\" height=\"22\" rx=\"%d\" fill=\"%s\" stroke=\"%s\" stroke-width=\"1\"/></g>\n"
+            "  <g id=\"menu-normal\"><rect x=\"40\" y=\"64\" width=\"32\" height=\"22\" rx=\"%d\" fill=\"%s\" stroke=\"%s\" stroke-width=\"1\"/></g>\n"
+            "  <g id=\"menuitem-focused\"><rect x=\"80\" y=\"64\" width=\"32\" height=\"22\" rx=\"%d\" fill=\"%s\"/></g>\n"
+            "  <g id=\"scrollbar-slider-normal\"><rect x=\"1\" y=\"96\" width=\"10\" height=\"32\" rx=\"5\" fill=\"%s\"/></g>\n"
+            "  <g id=\"scrollbar-slider-focused\"><rect x=\"16\" y=\"96\" width=\"10\" height=\"32\" rx=\"5\" fill=\"%s\"/></g>\n"
+            "  <g id=\"progress-bar-normal\"><rect x=\"32\" y=\"96\" width=\"48\" height=\"10\" rx=\"4\" fill=\"%s\"/></g>\n"
+            "  <g id=\"progress-bar-indicator\"><rect x=\"32\" y=\"112\" width=\"48\" height=\"10\" rx=\"4\" fill=\"%s\"/></g>\n"
+            "  <g id=\"checkbox-normal\"><rect x=\"96\" y=\"96\" width=\"16\" height=\"16\" rx=\"3\" fill=\"%s\" stroke=\"%s\" stroke-width=\"1.5\"/></g>\n"
+            "  <g id=\"checkbox-checked\"><rect x=\"120\" y=\"96\" width=\"16\" height=\"16\" rx=\"3\" fill=\"%s\"/><path d=\"M124 104l3 3 5-6\" fill=\"none\" stroke=\"%s\" stroke-width=\"2\"/></g>\n"
+            "</svg>\n",
+            r > 0 ? 4 : 0, p->surface_dark, p->grid,
+            r > 0 ? 4 : 0, p->surface_row, p->grid,
+            r > 0 ? 4 : 0, p->surface_hover, p->accent,
+            r > 0 ? 4 : 0, p->accent_deep, p->accent,
+            r > 0 ? 4 : 0, p->accent, p->accent_deep,
+            r > 0 ? 4 : 0, p->surface_deep, p->grid,
+            r > 0 ? 4 : 0, p->surface_deep, p->accent,
+            r > 0 ? 4 : 0, p->surface_dark, p->grid,
+            r > 0 ? 4 : 0, p->surface_dark, p->grid,
+            r > 0 ? 4 : 0, p->accent,
+            p->track, p->accent,
+            p->track, p->accent,
+            p->surface_deep, p->grid,
+            p->accent, p->white);
+        write_atomic(path, self_svg);
     }
 
     snprintf(path, sizeof(path), "%s/Kvantum/kvantum.kvconfig", g_cfg);
@@ -3616,6 +3554,23 @@ static void cmd_doctor(const Settings *s) {
     const char *st_rofi = rofi_wired ? "active" : (has_bin("rofi") ? "staged" : "unavailable");
     const char *st_browser = browser_wired ? "active" : "staged";
 
+    /* Declarative target registry — single source of truth for doctor target rows */
+    typedef struct { const char *id; const char *state; const char *hint; } DoctorTarget;
+    const DoctorTarget targets[] = {
+        { "hyprland",  has_hypr ? "active" : "unavailable", "Run Apply Now" },
+        { "gtk",       st_gtk,                              "Run Apply Now" },
+        { "kvantum",   st_kv,                               "Install kvantummanager (built-in SVG fallback active)" },
+        { "zsh",       st_zsh,                              "source ~/.config/zsh/dotz-theme.zsh in ~/.zshrc" },
+        { "alacritty", st_ala,                              "import dotz.toml in alacritty.toml" },
+        { "foot",      st_foot,                             "include dotz.ini in foot.ini" },
+        { "btop",      st_btop,                             "set color_theme = dotz in btop.conf" },
+        { "tmux",      st_tmux,                             "source-file ~/.config/tmux/dotz-theme.conf in tmux.conf" },
+        { "rofi",      st_rofi,                             "@import \"~/.config/rofi/dotz-theme.rasi\" in config.rasi" },
+        { "browsers",  st_browser,                          "@import dotz-theme.css in userChrome.css" },
+        { "flatpak",   has_flat ? (s->sync_flatpak ? "active" : "staged") : "unavailable", "Enable Flatpak sync & install flatpak" }
+    };
+    const size_t n_targets = sizeof(targets) / sizeof(targets[0]);
+
     char esc_cur[256];
     json_escape(s->cursor_theme, esc_cur, sizeof(esc_cur));
     printf("{\"ok\":true,\"cursor\":\"%s\",\"cursorSize\":%d,"
@@ -3626,20 +3581,7 @@ static void cmd_doctor(const Settings *s) {
            "\"zshWired\":%s,\"alacrittyWired\":%s,\"footWired\":%s,\"btopWired\":%s,\"tmuxWired\":%s,\"rofiWired\":%s,\"userChromeWired\":%s,"
            "\"xsettingsdRunning\":%s,"
            "\"hasGsettings\":%s,\"hasHyprctl\":%s,\"hasXsettingsd\":%s,"
-           "\"hasXrdb\":%s,\"hasFlatpak\":%s,\"hasKvantum\":%s,"
-           "\"targets\":["
-           "{\"id\":\"hyprland\",\"state\":\"%s\",\"hint\":\"Run Apply Now\"},"
-           "{\"id\":\"gtk\",\"state\":\"%s\",\"hint\":\"Run Apply Now\"},"
-           "{\"id\":\"kvantum\",\"state\":\"%s\",\"hint\":\"Install kvantummanager & Colloid base\"},"
-           "{\"id\":\"zsh\",\"state\":\"%s\",\"hint\":\"source ~/.config/zsh/dotz-theme.zsh in ~/.zshrc\"},"
-           "{\"id\":\"alacritty\",\"state\":\"%s\",\"hint\":\"import dotz.toml in alacritty.toml\"},"
-           "{\"id\":\"foot\",\"state\":\"%s\",\"hint\":\"include dotz.ini in foot.ini\"},"
-           "{\"id\":\"btop\",\"state\":\"%s\",\"hint\":\"set color_theme = dotz in btop.conf\"},"
-           "{\"id\":\"tmux\",\"state\":\"%s\",\"hint\":\"source-file ~/.config/tmux/dotz-theme.conf in tmux.conf\"},"
-           "{\"id\":\"rofi\",\"state\":\"%s\",\"hint\":\"@import \\\"~/.config/rofi/dotz-theme.rasi\\\" in config.rasi\"},"
-           "{\"id\":\"browsers\",\"state\":\"%s\",\"hint\":\"@import dotz-theme.css in userChrome.css\"},"
-           "{\"id\":\"flatpak\",\"state\":\"%s\",\"hint\":\"Enable Flatpak sync & install flatpak\"}"
-           "]}\n",
+           "\"hasXrdb\":%s,\"hasFlatpak\":%s,\"hasKvantum\":%s,\"targets\":[",
            esc_cur, s->cursor_size,
            file_exists(p_xcur) ? "true" : "false",
            file_exists(p_g3) ? "true" : "false",
@@ -3671,10 +3613,14 @@ static void cmd_doctor(const Settings *s) {
            has_xset ? "true" : "false",
            has_bin("xrdb") ? "true" : "false",
            has_flat ? "true" : "false",
-           has_kv ? "true" : "false",
-           has_hypr ? "active" : "unavailable",
-           st_gtk, st_kv, st_zsh, st_ala, st_foot, st_btop, st_tmux, st_rofi, st_browser,
-           has_flat ? (s->sync_flatpak ? "active" : "staged") : "unavailable");
+           has_kv ? "true" : "false");
+    for (size_t i = 0; i < n_targets; i++) {
+        char ehint[256];
+        json_escape(targets[i].hint, ehint, sizeof(ehint));
+        printf("%s{\"id\":\"%s\",\"state\":\"%s\",\"hint\":\"%s\"}",
+               i ? "," : "", targets[i].id, targets[i].state, ehint);
+    }
+    printf("]}\n");
 }
 
 int main(int argc, char **argv) {
