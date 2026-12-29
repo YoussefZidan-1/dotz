@@ -103,9 +103,9 @@ Column {
         ManiaSlider {
             width: parent.width; wheelEnabled: false
             text: "BAR COUNT"; accent: Theme.gold; accentDeep: Theme.goldDeep
-            value: root.insp.w ? ((Number(root.insp.w.barCount || 24) - 4) / 60) : 0.33
+            value: root.insp.w ? ((Number(root.insp.w.barCount || 24) - 4) / 44) : 0.45
             valueText: Math.round(root.insp.w ? (Number(root.insp.w.barCount) || 24) : 24)
-            onMoved: (v) => root.insp.patch({ barCount: Math.round(4 + v * 60) })
+            onMoved: (v) => root.insp.patch({ barCount: Math.round(4 + v * 44) })
         }
         ManiaSlider {
             width: parent.width; wheelEnabled: false
