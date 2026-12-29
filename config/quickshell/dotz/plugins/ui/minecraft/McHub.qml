@@ -36,6 +36,18 @@ PanelWindow {
         { id: "media",    label: "Sound Test" }
     ]
 
+    readonly property var splashes: [
+        "100% Wayland!",
+        "Zero Java GC!",
+        "Hyprland Edition!",
+        "Made with QML!",
+        "Pixel-perfect!",
+        "Also try Mania!",
+        "Press Ctrl+K!",
+        "Craft your desk!"
+    ]
+    readonly property string splashText: splashes[Math.abs(new Date().getDate() + new Date().getHours()) % splashes.length]
+
     function selectTab(id) {
         if (ShellState.dashboardTab === id) return
         ShellState.dashboardTab = id
@@ -79,15 +91,20 @@ PanelWindow {
                     width: parent.width
                     height: 30
 
-                    Text {
-                        id: titleTxt
+                    Row {
                         anchors.left: parent.left
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "dotz Hub"
-                        color: Theme.uiText
-                        font.family: Theme.uiMonoFamily
-                        font.pixelSize: 14
-                        font.bold: true
+                        spacing: 7
+                        McPixelBlock { kind: "grass"; size: 18; anchors.verticalCenter: parent.verticalCenter }
+                        Text {
+                            id: titleTxt
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "dotz Craft"
+                            color: Theme.uiText
+                            font.family: Theme.uiMonoFamily
+                            font.pixelSize: 13
+                            font.bold: true
+                        }
                     }
 
                     Row {
@@ -161,6 +178,33 @@ PanelWindow {
                                     font.family: Theme.uiMonoFamily
                                     font.pixelSize: 11
                                     font.bold: true
+                                }
+                            }
+
+                            // Iconic tilted bobbing yellow Minecraft splash text!
+                            Text {
+                                id: splashLbl
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                anchors.rightMargin: 28
+                                anchors.bottomMargin: 18
+                                text: win.splashText
+                                color: Theme.secondary
+                                style: Text.Outline
+                                styleColor: Theme.borderStrong
+                                font.family: Theme.uiMonoFamily
+                                font.pixelSize: 13
+                                font.bold: true
+                                rotation: -12
+                                transformOrigin: Item.Center
+                                property real pulse: 1.0
+                                scale: pulse
+                                SequentialAnimation on pulse {
+                                    running: win.tab === "home" && !Config.reducedMotion
+                                    loops: Animation.Infinite
+                                    NumberAnimation { from: 0.96; to: 1.08; duration: 750; easing.type: Easing.InOutSine }
+                                    NumberAnimation { from: 1.08; to: 0.96; duration: 750; easing.type: Easing.InOutSine }
+                                    onRunningChanged: if (!running) splashLbl.pulse = 1.0
                                 }
                             }
                         }
