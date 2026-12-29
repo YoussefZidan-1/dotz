@@ -34,6 +34,7 @@ Singleton {
     property bool safeMode: false
     property string safeModeReason: ""
     property bool reloading: false
+    property bool _pendingReloadComplete: false
     property int _bootFailures: 0
 
     function _isPluginCompatible(p) {
@@ -252,11 +253,8 @@ Singleton {
         root.safeMode = false
         root.safeModeReason = ""
         root.reloading = true
+        root._pendingReloadComplete = true
         root.refresh()
-        Qt.callLater(() => {
-            root._syncThemePluginMetadata()
-            root.reloading = false
-        })
     }
 
     function listUiPluginsSummary() {
@@ -415,6 +413,20 @@ Singleton {
         return root.fileUrl(root.coreKitDir + "/Dotz" + root._capFirst(key) + ".qml")
     }
 
+    readonly property var _coreSurfaceFiles: ({
+        hub: "HubSurface.qml",
+        calendar: "CalendarView.qml",
+        notes: "NotesView.qml",
+        pomodoro: "PomodoroView.qml",
+        clock: "ClockView.qml",
+        media: "MediaView.qml",
+        themePicker: "ThemePicker.qml",
+        overlayHost: "OverlayHost.qml",
+        recordingHud: "RecordingHud.qml",
+        countdownHud: "CountdownHud.qml",
+        recoveryShell: "RecoveryShell.qml"
+    })
+
     function surfaceUrl(name) {
         const key = String(name || "")
         if (!key) return ""
@@ -424,7 +436,8 @@ Singleton {
             const rel = String(map[key])
             if (rel.length > 0 && rel.indexOf("..") < 0 && rel.charAt(0) !== "/") return root.fileUrl(ui.dir + "/" + rel)
         }
-        return root.fileUrl(root.coreSurfacesDir + "/Dotz" + root._capFirst(key) + ".qml")
+        const fname = root._coreSurfaceFiles[key] || (root._capFirst(key) + ".qml")
+        return root.fileUrl(root.coreSurfacesDir + "/" + fname)
     }
 
     // ---- Safe Mode / Boot Guard ----
@@ -506,6 +519,13 @@ Singleton {
     Process {
         id: scanProc
         command: [root.discoverBin, "plugins", root.builtinRoot, root.userRoot]
+        onExited: () => {
+            if (root._pendingReloadComplete) {
+                root._pendingReloadComplete = false
+                root._syncThemePluginMetadata()
+                root.reloading = false
+            }
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 const raw = (this.text || "").trim()
@@ -538,7 +558,9 @@ Singleton {
                             const fallbackId = root._firstStablePluginId()
                             console.warn("dotz: configured UI plugin '" + cfgId + "' not found; falling back to '" + fallbackId + "'")
                         }
-                        if (root.activeUi && root.activeUi.entry) {
+                        if (root.activeUi && !root._isPluginCompatible(root.activeUi)) {
+                            root.enterSafeMode("Active UI plugin '" + root.activeUiId + "' requires incompatible apiVersion " + root.activeUi.apiVersion + ".")
+                        } else if (root.activeUi && root.activeUi.entry) {
                             const curCached = String(Config.get("plugins.cachedEntry", "") || "")
                             if (curCached !== String(root.activeUi.entry)) {
                                 Config.setValue("plugins.cachedEntry", String(root.activeUi.entry))
@@ -549,6 +571,10 @@ Singleton {
                     }
                 } catch (e) {
                     console.warn("dotz: failed parsing plugin scan:", e)
+                }
+                if (root._pendingReloadComplete) {
+                    root._pendingReloadComplete = false
+                    root.reloading = false
                 }
             }
         }
