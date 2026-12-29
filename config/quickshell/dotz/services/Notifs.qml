@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Notifications
+import qs.theme
 
 // Notification daemon with:
 // 1) Stable ListModel (`activeModel`) for live toasts.
@@ -224,10 +225,11 @@ Singleton {
 
             const now = Qt.formatDate(new Date(), "MMM d") + " " + Qt.formatTime(new Date(), "HH:mm")
             // Freedesktop spec / Quickshell reports expireTimeout in milliseconds (> 100) or seconds.
-            let timeoutSec = 5
+            // Default to user-configured Config.notifTimeoutSec so alerts never stay stuck on screen.
+            let timeoutSec = Config.notifTimeoutSec
             if (n.expireTimeout && n.expireTimeout > 0) {
                 const rawTimeout = n.expireTimeout > 100 ? (n.expireTimeout / 1000.0) : n.expireTimeout
-                timeoutSec = Math.min(15, Math.max(2, rawTimeout))
+                timeoutSec = Math.min(30, Math.max(2, rawTimeout))
             }
 
             const appLabel = n.appName || "NOTICE"
@@ -333,7 +335,7 @@ Singleton {
             summary: String(o.summary || ""),
             body: String(o.body || ""),
             urgency: o.urgency ?? 1,
-            expireMs: Math.max(2000, Math.min(12000, Number(o.expireMs) || 4500)),
+            expireMs: Math.max(2000, Math.min(30000, Number(o.expireMs) || (Config.notifTimeoutSec * 1000))),
             timestamp: now
         }
         activeModel.append(rec)
@@ -354,7 +356,7 @@ Singleton {
             summary: summary || "TEST ALERT",
             body: body || "Notification toast preview.",
             urgency: urgency ?? 1,
-            expireMs: 5500,
+            expireMs: Config.notifTimeoutSec * 1000,
             timestamp: now
         }
 

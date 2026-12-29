@@ -62,6 +62,21 @@ Item {
                     }
                 }
                 Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
+                SettingRow {
+                    title: "Notification Timer"
+                    desc: "How long toast alerts stay on screen before auto-dismissing (hover pauses the timer)."
+                    rowId: "notif_timeout"
+                    highlighted: tabRoot.host.highlightRowId === "notif_timeout"
+                    Stepper {
+                        value: Config.notifTimeoutSec
+                        step: 1
+                        minVal: 2
+                        maxVal: 30
+                        suffix: " s"
+                        onStepped: (v) => tabRoot.host.setCfg("notifications.timeoutSec", Math.round(v))
+                    }
+                }
+                Rectangle { width: parent.width; height: 1; color: Theme.gridLine }
                 Column {
                     width: parent.width
                     spacing: 8

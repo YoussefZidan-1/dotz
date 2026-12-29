@@ -157,6 +157,7 @@ Singleton {
     readonly property int notifTopMargin: get("notifications.topMargin", 78)
     readonly property int notifRightMargin: get("notifications.rightMargin", 16)
     readonly property int notifWidth: get("notifications.width", 420)
+    readonly property int notifTimeoutSec: Math.max(2, Math.min(30, Math.round(Number(get("notifications.timeoutSec", 5)) || 5)))
     readonly property int alarmTopMargin: get("alarm.topMargin", 84)
     readonly property int osdBottomMargin: get("osd.bottomMargin", 54)
 

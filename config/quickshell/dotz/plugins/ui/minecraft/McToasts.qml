@@ -45,6 +45,12 @@ PanelWindow {
             required property string summary
             required property string body
             required property string image
+            required property int expireMs
+            property real remainingMs: Math.max(2000, expireMs)
+            onSummaryChanged: remainingMs = Math.max(2000, expireMs)
+            onBodyChanged: remainingMs = Math.max(2000, expireMs)
+            onExpireMsChanged: remainingMs = Math.max(2000, expireMs)
+            readonly property real ttl: Math.max(0, Math.min(1, remainingMs / Math.max(2000, expireMs)))
             readonly property string imgUrl: {
                 if (!image) return ""
                 if (image.indexOf("/") === 0) return PluginManager.fileUrl(image)
@@ -53,8 +59,24 @@ PanelWindow {
             }
             readonly property var actionList: Notifs.actionsFor(uid)
 
+            HoverHandler { id: toastHover }
+
+            Timer {
+                id: ttlTimer
+                interval: 50
+                repeat: true
+                running: !toastHover.hovered
+                onTriggered: {
+                    toast.remainingMs = Math.max(0, toast.remainingMs - 50)
+                    if (toast.remainingMs <= 0) {
+                        ttlTimer.stop()
+                        Notifs.expire(toast.uid, toast.isMock)
+                    }
+                }
+            }
+
             width: 312
-            height: Math.max(66, tRow.implicitHeight + 20)
+            height: Math.max(66, tRow.implicitHeight + 22)
             color: Theme.bgAlt
             border.color: Theme.borderStrong
             border.width: 2
@@ -63,6 +85,23 @@ PanelWindow {
             Rectangle {
                 anchors.fill: parent; anchors.margins: 2
                 color: "transparent"; border.color: Theme.bevelDark; border.width: 2
+            }
+
+            // Bottom pixel countdown bar (pauses cleanly on hover)
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.margins: 4
+                height: 2
+                color: Qt.alpha(Theme.track, 0.85)
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: parent.width * toast.ttl
+                    color: toastHover.hovered ? Theme.info : Theme.secondary
+                }
             }
 
             Row {

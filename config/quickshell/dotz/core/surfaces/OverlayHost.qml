@@ -115,12 +115,35 @@ PanelWindow {
                 DotzPanel {
                     id: tCard
                     required property int uid
+                    required property bool isMock
                     required property string appName
                     required property string summary
                     required property string body
+                    required property int expireMs
+                    property real remainingMs: Math.max(2000, expireMs)
+                    onSummaryChanged: remainingMs = Math.max(2000, expireMs)
+                    onBodyChanged: remainingMs = Math.max(2000, expireMs)
+                    onExpireMsChanged: remainingMs = Math.max(2000, expireMs)
+                    readonly property real ttl: Math.max(0, Math.min(1, remainingMs / Math.max(2000, expireMs)))
                     width: toastCol.width
-                    height: tCol.implicitHeight + 20
+                    height: tCol.implicitHeight + 24
                     padding: 10
+
+                    HoverHandler { id: cardHover }
+
+                    Timer {
+                        id: cardTtlTimer
+                        interval: 50
+                        repeat: true
+                        running: !cardHover.hovered
+                        onTriggered: {
+                            tCard.remainingMs = Math.max(0, tCard.remainingMs - 50)
+                            if (tCard.remainingMs <= 0) {
+                                cardTtlTimer.stop()
+                                Notifs.expire(tCard.uid, tCard.isMock)
+                            }
+                        }
+                    }
 
                     Column {
                         id: tCol
@@ -130,7 +153,20 @@ PanelWindow {
                         Text { width: parent.width; elide: Text.ElideRight; text: tCard.summary || ""; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true; textFormat: Text.PlainText }
                         Text { visible: tCard.body.length > 0; width: parent.width; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight; text: tCard.body; color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10; textFormat: Text.PlainText }
                     }
-                    MouseArea { anchors.fill: parent; onClicked: Notifs.dismissActive(tCard.uid) }
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: -4
+                        height: 2
+                        color: Qt.alpha(Theme.track, 0.7)
+                        Rectangle {
+                            anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                            width: parent.width * tCard.ttl
+                            color: cardHover.hovered ? Theme.info : Theme.accent
+                        }
+                    }
+                    MouseArea { anchors.fill: parent; onClicked: Notifs.dismiss(tCard.uid, tCard.isMock) }
                 }
             }
         }
