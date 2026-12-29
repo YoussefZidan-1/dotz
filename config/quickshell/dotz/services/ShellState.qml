@@ -195,9 +195,14 @@ Singleton {
     }
 
     function runPowerAction(action, label) {
+        const act = String(action || "")
+        if (act === "logout") {
+            root.exitSession()
+            return
+        }
         if (powerProc.running) return
-        powerProc.label = String(label || action || "POWER")
-        powerProc.command = ["systemctl", String(action)]
+        powerProc.label = String(label || act || "POWER")
+        powerProc.command = ["systemctl", act]
         powerProc.running = true
     }
 

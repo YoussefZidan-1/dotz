@@ -155,7 +155,7 @@ Column {
                 label: pg.confirmAction === "logout" ? "CONFIRM LOG OUT" : "LOG OUT"
                 onClicked: {
                     if (pg.confirmAction !== "logout") { pg.confirmAction = "logout"; return }
-                    pg.confirmAction = ""; ShellState.closePanel(); ShellState.runPowerAction("logout", "LOG OUT")
+                    pg.confirmAction = ""; ShellState.closePanel(); ShellState.exitSession()
                 }
             }
             CcActionBtn {

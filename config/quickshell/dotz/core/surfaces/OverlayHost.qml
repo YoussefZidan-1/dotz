@@ -304,7 +304,7 @@ PanelWindow {
                 }
                 DotzButton { width: parent.width; text: "Lock Screen"; compact: true; onClicked: { ShellState.closePanel(); ShellState.lockScreen() } }
                 DotzButton { width: parent.width; text: "Suspend"; compact: true; onClicked: { ShellState.closePanel(); ShellState.runPowerAction("suspend", "SUSPEND") } }
-                DotzButton { width: parent.width; text: "Log Out"; compact: true; onClicked: { ShellState.closePanel(); ShellState.runPowerAction("logout", "LOG OUT") } }
+                DotzButton { width: parent.width; text: "Log Out"; compact: true; onClicked: { ShellState.closePanel(); ShellState.exitSession() } }
                 DotzButton { width: parent.width; text: "Reboot"; compact: true; variant: "primary"; onClicked: { ShellState.closePanel(); ShellState.runPowerAction("reboot", "REBOOT") } }
                 DotzButton { width: parent.width; text: "Power Off"; compact: true; variant: "danger"; onClicked: { ShellState.closePanel(); ShellState.runPowerAction("poweroff", "POWER OFF") } }
                 DotzButton { width: parent.width; text: "Cancel"; compact: true; variant: "ghost"; onClicked: ShellState.closePanel() }
