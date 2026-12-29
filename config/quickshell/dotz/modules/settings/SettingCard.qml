@@ -22,16 +22,16 @@ Slant {
 
     width: parent ? parent.width : 400
     height: outerCol.implicitHeight + card.pad * 2
-    slant: Theme.chromeIsSlanted ? 5 : 0
+    slant: Theme.chromeIsSlanted ? 9 : 0
     fill: Theme.surfaceDark
     borderColor: card.highlighted ? Theme.gold : (Theme.chromeIsBevel ? Theme.outline : Theme.ink)
-    borderWidth: card.highlighted ? 2.5 : (Theme.chromeIsBevel ? Theme.chromeFrameBorder : 2)
+    borderWidth: card.highlighted ? 3 : (Theme.chromeIsBevel ? Theme.chromeFrameBorder : (Theme.chromeIsSlanted ? 2.5 : 1.5))
     shadowVisible: Theme.chromeHasHardShadow
     shadowColor: card.highlighted ? Theme.gold : Theme.ink
-    shadowX: 3
-    shadowY: 3
-    padLeft: card.pad
-    padRight: card.pad
+    shadowX: Theme.chromeIsSlanted ? 5 : 3
+    shadowY: Theme.chromeIsSlanted ? 5 : 3
+    padLeft: card.pad + (Theme.chromeIsSlanted ? 4 : 0)
+    padRight: card.pad + (Theme.chromeIsSlanted ? 4 : 0)
     padTop: card.pad
     padBottom: card.pad
 
@@ -57,7 +57,25 @@ Slant {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 2
 
+                CutoutText {
+                    visible: Theme.chromeUseCutoutText
+                    width: parent.width
+                    text: card.title
+                    uppercase: true
+                    color: card.titleColor
+                    outlineColor: Theme.ink
+                    shadowColor: Theme.ink
+                    outlineWidth: 1.5
+                    shadowX: 1.5
+                    shadowY: 1.5
+                    shadowSteps: 1
+                    elide: Text.ElideRight
+                    font.family: Theme.logoFamily
+                    font.pixelSize: 15
+                }
+
                 Text {
+                    visible: !Theme.chromeUseCutoutText
                     width: parent.width
                     text: card.title
                     color: card.titleColor
