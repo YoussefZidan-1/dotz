@@ -15,7 +15,6 @@ import "components"
 // Includes the live `media` (Now Playing) music widget with `McMediaPopup`!
 Item {
     id: root
-    property bool controlOpen: false
 
     readonly property string uiId: PluginManager.activeUiId
     readonly property bool autoHide: !!Config.get("bar.autoHide", false) || !!PluginManager.getSetting(uiId, "autoHide", false)
@@ -66,7 +65,7 @@ Item {
                 AutoHideController {
                     id: autoHideCtrl
                     enabled: root.autoHide
-                    holdOpen: root.controlOpen || ShellState.panel !== ""
+                    holdOpen: ShellState.panel !== ""
                     edgeHovered: edgeHover.hovered
                     panelHovered: panelHover.hovered
                     revealDelayMs: 220
@@ -174,17 +173,22 @@ Item {
                     Item {
                         visible: root.showXpBar
                         width: Math.max(300, Math.min(640, barRow.implicitWidth))
-                        height: 15
+                        height: 18
                         anchors.horizontalCenter: parent.horizontalCenter
 
                         Rectangle {
                             anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-                            height: 8; color: Theme.track; border.color: Theme.outline; border.width: 2
+                            height: 10; color: Theme.bgAlt; border.color: Theme.outline; border.width: 2
 
                             Rectangle {
                                 x: 2; y: 2; height: parent.height - 4
                                 width: Math.max(0, (parent.width - 4) * hudWin.xpFraction)
                                 color: root.xpSource === "cpu" ? Theme.info : (root.xpSource === "ram" ? Theme.warning : Theme.success)
+                                Rectangle {
+                                    anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                                    height: 2
+                                    color: Qt.lighter(parent.color, 1.35)
+                                }
                                 Rectangle {
                                     anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
                                     height: 2
@@ -195,17 +199,17 @@ Item {
                                 anchors.fill: parent; anchors.margins: 2
                                 Repeater {
                                     model: 17
-                                    Item { width: parent.width / 17; height: parent.height; Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Qt.rgba(0,0,0,0.35) } }
+                                    Item { width: parent.width / 17; height: parent.height; Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Qt.rgba(0,0,0,0.4) } }
                                 }
                             }
                         }
 
                         Text {
-                            anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 4
+                            anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 5
                             text: String(hudWin.xpLevel)
                             color: root.xpSource === "cpu" ? Theme.info : (root.xpSource === "ram" ? Theme.warning : Theme.success)
-                            style: Text.Outline; styleColor: Theme.outline
-                            font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true
+                            style: Text.Outline; styleColor: Theme.borderStrong
+                            font.family: Theme.uiMonoFamily; font.pixelSize: 13; font.bold: true
                         }
                     }
 
@@ -227,6 +231,52 @@ Item {
                                     required property string modelData
                                     anchors.verticalCenter: parent.verticalCenter
                                     sourceComponent: hudWin.componentFor(modelData)
+                                }
+                            }
+
+                            // Live REC button directly inside the hotbar while recording!
+                            Rectangle {
+                                visible: Screenshot.recording
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: mcRecRow.implicitWidth + 14
+                                height: 42
+                                color: Screenshot.recordingPaused ? Theme.secondaryDeep : Theme.danger
+                                border.color: Theme.borderStrong
+                                border.width: 2
+
+                                Row {
+                                    id: mcRecRow
+                                    anchors.centerIn: parent
+                                    spacing: 5
+                                    Rectangle {
+                                        width: 8; height: 8; radius: 4
+                                        color: Theme.white
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        SequentialAnimation on opacity {
+                                            running: Screenshot.recording && !Screenshot.recordingPaused && !Config.reducedMotion
+                                            loops: Animation.Infinite
+                                            NumberAnimation { from: 1.0; to: 0.25; duration: 600 }
+                                            NumberAnimation { from: 0.25; to: 1.0; duration: 600 }
+                                        }
+                                    }
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: (Screenshot.recordingPaused ? "II " : "") + Screenshot.recordingTimeText
+                                        color: Theme.white
+                                        font.family: Theme.uiMonoFamily
+                                        font.pixelSize: 10
+                                        font.bold: true
+                                    }
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: (m) => {
+                                        if (m.button === Qt.RightButton) Screenshot.togglePauseRecording()
+                                        else Screenshot.toggleRecording()
+                                    }
                                 }
                             }
                         }
@@ -305,9 +355,9 @@ Item {
                                     anchors.right: wsSlot.showIcon ? parent.right : undefined
                                     anchors.bottom: wsSlot.showIcon ? parent.bottom : undefined
                                     text: String(wsSlot.wsId)
-                                    color: wsSlot.selected ? Theme.white : (hudWin.hasWindows(wsSlot.wsId) ? Theme.uiText : Theme.textDim)
-                                    style: wsSlot.showIcon ? Text.Outline : Text.Normal
-                                    styleColor: Theme.outline
+                                    color: wsSlot.selected ? Theme.white : (hudWin.hasWindows(wsSlot.wsId) ? Theme.white : Qt.alpha(Theme.white, 0.72))
+                                    style: Text.Outline
+                                    styleColor: Theme.borderStrong
                                     font.family: Theme.uiMonoFamily
                                     font.pixelSize: wsSlot.showIcon ? 10 : (wsSlot.selected ? 16 : 13)
                                     font.bold: true
@@ -390,8 +440,8 @@ Item {
                     id: wControl
                     McSlot {
                         width: 42; height: 42
-                        selected: root.controlOpen
-                        onClicked: root.controlOpen = !root.controlOpen
+                        selected: ShellState.panel === "controlCenter"
+                        onClicked: ShellState.togglePanel("controlCenter")
                         DotzIcon { anchors.centerIn: parent; kind: "control"; size: 22; color: Theme.uiText }
                     }
                 }
@@ -461,5 +511,5 @@ Item {
     LazyLoader { active: ShellState.panel === "notifications"; McNotifications {} }
     LazyLoader { active: ShellState.panel === "power"; McPowerMenu {} }
     LazyLoader { active: Alarms.ringing; McAlarmRing {} }
-    LazyLoader { active: root.controlOpen; McControlDrawer { onCloseRequested: root.controlOpen = false } }
+    LazyLoader { active: ShellState.panel === "controlCenter"; McControlDrawer { onCloseRequested: ShellState.closePanel() } }
 }
