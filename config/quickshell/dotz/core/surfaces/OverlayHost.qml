@@ -80,7 +80,7 @@ PanelWindow {
                     Text {
                         anchors.right: parent.right
                         text: ShellState.osdKind === "layout"
-                            ? String(ShellState.osdText || "")
+                            ? String(ShellState.osdNote || "")
                             : (Math.round(Math.max(0, Math.min(1, Number(ShellState.osdValue) || 0)) * 100) + "%")
                         color: Theme.secondary
                         font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
@@ -270,16 +270,18 @@ PanelWindow {
             anchors.topMargin: 52
             anchors.rightMargin: 16
             width: 340
-            height: mediaCol.implicitHeight + 28
+            height: Math.min(parent.height - 96, Math.max(120, mediaView.implicitHeight + 28))
             padding: 14
 
-            Column {
-                id: mediaCol
-                width: parent.width
-                spacing: 10
+            Flickable {
+                anchors.fill: parent
+                contentWidth: width
+                contentHeight: mediaView.implicitHeight
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
                 MediaView {
+                    id: mediaView
                     width: parent.width
-                    height: 220
                 }
             }
         }
