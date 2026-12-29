@@ -237,6 +237,39 @@ Item {
                                     }
                                 }
                             }
+                            Row {
+                                visible: sItem.modelData.type === "string" || sItem.modelData.type === "color"
+                                spacing: 6
+                                Rectangle {
+                                    visible: sItem.modelData.type === "color"
+                                    width: 24; height: 24
+                                    radius: Theme.chromeIsSlanted ? 0 : 4
+                                    color: /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(String(sItem.curVal || "")) ? String(sItem.curVal) : Theme.surfaceHover
+                                    border.color: Theme.ink; border.width: 1.5
+                                }
+                                Rectangle {
+                                    width: sItem.modelData.type === "color" ? 96 : 160
+                                    height: 24
+                                    radius: Theme.chromeIsSlanted ? 0 : 4
+                                    color: Theme.surfaceDeep
+                                    border.color: sTextIn.activeFocus ? Theme.gold : Theme.gridLine
+                                    border.width: 1.5
+                                    TextInput {
+                                        id: sTextIn
+                                        anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 6
+                                        verticalAlignment: Text.AlignVCenter
+                                        color: Theme.uiText
+                                        font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                                        text: String(sItem.curVal !== undefined ? sItem.curVal : "")
+                                        onAccepted: {
+                                            const v = text.trim()
+                                            if (sItem.modelData.type === "color" && v && !/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(v)) return
+                                            PluginManager.setSetting(sItem.pid, sItem.modelData.key, v)
+                                            tabRoot.host.flashSaved()
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

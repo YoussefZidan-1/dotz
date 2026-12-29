@@ -1056,7 +1056,7 @@ static int cmd_validate_manifests(int argc, char **argv) {
     for (int r = 0; r < 2; r++) {
         if (!roots[r] || !*roots[r] || !is_dir(roots[r])) continue;
         for (int k = 0; k < 3; k++) {
-            char seen_ids[64][128];
+            char seen_ids[256][128];
             size_t n_seen = 0;
             char kdir[PATH_MAX];
             int nk = snprintf(kdir, sizeof(kdir), "%s/%s", roots[r], kinds[k]);
@@ -1096,7 +1096,7 @@ static int cmd_validate_manifests(int argc, char **argv) {
                         break;
                     }
                 }
-                if (n_seen < 64) snprintf(seen_ids[n_seen++], 128, "%s", pid);
+                if (n_seen < 256) snprintf(seen_ids[n_seen++], 128, "%s", pid);
 
                 if (!json_get_str(root, "name", name, sizeof(name)) || !name[0]) {
                     fprintf(stderr, "FAIL %s: missing required 'name'\n", pid);
@@ -1502,10 +1502,10 @@ static void scan_dir_recursive_isolation(const char *dir, char **plugin_ids, siz
             scan_dir_recursive_isolation(full, plugin_ids, n_ids, check_ids, check_hex,
                                          forbid_modules, forbid_components, forbid_core,
                                          forbid_plugins_path, failures);
-        } else if (has_ext_ci(de->d_name, ".qml")) {
+        } else if (has_ext_ci(de->d_name, ".qml") || has_ext_ci(de->d_name, ".js")) {
             scan_hardcoded_and_imports(full, plugin_ids, n_ids, check_ids, forbid_modules,
                                        forbid_components, forbid_core, forbid_plugins_path, failures);
-            if (check_hex) scan_file_for_hex(full, failures);
+            if (check_hex && has_ext_ci(de->d_name, ".qml")) scan_file_for_hex(full, failures);
         }
     }
     closedir(dp);
@@ -1886,15 +1886,31 @@ static void get_state_dirs(char cfg_dir[PATH_MAX], char data_dir[PATH_MAX]) {
 }
 
 static bool write_text_file_0600(const char *path, const char *content, size_t len) {
-    int fd = open(path, O_CREAT | O_WRONLY | O_TRUNC, 0600);
+    char dir[PATH_MAX], tmp[PATH_MAX];
+    int dn = snprintf(dir, sizeof(dir), "%s", path);
+    if (dn <= 0 || (size_t)dn >= sizeof(dir)) return false;
+    char *slash = strrchr(dir, '/');
+    if (slash) {
+        if (slash == dir) dir[1] = '\0';
+        else *slash = '\0';
+    } else {
+        strcpy(dir, ".");
+    }
+    int tn = snprintf(tmp, sizeof(tmp), "%.3900s/.dotz-state-XXXXXX", dir);
+    if (tn <= 0 || (size_t)tn >= sizeof(tmp)) return false;
+    int fd = mkstemp(tmp);
     if (fd < 0) return false;
+    (void)fchmod(fd, 0600);
     size_t off = 0;
     while (off < len) {
         ssize_t w = write(fd, content + off, len - off);
-        if (w <= 0) { close(fd); return false; }
+        if (w <= 0) { close(fd); unlink(tmp); return false; }
         off += (size_t)w;
     }
-    close(fd);
+    if (close(fd) != 0 || rename(tmp, path) != 0) {
+        unlink(tmp);
+        return false;
+    }
     return true;
 }
 
@@ -1947,7 +1963,9 @@ static int cmd_export_state(int argc, char **argv) {
         return 1;
     }
     printf("{\"ok\":true,\"path\":");
-    Buf pbuf; buf_init(&pbuf); buf_json_str(&pbuf, argv[2]); fputs(pbuf.data, stdout); buf_free(&pbuf);
+    Buf pbuf; buf_init(&pbuf); buf_json_str(&pbuf, argv[2]);
+    if (pbuf.data) fputs(pbuf.data, stdout); else fputs("\"\"", stdout);
+    buf_free(&pbuf);
     printf(",\"configFiles\":%d,\"dataFiles\":%d,\"bytes\":%zu}\n", n_cfg, n_data, out.len);
     buf_free(&out);
     return 0;
