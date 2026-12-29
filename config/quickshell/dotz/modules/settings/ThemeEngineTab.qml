@@ -582,7 +582,7 @@ Item {
                                             visible: parent.src.length > 0
                                             anchors.top: parent.top; anchors.topMargin: 5; anchors.horizontalCenter: parent.horizontalCenter
                                             width: 22; height: 22; sourceSize.width: 44; sourceSize.height: 44
-                                            fillMode: Image.PreserveAspectFit; smooth: true; source: parent.src
+                                            fillMode: Image.PreserveAspectFit; smooth: true; cache: false; source: parent.src
                                         }
                                         Text {
                                             visible: parent.src.length === 0

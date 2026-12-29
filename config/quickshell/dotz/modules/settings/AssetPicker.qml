@@ -130,6 +130,7 @@ Column {
                     width: 20; height: 20
                     sourceSize.width: 20; sourceSize.height: 20
                     fillMode: Image.PreserveAspectFit
+                    cache: false
                     source: (picker.previewMode === "icon" && picker.previewMap && picker.previewMap[picker.selected])
                         ? picker.previewMap[picker.selected] : ""
                 }
@@ -155,6 +156,7 @@ Column {
                         sourceSize.width: 36; sourceSize.height: 36
                         fillMode: Image.PreserveAspectFit
                         smooth: true
+                        cache: false
                         source: (picker.previewMode === "cursor" && picker.previewMap && picker.previewMap[picker.selected])
                             ? picker.previewMap[picker.selected] : ""
                     }
@@ -401,6 +403,7 @@ Column {
                             sourceSize.width: 16; sourceSize.height: 16
                             fillMode: Image.PreserveAspectFit
                             asynchronous: true
+                            cache: false
                             source: (picker.previewMode === "icon" && picker.previewMap && picker.previewMap[modelData])
                                 ? picker.previewMap[modelData] : ""
                         }
@@ -419,6 +422,7 @@ Column {
                                 fillMode: Image.PreserveAspectFit
                                 smooth: true
                                 asynchronous: true
+                                cache: false
                                 source: (picker.previewMode === "cursor" && picker.previewMap && picker.previewMap[modelData])
                                     ? picker.previewMap[modelData] : ""
                             }

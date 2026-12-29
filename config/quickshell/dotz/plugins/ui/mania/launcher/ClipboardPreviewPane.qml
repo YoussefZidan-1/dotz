@@ -500,6 +500,7 @@ Rectangle {
                         source: (root.isUrl && root.item.linkPreviewPath) ? PluginManager.fileUrl(root.item.linkPreviewPath) : ""
                         sourceSize.width: 520; sourceSize.height: 300
                         fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: false
+                        onStatusChanged: if (status === Image.Error && root.isUrl && root.item && root.item.linkPreviewPath) Clipboard.markPreviewMissing(root.item.id, "linkPreviewPath")
                     }
                 }
                 Row {
@@ -511,7 +512,7 @@ Rectangle {
                         Image {
                             anchors.fill: parent; anchors.margins: 3
                             source: (root.isUrl && root.item.previewPath) ? PluginManager.fileUrl(root.item.previewPath) : ""
-                            fillMode: Image.PreserveAspectFit; asynchronous: true; cache: true
+                            fillMode: Image.PreserveAspectFit; asynchronous: true; cache: false
                             onStatusChanged: if (status === Image.Error && root.isUrl && root.item && root.item.previewPath) Clipboard.markPreviewMissing(root.item.id)
                         }
                     }

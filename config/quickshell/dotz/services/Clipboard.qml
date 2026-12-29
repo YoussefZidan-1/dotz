@@ -1307,20 +1307,21 @@ Singleton {
         previewProc.running = true
     }
 
-    function markPreviewMissing(id) {
+    function markPreviewMissing(id, field) {
         const idx = root.indexOfId(id)
         if (idx < 0) return
         const r = clipModel.get(idx)
         if (!r || !r.isUrl || r.isImage || r.locked) return
-        if (String(r.previewPath || "").length === 0) return
-        clipModel.setProperty(idx, "previewPath", "")
+        const key = (field === "linkPreviewPath") ? "linkPreviewPath" : "previewPath"
+        if (String(r[key] || "").length === 0) return
+        clipModel.setProperty(idx, key, "")
         delete root.failedPreviewIds[id]
         root.metaVersion++
         if (Config.clipboardLinkPreviews) {
             for (let q = 0; q < root.previewQueue.length; q++) {
                 if (root.previewQueue[q].id === id) return
             }
-            root.previewQueue.push({ id: id, url: String(r.text || "").trim() })
+            root.previewQueue.push({ id: id, url: root.fullTextFor(id).trim() })
             root.pumpPreviewQueue()
         }
     }

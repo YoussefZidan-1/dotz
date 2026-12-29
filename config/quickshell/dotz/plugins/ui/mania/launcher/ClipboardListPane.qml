@@ -230,7 +230,7 @@ Item {
                                 source: (!!wrap.modelData.isImage && wrap.modelData.thumbPath) ? PluginManager.fileUrl(wrap.modelData.thumbPath) : ""
                                 sourceSize.width: 96; sourceSize.height: 96
                                 fillMode: Image.PreserveAspectCrop
-                                asynchronous: true; cache: true
+                                asynchronous: true; cache: false
                             }
                         }
 
@@ -249,7 +249,7 @@ Item {
                                 source: (!!wrap.modelData.isUrl && wrap.modelData.previewPath) ? PluginManager.fileUrl(wrap.modelData.previewPath) : ""
                                 sourceSize.width: 64; sourceSize.height: 64
                                 fillMode: Image.PreserveAspectFit
-                                asynchronous: true; cache: true
+                                asynchronous: true; cache: false
                                 onStatusChanged: if (status === Image.Error && wrap.modelData.previewPath) Clipboard.markPreviewMissing(wrap.modelData.id)
                             }
                             Text {
