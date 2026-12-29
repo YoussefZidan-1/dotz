@@ -164,12 +164,15 @@ Singleton {
 
     // Pipe copied text directly to wl-copy via Process stdin so secrets never appear
     // in /proc/<pid>/cmdline or /proc/<pid>/environ and large copies never hit E2BIG.
+    // Redirect stdout/stderr to /dev/null so wl-copy's forked daemon never holds pipes open
+    // and onExited fires reliably the moment the Wayland selection is published.
+    property bool _armingPaste: false
     Process {
         id: copyProc
         property string pendingText: ""
         property string queuedText: ""
         stdinEnabled: false
-        command: ["wl-copy"]
+        command: ["sh", "-c", "wl-copy >/dev/null 2>&1"]
         onStarted: {
             if (copyProc.pendingText.length > 0) {
                 copyProc.write(copyProc.pendingText)
@@ -177,7 +180,7 @@ Singleton {
             }
             copyProc.stdinEnabled = false
         }
-        onExited: {
+        onExited: (exitCode) => {
             copyProc.stdinEnabled = false
             if (copyProc.queuedText.length > 0) {
                 const next = copyProc.queuedText
@@ -187,6 +190,10 @@ Singleton {
                 copyProc.running = true
             } else {
                 copyProc.pendingText = ""
+                if (root._pendingDirectPaste === "paste") {
+                    if (exitCode === 0) directPasteTimer.restart()
+                    else root._pendingDirectPaste = ""
+                }
             }
         }
     }
@@ -194,6 +201,12 @@ Singleton {
     // Safe binary image copy (redirects file directly to wl-copy via positional argv $1)
     Process {
         id: copyImgProc
+        onExited: (exitCode) => {
+            if (root._pendingDirectPaste === "pasteImg") {
+                if (exitCode === 0) directPasteTimer.restart()
+                else root._pendingDirectPaste = ""
+            }
+        }
     }
 
     Timer {
@@ -359,7 +372,7 @@ Singleton {
 
     Timer {
         id: directPasteTimer
-        interval: 120
+        interval: 180
         onTriggered: {
             const mode = root._pendingDirectPaste
             root._pendingDirectPaste = ""
@@ -1453,9 +1466,11 @@ Singleton {
     }
 
     function pasteTextDirect(txt, label, isSecret) {
-        root.copyText(txt, label, isSecret)
+        directPasteTimer.stop()
+        root._armingPaste = true
         root._pendingDirectPaste = "paste"
-        directPasteTimer.restart()
+        root.copyText(txt, label, isSecret)
+        root._armingPaste = false
     }
 
     // ---- Tags / Collections ----
@@ -1578,9 +1593,9 @@ Singleton {
         const r = clipModel.get(idx)
         const rem = next.length
         if (r.isImage) {
-            root.copyImage(id)
-            root._pendingDirectPaste = "paste"
-            directPasteTimer.restart()
+            directPasteTimer.stop()
+            root._pendingDirectPaste = "pasteImg"
+            if (!root.copyImage(id)) root._pendingDirectPaste = ""
         } else {
             const txt = r.locked ? (root.unlockedTexts[String(id)] || "") : String(r.text || "")
             if (!txt) return false
@@ -1608,7 +1623,14 @@ Singleton {
 
     function copyText(txt, label, isSecret) {
         const s = String(txt || "")
-        if (s.length === 0) return
+        if (s.length === 0) {
+            if (!root._armingPaste) root._pendingDirectPaste = ""
+            return
+        }
+        if (!root._armingPaste) {
+            directPasteTimer.stop()
+            root._pendingDirectPaste = ""
+        }
         root.lastText = s
         root._lastImageHash = ""
         if (copyProc.running) {
@@ -1640,7 +1662,7 @@ Singleton {
         secretClearTimer.stop()
         root._lastSecretCopied = ""
         if (copyImgProc.running) copyImgProc.running = false
-        copyImgProc.command = ["sh", "-c", "wl-copy --type image/png < \"$1\"", "sh", String(r.imagePath)]
+        copyImgProc.command = ["sh", "-c", "wl-copy --type image/png < \"$1\" >/dev/null 2>&1", "sh", String(r.imagePath)]
         copyImgProc.running = true
         Notifs.notifySystem("COPIED", "IMAGE", (r.imgWidth && r.imgHeight ? (r.imgWidth + "×" + r.imgHeight + " ") : "") + "PNG copied to clipboard", 1)
         return true

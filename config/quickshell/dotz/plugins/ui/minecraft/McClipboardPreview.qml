@@ -485,7 +485,7 @@ Rectangle {
             // Primary action bar
             Flow {
                 width: parent.width; spacing: 5
-                McButton { text: "Copy"; minWidth: 54; barHeight: 24; fontSize: 9; darkMode: true; onClicked: { if (root.isImage) Clipboard.activateEntry(root.itemId); else Clipboard.copyText(root.rawText, "COPIED", false) } }
+                McButton { text: "Copy"; minWidth: 54; barHeight: 24; fontSize: 9; darkMode: true; onClicked: { if (root.isImage) Clipboard.copyImage(root.itemId); else Clipboard.copyText(root.rawText, "COPIED", false) } }
                 McButton { visible: !root.isImage; text: "Paste"; minWidth: 54; barHeight: 24; fontSize: 9; onClicked: { Clipboard.pasteTextDirect(root.rawText, "PASTED", false); ShellState.closePanel() } }
                 McButton { visible: !root.isImage && !root.item.locked; text: "Edit"; minWidth: 48; barHeight: 24; fontSize: 9; onClicked: root.openEdit() }
                 McButton { text: "Tags"; minWidth: 48; barHeight: 24; fontSize: 9; darkMode: root.tagMode; onClicked: root.toggleTags() }
