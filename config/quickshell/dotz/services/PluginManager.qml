@@ -55,16 +55,22 @@ Singleton {
         return "file://" + s.split("/").map(seg => encodeURIComponent(seg)).join("/")
     }
 
+    readonly property string _configuredUiId: String(Config.get("plugins.ui", "") || "")
     readonly property string activeUiId: {
-        const cfg = String(Config.get("plugins.ui", "") || "")
-        if (cfg.length > 0) return cfg
+        const cfg = root._configuredUiId
+        if (cfg.length > 0) {
+            if (!root.loaded || uiPlugins.length === 0) return cfg
+            for (let i = 0; i < uiPlugins.length; i++) {
+                if (uiPlugins[i] && uiPlugins[i].id === cfg) return cfg
+            }
+        }
         return root._firstStablePluginId()
     }
     readonly property var activeUi: {
         for (let i = 0; i < uiPlugins.length; i++) {
             if (uiPlugins[i].id === root.activeUiId) return uiPlugins[i]
         }
-        return uiPlugins.length > 0 ? uiPlugins[0] : ({
+        return ({
             id: root.activeUiId,
             name: root.activeUiId || "Default",
             barPosition: "top",
@@ -77,8 +83,8 @@ Singleton {
     readonly property string activeUiEntry: {
         const e = String((root.activeUi && root.activeUi.entry) || "")
         if (e.length > 0) return e
-        const cached = String(Config.get("plugins.cachedEntry", "") || "")
-        return cached
+        if (root.loaded) return ""
+        return String(Config.get("plugins.cachedEntry", "") || "")
     }
     readonly property bool usingCustomShell: String((root.activeUi && root.activeUi.entry) || "").length > 0
     readonly property string activeBarPosition: String((root.activeUi && root.activeUi.barPosition) || "top")
@@ -163,6 +169,16 @@ Singleton {
 
     function resetLayout() {
         Config.setValue("plugins.settings." + root.activeUiId + ".layout", null)
+    }
+
+    // Shared pure bar-widget helpers exposed so standalone UI plugins never
+    // need relative imports (`../../../utils/barWidgets.js`) outside their folder.
+    function workspaceFlags(style, iconUrl) {
+        return BarWidgets.workspaceFlags(style, iconUrl)
+    }
+
+    function mediaClickAction(isRight, isMiddle) {
+        return BarWidgets.mediaClickAction(isRight, isMiddle)
     }
 
     function skinColor(key, fallback) {
@@ -437,13 +453,29 @@ Singleton {
                     root._syncThemePluginMetadata()
                     if (root.uiPlugins.length === 0) {
                         root.enterSafeMode("No UI plugins discovered under plugins/ui/ or ~/.config/dotz/plugins/ui/.")
-                    } else if (root.activeUi && root.activeUi.entry) {
-                        const curCached = String(Config.get("plugins.cachedEntry", "") || "")
-                        if (curCached !== String(root.activeUi.entry)) {
-                            Config.setValue("plugins.cachedEntry", String(root.activeUi.entry))
-                        }
                     } else {
-                        root.enterSafeMode("Active UI plugin '" + root.activeUiId + "' has no valid entry QML file.")
+                        // If the configured UI plugin was deleted or is missing, cleanly fall back
+                        // to the first stable remaining plugin instead of reading/writing a ghost ID
+                        // or keeping a stale cachedEntry that triggers Safe Mode on next boot.
+                        const cfgId = root._configuredUiId
+                        let hasCfg = false
+                        if (cfgId.length > 0) {
+                            for (let i = 0; i < root.uiPlugins.length; i++) {
+                                if (root.uiPlugins[i] && root.uiPlugins[i].id === cfgId) { hasCfg = true; break }
+                            }
+                        }
+                        if (cfgId.length > 0 && !hasCfg) {
+                            const fallbackId = root._firstStablePluginId()
+                            console.warn("dotz: configured UI plugin '" + cfgId + "' not found; falling back to '" + fallbackId + "'")
+                        }
+                        if (root.activeUi && root.activeUi.entry) {
+                            const curCached = String(Config.get("plugins.cachedEntry", "") || "")
+                            if (curCached !== String(root.activeUi.entry)) {
+                                Config.setValue("plugins.cachedEntry", String(root.activeUi.entry))
+                            }
+                        } else {
+                            root.enterSafeMode("Active UI plugin '" + root.activeUiId + "' has no valid entry QML file.")
+                        }
                     }
                 } catch (e) {
                     console.warn("dotz: failed parsing plugin scan:", e)
