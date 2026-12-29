@@ -239,6 +239,73 @@ repeat_ch() {
   printf '%s' "$out"
 }
 
+term_cols() {
+  local c=""
+  c="$(tput cols 2>/dev/null || true)"
+  [[ "$c" =~ ^[0-9]+$ && "$c" -ge 40 ]] && echo "$c" || echo 80
+}
+term_lines() {
+  local l=""
+  l="$(tput lines 2>/dev/null || true)"
+  [[ "$l" =~ ^[0-9]+$ && "$l" -ge 15 ]] && echo "$l" || echo 24
+}
+
+strip_ansi() {
+  local s="$1" esc=$'\033'
+  while [[ "$s" == *"${esc}["* ]]; do
+    local before="${s%%"${esc}["*}"
+    local rest="${s#*"${esc}["}"
+    if [[ "$rest" =~ ^[0-9\;]*[A-Za-z](.*)$ ]]; then
+      s="${before}${BASH_REMATCH[1]}"
+    else
+      break
+    fi
+  done
+  printf '%s' "$s"
+}
+
+vis_len() {
+  local plain
+  plain="$(strip_ansi "$1")"
+  printf '%d' "${#plain}"
+}
+
+pad_vis() {
+  local txt="$1" target="$2" len pad
+  len="$(vis_len "$txt")"
+  pad=$(( target - len ))
+  printf '%s' "$txt"
+  (( pad > 0 )) && repeat_ch " " "$pad"
+}
+
+trunc_plain() {
+  local txt="$1" max="$2"
+  if (( ${#txt} > max && max > 3 )); then
+    printf '%s...' "${txt:0:$((max - 3))}"
+  elif (( ${#txt} > max )); then
+    printf '%s' "${txt:0:max}"
+  else
+    printf '%s' "$txt"
+  fi
+}
+
+box_top() { local w="$1" col="${2:-$C_RED}"; printf '  %s%s%s%s%s\n' "$col" "$BX_TL" "$(repeat_ch "$BX_H" "$((w-2))")" "$BX_TR" "$C_RST"; }
+box_mid() { local w="$1" col="${2:-$C_RED}"; printf '  %s%s%s%s%s\n' "$col" "$BX_ML" "$(repeat_ch "$BX_H" "$((w-2))")" "$BX_MR" "$C_RST"; }
+box_bot() { local w="$1" col="${2:-$C_RED}"; printf '  %s%s%s%s%s\n' "$col" "$BX_BL" "$(repeat_ch "$BX_H" "$((w-2))")" "$BX_BR" "$C_RST"; }
+box_line() {
+  local w="$1" text="$2" col="${3:-$C_RED}"
+  local inner=$(( w - 4 )) plain vlen pad
+  plain="$(strip_ansi "$text")"
+  vlen="${#plain}"
+  if (( vlen > inner )); then
+    text="$(trunc_plain "$plain" "$inner")"
+    vlen="$(vis_len "$text")"
+  fi
+  pad=$(( inner - vlen ))
+  (( pad < 0 )) && pad=0
+  printf '  %s%s%s %s%s%s %s%s%s\n' "$col" "$BX_V" "$C_RST" "$text" "$C_RST" "$(repeat_ch " " "$pad")" "$col" "$BX_V" "$C_RST"
+}
+
 dir_size_human() {
   local p="$1"
   [[ -e "$p" ]] || { echo "0B"; return 0; }
@@ -267,7 +334,12 @@ read_key() {
     IFS= read -rsn1 -t 0.05 k2 2>/dev/null || { echo "ESC"; return 0; }
     if [[ "$k2" == "[" ]]; then
       IFS= read -rsn1 -t 0.05 k3 2>/dev/null || { echo "ESC"; return 0; }
-      case "$k3" in A) echo "UP";; B) echo "DOWN";; *) echo "OTHER";; esac
+      case "$k3" in
+        A) echo "UP";; B) echo "DOWN";;
+        5) IFS= read -rsn1 -t 0.05 _ 2>/dev/null || true; echo "PGUP";;
+        6) IFS= read -rsn1 -t 0.05 _ 2>/dev/null || true; echo "PGDN";;
+        *) echo "OTHER";;
+      esac
     else echo "ESC"; fi
     return 0
   fi
@@ -277,40 +349,135 @@ read_key() {
   esac
 }
 
+tui_enter() {
+  [[ $IN_ALT_SCREEN -eq 1 ]] && return 0
+  SAVED_STTY="$(stty -g 2>/dev/null || true)"
+  printf '\033[?1049h\033[?25l\033[2J\033[H'
+  IN_ALT_SCREEN=1; CURSOR_HIDDEN=1
+}
+
 tui_checklist() {
   local title="$1" subtitle="$2" count="$3"
-  local sel=0 key i
-  SAVED_STTY="$(stty -g 2>/dev/null || true)"
-  printf '\033[?1049h\033[?25l'
-  IN_ALT_SCREEN=1; CURSOR_HIDDEN=1
+  local sel=0 scroll=0 key i cols lines w inner view_h frame
+  tui_enter
   while true; do
-    printf '\033[H\033[2J'
-    echo ""
-    echo "  ${C_GOLD}${C_BOLD}${title}${C_RST}"
-    echo "  ${C_DIM}${subtitle}${C_RST}"
-    echo "  ${C_RED}$(repeat_ch "$BX_H" 68)${C_RST}"
-    for ((i = 0; i < count; i++)); do
+    cols="$(term_cols)"
+    lines="$(term_lines)"
+    w=$(( cols - 4 ))
+    (( w > 96 )) && w=96
+    (( w < 64 )) && w=64
+    inner=$(( w - 4 ))
+    view_h=$(( lines - 11 ))
+    (( view_h < 4 )) && view_h=4
+    (( sel < scroll )) && scroll=$sel
+    (( sel >= scroll + view_h )) && scroll=$(( sel - view_h + 1 ))
+
+    frame=$'\n'
+    frame+="$(box_top "$w")"$'\n'
+    frame+="$(box_line "$w" "${C_GOLD}${C_BOLD}${title}${C_RST}")"$'\n'
+    frame+="$(box_line "$w" "${C_DIM}${subtitle}${C_RST}")"$'\n'
+    frame+="$(box_mid "$w")"$'\n'
+    for ((i = scroll; i < scroll + view_h && i < count; i++)); do
       local mark="${C_DIM}${ICO_CHK_OFF}${C_RST}"
       [[ "${CHK_STATE[$i]}" -eq 1 ]] && mark="${C_RED}${ICO_CHK_ON}${C_RST}"
       if [[ $i -eq $sel ]]; then
-        printf '  %s%s %s %s%s\n' "$C_BG_SEL" "$C_GOLD$ICO_SEL" "$mark" "${C_BOLD}${CHK_LABELS[$i]}" "$C_RST"
+        local lt="${C_GOLD}${ICO_SEL}${C_RST} ${mark} ${C_BOLD}${CHK_LABELS[$i]}${C_RST}"
+        local extra=$(( inner - $(vis_len "$lt") ))
+        (( extra < 0 )) && extra=0
+        frame+="  ${C_RED}${BX_V}${C_RST}${C_BG_SEL} ${lt}${C_BG_SEL}$(repeat_ch " " "$extra") ${C_RST}${C_RED}${BX_V}${C_RST}"$'\n'
       else
-        printf '    %s %s\n' "$mark" "${CHK_LABELS[$i]}"
+        frame+="$(box_line "$w" "  ${mark} ${CHK_LABELS[$i]}")"$'\n'
       fi
     done
-    echo ""
-    echo "  ${C_CYAN}${ICO_INFO}${C_RST} ${C_DIM}${CHK_DESCS[$sel]}${C_RST}"
-    echo ""
-    echo "  ${C_DIM}↑/↓ Move   Space Toggle   a All   n None   Enter Confirm   q Quit${C_RST}"
+    if (( count > view_h )); then
+      frame+="$(box_line "$w" "${C_DIM}Showing $((scroll+1))-$(( scroll+view_h > count ? count : scroll+view_h )) of ${count}${C_RST}")"$'\n'
+    fi
+    frame+="$(box_bot "$w")"$'\n'
+    frame+=$'\n'"  ${C_CYAN}${ICO_INFO}${C_RST} ${C_DIM}$(trunc_plain "${CHK_DESCS[$sel]}" "$((w-4))")${C_RST}"$'\n'
+    frame+="  ${C_DIM}↑/↓ j/k Move   Space Toggle   a All   n None   Enter Confirm   q Quit${C_RST}"$'\n'
+    printf '\033[H%s\033[J' "$frame"
+
     key="$(read_key)"
     case "$key" in
       UP)    (( sel > 0 )) && sel=$(( sel - 1 )) || sel=$(( count - 1 )) ;;
       DOWN)  (( sel < count - 1 )) && sel=$(( sel + 1 )) || sel=0 ;;
+      PGUP)  sel=$(( sel - view_h )); (( sel < 0 )) && sel=0 ;;
+      PGDN)  sel=$(( sel + view_h )); (( sel >= count )) && sel=$(( count - 1 )) ;;
       SPACE) CHK_STATE[$sel]=$(( 1 - CHK_STATE[$sel] )) ;;
       ALL)   for ((i=0; i<count; i++)); do CHK_STATE[$i]=1; done ;;
       NONE)  for ((i=0; i<count; i++)); do CHK_STATE[$i]=0; done ;;
-      ENTER) cleanup_terminal; return 0 ;;
+      ENTER) return 0 ;;
       QUIT|ESC|EOF) cleanup_terminal; return 1 ;;
+    esac
+  done
+}
+
+# Interactive scrollable backup picker with file-list preview
+SELECTED_BACKUP_PATH=""
+tui_backup_picker() {
+  SELECTED_BACKUP_PATH=""
+  [[ -d "$BACKUP_ROOT" ]] || return 1
+  local dirs=() d
+  while read -r d; do [[ -n "$d" ]] && dirs+=("$d"); done < <(find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort -r)
+  [[ ${#dirs[@]} -gt 0 ]] || return 1
+  local labels=("Skip restoration (keep backups safe)")
+  local paths=("")
+  local sizes=("--")
+  local files_prev=("No files will be overwritten; backups stay in $BACKUP_ROOT.")
+  local i bn sz tag flist
+  for ((i=0; i<${#dirs[@]}; i++)); do
+    bn="$(basename "${dirs[$i]}")"
+    sz="$(dir_size_human "${dirs[$i]}")"
+    tag=""
+    [[ -n "$MANIFEST_BACKUP" && "${dirs[$i]}" == "$MANIFEST_BACKUP" ]] && tag=" [ORIG]"
+    labels+=("${bn}  (${sz})${tag}")
+    paths+=("${dirs[$i]}")
+    sizes+=("$sz")
+    flist="$(cd "${dirs[$i]}" && find . \( -type f -o -type l \) 2>/dev/null | sed 's|^\./||' | sort | head -n 6 | paste -sd', ' - || true)"
+    files_prev+=("${flist:-empty backup}")
+  done
+  local count="${#labels[@]}" sel=1 scroll=0 cols lines w inner view_h frame key
+  [[ -n "$MANIFEST_BACKUP" ]] && for ((i=1; i<count; i++)); do [[ "${paths[$i]}" == "$MANIFEST_BACKUP" ]] && sel=$i; done
+  tui_enter
+  while true; do
+    cols="$(term_cols)"
+    lines="$(term_lines)"
+    w=$(( cols - 4 ))
+    (( w > 96 )) && w=96
+    (( w < 64 )) && w=64
+    inner=$(( w - 4 ))
+    view_h=$(( lines - 13 ))
+    (( view_h < 4 )) && view_h=4
+    (( sel < scroll )) && scroll=$sel
+    (( sel >= scroll + view_h )) && scroll=$(( sel - view_h + 1 ))
+
+    frame=$'\n'
+    frame+="$(box_top "$w" "$C_CYAN")"$'\n'
+    frame+="$(box_line "$w" "${C_GOLD}${C_BOLD}Restore Backup? (${#dirs[@]} available)${C_RST}" "$C_CYAN")"$'\n'
+    frame+="$(box_line "$w" "${C_DIM}Select a timestamped backup to restore, or skip.${C_RST}" "$C_CYAN")"$'\n'
+    frame+="$(box_mid "$w" "$C_CYAN")"$'\n'
+    for ((i = scroll; i < scroll + view_h && i < count; i++)); do
+      if [[ $i -eq $sel ]]; then
+        local lt="${C_GOLD}${ICO_SEL}${C_RST} ${C_BOLD}${labels[$i]}${C_RST}"
+        local extra=$(( inner - $(vis_len "$lt") ))
+        (( extra < 0 )) && extra=0
+        frame+="  ${C_CYAN}${BX_V}${C_RST}${C_BG_SEL} ${lt}${C_BG_SEL}$(repeat_ch " " "$extra") ${C_RST}${C_CYAN}${BX_V}${C_RST}"$'\n'
+      else
+        frame+="$(box_line "$w" "  ${labels[$i]}" "$C_CYAN")"$'\n'
+      fi
+    done
+    frame+="$(box_mid "$w" "$C_CYAN")"$'\n'
+    frame+="$(box_line "$w" "${C_BOLD}Preview:${C_RST} ${C_DIM}${files_prev[$sel]}${C_RST}" "$C_CYAN")"$'\n'
+    frame+="$(box_bot "$w" "$C_CYAN")"$'\n'
+    frame+=$'\n'"  ${C_DIM}↑/↓ j/k Move   Enter Choose   q Skip${C_RST}"$'\n'
+    printf '\033[H%s\033[J' "$frame"
+
+    key="$(read_key)"
+    case "$key" in
+      UP)    (( sel > 0 )) && sel=$(( sel - 1 )) || sel=$(( count - 1 )) ;;
+      DOWN)  (( sel < count - 1 )) && sel=$(( sel + 1 )) || sel=0 ;;
+      ENTER) SELECTED_BACKUP_PATH="${paths[$sel]}"; return 0 ;;
+      QUIT|ESC|EOF) SELECTED_BACKUP_PATH=""; return 0 ;;
     esac
   done
 }
@@ -402,25 +569,27 @@ RUNNING_PIDS=()
 while read -r p; do [[ -n "$p" ]] && RUNNING_PIDS+=("$p"); done < <(dotz_running_pids | sort -u)
 
 print_preflight() {
-  local w=70
+  local cols w=74
+  cols="$(term_cols)"
+  (( cols - 4 < w )) && w=$(( cols - 4 ))
   echo ""
-  echo "  ${C_RED}${BX_TL}$(repeat_ch "$BX_H" "$((w-2))")${BX_TR}${C_RST}"
-  echo "  ${C_RED}${BX_V}${C_RST}  ${C_GOLD}dotz Uninstaller & Backup Restorer${C_RST}"
-  echo "  ${C_RED}${BX_ML}$(repeat_ch "$BX_H" "$((w-2))")${BX_MR}${C_RST}"
-  [[ $DRY_RUN -eq 1 ]] && echo "  ${C_RED}${BX_V}${C_RST}  ${C_GOLD}[DRY-RUN]${C_RST} Zero files or processes will be modified."
+  box_top "$w"
+  box_line "$w" "${C_GOLD}dotz Uninstaller & Backup Restorer${C_RST}"
+  box_mid "$w"
+  [[ $DRY_RUN -eq 1 ]] && box_line "$w" "${C_GOLD}[DRY-RUN]${C_RST} Zero files or processes will be modified."
   local shell_state="not present"
   if [[ -L "$TARGET_SHELL" ]]; then shell_state="symlink -> $(readlink "$TARGET_SHELL")"
   elif [[ -d "$TARGET_SHELL" ]]; then shell_state="standalone copy ($(dir_size_human "$TARGET_SHELL"))"
   fi
-  echo "  ${C_RED}${BX_V}${C_RST}  ${C_BOLD}Shell:${C_RST}     $shell_state"
-  [[ -n "$MANIFEST_INSTALLED_AT" ]] && echo "  ${C_RED}${BX_V}${C_RST}  ${C_BOLD}Manifest:${C_RST}  mode=${MANIFEST_MODE:-?} • installed=${MANIFEST_INSTALLED_AT}"
-  echo "  ${C_RED}${BX_V}${C_RST}  ${C_BOLD}Service:${C_RST}   $( [[ -f "$SERVICE_FILE" ]] && echo "dotz.service present" || echo "none" ) • running PIDs: ${#RUNNING_PIDS[@]}"
-  echo "  ${C_RED}${BX_V}${C_RST}  ${C_BOLD}Theme bak:${C_RST} $( [[ -d "$THEME_SNAPSHOT" ]] && echo "snapshot found (rollback available)" || echo "none" )"
-  echo "  ${C_RED}${BX_V}${C_RST}  ${C_BOLD}Disk use:${C_RST}  config=$(dir_size_human "$DOTZ_CFG_DIR") • data=$(dir_size_human "$DOTZ_DATA_DIR") • cache=$(dir_size_human "$DOTZ_CACHE_DIR")"
+  box_line "$w" "${C_BOLD}Shell:${C_RST}     $shell_state"
+  [[ -n "$MANIFEST_INSTALLED_AT" ]] && box_line "$w" "${C_BOLD}Manifest:${C_RST}  mode=${MANIFEST_MODE:-?} • installed=${MANIFEST_INSTALLED_AT}"
+  box_line "$w" "${C_BOLD}Service:${C_RST}   $( [[ -f "$SERVICE_FILE" ]] && echo "dotz.service present" || echo "none" ) • running PIDs: ${#RUNNING_PIDS[@]}"
+  box_line "$w" "${C_BOLD}Theme bak:${C_RST} $( [[ -d "$THEME_SNAPSHOT" ]] && echo "snapshot found (rollback available)" || echo "none" )"
+  box_line "$w" "${C_BOLD}Disk use:${C_RST}  config=$(dir_size_human "$DOTZ_CFG_DIR") • data=$(dir_size_human "$DOTZ_DATA_DIR") • cache=$(dir_size_human "$DOTZ_CACHE_DIR")"
   if [[ -d "$DOTZ_DATA_DIR/clipboard-images" || -d "$DEPTH_VENV" ]]; then
-    echo "  ${C_RED}${BX_V}${C_RST}             clip-images=$(dir_size_human "$DOTZ_DATA_DIR/clipboard-images") • depth-venv=$(dir_size_human "$DEPTH_VENV")"
+    box_line "$w" "           clip-images=$(dir_size_human "$DOTZ_DATA_DIR/clipboard-images") • depth-venv=$(dir_size_human "$DEPTH_VENV")"
   fi
-  echo "  ${C_RED}${BX_BL}$(repeat_ch "$BX_H" "$((w-2))")${BX_BR}${C_RST}"
+  box_bot "$w"
   echo ""
 }
 
@@ -469,6 +638,15 @@ elif [[ $USE_TUI -eq 1 ]]; then
   DEL_CFG="${CHK_STATE[4]}"
   DEL_PERSONAL="${CHK_STATE[5]}"
   DEL_STATE="${CHK_STATE[6]}"
+  if [[ $NO_RESTORE -eq 0 && -z "$RESTORE_DIR" && -d "$BACKUP_ROOT" ]]; then
+    tui_backup_picker || true
+    if [[ -n "$SELECTED_BACKUP_PATH" ]]; then
+      RESTORE_DIR="$SELECTED_BACKUP_PATH"
+    else
+      NO_RESTORE=1
+    fi
+  fi
+  cleanup_terminal
 else
   if [[ $ASSUME_YES -eq 0 && $DRY_RUN -eq 0 ]]; then
     confirm_prompt "Proceed with removing dotz shell and integrations?" "y" || { info "Cancelled."; exit 0; }
@@ -617,7 +795,7 @@ if [[ $NO_RESTORE -eq 0 ]]; then
     PICK_BACKUP="$(find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort -r | head -n1 || true)"
   fi
   if [[ -n "$PICK_BACKUP" && -d "$PICK_BACKUP" ]]; then
-    if confirm_prompt "Restore previous files from $PICK_BACKUP?" "y"; then
+    if [[ -n "$RESTORE_DIR" && $USE_TUI -eq 1 ]] || confirm_prompt "Restore previous files from $PICK_BACKUP?" "y"; then
       if [[ $DRY_RUN -eq 1 ]]; then
         info "[dry-run] restore files from $PICK_BACKUP -> $HOME/"
       else
@@ -685,10 +863,12 @@ if [[ $DEL_BINS -eq 1 ]]; then
   done
 fi
 
-# Hyprland configerrors check if running
+# Hyprland configerrors check if running (socket-safe)
 if [[ $DRY_RUN -eq 0 && $KEEP_HYPR -eq 0 ]] && command -v hyprctl >/dev/null 2>&1 && [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
-  cerrs="$(hyprctl configerrors 2>/dev/null || true)"
-  [[ -z "$cerrs" ]] && ok "hyprctl configerrors: clean" || warn "hyprctl configerrors: $cerrs"
+  if hyprctl version >/dev/null 2>&1; then
+    cerrs="$(hyprctl configerrors 2>/dev/null || true)"
+    [[ -z "$cerrs" ]] && ok "hyprctl configerrors: clean" || warn "hyprctl configerrors: $cerrs"
+  fi
 fi
 
 echo ""
