@@ -7,7 +7,6 @@ import qs.theme
 import qs.services
 import qs.core.kit
 import qs.core.behaviors
-import "../../../utils/barWidgets.js" as BarWidgets
 import "components"
 
 // Config-Driven Dock & HUD Renderer for UI Skin Plugins (default: Minecraft Classic).
@@ -286,7 +285,7 @@ Item {
                                 required property int index
                                 readonly property int wsId: index + 1
                                 readonly property string iconUrl: Workspaces.appIconFor(wsId)
-                                readonly property var wsFlags: BarWidgets.workspaceFlags(hudWin.wsStyle, iconUrl)
+                                readonly property var wsFlags: PluginManager.workspaceFlags(hudWin.wsStyle, iconUrl)
                                 readonly property bool showIcon: wsFlags.showIcon
                                 readonly property bool showNum: wsFlags.showNum
                                 width: 42; height: 42
@@ -362,7 +361,7 @@ Item {
                             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                             cursorShape: Qt.PointingHandCursor
                             onClicked: (m) => {
-                                const act = BarWidgets.mediaClickAction(m.button === Qt.RightButton, m.button === Qt.MiddleButton)
+                                const act = PluginManager.mediaClickAction(m.button === Qt.RightButton, m.button === Qt.MiddleButton)
                                 if (act === "soundTest") {
                                     if (ShellState.panel === "dashboard" && ShellState.dashboardTab === "media")
                                         ShellState.closePanel()
