@@ -118,7 +118,7 @@ function evalMath(raw) {
     expr = expr.replace(/(\d)\s*\(/g, (m, d, off) => (d === "2" && expr.slice(Math.max(0, off - 3), off).toLowerCase() === "log") ? m : (d + "*("))
     expr = expr.replace(/\)\s*(\d)/g, ")*$1")
     expr = expr.replace(/\)\s*\(/g, ")*(")
-    expr = expr.replace(/(\d)\s*(sqrt|abs|sin|cos|tan|log|ln|round|floor|ceil)\s*\(/gi, "$1*$2(")
+    expr = expr.replace(/(\d)\s*(sqrt|cbrt|abs|sin|cos|tan|asin|acos|atan|log2|log|ln|exp|round|floor|ceil)\s*\(/gi, "$1*$2(")
     // Replace constants `pi`, `tau`, `phi`, and Euler's `e` (excluding scientific notation like 1e5 / 2.5e-3).
     expr = expr.replace(/\btau\b/gi, "(" + String(Math.PI * 2) + ")")
     expr = expr.replace(/\bphi\b/gi, "(" + String((1 + Math.sqrt(5)) / 2) + ")")
