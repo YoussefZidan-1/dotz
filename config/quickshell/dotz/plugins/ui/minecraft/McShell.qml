@@ -177,19 +177,30 @@ Item {
                     }
 
                     // Held-item style Active Window Title above the XP bar!
-                    Text {
+                    Rectangle {
                         visible: root.showActiveTitle && Workspaces.activeTitle.length > 0
                         anchors.horizontalCenter: parent.horizontalCenter
-                        width: Math.min(540, Math.max(120, implicitWidth))
-                        horizontalAlignment: Text.AlignHCenter
-                        elide: Text.ElideRight
-                        text: Workspaces.activeTitle
-                        color: Theme.white
-                        style: Text.Raised
-                        styleColor: Theme.textShadow
-                        font.family: Theme.uiMonoFamily
-                        font.pixelSize: 11
-                        font.bold: true
+                        width: Math.min(560, titleLbl.implicitWidth + 16)
+                        height: titleLbl.implicitHeight + 6
+                        color: Qt.alpha(Theme.shadow, 0.52)
+                        border.color: Qt.alpha(Theme.borderStrong, 0.65)
+                        border.width: 1
+
+                        Text {
+                            id: titleLbl
+                            anchors.centerIn: parent
+                            width: Math.min(544, implicitWidth)
+                            horizontalAlignment: Text.AlignHCenter
+                            elide: Text.ElideRight
+                            text: Workspaces.activeTitle
+                            color: Theme.white
+                            style: Text.Outline
+                            styleColor: Theme.borderStrong
+                            font.family: Theme.uiMonoFamily
+                            font.pixelSize: 11
+                            font.bold: true
+                            textFormat: Text.PlainText
+                        }
                     }
 
                     // Classic XP level bar (config-controlled!)
