@@ -132,15 +132,19 @@ fi
 
 TERM_COLOR_TIER=0
 if [[ -t 1 && -z "${NO_COLOR:-}" && $NO_COLOR_FLAG -eq 0 ]]; then
-  case "${COLORTERM:-}" in
-    truecolor|24bit) TERM_COLOR_TIER=3 ;;
-    *)
-      case "${TERM:-}" in
-        *256color*) TERM_COLOR_TIER=2 ;;
-        dumb|"")   TERM_COLOR_TIER=0 ;;
-        *)         TERM_COLOR_TIER=1 ;;
-      esac ;;
-  esac
+  if [[ "${TERM:-}" == "linux" ]]; then
+    TERM_COLOR_TIER=1
+  else
+    case "${COLORTERM:-}" in
+      truecolor|24bit) TERM_COLOR_TIER=3 ;;
+      *)
+        case "${TERM:-}" in
+          *256color*) TERM_COLOR_TIER=2 ;;
+          dumb|"")   TERM_COLOR_TIER=0 ;;
+          *)         TERM_COLOR_TIER=1 ;;
+        esac ;;
+    esac
+  fi
 fi
 
 if [[ $TERM_COLOR_TIER -ge 3 ]]; then
@@ -164,7 +168,7 @@ else
 fi
 
 USE_UNICODE=1
-if [[ $ASCII_MODE -eq 1 ]]; then
+if [[ $ASCII_MODE -eq 1 || "${TERM:-}" == "linux" || "${TERM:-}" == "dumb" ]]; then
   USE_UNICODE=0
 else
   case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
@@ -356,6 +360,17 @@ tui_enter() {
   IN_ALT_SCREEN=1; CURSOR_HIDDEN=1
 }
 
+tui_flush_frame() {
+  local raw="$1" max_lines out="" ln count=0
+  max_lines="$(term_lines)"
+  while IFS= read -r ln; do
+    count=$(( count + 1 ))
+    (( count >= max_lines )) && break
+    out+="${ln}"$'\033[K\n'
+  done <<< "$raw"
+  printf '\033[?2026h\033[H%s\033[J\033[?2026l' "$out"
+}
+
 tui_checklist() {
   local title="$1" subtitle="$2" count="$3"
   local sel=0 scroll=0 key i cols lines w inner view_h frame
@@ -395,7 +410,7 @@ tui_checklist() {
     frame+="$(box_bot "$w")"$'\n'
     frame+=$'\n'"  ${C_CYAN}${ICO_INFO}${C_RST} ${C_DIM}$(trunc_plain "${CHK_DESCS[$sel]}" "$((w-4))")${C_RST}"$'\n'
     frame+="  ${C_DIM}↑/↓ j/k Move   Space Toggle   a All   n None   Enter Confirm   q Quit${C_RST}"$'\n'
-    printf '\033[H%s\033[J' "$frame"
+    tui_flush_frame "$frame"
 
     key="$(read_key)"
     case "$key" in
@@ -470,7 +485,7 @@ tui_backup_picker() {
     frame+="$(box_line "$w" "${C_BOLD}Preview:${C_RST} ${C_DIM}${files_prev[$sel]}${C_RST}" "$C_CYAN")"$'\n'
     frame+="$(box_bot "$w" "$C_CYAN")"$'\n'
     frame+=$'\n'"  ${C_DIM}↑/↓ j/k Move   Enter Choose   q Skip${C_RST}"$'\n'
-    printf '\033[H%s\033[J' "$frame"
+    tui_flush_frame "$frame"
 
     key="$(read_key)"
     case "$key" in
@@ -627,7 +642,7 @@ elif [[ $USE_TUI -eq 1 ]]; then
     "Deletes ~/.local/state/dotz/ (do this after theme rollback!)."
   )
   CHK_STATE=($DEL_CACHE $DEL_VENV $DEL_BINS $DEL_CLIP $DEL_CFG $DEL_PERSONAL $DEL_STATE)
-  if ! tui_checklist "dotz Uninstall — Choose What to Remove" "Shell symlink/copy & dotz.service are always removed" 7; then
+  if ! tui_checklist "dotz Uninstall — Choose What to Remove" "Notes, clipboard & backups stay safe unless you check them" 7; then
     echo "  Cancelled."
     exit 0
   fi
