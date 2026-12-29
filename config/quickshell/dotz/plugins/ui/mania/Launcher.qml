@@ -627,7 +627,10 @@ Item {
 
                     // Clipboard #tag chips
                     Repeater {
-                        model: win.isClipMode ? Clipboard.allTags() : []
+                        model: {
+                            void Clipboard.metaVersion
+                            return win.isClipMode ? Clipboard.allTags() : []
+                        }
                         Slant {
                             required property string modelData
                             readonly property bool active: win.clipFilter === ("tag:" + modelData)

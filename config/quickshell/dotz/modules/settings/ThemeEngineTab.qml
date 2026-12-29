@@ -102,21 +102,24 @@ Item {
     readonly property var doctorSummary: tabRoot.buildDoctorGroups()
     property bool _discoveryRanOnce: false
 
+    function syncExpandedFromHost() {
+        const rid = tabRoot.host.highlightRowId
+        if (rid === "sys_schedule") tabRoot.schedOpen = true
+        if (rid === "sys_targets" || (tabRoot.host.expandAdvanced && rid === "sys_targets")) tabRoot.targetsOpen = true
+        if (rid === "sys_doctor" || (tabRoot.host.expandAdvanced && rid === "sys_doctor")) tabRoot.doctorOpen = true
+    }
+
     Component.onCompleted: {
         if (!tabRoot._discoveryRanOnce) {
             tabRoot._discoveryRanOnce = true
             ThemeEngine.refreshDiscovery()
         }
+        syncExpandedFromHost()
     }
 
     Connections {
         target: tabRoot.host
-        function onHighlightRowIdChanged() {
-            const rid = tabRoot.host.highlightRowId
-            if (rid === "sys_schedule") tabRoot.schedOpen = true
-            if (rid === "sys_targets" || (tabRoot.host.expandAdvanced && rid === "sys_targets")) tabRoot.targetsOpen = true
-            if (rid === "sys_doctor" || (tabRoot.host.expandAdvanced && rid === "sys_doctor")) tabRoot.doctorOpen = true
-        }
+        function onHighlightRowIdChanged() { tabRoot.syncExpandedFromHost() }
     }
 
     ManiaSlideItem {
