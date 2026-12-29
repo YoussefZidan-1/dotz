@@ -51,6 +51,8 @@ Singleton {
     property int nightLightTemp: 4200
     property bool focusedFullscreen: false
 
+    Component.onCompleted: fsCheckTimer.restart()
+
     Timer {
         id: fsCheckTimer
         interval: 60
@@ -125,7 +127,9 @@ Singleton {
     function toggleToplevelFullscreen(tl) {
         if (!tl) return
         const addr = String((tl.lastIpcObject && tl.lastIpcObject.address) || "")
-        if (addr) Quickshell.execDetached(["hyprctl", "dispatch", "fullscreen", "0"])
+        if (addr) {
+            Quickshell.execDetached(["sh", "-c", "hyprctl dispatch focuswindow \"address:$1\" >/dev/null 2>&1 && hyprctl dispatch fullscreen 0 >/dev/null 2>&1", "sh", addr])
+        }
     }
 
     function pinToplevel(tl) {
