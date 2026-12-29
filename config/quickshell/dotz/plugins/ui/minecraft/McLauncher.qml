@@ -24,9 +24,24 @@ PanelWindow {
     property string query: ""
     property string mode: "apps"
     property string headerLabel: "START MENU"
+    property string clipFilter: "all"
     property var results: []
     property int selIdx: 0
+    property bool actionOpen: false
+    property var actionItems: []
+    property int actionSel: 0
     property bool showTip: !!PluginManager.getSetting(PluginManager.activeUiId, "showTooltips", true)
+
+    readonly property var clipFilterDefs: [
+        { id: "all", label: "All" },
+        { id: "img", label: "Img" },
+        { id: "link", label: "Links" },
+        { id: "code", label: "Code" },
+        { id: "color", label: "Colors" },
+        { id: "jwt", label: "JWT" },
+        { id: "secret", label: "Secrets" },
+        { id: "fav", label: "Favs" }
+    ]
 
     // Vault password modal state (set / unlock / removelock)
     property bool pwOpen: false
@@ -43,12 +58,35 @@ PanelWindow {
         const res = SpotlightEngine.query(win.query)
         win.mode = res.mode
         win.headerLabel = res.headerLabel
-        win.results = res.results
+        if ((res.mode === "clipboard" || res.mode === "fav") && win.clipFilter !== "all") {
+            let term = String(win.query || "").trim()
+            const ql = term.toLowerCase()
+            if (res.mode === "fav") term = term.replace(/^(favs?|star|saved)\s*/i, "").trim()
+            else if (ql.startsWith("v:")) term = term.slice(2).trim()
+            else if (ql.startsWith("clip")) term = term.slice(4).trim()
+            else if (ql.startsWith("paste")) term = term.slice(5).trim()
+            else if (ql.startsWith("cb")) term = term.slice(2).trim()
+            const filt = SpotlightEngine.queryClipboard(term, win.clipFilter)
+            win.results = res.mode === "fav" ? filt.filter(r => r.favorite || r.locked) : filt
+        } else {
+            win.results = res.results
+        }
         if (win.selIdx >= win.results.length) win.selIdx = 0
+    }
+
+    function openActionPanel() {
+        if (win.selIdx < 0 || win.selIdx >= win.results.length) return
+        const acts = SpotlightEngine.buildActions(win.results[win.selIdx])
+        if (!acts || acts.length === 0) return
+        win.actionItems = acts
+        win.actionSel = 0
+        win.actionOpen = true
     }
 
     function applyPrefix(pref) {
         const p = String(pref || "")
+        win.actionOpen = false
+        win.clipFilter = "all"
         searchInput.text = p
         searchInput.cursorPosition = p.length
         win.query = p
@@ -225,16 +263,61 @@ PanelWindow {
                         onTextChanged: win.query = text
                         Keys.onPressed: (ev) => {
                             if (win.pwOpen) return
+                            const ctrl = (ev.modifiers & Qt.ControlModifier) !== 0
+                            const shift = (ev.modifiers & Qt.ShiftModifier) !== 0
+                            const alt = (ev.modifiers & Qt.AltModifier) !== 0
+                            if (win.actionOpen) {
+                                if (ev.key === Qt.Key_Escape) { win.actionOpen = false; ev.accepted = true; return }
+                                if (ev.key === Qt.Key_Down && win.actionItems.length > 0) { win.actionSel = (win.actionSel + 1) % win.actionItems.length; ev.accepted = true; return }
+                                if (ev.key === Qt.Key_Up && win.actionItems.length > 0) { win.actionSel = (win.actionSel - 1 + win.actionItems.length) % win.actionItems.length; ev.accepted = true; return }
+                                if ((ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter) && win.actionItems[win.actionSel]) {
+                                    const fn = win.actionItems[win.actionSel].run
+                                    win.actionOpen = false
+                                    if (typeof fn === "function") fn()
+                                    ev.accepted = true; return
+                                }
+                                return
+                            }
+                            const cur = (win.selIdx >= 0 && win.selIdx < win.results.length) ? win.results[win.selIdx] : null
+                            if (ctrl && ev.key === Qt.Key_K) { win.openActionPanel(); ev.accepted = true; return }
+                            if (alt && ev.key === Qt.Key_Up) {
+                                const prevQ = SpotlightEngine.historyPrev()
+                                if (prevQ) { searchInput.text = prevQ; searchInput.cursorPosition = prevQ.length }
+                                ev.accepted = true; return
+                            }
+                            if (alt && ev.key === Qt.Key_Down) {
+                                const nextQ = SpotlightEngine.historyNext()
+                                searchInput.text = nextQ
+                                searchInput.cursorPosition = nextQ.length
+                                ev.accepted = true; return
+                            }
+                            if (ctrl && win.isClipMode && ev.key >= Qt.Key_1 && ev.key <= Qt.Key_8) {
+                                const fd = win.clipFilterDefs[ev.key - Qt.Key_1]
+                                if (fd) { win.clipFilter = fd.id; win.selIdx = 0; win.rebuild() }
+                                ev.accepted = true; return
+                            }
+                            if (ctrl && ev.key === Qt.Key_S && cur && cur.kind === "clip") {
+                                Clipboard.toggleFavorite(cur.id); ev.accepted = true; return
+                            }
+                            if (ctrl && ev.key === Qt.Key_L && cur && cur.kind === "clip" && !cur.isImage) {
+                                win.openPw(cur.locked ? (cur.unlocked ? "removelock" : "unlock") : "set", cur.id); ev.accepted = true; return
+                            }
+                            if (ctrl && ev.key === Qt.Key_D && cur) {
+                                if (cur.kind === "clip" && (!cur.locked || cur.unlocked)) Clipboard.removeEntry(cur.id)
+                                else if (cur.kind === "window") Compositor.closeToplevel(cur.toplevel)
+                                ev.accepted = true; return
+                            }
+                            if (ctrl && ev.key === Qt.Key_O && cur && cur.kind === "clip" && cur.isUrl && cur.unlocked) {
+                                Clipboard.openUrl(Clipboard.fullTextFor(cur.id) || cur.text); ShellState.closePanel(); ev.accepted = true; return
+                            }
                             if (ev.key === Qt.Key_Escape) {
                                 if (searchInput.text.length > 0 && win.mode !== "apps") win.applyPrefix("")
                                 else ShellState.closePanel()
                                 ev.accepted = true
                             } else if (ev.key === Qt.Key_Tab) {
-                                win.cycleMode((ev.modifiers & Qt.ShiftModifier) ? -1 : 1)
+                                win.cycleMode(shift ? -1 : 1)
                                 ev.accepted = true
                             } else if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter) {
-                                const ctrl = (ev.modifiers & Qt.ControlModifier) !== 0
-                                const shift = (ev.modifiers & Qt.ShiftModifier) !== 0
                                 win.activateAt(win.selIdx, { keepOpen: ctrl, directPaste: shift, inTerminal: shift })
                                 ev.accepted = true
                             } else if (win.isGridMode) {
@@ -357,11 +440,27 @@ PanelWindow {
                 }
             }
 
+            // Clipboard Filter Chips (visible in clip/fav mode)
+            Row {
+                visible: win.isClipMode && !win.pwOpen
+                width: parent.width; height: 22; spacing: 4
+                Repeater {
+                    model: win.clipFilterDefs
+                    McButton {
+                        required property var modelData
+                        text: modelData.label
+                        minWidth: 50; barHeight: 20; fontSize: 9
+                        darkMode: win.clipFilter === modelData.id
+                        onClicked: { win.clipFilter = modelData.id; win.selIdx = 0; win.rebuild() }
+                    }
+                }
+            }
+
             // LIST / TWO-PANE CLIPBOARD STUDIO (Kaomoji, Clipboard, Vault, Calc, Commands)
             Item {
                 visible: !win.isGridMode && !win.pwOpen
                 width: parent.width
-                height: parent.height - 110
+                height: parent.height - (win.isClipMode ? 140 : 110)
 
                 ListView {
                     id: itemList
@@ -615,6 +714,50 @@ PanelWindow {
                     anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                     text: win.results.length + " results  •  Tab next mode"
                     color: Theme.uiTextSub; font.family: Theme.uiMonoFamily; font.pixelSize: 10; font.bold: true
+                }
+            }
+        }
+
+        // ACTION PANEL OVERLAY (Ctrl+K) — sibling outside Column!
+        Item {
+            visible: win.actionOpen && !win.pwOpen
+            anchors.fill: parent
+            z: 50
+            Rectangle {
+                anchors.fill: parent
+                color: Qt.alpha(Theme.scrim, 0.55)
+                MouseArea { anchors.fill: parent; onClicked: win.actionOpen = false }
+            }
+            McPanel {
+                anchors.centerIn: parent
+                width: 320
+                height: Math.min(340, aCol.implicitHeight + 30)
+                pad: 10
+                Column {
+                    id: aCol
+                    width: parent.width
+                    spacing: 5
+                    Text {
+                        text: "Actions (Ctrl+K)"
+                        color: Theme.secondary
+                        font.family: Theme.uiMonoFamily; font.pixelSize: 11; font.bold: true
+                    }
+                    Repeater {
+                        model: win.actionItems
+                        McButton {
+                            required property var modelData
+                            required property int index
+                            width: aCol.width
+                            barHeight: 26
+                            fontSize: 10
+                            darkMode: index === win.actionSel
+                            text: String(modelData.label || "") + (modelData.hint ? ("  [" + modelData.hint + "]") : "")
+                            onClicked: {
+                                win.actionOpen = false
+                                if (typeof modelData.run === "function") modelData.run()
+                            }
+                        }
+                    }
                 }
             }
         }

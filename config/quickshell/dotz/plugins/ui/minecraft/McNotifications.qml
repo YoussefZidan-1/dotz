@@ -17,6 +17,7 @@ PanelWindow {
     WlrLayershell.namespace: "dotz-mc-notifs"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
+    property string searchQuery: ""
     Component.onCompleted: { Notifs.markAllRead(); keyScope.forceActiveFocus() }
 
     Rectangle {
@@ -46,8 +47,32 @@ PanelWindow {
                     Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "Advancements & Log (" + Notifs.historyModel.count + ")"; color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true }
                     Row {
                         anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; spacing: 6
-                        McButton { text: "Clear"; minWidth: 54; barHeight: 22; fontSize: 10; onClicked: Notifs.clearHistory() }
+                        McButton {
+                            text: Notifs.dnd ? "DND: On" : "DND"
+                            minWidth: 58; barHeight: 22; fontSize: 10
+                            darkMode: Notifs.dnd
+                            onClicked: Notifs.toggleDnd()
+                        }
+                        McButton { text: "Clear"; minWidth: 50; barHeight: 22; fontSize: 10; onClicked: Notifs.clearHistory() }
                         McButton { text: "×"; minWidth: 24; barHeight: 22; fontSize: 11; onClicked: ShellState.closePanel() }
+                    }
+                }
+
+                Rectangle {
+                    width: parent.width; height: 26
+                    color: Theme.bgAlt; border.color: Theme.border; border.width: 2
+                    TextInput {
+                        id: searchIn
+                        anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
+                        verticalAlignment: Text.AlignVCenter
+                        color: Theme.white; font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                        onTextChanged: win.searchQuery = text
+                        Text {
+                            visible: searchIn.text.length === 0
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Filter notifications..."
+                            color: Theme.textPlaceholder; font.family: Theme.uiMonoFamily; font.pixelSize: 10
+                        }
                     }
                 }
 
@@ -55,7 +80,7 @@ PanelWindow {
 
                 ListView {
                     width: parent.width
-                    height: parent.height - 48
+                    height: parent.height - 84
                     clip: true; spacing: 6
                     model: Notifs.historyModel
                     boundsBehavior: Flickable.StopAtBounds
@@ -66,8 +91,12 @@ PanelWindow {
                         required property string summary
                         required property string body
                         required property string timestamp
+                        readonly property string _q: win.searchQuery.trim().toLowerCase()
+                        readonly property bool matches: _q.length === 0
+                            || (appName + " " + summary + " " + body).toLowerCase().indexOf(_q) >= 0
+                        visible: matches
                         width: ListView.view.width
-                        height: Math.max(60, hCol.implicitHeight + 16)
+                        height: matches ? Math.max(60, hCol.implicitHeight + 16) : 0
                         color: Theme.bgAlt
                         Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: Theme.chromeInsetDark }
                         Rectangle { x: 0; y: 0; width: 2; height: parent.height; color: Theme.chromeInsetDark }
@@ -86,6 +115,11 @@ PanelWindow {
                             id: actRow
                             anchors.right: parent.right; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter
                             spacing: 4
+                            McButton {
+                                text: "Copy"
+                                minWidth: 38; barHeight: 22; fontSize: 9
+                                onClicked: Clipboard.copyText(summary + (body ? ("\n" + body) : ""), "ALERT", false)
+                            }
                             McButton {
                                 text: Notifs.isAppMuted(appName) ? "Muted" : "Mute"
                                 minWidth: 40; barHeight: 22; fontSize: 9
