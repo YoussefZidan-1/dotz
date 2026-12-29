@@ -55,22 +55,29 @@ Item {
                 exclusionMode: ExclusionMode.Ignore
                 WlrLayershell.layer: WlrLayer.Top
                 WlrLayershell.namespace: "dotz-minecraft-hotbar"
-                mask: autoHideCtrl.revealed ? revealedMask : hiddenMask
+                // Single always-valid Region switched cleanly in-place when revealed/hidden
+                mask: Region {
+                    id: hotbarMask
+                    item: autoHideCtrl.revealed ? hotbarPanelArea : edgeTrigger
+                }
 
-                Region { id: hiddenMask; item: edgeTrigger }
-                Region { id: revealedMask; item: hotbarPanelArea }
-
-                // True KDE Plasma Auto-Hide Engine: 220ms edge dwell, full-width 6px edge strip,
-                // 420ms hide grace delay, ZERO unwanted pop-open on workspace switches!
+                // True KDE Plasma Auto-Hide Engine (proven Mania Bar pattern):
+                // MouseArea edge strip guarantees wl_pointer.enter at fractional DPI;
+                // passive HoverHandler directly on hotbarWrap stays true over all child slots!
                 AutoHideController {
                     id: autoHideCtrl
                     enabled: root.autoHide
                     holdOpen: ShellState.panel !== ""
-                    edgeHovered: edgeHover.hovered
-                    panelHovered: panelHover.hovered
-                    revealDelayMs: 220
+                    edgeHovered: edgeHoverProxy.hovered
+                    panelHovered: hotbarHover.hovered || zoneHover.hovered
+                    revealDelayMs: 90
                     hideDelayMs: 420
-                    edgeTriggerPx: 6
+                    edgeTriggerPx: 8
+                }
+
+                QtObject {
+                    id: edgeHoverProxy
+                    property bool hovered: false
                 }
 
                 readonly property int activeWsId: Workspaces.activeId
@@ -106,14 +113,28 @@ Item {
                     }
                 }
 
-                // Full-width thin 6px bottom-edge trigger (KDE Plasma style: reliable at fractional DPI!)
+                // Full-width thin 8px bottom-edge trigger (MouseArea guarantees wl_pointer.enter on Wayland)
                 Item {
                     id: edgeTrigger
+                    z: 200
                     anchors.bottom: parent.bottom
                     anchors.left: parent.left
                     anchors.right: parent.right
                     height: autoHideCtrl.edgeTriggerPx
-                    HoverHandler { id: edgeHover }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        color: "transparent"
+                    }
+
+                    MouseArea {
+                        id: edgeMouse
+                        anchors.fill: parent
+                        enabled: root.autoHide
+                        hoverEnabled: true
+                        acceptedButtons: Qt.NoButton
+                        onContainsMouseChanged: edgeHoverProxy.hovered = containsMouse
+                    }
 
                     // Subtle charging indicator while dwelling at the bottom edge
                     Rectangle {
@@ -122,19 +143,19 @@ Item {
                         width: 180
                         height: 2
                         color: Theme.gold
-                        opacity: (root.autoHide && !autoHideCtrl.revealed && edgeHover.hovered) ? 0.85 : 0.0
-                        Behavior on opacity { NumberAnimation { duration: 160 } }
+                        opacity: (root.autoHide && !autoHideCtrl.revealed && edgeMouse.containsMouse) ? 0.85 : 0.0
+                        Behavior on opacity { NumberAnimation { duration: 120 } }
                     }
                 }
 
-                // Full panel hit area used only while revealed
+                // Full-width bottom zone hit area used while revealed (never drops hover beside the hotbar!)
                 Item {
                     id: hotbarPanelArea
                     anchors.bottom: parent.bottom
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: Math.min(hudWin.width, Math.max(320, hotbarWrap.width * root.guiScale + 24))
+                    anchors.left: parent.left
+                    anchors.right: parent.right
                     height: hudWin.implicitHeight
-                    HoverHandler { id: panelHover }
+                    HoverHandler { id: zoneHover }
                 }
 
                 Column {
@@ -145,6 +166,8 @@ Item {
                     spacing: 4
                     scale: root.guiScale
                     transformOrigin: Item.Bottom
+                    // Passive HoverHandler ON hotbarWrap itself stays true over ALL child MouseAreas/slots!
+                    HoverHandler { id: hotbarHover }
                     transform: Translate {
                         y: autoHideCtrl.revealed ? 0 : (hudWin.implicitHeight + 12)
                         Behavior on y {
