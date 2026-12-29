@@ -1449,7 +1449,7 @@ Singleton {
     function submitVaultPassword(kind, id, password) {
         const pw = String(password || "")
         if (pw.length === 0) return { ok: false, error: "ENTER A PASSWORD" }
-        if (kind === "set") { Clipboard.lockWithPassword(id, pw); return { ok: true, error: "" } }
+        if (kind === "set") { Clipboard.lockWithPasswordAsync(id, pw, null); return { ok: true, error: "" } }
         if (kind === "unlock") return Clipboard.unlockForSession(id, pw) ? { ok: true, error: "" } : { ok: false, error: "WRONG PASSWORD!" }
         if (kind === "removelock") return Clipboard.removeLock(id, pw) ? { ok: true, error: "" } : { ok: false, error: "WRONG PASSWORD!" }
         return { ok: false, error: "UNKNOWN ACTION" }

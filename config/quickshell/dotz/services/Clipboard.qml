@@ -680,6 +680,7 @@ Singleton {
         Quickshell.execDetached(["mkdir", "-p", root.storeDir, root.blobDir])
         if (!rngProc.running) rngProc.running = true
         if (!root.loaded) root.loadFromDisk()
+        if (!blobMkdirProc.running) blobMkdirProc.running = true
         if (!readProc.running) readProc.running = true
         if (Config.clipboardSaveImages && !imgReadProc.running) imgReadTimer.restart()
     }
@@ -754,6 +755,42 @@ Singleton {
     }
 
     readonly property string blobDir: storeDir + "/clipboard-blobs"
+    property bool _blobDirReady: false
+    property var _pendingBlobs: []
+
+    Process {
+        id: blobMkdirProc
+        command: ["mkdir", "-p", root.blobDir]
+        onExited: (code) => {
+            if (code === 0) {
+                root._blobDirReady = true
+                root._flushPendingBlobs()
+            } else {
+                root._pendingBlobs = []
+            }
+        }
+    }
+
+    function _flushPendingBlobs() {
+        const q = root._pendingBlobs
+        root._pendingBlobs = []
+        if (!q || q.length === 0) return
+        let dirty = false
+        for (let j = 0; j < q.length; j++) {
+            const it = q[j]
+            const idx = root.indexOfId(it.id)
+            if (idx < 0) continue
+            const r = clipModel.get(idx)
+            if (r.locked || r.isImage) continue
+            const p = root._writeBlob(it.id, it.text)
+            clipModel.setProperty(idx, "blobPath", p)
+            clipModel.setProperty(idx, "fullLen", it.text.length)
+            clipModel.setProperty(idx, "text", it.text.slice(0, 4096))
+            dirty = true
+        }
+        if (dirty) root.persist()
+    }
+
     FileView {
         id: blobIO
         blockLoading: true
@@ -909,7 +946,7 @@ Singleton {
         root._persistDirty = false
         persistTimer.stop()
         const items = []
-        let needBlobDir = false
+        let needMkdir = false
         for (let i = 0; i < clipModel.count; i++) {
             const r = clipModel.get(i)
             const locked = !!r.locked
@@ -917,16 +954,20 @@ Singleton {
             let bPath = String(r.blobPath || "")
             let fLen = Number(r.fullLen) || 0
             if (!locked && !r.isImage && saveTxt.length > 8192) {
-                if (!needBlobDir) {
-                    Quickshell.execDetached(["mkdir", "-p", root.blobDir])
-                    needBlobDir = true
+                if (root._blobDirReady) {
+                    fLen = saveTxt.length
+                    bPath = root._writeBlob(r.id, saveTxt)
+                    saveTxt = saveTxt.slice(0, 4096)
+                    clipModel.setProperty(i, "blobPath", bPath)
+                    clipModel.setProperty(i, "fullLen", fLen)
+                    clipModel.setProperty(i, "text", saveTxt)
+                } else {
+                    // Wait for mkdir -p to succeed BEFORE truncating r.text!
+                    const pq = root._pendingBlobs.slice()
+                    pq.push({ id: r.id, text: saveTxt })
+                    root._pendingBlobs = pq
+                    needMkdir = true
                 }
-                fLen = saveTxt.length
-                bPath = root._writeBlob(r.id, saveTxt)
-                saveTxt = saveTxt.slice(0, 4096)
-                clipModel.setProperty(i, "blobPath", bPath)
-                clipModel.setProperty(i, "fullLen", fLen)
-                clipModel.setProperty(i, "text", saveTxt)
             }
             items.push({
                 id: r.id,
@@ -976,6 +1017,7 @@ Singleton {
         } catch (e) {
             console.warn("dotz: failed saving clipboard.json:", e)
         }
+        if (needMkdir && !blobMkdirProc.running) blobMkdirProc.running = true
     }
 
     function indexOfId(id) {
@@ -1026,7 +1068,6 @@ Singleton {
         if (idx < 0 || pw.length === 0) { if (cb) cb(false, "ENTER A PASSWORD"); return }
         const r = clipModel.get(idx)
         if (r.isImage) { if (cb) cb(false, "TEXT ONLY"); return }
-        const oldBlob = String(r.blobPath || "")
         const plain = r.locked ? (root.unlockedTexts[String(id)] || String(r.legacyText || "")) : root.fullTextFor(id)
         root._runVault("encrypt", { password: pw, plaintext: plain }, function(res) {
             if (!res || !res.ok) {
@@ -1036,7 +1077,6 @@ Singleton {
             const curIdx = indexOfId(id)
             if (curIdx < 0) { if (cb) cb(false, "ITEM REMOVED"); return }
             root._applyV2Cipher(curIdx, res)
-            root._deleteBlob(oldBlob)
             const nextMap = Object.assign({}, root.unlockedIds)
             const nextTxt = Object.assign({}, root.unlockedTexts)
             delete nextMap[String(id)]
@@ -1147,44 +1187,11 @@ Singleton {
         if (cb) cb(ok, ok ? "" : "WRONG PASSWORD!")
     }
 
+    // Legacy synchronous JS-crypto path is kept ONLY for migrating/decrypting old v1 items.
+    // New locks MUST use Argon2id + XChaCha20-Poly1305 via lockWithPasswordAsync().
     function lockWithPassword(id, password) {
-        const idx = indexOfId(id)
-        const pw = String(password || "")
-        if (idx < 0 || pw.length === 0) return false
-        const r = clipModel.get(idx)
-        if (r.isImage) return false
-        const oldBlob = String(r.blobPath || "")
-        const plain = r.locked ? (root.unlockedTexts[String(id)] || String(r.legacyText || "")) : root.fullTextFor(id)
-        const salt = root.randomSalt()
-        const nonce = root.randomSalt()
-        if (!salt || !nonce) {
-            Notifs.notifySystem("VAULT", "SEEDING ENTROPY", "Please try locking again in a moment.", 1)
-            return false
-        }
-        const keyHex = root.stretchKey(pw, salt)
-        const enc = Crypto.encryptText(plain, keyHex, nonce)
-        const verifier = root.sha256("verify:" + keyHex)
-        clipModel.setProperty(idx, "text", "")
-        clipModel.setProperty(idx, "blobPath", "")
-        clipModel.setProperty(idx, "fullLen", 0)
-        clipModel.setProperty(idx, "legacyText", "")
-        clipModel.setProperty(idx, "cipherHex", enc.cipherHex)
-        clipModel.setProperty(idx, "cipherNonce", nonce)
-        clipModel.setProperty(idx, "cipherMac", enc.macHex)
-        clipModel.setProperty(idx, "kdfRounds", 2000)
-        clipModel.setProperty(idx, "favorite", true)
-        clipModel.setProperty(idx, "locked", true)
-        clipModel.setProperty(idx, "lockSalt", salt)
-        clipModel.setProperty(idx, "lockHash", verifier)
-        root._deleteBlob(oldBlob)
-        const nextMap = Object.assign({}, root.unlockedIds)
-        const nextTxt = Object.assign({}, root.unlockedTexts)
-        delete nextMap[String(id)]
-        delete nextTxt[String(id)]
-        root.unlockedIds = nextMap
-        root.unlockedTexts = nextTxt
-        root.unlockVersion++
-        root.persist()
+        console.warn("dotz: legacy JS-crypto lockWithPassword() is disabled; use lockWithPasswordAsync()")
+        root.lockWithPasswordAsync(id, password, null)
         return true
     }
 
