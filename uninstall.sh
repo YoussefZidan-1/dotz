@@ -437,7 +437,6 @@ tui_backup_picker() {
   [[ ${#dirs[@]} -gt 0 ]] || return 1
   local labels=("Skip restoration (keep backups safe)")
   local paths=("")
-  local sizes=("--")
   local files_prev=("No files will be overwritten; backups stay in $BACKUP_ROOT.")
   local i bn sz tag flist
   for ((i=0; i<${#dirs[@]}; i++)); do
@@ -447,7 +446,6 @@ tui_backup_picker() {
     [[ -n "$MANIFEST_BACKUP" && "${dirs[$i]}" == "$MANIFEST_BACKUP" ]] && tag=" [ORIG]"
     labels+=("${bn}  (${sz})${tag}")
     paths+=("${dirs[$i]}")
-    sizes+=("$sz")
     flist="$(cd "${dirs[$i]}" && find . \( -type f -o -type l \) 2>/dev/null | sed 's|^\./||' | sort | head -n 6 | paste -sd', ' - || true)"
     files_prev+=("${flist:-empty backup}")
   done
@@ -501,12 +499,10 @@ tui_backup_picker() {
 MANIFEST_MODE=""
 MANIFEST_BACKUP=""
 MANIFEST_INSTALLED_AT=""
-MANIFEST_REPO=""
 if [[ -f "$MANIFEST" ]]; then
   MANIFEST_MODE="$(grep '^mode=' "$MANIFEST" | cut -d= -f2- || true)"
   MANIFEST_BACKUP="$(grep '^backup_dir=' "$MANIFEST" | cut -d= -f2- || true)"
   MANIFEST_INSTALLED_AT="$(grep '^installed_at=' "$MANIFEST" | cut -d= -f2- || true)"
-  MANIFEST_REPO="$(grep '^repo_dir=' "$MANIFEST" | cut -d= -f2- || true)"
 fi
 
 # ---------- Backup Table ----------

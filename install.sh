@@ -251,7 +251,6 @@ if [[ $TERM_COLOR_TIER -ge 3 ]]; then
   C_BG_SEL=$'\033[48;2;32;48;96m'
   C_DIM=$'\033[2m'
   C_BOLD=$'\033[1m'
-  C_INV=$'\033[7m'
   C_RST=$'\033[0m'
 elif [[ $TERM_COLOR_TIER -eq 2 ]]; then
   C_GOLD=$'\033[1;38;5;221m'
@@ -263,7 +262,6 @@ elif [[ $TERM_COLOR_TIER -eq 2 ]]; then
   C_BG_SEL=$'\033[48;5;24m'
   C_DIM=$'\033[2m'
   C_BOLD=$'\033[1m'
-  C_INV=$'\033[7m'
   C_RST=$'\033[0m'
 elif [[ $TERM_COLOR_TIER -eq 1 ]]; then
   C_GOLD=$'\033[1;33m'
@@ -275,11 +273,10 @@ elif [[ $TERM_COLOR_TIER -eq 1 ]]; then
   C_BG_SEL=$'\033[7m'
   C_DIM=$'\033[2m'
   C_BOLD=$'\033[1m'
-  C_INV=$'\033[7m'
   C_RST=$'\033[0m'
 else
   C_GOLD=""; C_BLUE=""; C_CYAN=""; C_RED=""; C_GREEN=""; C_MAG=""
-  C_BG_SEL=""; C_DIM=""; C_BOLD=""; C_INV=""; C_RST=""
+  C_BG_SEL=""; C_DIM=""; C_BOLD=""; C_RST=""
 fi
 
 USE_UNICODE=1
@@ -470,14 +467,10 @@ repeat_ch() {
   printf '%s' "$out"
 }
 
-# Track whether user completed interactive wizard (enables launch toggle & review)
-WIZARD_RAN=0
 # Per-bind override list (from interactive conflict resolver)
 OVERRIDE_BINDS=()
 # Opt-in competing daemons to stop cleanly
 STOP_CONFLICTS=()
-# Rolling log state
-SPINNER_WIDTH=64
 
 # ANSI-aware pure-Bash width helpers (single-width chars -> exact right borders!)
 strip_ansi() {
@@ -826,8 +819,6 @@ fi
 
 # ---------- Pre-Flight Read-Only System Probe ----------
 SYS_DISTRO="Unknown Linux"
-SYS_ID="unknown"
-SYS_ID_LIKE=""
 SYS_KERNEL="$(uname -r 2>/dev/null || echo unknown)"
 SYS_ARCH="$(uname -m 2>/dev/null || echo unknown)"
 SYS_IMMUTABLE=0
@@ -856,7 +847,6 @@ SYS_WRITABLE_OK=1
 SYS_WRITABLE_ERRS=()
 EXISTING_INSTALL=0
 EXISTING_MODE=""
-EXISTING_REPO=""
 EXISTING_BACKUP=""
 EXISTING_GIT_REV=""
 EXISTING_GIT_DIRTY=0
@@ -870,8 +860,6 @@ probe_system() {
     # shellcheck disable=SC1091
     . /etc/os-release
     SYS_DISTRO="${PRETTY_NAME:-${NAME:-Linux}}"
-    SYS_ID="${ID:-unknown}"
-    SYS_ID_LIKE="${ID_LIKE:-}"
   fi
 
   # Immutable / declarative detection
@@ -1004,7 +992,6 @@ probe_system() {
     EXISTING_INSTALL=1; EXISTING_MODE="copy"
   fi
   if [[ -f "$MANIFEST" ]]; then
-    EXISTING_REPO="$(grep '^repo_dir=' "$MANIFEST" | cut -d= -f2- || true)"
     EXISTING_BACKUP="$(grep '^backup_dir=' "$MANIFEST" | cut -d= -f2- || true)"
   fi
   if [[ -d "$REPO_DIR/.git" ]] && command -v git >/dev/null 2>&1; then
@@ -1737,8 +1724,7 @@ build_theme_preview() {
   local dim="${THEME_SWATCH_DIM[$idx]}" okc="${THEME_SWATCH_OK[$idx]}"
   local dng="${THEME_SWATCH_DANGER[$idx]}"
   local inner=$(( pw - 4 ))
-  local p_fg_b p_bg_b p_fg_s p_bg_s p_fg_bd p_bg_a p_bg_sec p_fg_t p_fg_d p_fg_ok p_fg_dn
-  p_fg_b="$(ansi_fg_hex "$bg")"
+  local p_bg_b p_bg_s p_fg_bd p_bg_a p_bg_sec p_fg_t p_fg_d p_fg_ok p_fg_dn
   p_bg_b="$(ansi_bg_hex "$bg")"
   p_bg_s="$(ansi_bg_hex "$surf")"
   p_fg_bd="$(ansi_fg_hex "$bord")"
@@ -1861,7 +1847,7 @@ TUI_PREVIEW_MODE=""   # "" | "theme" | "skin"
 tui_menu() {
   local title="$1" subtitle="$2" sel="$3" count="$4"
   local allow_back="${5:-1}"
-  local scroll=0 show_help=0 key cols lines view_h i frame w list_w prev_w use_2col
+  local scroll=0 key cols lines view_h i frame w list_w prev_w use_2col
   tui_enter
   while true; do
     cols="$(term_cols)"
@@ -1984,7 +1970,7 @@ tui_menu() {
       DOWN)  (( sel < count - 1 )) && sel=$(( sel + 1 )) || sel=0 ;;
       PGUP)  sel=$(( sel - view_h )); (( sel < 0 )) && sel=0 ;;
       PGDN)  sel=$(( sel + view_h )); (( sel >= count )) && sel=$(( count - 1 )) ;;
-      HELP)  show_help=$(( 1 - show_help )) ;;
+      HELP)  ;;
       ENTER) TUI_RESULT=$sel; return 0 ;;
       BACK|ESC)
         if [[ $allow_back -eq 1 ]]; then TUI_RESULT=-2; return 0; fi ;;
@@ -2202,7 +2188,6 @@ run_with_spinner() {
 
 # ---------- Interactive Wizard ----------
 run_interactive_wizard() {
-  WIZARD_RAN=1
   TUI_WIZARD_STEP=0
   TUI_PREVIEW_MODE=""
 
@@ -3021,17 +3006,17 @@ CONF
           fi
         fi
         # Split "MOD1 + MOD2 + KEY" -> "MOD1 MOD2, KEY"
-        local parts=() mods="" kpart="" tok
+        local parts=() mods_conf="" kpart="" tok
         IFS='+' read -ra parts <<< "${key// /}"
         for (( idx=0; idx<${#parts[@]}; idx++ )); do
           tok="${parts[$idx]}"
           if (( idx == ${#parts[@]} - 1 )); then
             kpart="$tok"
           else
-            mods+="${mods:+ }$tok"
+            mods_conf+="${mods_conf:+ }$tok"
           fi
         done
-        conf_key="$mods, $kpart"
+        conf_key="$mods_conf, $kpart"
         kw="bind"
         [[ "$fl" == "locked" ]] && kw="bindl"
         if [[ $conflict_hit -eq 1 ]]; then
