@@ -598,6 +598,59 @@ typedef struct {
     size_t cap;
 } PluginVec;
 
+#define DOTZ_API_MIN 1
+#define DOTZ_API_MAX 2
+
+static bool pv_has_id(const PluginVec *v, const char *id) {
+    for (size_t i = 0; i < v->len; i++) {
+        if (strcmp(v->items[i].id, id) == 0) return true;
+    }
+    return false;
+}
+
+static void emit_sanitized_path_map(Buf *out, const char *obj, const char *map_key,
+                                    const char *pdir, const char *pid,
+                                    Buf *out_errs, int *err_count) {
+    const char *m = json_find_key(obj, map_key);
+    if (!m || *skip_ws(m) != '{') {
+        buf_append(out, "{}");
+        return;
+    }
+    const char *p = skip_ws(m) + 1;
+    buf_append(out, "{");
+    bool first = true;
+    while (*p) {
+        p = skip_ws(p);
+        if (*p == '}') break;
+        if (*p == ',') { p++; continue; }
+        if (*p != '"') break;
+        char kname[128] = {0};
+        if (!json_parse_str(p, kname, sizeof(kname))) break;
+        p = skip_ws(skip_json_str(p));
+        if (*p != ':') break;
+        p = skip_ws(p + 1);
+        char rel[256] = {0};
+        if (json_parse_str(p, rel, sizeof(rel)) && rel[0]) {
+            char abs_buf[PATH_MAX];
+            if (path_is_inside(pdir, rel, abs_buf)) {
+                if (!first) buf_append(out, ",");
+                first = false;
+                buf_json_str(out, kname);
+                buf_append(out, ":");
+                buf_json_str(out, rel);
+            } else {
+                if (*err_count > 0) buf_append(out_errs, ",");
+                char msg[512];
+                snprintf(msg, sizeof(msg), "%s: %s.%s path '%s' missing or escapes plugin dir", pid, map_key, kname, rel);
+                buf_json_str(out_errs, msg);
+                (*err_count)++;
+            }
+        }
+        p = skip_json_val(p);
+    }
+    buf_append(out, "}");
+}
+
 static void pv_push_or_replace(PluginVec *v, const PluginEntry *e) {
     for (size_t i = 0; i < v->len; i++) {
         if (strcmp(v->items[i].id, e->id) == 0) {
@@ -711,6 +764,16 @@ static void scan_plugin_kind(const char *builtin_root, const char *user_root, co
                 }
             }
 
+            bool overrides = (s == 1 && pv_has_id(&vec, id));
+            bool compatible = (api_ver >= DOTZ_API_MIN && api_ver <= DOTZ_API_MAX);
+            if (!compatible) {
+                if (*err_count > 0) buf_append(out_errs, ",");
+                char msg[512];
+                snprintf(msg, sizeof(msg), "%s: unsupported apiVersion %d (supported %d..%d)", id, api_ver, DOTZ_API_MIN, DOTZ_API_MAX);
+                buf_json_str(out_errs, msg);
+                (*err_count)++;
+            }
+
             Buf eb;
             buf_init(&eb);
             buf_append(&eb, "{\"id\":"); buf_json_str(&eb, id);
@@ -725,6 +788,8 @@ static void scan_plugin_kind(const char *builtin_root, const char *user_root, co
             char abuf[32];
             snprintf(abuf, sizeof(abuf), "%d", api_ver);
             buf_append(&eb, ",\"apiVersion\":"); buf_append(&eb, abuf);
+            buf_append(&eb, ",\"compatible\":"); buf_append(&eb, compatible ? "true" : "false");
+            buf_append(&eb, ",\"overrides\":"); buf_append(&eb, overrides ? "true" : "false");
             buf_append(&eb, ",\"reserveHeight\":");
             if (has_reserve) { snprintf(abuf, sizeof(abuf), "%d", reserve_h); buf_append(&eb, abuf); }
             else buf_append(&eb, "null");
@@ -746,10 +811,10 @@ static void scan_plugin_kind(const char *builtin_root, const char *user_root, co
             buf_append(&eb, ",\"barStyle\":"); append_raw_or(&eb, root, "barStyle", "{}");
             buf_append(&eb, ",\"surface\":"); append_raw_or(&eb, root, "surface", "{}");
             buf_append(&eb, ",\"chrome\":"); append_raw_or(&eb, root, "chrome", "{}");
-            buf_append(&eb, ",\"kit\":"); append_raw_or(&eb, root, "kit", "{}");
-            buf_append(&eb, ",\"surfaces\":"); append_raw_or(&eb, root, "surfaces", "{}");
+            buf_append(&eb, ",\"kit\":"); emit_sanitized_path_map(&eb, root, "kit", pdir, id, out_errs, err_count);
+            buf_append(&eb, ",\"surfaces\":"); emit_sanitized_path_map(&eb, root, "surfaces", pdir, id, out_errs, err_count);
             buf_append(&eb, ",\"fonts\":"); append_raw_or(&eb, root, "fonts", "{}");
-            buf_append(&eb, ",\"fontFiles\":"); append_raw_or(&eb, root, "fontFiles", "{}");
+            buf_append(&eb, ",\"fontFiles\":"); emit_sanitized_path_map(&eb, root, "fontFiles", pdir, id, out_errs, err_count);
             buf_append(&eb, "}");
 
             PluginEntry pe;
@@ -1480,12 +1545,28 @@ static int cmd_audit_isolation(int argc, char **argv) {
         }
     }
 
-    /* 2. Zero cross-plugin refs, path escapes, or forbidden imports across plugins/ui/<id>/ */
+    /* 2. Zero cross-plugin refs, path escapes, or forbidden imports across plugins/ui/<id>/ and plugins/widgets/<id>/ */
     for (size_t i = 0; i < n_ids; i++) {
         char pdir[PATH_MAX];
         int np2 = snprintf(pdir, sizeof(pdir), "%s/%s", ui_dir, ids[i]);
         if (np2 < 0 || (size_t)np2 >= sizeof(pdir)) continue;
         scan_plugin_isolation_dir(pdir, ids[i], 0, ids, n_ids, allow_components_id, &failures);
+    }
+    char w_dir[PATH_MAX];
+    if (snprintf(w_dir, sizeof(w_dir), "%s/plugins/widgets", root) < (int)sizeof(w_dir) && is_dir(w_dir)) {
+        DIR *wdp = opendir(w_dir);
+        if (wdp) {
+            struct dirent *de;
+            while ((de = readdir(wdp)) != NULL) {
+                if (de->d_name[0] == '.') continue;
+                char pdir[PATH_MAX];
+                int np = snprintf(pdir, sizeof(pdir), "%s/%s", w_dir, de->d_name);
+                if (np > 0 && (size_t)np < sizeof(pdir) && is_dir(pdir)) {
+                    scan_plugin_isolation_dir(pdir, de->d_name, 0, ids, n_ids, NULL, &failures);
+                }
+            }
+            closedir(wdp);
+        }
     }
 
     /* 3. Shell host, ALL services/, ALL theme/, and recursive core/ */
