@@ -4,6 +4,7 @@ import Quickshell.Wayland
 import Quickshell.Widgets
 import qs.theme
 import qs.services
+import qs.core.kit
 import "components"
 
 // Pure Skin Renderer for `SpotlightEngine` in Minecraft Classic style!
@@ -180,8 +181,8 @@ PanelWindow {
 
     McPanel {
         id: invPanel
-        width: Math.min(parent.width - 32, 740)
-        height: Math.min(parent.height - 96, 500)
+        width: Math.min(parent.width - 32, win.isClipMode ? 940 : 740)
+        height: Math.min(parent.height - 96, win.isClipMode ? 540 : 500)
         anchors.centerIn: parent
         pad: 12
 
@@ -341,141 +342,196 @@ PanelWindow {
                 }
             }
 
-            // LIST VIEW (Kaomoji, Clipboard, Vault, Calc, Commands)
-            ListView {
-                id: itemList
+            // LIST / TWO-PANE CLIPBOARD STUDIO (Kaomoji, Clipboard, Vault, Calc, Commands)
+            Item {
                 visible: !win.isGridMode && !win.pwOpen
                 width: parent.width
                 height: parent.height - 110
-                clip: true
-                spacing: 4
-                model: !win.isGridMode ? win.results : []
-                boundsBehavior: Flickable.StopAtBounds
 
-                delegate: Rectangle {
-                    id: lRow
-                    required property var modelData
-                    required property int index
-                    readonly property bool isSel: index === win.selIdx
-                    readonly property bool isLocked: modelData.kind === "clip" && !!modelData.locked && !modelData.unlocked
-                    width: ListView.view.width
-                    height: modelData.kind === "calc" ? 72 : 46
-                    color: modelData.kind === "calc" ? Theme.surfaceDeep : (isSel ? Theme.blue : Theme.surfaceDeep)
-                    Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: isSel ? Theme.onAccent : Theme.chromeInsetDark }
-                    Rectangle { x: 0; y: 0; width: 2; height: parent.height; color: isSel ? Theme.onAccent : Theme.chromeInsetDark }
-                    Rectangle { x: 0; y: parent.height - 2; width: parent.width; height: 2; color: isSel ? Qt.darker(Theme.blue, 1.45) : Theme.chromeInsetLight }
-                    Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: isSel ? Qt.darker(Theme.blue, 1.45) : Theme.chromeInsetLight }
+                ListView {
+                    id: itemList
+                    width: win.isClipMode ? Math.floor(parent.width * 0.44) : parent.width
+                    height: parent.height
+                    clip: true
+                    spacing: 4
+                    model: !win.isGridMode ? win.results : []
+                    boundsBehavior: Flickable.StopAtBounds
 
-                    MouseArea {
-                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                        onEntered: win.selIdx = lRow.index
-                        onClicked: win.activateAt(lRow.index)
-                    }
+                    delegate: Rectangle {
+                        id: lRow
+                        required property var modelData
+                        required property int index
+                        readonly property bool isSel: index === win.selIdx
+                        readonly property bool isLocked: modelData.kind === "clip" && !!modelData.locked && !modelData.unlocked
+                        readonly property int stackPos: (modelData.kind === "clip") ? Clipboard.stackPosition(modelData.id) : 0
+                        readonly property bool isDiffMark: modelData.kind === "clip" && Clipboard.diffMarkId === Number(modelData.id)
+                        width: ListView.view.width
+                        height: modelData.kind === "calc" ? 72 : 48
+                        color: modelData.kind === "calc" ? Theme.surfaceDeep : (isSel ? Theme.blue : Theme.surfaceDeep)
+                        Rectangle { x: 0; y: 0; width: parent.width; height: 2; color: isDiffMark ? Theme.success : (isSel ? Theme.onAccent : Theme.chromeInsetDark) }
+                        Rectangle { x: 0; y: 0; width: 2; height: parent.height; color: isDiffMark ? Theme.success : (isSel ? Theme.onAccent : Theme.chromeInsetDark) }
+                        Rectangle { x: 0; y: parent.height - 2; width: parent.width; height: 2; color: isDiffMark ? Theme.success : (isSel ? Qt.darker(Theme.blue, 1.45) : Theme.chromeInsetLight) }
+                        Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: isDiffMark ? Theme.success : (isSel ? Qt.darker(Theme.blue, 1.45) : Theme.chromeInsetLight) }
 
-                    Row {
-                        anchors.left: parent.left; anchors.leftMargin: 10
-                        anchors.right: rowActions.left; anchors.rightMargin: 8
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 8
-
-                        // Crisp thumbnail / color swatch / website favicon badge
-                        Rectangle {
-                            visible: lRow.modelData.kind === "clip" && !lRow.isLocked && (lRow.modelData.isImage || lRow.modelData.isUrl || (lRow.modelData.clipType === "color" && !!lRow.modelData.colorInfo))
-                            width: lRow.modelData.isImage ? 34 : 26
-                            height: 26
-                            radius: lRow.modelData.isUrl ? 13 : 3
-                            anchors.verticalCenter: parent.verticalCenter
-                            color: {
-                                if (lRow.modelData.clipType === "color" && lRow.modelData.colorInfo) return lRow.modelData.colorInfo.hex
-                                if (lRow.modelData.isUrl && lRow.modelData.darkIcon) return Theme.white
-                                return Theme.bgAlt
-                            }
-                            border.color: Theme.border; border.width: 1
-                            clip: true
-
-                            Image {
-                                anchors.fill: parent
-                                anchors.margins: lRow.modelData.isUrl ? 3 : 0
-                                visible: lRow.modelData.isImage || (lRow.modelData.isUrl && lRow.modelData.previewPath && lRow.modelData.previewPath.length > 0)
-                                source: lRow.modelData.isImage
-                                    ? (lRow.modelData.thumbPath ? ("file://" + lRow.modelData.thumbPath) : "")
-                                    : (lRow.modelData.previewPath ? ("file://" + lRow.modelData.previewPath) : "")
-                                sourceSize.width: 68; sourceSize.height: 68
-                                fillMode: lRow.modelData.isImage ? Image.PreserveAspectCrop : Image.PreserveAspectFit
-                                smooth: true; asynchronous: true; cache: true
-                            }
+                        MouseArea {
+                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onEntered: win.selIdx = lRow.index
+                            onClicked: win.activateAt(lRow.index)
                         }
 
-                        Column {
-                            width: parent.width - (lRow.modelData.kind === "clip" && !lRow.isLocked && (lRow.modelData.isImage || lRow.modelData.isUrl || (lRow.modelData.clipType === "color" && !!lRow.modelData.colorInfo)) ? (lRow.modelData.isImage ? 42 : 34) : 0)
+                        Row {
+                            anchors.left: parent.left; anchors.leftMargin: 8
+                            anchors.right: rowActions.left; anchors.rightMargin: 6
                             anchors.verticalCenter: parent.verticalCenter
-                            spacing: 2
-                            Text {
-                                width: parent.width; elide: Text.ElideRight
-                                textFormat: Text.PlainText
-                                text: {
-                                    if (lRow.modelData.kind === "kaomoji") return lRow.modelData.kaomoji
-                                    if (lRow.modelData.kind === "clip") {
-                                        if (lRow.isLocked) return "🔒 [LOCKED VAULT ITEM]"
-                                        if (lRow.modelData.isImage) {
-                                            const o = String(lRow.modelData.ocrText || "").replace(/\s+/g, " ").trim()
-                                            return (lRow.modelData.favorite ? "★ " : "") + (o.length > 0 ? o : ("IMAGE " + (lRow.modelData.imgWidth ? (lRow.modelData.imgWidth + "×" + lRow.modelData.imgHeight) : "PNG")))
-                                        }
-                                        if (lRow.modelData.isUrl && lRow.modelData.linkTitle) {
-                                            return (lRow.modelData.favorite ? "★ " : "") + String(lRow.modelData.linkTitle)
-                                        }
-                                        return (lRow.modelData.favorite ? "★ " : "") + String(lRow.modelData.text || "").replace(/\s+/g, " ").trim()
-                                    }
-                                    return String(lRow.modelData.name || "")
+                            spacing: 7
+
+                            // Stack queue badge
+                            Rectangle {
+                                visible: lRow.stackPos > 0
+                                width: 18; height: 18
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: Theme.secondary; border.color: Theme.borderStrong; border.width: 1
+                                Text { anchors.centerIn: parent; text: String(lRow.stackPos); color: Theme.onSecondary; font.family: Theme.uiMonoFamily; font.pixelSize: 9; font.bold: true }
+                            }
+
+                            // Crisp lead icon / thumbnail / color swatch / favicon (ZERO emojis!)
+                            Rectangle {
+                                visible: lRow.modelData.kind === "clip"
+                                width: (!lRow.isLocked && lRow.modelData.isImage) ? 34 : 26
+                                height: 26
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: {
+                                    if (!lRow.isLocked && lRow.modelData.clipType === "color" && lRow.modelData.colorInfo) return lRow.modelData.colorInfo.hex
+                                    if (!lRow.isLocked && lRow.modelData.isUrl && lRow.modelData.darkIcon) return Theme.white
+                                    return Theme.bgAlt
                                 }
-                                color: lRow.modelData.kind === "calc" ? Theme.success : (lRow.isLocked ? Theme.warning : (lRow.isSel ? Theme.onAccent : Theme.uiText))
-                                style: Text.Raised; styleColor: Theme.textShadow
-                                font.family: Theme.uiMonoFamily
-                                font.pixelSize: lRow.modelData.kind === "calc" ? 24 : (lRow.modelData.kind === "kaomoji" ? 14 : 11)
-                                font.bold: lRow.isSel || lRow.modelData.kind === "calc"
+                                border.color: lRow.isLocked ? Theme.secondary : Theme.border; border.width: 1
+                                clip: true
+
+                                Image {
+                                    id: clipThumb
+                                    anchors.fill: parent
+                                    anchors.margins: lRow.modelData.isUrl ? 3 : 0
+                                    visible: !lRow.isLocked && (lRow.modelData.isImage || (lRow.modelData.isUrl && !!lRow.modelData.previewPath)) && status === Image.Ready
+                                    source: lRow.isLocked ? ""
+                                        : (lRow.modelData.isImage
+                                            ? (lRow.modelData.thumbPath ? PluginManager.fileUrl(lRow.modelData.thumbPath) : "")
+                                            : (lRow.modelData.previewPath ? PluginManager.fileUrl(lRow.modelData.previewPath) : ""))
+                                    sourceSize.width: 68; sourceSize.height: 68
+                                    fillMode: lRow.modelData.isImage ? Image.PreserveAspectCrop : Image.PreserveAspectFit
+                                    smooth: true; asynchronous: true; cache: false
+                                }
+                                DotzIcon {
+                                    visible: lRow.isLocked || (!clipThumb.visible && !(lRow.modelData.clipType === "color" && lRow.modelData.colorInfo))
+                                    anchors.centerIn: parent
+                                    kind: lRow.isLocked ? "lock" : (lRow.modelData.favorite ? "star" : (lRow.modelData.sensitive ? "warning" : "clipboard"))
+                                    size: 14
+                                    color: lRow.isLocked ? Theme.secondary : (lRow.modelData.favorite ? Theme.secondary : (lRow.modelData.sensitive ? Theme.danger : Theme.white))
+                                }
                             }
-                            Text {
-                                width: parent.width; elide: Text.ElideRight
-                                textFormat: Text.PlainText
-                                text: lRow.modelData.kind === "clip"
-                                    ? (String(lRow.modelData.stamp || "") + (lRow.modelData.sensitive ? "  •  SECRET?" : "") + (lRow.modelData.isImage && lRow.modelData.imgWidth ? ("  •  " + lRow.modelData.imgWidth + "×" + lRow.modelData.imgHeight) : (lRow.modelData.domain ? ("  •  " + lRow.modelData.domain) : "")))
-                                    : String(lRow.modelData.sub || "")
-                                color: (lRow.modelData.kind === "clip" && lRow.modelData.sensitive) ? Theme.danger : (lRow.isSel ? Theme.onAccent : Theme.uiTextSub)
-                                font.family: Theme.uiMonoFamily; font.pixelSize: 9
+
+                            Column {
+                                width: Math.max(40, parent.width - (lRow.modelData.kind === "clip" ? ((!lRow.isLocked && lRow.modelData.isImage ? 42 : 34) + (lRow.stackPos > 0 ? 25 : 0)) : 0))
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 2
+                                Text {
+                                    width: parent.width; elide: Text.ElideRight
+                                    textFormat: Text.PlainText
+                                    text: {
+                                        if (lRow.modelData.kind === "kaomoji") return lRow.modelData.kaomoji
+                                        if (lRow.modelData.kind === "clip") {
+                                            if (lRow.isLocked) return "Locked Vault Item"
+                                            if (lRow.modelData.isImage) {
+                                                const o = String(lRow.modelData.ocrText || "").replace(/\s+/g, " ").trim()
+                                                return o.length > 0 ? o : ("Image " + (lRow.modelData.imgWidth ? (lRow.modelData.imgWidth + "×" + lRow.modelData.imgHeight) : "PNG"))
+                                            }
+                                            if (lRow.modelData.isUrl && lRow.modelData.linkTitle) {
+                                                return String(lRow.modelData.linkTitle)
+                                            }
+                                            return String(lRow.modelData.text || "").replace(/\s+/g, " ").trim()
+                                        }
+                                        return String(lRow.modelData.name || "")
+                                    }
+                                    color: lRow.modelData.kind === "calc" ? Theme.success : (lRow.isLocked ? Theme.secondary : (lRow.isSel ? Theme.onAccent : Theme.white))
+                                    style: Text.Outline; styleColor: Theme.borderStrong
+                                    font.family: Theme.uiMonoFamily
+                                    font.pixelSize: lRow.modelData.kind === "calc" ? 24 : (lRow.modelData.kind === "kaomoji" ? 14 : 11)
+                                    font.bold: lRow.isSel || lRow.modelData.kind === "calc"
+                                }
+                                Text {
+                                    width: parent.width; elide: Text.ElideRight
+                                    textFormat: Text.PlainText
+                                    text: {
+                                        if (lRow.modelData.kind !== "clip") return String(lRow.modelData.sub || "")
+                                        const rel = lRow.modelData.timestamp > 0 ? Clipboard.relativeTime(lRow.modelData.timestamp, Date.now()) : String(lRow.modelData.stamp || "")
+                                        if (lRow.isLocked) return rel + "  •  VAULT"
+                                        if (lRow.modelData.sensitive) return "SECRET  •  " + rel
+                                        if (lRow.modelData.isImage) return rel + "  •  " + Clipboard.formatBytes(lRow.modelData.imgBytes)
+                                        if (lRow.modelData.domain) return rel + "  •  " + lRow.modelData.domain
+                                        return rel
+                                    }
+                                    color: (lRow.modelData.kind === "clip" && lRow.modelData.sensitive) ? Theme.danger : (lRow.isSel ? Theme.onAccent : Qt.alpha(Theme.white, 0.72))
+                                    font.family: Theme.uiMonoFamily; font.pixelSize: 9
+                                }
+                            }
+                        }
+
+                        Row {
+                            id: rowActions
+                            anchors.right: parent.right; anchors.rightMargin: 5; anchors.verticalCenter: parent.verticalCenter; spacing: 3
+                            visible: lRow.modelData.kind === "clip"
+                            Rectangle {
+                                visible: !lRow.isLocked
+                                width: 22; height: 22
+                                color: lRow.modelData.favorite ? Theme.track : Theme.bgAlt
+                                border.color: Theme.border; border.width: 1
+                                DotzIcon { anchors.centerIn: parent; kind: lRow.modelData.favorite ? "star" : "star_empty"; size: 12; color: lRow.modelData.favorite ? Theme.secondary : Theme.white }
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Clipboard.toggleFavorite(lRow.modelData.id) }
+                            }
+                            Rectangle {
+                                visible: !lRow.modelData.isImage
+                                width: 22; height: 22
+                                color: lRow.modelData.locked ? Theme.track : Theme.bgAlt
+                                border.color: lRow.isLocked ? Theme.secondary : Theme.border; border.width: 1
+                                DotzIcon { anchors.centerIn: parent; kind: lRow.isLocked ? "unlock" : (lRow.modelData.locked ? "key" : "lock"); size: 12; color: lRow.isLocked ? Theme.secondary : Theme.white }
+                                MouseArea {
+                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (lRow.modelData.locked) win.openPw(lRow.isLocked ? "unlock" : "removelock", lRow.modelData.id)
+                                        else win.openPw("set", lRow.modelData.id)
+                                    }
+                                }
+                            }
+                            Rectangle {
+                                visible: !lRow.isLocked
+                                width: 22; height: 22
+                                color: Theme.bgAlt; border.color: Theme.border; border.width: 1
+                                DotzIcon { anchors.centerIn: parent; kind: "trash"; size: 12; color: Theme.danger }
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Clipboard.removeEntry(lRow.modelData.id) }
                             }
                         }
                     }
 
-                    Row {
-                        id: rowActions
-                        anchors.right: parent.right; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter; spacing: 4
-                        visible: lRow.modelData.kind === "clip"
-                        McButton {
-                            visible: !lRow.isLocked
-                            text: lRow.modelData.favorite ? "★" : "☆"; minWidth: 24; barHeight: 22; fontSize: 10
-                            onClicked: Clipboard.toggleFavorite(lRow.modelData.id)
-                        }
-                        McButton {
-                            visible: !lRow.modelData.isImage
-                            text: lRow.isLocked ? "🔓" : (lRow.modelData.locked ? "🔑" : "🔒"); minWidth: 24; barHeight: 22; fontSize: 10
-                            onClicked: {
-                                if (lRow.modelData.locked) win.openPw(lRow.isLocked ? "unlock" : "removelock", lRow.modelData.id)
-                                else win.openPw("set", lRow.modelData.id)
-                            }
-                        }
-                        McButton {
-                            visible: !lRow.isLocked
-                            text: "×"; minWidth: 24; barHeight: 22; fontSize: 10
-                            onClicked: Clipboard.removeEntry(lRow.modelData.id)
-                        }
+                    Text {
+                        visible: win.results.length === 0
+                        anchors.centerIn: parent
+                        text: win.mode === "calc" ? "Type math above (e.g. 15% of 240)" : (win.mode === "fav" ? "No favorites saved yet" : "No matches")
+                        color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true
                     }
                 }
 
-                Text {
-                    visible: win.results.length === 0
-                    anchors.centerIn: parent
-                    text: win.mode === "calc" ? "Type math above (e.g. 15% of 240)" : (win.mode === "fav" ? "No favorites saved yet" : "No matches")
-                    color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 12; font.bold: true
+                // Right-hand full-parity Clipboard & Vault Inspector (lazy-loaded ONLY in clip/fav mode!)
+                Loader {
+                    id: clipPreviewLoader
+                    active: win.isClipMode
+                    visible: active
+                    x: itemList.width + 10
+                    width: Math.max(200, parent.width - itemList.width - 10)
+                    height: parent.height
+                    sourceComponent: McClipboardPreview {
+                        item: (win.isClipMode && win.selIdx >= 0 && win.selIdx < win.results.length) ? win.results[win.selIdx] : null
+                        onRequestPw: (kind, id) => win.openPw(kind, id)
+                    }
                 }
             }
 
