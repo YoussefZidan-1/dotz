@@ -1,574 +1,2201 @@
 #!/usr/bin/env bash
 # ==============================================================================
-#  dotz — Sonic Mania Desktop Shell Portable Installer
-#  Safe • Idempotent • Timestamped Backups • Easy Uninstall
+#  dotz — World-Class Zero-Breaking Installer, Updater, Doctor & Configurator
+#  Pure Bash (zero gum/fzf/dialog/jq/bc deps) • 3 Render Tiers • Transactional
 # ==============================================================================
-set -euo pipefail
+set -Eeuo pipefail
 
+# ---------- Bash version guard ----------
+if [[ -z "${BASH_VERSINFO:-}" || "${BASH_VERSINFO[0]}" -lt 4 ]]; then
+  echo "Error: dotz installer requires Bash 4.0 or newer (found: ${BASH_VERSION:-unknown})." >&2
+  exit 1
+fi
+
+# ---------- Paths ----------
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC_SHELL="$REPO_DIR/config/quickshell/dotz"
 
 XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
+XDG_STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
+
 TARGET_SHELL="$XDG_CONFIG_HOME/quickshell/dotz"
 DOTZ_CFG_DIR="$XDG_CONFIG_HOME/dotz"
 DOTZ_DATA_DIR="$XDG_DATA_HOME/dotz"
+DOTZ_CACHE_DIR="$XDG_CACHE_HOME/dotz"
+DOTZ_STATE_DIR="$XDG_STATE_HOME/dotz"
 BACKUP_ROOT="$XDG_DATA_HOME/dotz-backups"
 HYPR_DIR="$XDG_CONFIG_HOME/hypr"
+SYSTEMD_USER_DIR="$XDG_CONFIG_HOME/systemd/user"
+SERVICE_FILE="$SYSTEMD_USER_DIR/dotz.service"
+MANIFEST="$DOTZ_DATA_DIR/install-manifest.txt"
+BOOT_GUARD="$DOTZ_STATE_DIR/boot-guard.json"
+LOW_VRAM_FLAG="$DOTZ_CFG_DIR/low-vram"
+DEPTH_VENV="$DOTZ_DATA_DIR/depth-venv"
 
-MODE="link"          # "link" (symlink, easy git pull) | "copy" (standalone)
-DRY_RUN=0
-ASSUME_YES=0
-DO_HYPR=1
-DO_DEPS=1
-DO_DEPTH_AI=0
-DO_LAUNCH=0
+# ---------- Runtime Defaults ----------
+ACTION="install"      # install | update | repair | doctor | verify | export | import
+STATE_FILE=""
+MODE="link"           # link | copy
+PROFILE="balanced"    # balanced | snappy | battery | eco | low-vram
+INIT_SKIN=""
 INIT_THEME=""
+LOW_VRAM=0
+HYPR_MODE="auto"      # auto | lua | conf | none
+BINDS_PRESET="full"   # full | minimal | none
+FORCE_BINDS=0
+STARTUP_MODE="auto"   # auto | systemd | hyprland | manual
+DEPS_SPEC="all"       # all | none | comma-separated packs
+DO_REBUILD=0
+DO_DEPTH_AI=0
+DO_WIRE_APPS=0
+DO_LAUNCH=0
+DO_BACKUP=1
+DRY_RUN=0
+JSON_OUT=0
+PLAIN_MODE=0
+NO_COLOR_FLAG=0
+ASCII_MODE=0
+ALLOW_ROOT=0
+ASSUME_YES=0
 
-# ---------- ANSI palette (auto-disabled if NO_COLOR or non-TTY) ----------
-if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
-  C_GOLD=$'\033[1;38;2;235;200;70m'
-  C_BLUE=$'\033[1;38;2;72;128;255m'
-  C_CYAN=$'\033[1;38;2;72;203;242m'
-  C_RED=$'\033[1;38;2;235;75;75m'
-  C_GREEN=$'\033[1;38;2;64;196;110m'
-  C_DIM=$'\033[2m'
-  C_BOLD=$'\033[1m'
-  C_RST=$'\033[0m'
-else
-  C_GOLD=""; C_BLUE=""; C_CYAN=""; C_RED=""; C_GREEN=""; C_DIM=""; C_BOLD=""; C_RST=""
-fi
+# Explicit-flag trackers (so wizard knows what was pinned via CLI)
+CLI_MODE=0
+CLI_PROFILE=0
+CLI_SKIN=0
+CLI_THEME=0
+CLI_HYPR=0
+CLI_BINDS=0
+CLI_STARTUP=0
+CLI_DEPS=0
 
+# ---------- CLI Argument Parsing ----------
 usage() {
-  cat <<EOF
-${C_GOLD}dotz Installer${C_RST} — Portable Sonic Mania desktop shell for Hyprland (Quickshell)
+  cat <<'EOF'
+dotz Installer — Effortless, reversible, zero-breaking setup for dotz (Quickshell / Hyprland)
 
-Usage: ./install.sh [OPTIONS]
+Usage: ./install.sh [MODE] [OPTIONS]
 
-Options:
-  --link            Symlink into ~/.config/quickshell/dotz (default, easy git pull)
-  --copy            Copy files instead of symlinking (standalone install)
-  --theme <id>      Set initial color theme (e.g. mania-enhanced, tokyo-night, mania)
-  --no-hypr         Skip modifying Hyprland config (prints snippet instead)
-  --skip-deps       Check dependencies without auto-installing missing packages
-  --depth-ai        Install optional rembg AI cutout venv (~/.local/share/dotz/depth-venv)
-  --launch          Launch dotz automatically after installing
-  --dry-run         Preview every action without modifying any file
-  -y, --yes         Non-interactive mode (accept defaults automatically)
-  -h, --help        Show this help message
+Modes:
+  (default)                 Interactive TUI wizard (or linear CLI in non-TTY / --yes)
+  --update                  Fast sync: rebuild changed C11 binaries, refresh perms/drop-in
+  --repair                  Rebuild binaries, fix perms, reset boot-guard, verify configs
+  --doctor                  Read-only deep health check (never modifies files)
+  --verify                  Run dotz-discover / native / config verification gates
+  --export-state <file>     Export user JSON settings & data (0600) via dotz-discover
+  --import-state <file>     Restore user JSON settings & data via dotz-discover
+
+Install Options:
+  --link | --copy           Symlink (default, live git pull) or standalone copy
+  --profile <name>          balanced | snappy | battery | eco | low-vram
+  --skin <id>               Initial UI plugin id (validated against plugins/ui/)
+  --theme <id>              Initial color theme id (validated against colors/)
+  --low-vram                Enable ~/.config/dotz/low-vram (QSG_RENDER_LOOP=basic)
+  --hypr-mode <mode>        auto | lua | conf | none
+  --binds <preset>          full | minimal | none
+  --force-binds             Emit dotz binds even if existing Hyprland config binds same key
+  --no-hypr                 Alias for --hypr-mode none
+  --systemd | --no-systemd  Enable or skip systemd user dotz.service
+  --deps <packs|all|none>   Comma-separated: core,build,cc,media,capture,spot,py
+  --skip-deps               Alias for --deps none
+  --rebuild                 Force rebuilding all C11 binaries even if up to date
+  --depth-ai                Install optional rembg AI cutout venv (~1.2 GB)
+  --wire-apps               Opt-in non-destructive theme-engine wiring (backed up)
+  --launch                  Launch/restart dotz after install and run startup health check
+  --no-backup               Skip backup creation (advanced)
+
+UX & Safety:
+  --dry-run                 Full simulation — zero filesystem or process modifications
+  --json                    Machine-readable JSON output for --doctor / --verify / --dry-run
+  --plain                   Linear CLI output (no alternate screen / cursor control)
+  --no-color                Disable ANSI colors
+  --ascii                   Use pure ASCII borders instead of Unicode box-drawing
+  --allow-root              Allow running as root (normally refused)
+  -y, --yes                 Non-interactive mode (accept defaults automatically)
+  -h, --help                Show this help message
 
 Examples:
   ./install.sh
-  ./install.sh --theme mania-enhanced --yes
-  ./install.sh --copy --no-hypr --dry-run
+  ./install.sh --dry-run --yes --theme mania-enhanced --skin minecraft --profile eco --binds minimal --systemd
+  ./install.sh --dry-run --json
+  ./install.sh --doctor
+  ./install.sh --update --launch
+  ./install.sh --repair --rebuild
 EOF
 }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --link)      MODE="link" ;;
-    --copy)      MODE="copy" ;;
-    --no-hypr)   DO_HYPR=0 ;;
-    --skip-deps) DO_DEPS=0 ;;
-    --depth-ai)  DO_DEPTH_AI=1 ;;
-    --launch)    DO_LAUNCH=1 ;;
-    --dry-run)   DRY_RUN=1 ;;
-    -y|--yes)    ASSUME_YES=1 ;;
+    --update)     ACTION="update" ;;
+    --repair)     ACTION="repair" ;;
+    --doctor)     ACTION="doctor" ;;
+    --verify)     ACTION="verify" ;;
+    --export-state)
+      [[ $# -ge 2 ]] || { echo "Error: --export-state requires a file path" >&2; exit 1; }
+      ACTION="export"; STATE_FILE="$2"; shift ;;
+    --import-state)
+      [[ $# -ge 2 ]] || { echo "Error: --import-state requires a file path" >&2; exit 1; }
+      ACTION="import"; STATE_FILE="$2"; shift ;;
+    --link)       MODE="link"; CLI_MODE=1 ;;
+    --copy)       MODE="copy"; CLI_MODE=1 ;;
+    --profile)
+      [[ $# -ge 2 ]] || { echo "Error: --profile requires a value" >&2; exit 1; }
+      PROFILE="$2"; CLI_PROFILE=1; shift ;;
+    --skin)
+      [[ $# -ge 2 ]] || { echo "Error: --skin requires a plugin id" >&2; exit 1; }
+      INIT_SKIN="$2"; CLI_SKIN=1; shift ;;
     --theme)
       [[ $# -ge 2 ]] || { echo "Error: --theme requires a theme id" >&2; exit 1; }
-      INIT_THEME="$2"; shift ;;
-    -h|--help)   usage; exit 0 ;;
-    *)           echo "Unknown option: $1 (try --help)" >&2; exit 1 ;;
+      INIT_THEME="$2"; CLI_THEME=1; shift ;;
+    --low-vram)   LOW_VRAM=1 ;;
+    --hypr-mode)
+      [[ $# -ge 2 ]] || { echo "Error: --hypr-mode requires auto|lua|conf|none" >&2; exit 1; }
+      HYPR_MODE="$2"; CLI_HYPR=1; shift ;;
+    --no-hypr)    HYPR_MODE="none"; CLI_HYPR=1 ;;
+    --binds)
+      [[ $# -ge 2 ]] || { echo "Error: --binds requires full|minimal|none" >&2; exit 1; }
+      BINDS_PRESET="$2"; CLI_BINDS=1; shift ;;
+    --force-binds) FORCE_BINDS=1 ;;
+    --systemd)    STARTUP_MODE="systemd"; CLI_STARTUP=1 ;;
+    --no-systemd) STARTUP_MODE="hyprland"; CLI_STARTUP=1 ;;
+    --deps)
+      [[ $# -ge 2 ]] || { echo "Error: --deps requires packs|all|none" >&2; exit 1; }
+      DEPS_SPEC="$2"; CLI_DEPS=1; shift ;;
+    --skip-deps)  DEPS_SPEC="none"; CLI_DEPS=1 ;;
+    --rebuild)    DO_REBUILD=1 ;;
+    --depth-ai)   DO_DEPTH_AI=1 ;;
+    --wire-apps)  DO_WIRE_APPS=1 ;;
+    --launch)     DO_LAUNCH=1 ;;
+    --no-backup)  DO_BACKUP=0 ;;
+    --dry-run)    DRY_RUN=1 ;;
+    --json)       JSON_OUT=1 ;;
+    --plain)      PLAIN_MODE=1 ;;
+    --no-color)   NO_COLOR_FLAG=1 ;;
+    --ascii)      ASCII_MODE=1 ;;
+    --allow-root) ALLOW_ROOT=1 ;;
+    -y|--yes)     ASSUME_YES=1 ;;
+    -h|--help)    usage; exit 0 ;;
+    *)
+      echo "Unknown option: $1 (try --help)" >&2
+      exit 1 ;;
   esac
   shift
 done
 
-# ---------- Helpers ----------
-banner() {
-  echo ""
-  echo "${C_BLUE}  +==================================================================+${C_RST}"
-  echo "${C_BLUE}  |${C_GOLD}       ██████╗   ██████╗  ████████╗ ███████╗                      ${C_BLUE}|${C_RST}"
-  echo "${C_BLUE}  |${C_GOLD}       ██╔══██╗ ██╔═══██╗ ╚══██╔══╝ ╚══███╔╝   ${C_CYAN}SONIC MANIA SHELL${C_BLUE}  |${C_RST}"
-  echo "${C_BLUE}  |${C_GOLD}       ██║  ██║ ██║   ██║    ██║      ███╔╝    ${C_DIM}Quickshell • Qt 6${C_BLUE}  |${C_RST}"
-  echo "${C_BLUE}  |${C_GOLD}       ██████╔╝ ╚██████╔╝    ██║     ███████╗  ${C_GREEN}22 Color Themes  ${C_BLUE}  |${C_RST}"
-  echo "${C_BLUE}  |${C_GOLD}       ╚═════╝   ╚═════╝     ╚═╝     ╚══════╝                     ${C_BLUE}|${C_RST}"
-  echo "${C_BLUE}  +==================================================================+${C_RST}"
+# Normalize profile aliases
+case "$PROFILE" in
+  smooth)   PROFILE="balanced" ;;
+  balanced|snappy|battery|eco) ;;
+  low-vram) PROFILE="eco"; LOW_VRAM=1 ;;
+  *)
+    echo "Error: Unknown profile '$PROFILE'. Valid: balanced, snappy, battery, eco, low-vram" >&2
+    exit 1 ;;
+esac
+[[ "$PROFILE" == "eco" ]] && LOW_VRAM=1
+
+case "$HYPR_MODE" in
+  auto|lua|conf|none) ;;
+  *) echo "Error: Unknown --hypr-mode '$HYPR_MODE'. Valid: auto, lua, conf, none" >&2; exit 1 ;;
+esac
+case "$BINDS_PRESET" in
+  full|minimal|none) ;;
+  *) echo "Error: Unknown --binds preset '$BINDS_PRESET'. Valid: full, minimal, none" >&2; exit 1 ;;
+esac
+
+# ---------- Root safety guard ----------
+if [[ $EUID -eq 0 && $ALLOW_ROOT -eq 0 ]]; then
+  echo "Error: Refusing to run dotz installer as root (would chown ~/.config to root)." >&2
+  echo "       Run as your normal user, or pass --allow-root if you really intend to." >&2
+  exit 1
+fi
+
+# ---------- Sanity check source repo ----------
+if [[ ! -d "$SRC_SHELL" || ! -f "$SRC_SHELL/shell.qml" ]]; then
+  echo "Error: Could not find dotz shell at $SRC_SHELL" >&2
+  exit 1
+fi
+
+# ---------- Terminal, Color & Box-Drawing Setup ----------
+USE_TUI=0
+if [[ -t 0 && -t 1 && $ASSUME_YES -eq 0 && $PLAIN_MODE -eq 0 && $DRY_RUN -eq 0 && $JSON_OUT -eq 0 ]]; then
+  if [[ "$ACTION" == "install" ]]; then
+    USE_TUI=1
+  fi
+fi
+
+TERM_COLOR_TIER=0
+if [[ -t 1 && -z "${NO_COLOR:-}" && $NO_COLOR_FLAG -eq 0 && $JSON_OUT -eq 0 ]]; then
+  case "${COLORTERM:-}" in
+    truecolor|24bit) TERM_COLOR_TIER=3 ;;
+    *)
+      case "${TERM:-}" in
+        *256color*) TERM_COLOR_TIER=2 ;;
+        dumb|"")   TERM_COLOR_TIER=0 ;;
+        *)         TERM_COLOR_TIER=1 ;;
+      esac ;;
+  esac
+fi
+
+if [[ $TERM_COLOR_TIER -ge 3 ]]; then
+  C_GOLD=$'\033[1;38;2;235;200;70m'
+  C_BLUE=$'\033[1;38;2;72;128;255m'
+  C_CYAN=$'\033[1;38;2;72;203;242m'
+  C_RED=$'\033[1;38;2;235;75;75m'
+  C_GREEN=$'\033[1;38;2;64;196;110m'
+  C_MAG=$'\033[1;38;2;198;120;221m'
+  C_BG_SEL=$'\033[48;2;32;48;96m'
+  C_DIM=$'\033[2m'
+  C_BOLD=$'\033[1m'
+  C_INV=$'\033[7m'
+  C_RST=$'\033[0m'
+elif [[ $TERM_COLOR_TIER -eq 2 ]]; then
+  C_GOLD=$'\033[1;38;5;221m'
+  C_BLUE=$'\033[1;38;5;69m'
+  C_CYAN=$'\033[1;38;5;81m'
+  C_RED=$'\033[1;38;5;203m'
+  C_GREEN=$'\033[1;38;5;77m'
+  C_MAG=$'\033[1;38;5;176m'
+  C_BG_SEL=$'\033[48;5;24m'
+  C_DIM=$'\033[2m'
+  C_BOLD=$'\033[1m'
+  C_INV=$'\033[7m'
+  C_RST=$'\033[0m'
+elif [[ $TERM_COLOR_TIER -eq 1 ]]; then
+  C_GOLD=$'\033[1;33m'
+  C_BLUE=$'\033[1;34m'
+  C_CYAN=$'\033[1;36m'
+  C_RED=$'\033[1;31m'
+  C_GREEN=$'\033[1;32m'
+  C_MAG=$'\033[1;35m'
+  C_BG_SEL=$'\033[7m'
+  C_DIM=$'\033[2m'
+  C_BOLD=$'\033[1m'
+  C_INV=$'\033[7m'
+  C_RST=$'\033[0m'
+else
+  C_GOLD=""; C_BLUE=""; C_CYAN=""; C_RED=""; C_GREEN=""; C_MAG=""
+  C_BG_SEL=""; C_DIM=""; C_BOLD=""; C_INV=""; C_RST=""
+fi
+
+USE_UNICODE=1
+if [[ $ASCII_MODE -eq 1 ]]; then
+  USE_UNICODE=0
+else
+  local_lc="${LC_ALL:-${LC_CTYPE:-${LANG:-}}}"
+  case "$local_lc" in
+    *UTF-8*|*utf8*|*UTF8*|*utf-8*) USE_UNICODE=1 ;;
+    "") USE_UNICODE=1 ;;
+    *)  USE_UNICODE=0 ;;
+  esac
+fi
+
+if [[ $USE_UNICODE -eq 1 ]]; then
+  BX_TL="╭"; BX_TR="╮"; BX_BL="╰"; BX_BR="╯"; BX_H="─"; BX_V="│"
+  BX_ML="├"; BX_MR="┤"
+  ICO_OK="✔"; ICO_WARN="!"; ICO_ERR="✖"; ICO_INFO="•"; ICO_ASK="?"
+  ICO_SEL="▸"; ICO_CHK_ON="◉"; ICO_CHK_OFF="○"; ICO_BAR_F="█"; ICO_BAR_E="░"
+  SWATCH_CHR="▀▀"
+  SPINNER_FRAMES=('⠋' '⠙' '⠹' '⠸' '⠼' '⠴' '⠦' '⠧' '⠇' '⠏')
+else
+  BX_TL="+"; BX_TR="+"; BX_BL="+"; BX_BR="+"; BX_H="-"; BX_V="|"
+  BX_ML="+"; BX_MR="+"
+  ICO_OK="+"; ICO_WARN="!"; ICO_ERR="x"; ICO_INFO="*"; ICO_ASK="?"
+  ICO_SEL=">"; ICO_CHK_ON="[x]"; ICO_CHK_OFF="[ ]"; ICO_BAR_F="#"; ICO_BAR_E="."
+  SWATCH_CHR="##"
+  SPINNER_FRAMES=('-' '\' '|' '/')
+fi
+
+term_cols() {
+  local c=""
+  c="$(tput cols 2>/dev/null || true)"
+  [[ "$c" =~ ^[0-9]+$ && "$c" -ge 40 ]] && echo "$c" || echo 80
+}
+term_lines() {
+  local l=""
+  l="$(tput lines 2>/dev/null || true)"
+  [[ "$l" =~ ^[0-9]+$ && "$l" -ge 15 ]] && echo "$l" || echo 24
+}
+
+# ---------- Transaction / Terminal Cleanup Trap ----------
+IN_ALT_SCREEN=0
+CURSOR_HIDDEN=0
+SAVED_STTY=""
+TX_ACTIVE=0
+TX_BACKUP_TMP=""
+TX_LOG_FILE=""
+TX_UNDO=()
+LOCK_FD=""
+
+cleanup_terminal() {
+  if [[ $CURSOR_HIDDEN -eq 1 ]]; then
+    printf '\033[?25h' 2>/dev/null || true
+    CURSOR_HIDDEN=0
+  fi
+  if [[ $IN_ALT_SCREEN -eq 1 ]]; then
+    printf '\033[?1049l' 2>/dev/null || true
+    IN_ALT_SCREEN=0
+  fi
+  if [[ -n "$SAVED_STTY" && -t 0 ]]; then
+    stty "$SAVED_STTY" 2>/dev/null || true
+    SAVED_STTY=""
+  fi
+}
+
+tx_record_create() {
+  # Path did not exist before this run; remove on rollback
+  TX_UNDO+=("rm:$1")
+}
+
+tx_record_replace() {
+  # Snapshot existing file/symlink into TX_BACKUP_TMP so rollback restores exact original
+  local path="$1"
+  [[ -n "$TX_BACKUP_TMP" && ( -e "$path" || -L "$path" ) ]] || { tx_record_create "$path"; return 0; }
+  local idx="${#TX_UNDO[@]}"
+  local snap="$TX_BACKUP_TMP/snap-$idx"
+  if [[ -L "$path" ]]; then
+    cp -P "$path" "$snap" 2>/dev/null || true
+  else
+    cp -a "$path" "$snap" 2>/dev/null || true
+  fi
+  TX_UNDO+=("restore:$path:$snap")
+}
+
+tx_rollback() {
+  [[ ${#TX_UNDO[@]} -eq 0 ]] && return 0
+  echo "" >&2
+  echo "  ${C_RED}${ICO_ERR} Rolling back partial changes from failed install...${C_RST}" >&2
+  local i entry kind p snap
+  for (( i=${#TX_UNDO[@]}-1; i>=0; i-- )); do
+    entry="${TX_UNDO[$i]}"
+    kind="${entry%%:*}"
+    if [[ "$kind" == "rm" ]]; then
+      p="${entry#rm:}"
+      rm -rf "$p" 2>/dev/null || true
+    elif [[ "$kind" == "restore" ]]; then
+      local rest="${entry#restore:}"
+      p="${rest%%:*}"
+      snap="${rest#*:}"
+      rm -rf "$p" 2>/dev/null || true
+      if [[ -e "$snap" || -L "$snap" ]]; then
+        mkdir -p "$(dirname "$p")" 2>/dev/null || true
+        cp -aP "$snap" "$p" 2>/dev/null || true
+      fi
+    fi
+  done
+  TX_UNDO=()
+  echo "  ${C_GREEN}${ICO_OK} Partial changes rolled back cleanly.${C_RST}" >&2
+  [[ -n "$TX_LOG_FILE" ]] && echo "  ${C_DIM}Full log: $TX_LOG_FILE${C_RST}" >&2
+}
+
+on_exit() {
+  local rc=$?
+  trap - EXIT INT TERM
+  cleanup_terminal
+  if [[ $rc -ne 0 && $TX_ACTIVE -eq 1 && $DRY_RUN -eq 0 ]]; then
+    tx_rollback
+  fi
+  [[ -n "$TX_BACKUP_TMP" && -d "$TX_BACKUP_TMP" ]] && rm -rf "$TX_BACKUP_TMP" 2>/dev/null || true
+  exit "$rc"
+}
+
+on_interrupt() {
+  cleanup_terminal
+  echo "" >&2
+  echo "  ${C_GOLD}${ICO_WARN} Interrupted by user.${C_RST}" >&2
+  exit 130
+}
+
+trap on_exit EXIT
+trap on_interrupt INT TERM
+
+acquire_lock() {
+  [[ $DRY_RUN -eq 1 || "$ACTION" == "doctor" || "$ACTION" == "verify" ]] && return 0
+  command -v flock >/dev/null 2>&1 || return 0
+  local lock_file="${XDG_RUNTIME_DIR:-/tmp}/dotz-installer.lock"
+  exec {LOCK_FD}>"$lock_file" || return 0
+  if ! flock -n "$LOCK_FD"; then
+    echo "Error: Another dotz installer/uninstaller instance is currently running ($lock_file)." >&2
+    exit 1
+  fi
+}
+
+# ---------- Logging & Small Helpers ----------
+log_line() {
+  [[ -n "$TX_LOG_FILE" && $DRY_RUN -eq 0 ]] || return 0
+  printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*" >> "$TX_LOG_FILE" 2>/dev/null || true
+}
+
+init_log_file() {
+  [[ $DRY_RUN -eq 1 || "$ACTION" == "doctor" || "$ACTION" == "verify" ]] && return 0
+  mkdir -p "$DOTZ_STATE_DIR" 2>/dev/null || return 0
+  chmod 0700 "$DOTZ_STATE_DIR" 2>/dev/null || true
+  TX_LOG_FILE="$DOTZ_STATE_DIR/install-$(date +%Y-%m-%d_%H%M%S).log"
+  : > "$TX_LOG_FILE"
+  chmod 0600 "$TX_LOG_FILE" 2>/dev/null || true
+  log_line "dotz install.sh started (action=$ACTION, mode=$MODE, profile=$PROFILE)"
+}
+
+ok()   { [[ $JSON_OUT -eq 1 ]] && return 0; echo "  ${C_GREEN}${ICO_OK}${C_RST} $*"; log_line "OK: $*"; }
+warn() { [[ $JSON_OUT -eq 1 ]] && return 0; echo "  ${C_GOLD}${ICO_WARN}${C_RST} $*"; log_line "WARN: $*"; }
+info() { [[ $JSON_OUT -eq 1 ]] && return 0; echo "  ${C_BLUE}${ICO_INFO}${C_RST} $*"; log_line "INFO: $*"; }
+fail() { [[ $JSON_OUT -eq 1 ]] && return 0; echo "  ${C_RED}${ICO_ERR}${C_RST} $*" >&2; log_line "ERR: $*"; }
+
+json_esc() {
+  local s="$1"
+  s="${s//\\/\\\\}"
+  s="${s//\"/\\\"}"
+  s="${s//$'\n'/\\n}"
+  s="${s//$'\r'/}"
+  s="${s//$'\t'/\\t}"
+  printf '%s' "$s"
+}
+
+run_cmd() {
   if [[ $DRY_RUN -eq 1 ]]; then
-    echo "  ${C_GOLD}[DRY-RUN MODE]${C_RST} No files will be modified."
+    info "${C_DIM}[dry-run] $*${C_RST}"
+    return 0
+  fi
+  log_line "RUN: $*"
+  "$@"
+}
+
+repeat_ch() {
+  local ch="$1" count="$2" out="" i
+  for ((i = 0; i < count; i++)); do out+="$ch"; done
+  printf '%s' "$out"
+}
+
+box_top() {
+  local w="$1"
+  printf '  %s%s%s%s%s\n' "$C_BLUE" "$BX_TL" "$(repeat_ch "$BX_H" "$((w - 2))")" "$BX_TR" "$C_RST"
+}
+box_mid() {
+  local w="$1"
+  printf '  %s%s%s%s%s\n' "$C_BLUE" "$BX_ML" "$(repeat_ch "$BX_H" "$((w - 2))")" "$BX_MR" "$C_RST"
+}
+box_bot() {
+  local w="$1"
+  printf '  %s%s%s%s%s\n' "$C_BLUE" "$BX_BL" "$(repeat_ch "$BX_H" "$((w - 2))")" "$BX_BR" "$C_RST"
+}
+box_line() {
+  local w="$1" text="$2"
+  printf '  %s%s%s %b\n' "$C_BLUE" "$BX_V" "$C_RST" "$text"
+}
+
+print_banner() {
+  [[ $JSON_OUT -eq 1 ]] && return 0
+  local cols w
+  cols="$(term_cols)"
+  w=68
+  (( cols - 4 < w )) && w=$(( cols - 4 ))
+  echo ""
+  box_top "$w"
+  if [[ $w -ge 62 && $USE_UNICODE -eq 1 ]]; then
+    printf '  %s%s%s  %s██████╗   ██████╗  ████████╗ ███████╗%s   %sSONIC MANIA SHELL%s\n' \
+      "$C_BLUE" "$BX_V" "$C_RST" "$C_GOLD" "$C_RST" "$C_CYAN" "$C_RST"
+    printf '  %s%s%s  %s██╔══██╗ ██╔═══██╗ ╚══██╔══╝ ╚══███╔╝%s   %sQuickshell • Qt 6%s\n' \
+      "$C_BLUE" "$BX_V" "$C_RST" "$C_GOLD" "$C_RST" "$C_DIM" "$C_RST"
+    printf '  %s%s%s  %s██║  ██║ ██║   ██║    ██║      ███╔╝%s    %s%d Themes • %d Skins%s\n' \
+      "$C_BLUE" "$BX_V" "$C_RST" "$C_GOLD" "$C_RST" "$C_GREEN" "${#THEME_IDS[@]}" "${#SKIN_IDS[@]}" "$C_RST"
+    printf '  %s%s%s  %s██████╔╝ ╚██████╔╝    ██║     ███████╗%s  %sNative C11 Helpers%s\n' \
+      "$C_BLUE" "$BX_V" "$C_RST" "$C_GOLD" "$C_RST" "$C_MAG" "$C_RST"
+  else
+    printf '  %s%s%s  %sDOTZ%s  %sQuickshell Desktop Shell Installer%s  (%d themes, %d skins)\n' \
+      "$C_BLUE" "$BX_V" "$C_RST" "$C_GOLD" "$C_RST" "$C_CYAN" "$C_RST" "${#THEME_IDS[@]}" "${#SKIN_IDS[@]}"
+  fi
+  box_bot "$w"
+  if [[ $DRY_RUN -eq 1 ]]; then
+    echo "  ${C_GOLD}[DRY-RUN]${C_RST} Full simulation — zero files, processes, or packages will be modified."
   fi
   echo ""
 }
 
-act() {
+section_hdr() {
+  [[ $JSON_OUT -eq 1 ]] && return 0
   local num="$1" total="$2" title="$3"
-  local filled=$(( num * 20 / total ))
-  local empty=$(( 20 - filled ))
-  local bar="" i
-  for ((i = 0; i < filled; i++)); do bar+="█"; done
-  for ((i = 0; i < empty; i++)); do bar+="░"; done
+  local bw=20 filled=$(( num * 20 / total )) empty
+  empty=$(( bw - filled ))
+  local bar
+  bar="$(repeat_ch "$ICO_BAR_F" "$filled")$(repeat_ch "$ICO_BAR_E" "$empty")"
   echo ""
   echo "${C_CYAN}[${bar}]${C_RST} ${C_GOLD}ACT ${num}/${total}${C_RST} ${C_BOLD}${title}${C_RST}"
 }
 
-ok()   { echo "  ${C_GREEN}✔${C_RST} $*"; }
-warn() { echo "  ${C_GOLD}!${C_RST} $*"; }
-info() { echo "  ${C_BLUE}•${C_RST} $*"; }
-fail() { echo "  ${C_RED}✖${C_RST} $*" >&2; }
-
-run() {
-  if [[ $DRY_RUN -eq 1 ]]; then
-    echo "  ${C_DIM}[dry-run] $*${C_RST}"
-  else
-    "$@"
-  fi
-}
-
-confirm() {
+confirm_prompt() {
   local prompt="$1" default="${2:-y}"
-  if [[ $ASSUME_YES -eq 1 ]]; then return 0; fi
-  local hint="[Y/n]"; [[ "$default" == "n" ]] && hint="[y/N]"
+  if [[ $ASSUME_YES -eq 1 ]]; then
+    [[ "$default" == "y" ]]
+    return $?
+  fi
+  local hint="[Y/n]"
+  [[ "$default" == "n" ]] && hint="[y/N]"
   local ans=""
-  read -r -p "  ${C_GOLD}?${C_RST} ${prompt} ${C_DIM}${hint}${C_RST} " ans || ans=""
+  read -r -p "  ${C_GOLD}${ICO_ASK}${C_RST} ${prompt} ${C_DIM}${hint}${C_RST} " ans || ans=""
   ans="${ans:-$default}"
   [[ "$ans" =~ ^[Yy] ]]
 }
 
-detect_distro() {
+# ---------- Dynamic Theme & UI Plugin Discovery ----------
+THEME_IDS=()
+THEME_NAMES=()
+THEME_KINDS=()
+THEME_DESCS=()
+THEME_SWATCH_BG=()
+THEME_SWATCH_ACCENT=()
+THEME_SWATCH_SEC=()
+
+SKIN_IDS=()
+SKIN_NAMES=()
+SKIN_DESCS=()
+SKIN_BARPOS=()
+SKIN_STATUS=()
+SKIN_REC_THEME=()
+
+discover_themes() {
+  THEME_IDS=(); THEME_NAMES=(); THEME_KINDS=(); THEME_DESCS=()
+  THEME_SWATCH_BG=(); THEME_SWATCH_ACCENT=(); THEME_SWATCH_SEC=()
+  local cdir="$SRC_SHELL/colors"
+  [[ -d "$cdir" ]] || return 0
+  if command -v python3 >/dev/null 2>&1; then
+    while IFS=$'\t' read -r tid tname tkind tdesc sbg sacc ssec; do
+      [[ -n "$tid" ]] || continue
+      THEME_IDS+=("$tid")
+      THEME_NAMES+=("$tname")
+      THEME_KINDS+=("$tkind")
+      THEME_DESCS+=("$tdesc")
+      THEME_SWATCH_BG+=("$sbg")
+      THEME_SWATCH_ACCENT+=("$sacc")
+      THEME_SWATCH_SEC+=("$ssec")
+    done < <(python3 - "$cdir" <<'PY'
+import glob, json, os, sys
+cdir = sys.argv[1]
+for p in sorted(glob.glob(os.path.join(cdir, "*.json"))):
+    tid = os.path.splitext(os.path.basename(p))[0]
+    try:
+        d = json.load(open(p, encoding="utf-8"))
+    except Exception:
+        continue
+    if not isinstance(d, dict):
+        continue
+    cols = d.get("colors") if isinstance(d.get("colors"), dict) else {}
+    def clean(v):
+        return str(v or "").replace("\t", " ").replace("\n", " ").strip()
+    print("\t".join([
+        clean(d.get("id") or tid),
+        clean(d.get("name") or tid),
+        clean(d.get("kind") or "dark").upper(),
+        clean(d.get("description") or ""),
+        clean(cols.get("bg") or "#161D3A"),
+        clean(cols.get("accent") or "#2149C9"),
+        clean(cols.get("secondary") or "#EBC846"),
+    ]))
+PY
+)
+  else
+    local f tid
+    for f in "$cdir"/*.json; do
+      [[ -f "$f" ]] || continue
+      tid="$(basename "$f" .json)"
+      THEME_IDS+=("$tid")
+      THEME_NAMES+=("$tid")
+      THEME_KINDS+=("DARK")
+      THEME_DESCS+=("")
+      THEME_SWATCH_BG+=("#161D3A")
+      THEME_SWATCH_ACCENT+=("#2149C9")
+      THEME_SWATCH_SEC+=("#EBC846")
+    done
+  fi
+}
+
+discover_skins() {
+  SKIN_IDS=(); SKIN_NAMES=(); SKIN_DESCS=(); SKIN_BARPOS=(); SKIN_STATUS=(); SKIN_REC_THEME=()
+  local pdir="$SRC_SHELL/plugins/ui"
+  [[ -d "$pdir" ]] || return 0
+  if command -v python3 >/dev/null 2>&1; then
+    while IFS=$'\t' read -r sid sname sdesc sbar sstat srec; do
+      [[ -n "$sid" ]] || continue
+      SKIN_IDS+=("$sid")
+      SKIN_NAMES+=("$sname")
+      SKIN_DESCS+=("$sdesc")
+      SKIN_BARPOS+=("$sbar")
+      SKIN_STATUS+=("$sstat")
+      SKIN_REC_THEME+=("$srec")
+    done < <(python3 - "$pdir" <<'PY'
+import glob, json, os, sys
+pdir = sys.argv[1]
+for m in sorted(glob.glob(os.path.join(pdir, "*", "manifest.json"))):
+    sid = os.path.basename(os.path.dirname(m))
+    try:
+        d = json.load(open(m, encoding="utf-8"))
+    except Exception:
+        continue
+    def clean(v):
+        return str(v or "").replace("\t", " ").replace("\n", " ").strip()
+    print("\t".join([
+        clean(d.get("id") or sid),
+        clean(d.get("name") or sid),
+        clean(d.get("description") or ""),
+        clean(d.get("barPosition") or "top"),
+        clean(d.get("status") or "stable"),
+        clean(d.get("recommendedColorTheme") or ""),
+    ]))
+PY
+)
+  else
+    local m sid
+    for m in "$pdir"/*/manifest.json; do
+      [[ -f "$m" ]] || continue
+      sid="$(basename "$(dirname "$m")")"
+      SKIN_IDS+=("$sid")
+      SKIN_NAMES+=("$sid")
+      SKIN_DESCS+=("")
+      SKIN_BARPOS+=("top")
+      SKIN_STATUS+=("stable")
+      SKIN_REC_THEME+=("")
+    done
+  fi
+}
+
+hex_swatch() {
+  local hex="${1#\#}"
+  [[ $TERM_COLOR_TIER -ge 3 && "$hex" =~ ^[0-9A-Fa-f]{6}$ ]] || { printf '%s' "$SWATCH_CHR"; return 0; }
+  local r g b
+  r=$((16#${hex:0:2}))
+  g=$((16#${hex:2:2}))
+  b=$((16#${hex:4:2}))
+  printf '\033[48;2;%d;%d;%dm  \033[0m' "$r" "$g" "$b"
+}
+
+skin_exists() {
+  local needle="$1" s
+  for s in "${SKIN_IDS[@]}"; do [[ "$s" == "$needle" ]] && return 0; done
+  return 1
+}
+
+theme_exists() {
+  local needle="$1" t
+  for t in "${THEME_IDS[@]}"; do [[ "$t" == "$needle" ]] && return 0; done
+  return 1
+}
+
+skin_rec_theme() {
+  local needle="$1" i
+  for ((i = 0; i < ${#SKIN_IDS[@]}; i++)); do
+    if [[ "${SKIN_IDS[$i]}" == "$needle" ]]; then
+      printf '%s' "${SKIN_REC_THEME[$i]}"
+      return 0
+    fi
+  done
+}
+
+# Validate CLI skin/theme right after discovery
+discover_themes
+discover_skins
+
+if [[ -n "$INIT_THEME" ]] && ! theme_exists "$INIT_THEME"; then
+  echo "Error: Unknown theme '$INIT_THEME'. Available themes (${#THEME_IDS[@]}):" >&2
+  printf '  - %s\n' "${THEME_IDS[@]}" >&2
+  exit 1
+fi
+if [[ -n "$INIT_SKIN" ]] && ! skin_exists "$INIT_SKIN"; then
+  echo "Error: Unknown UI skin '$INIT_SKIN'. Available skins (${#SKIN_IDS[@]}):" >&2
+  printf '  - %s\n' "${SKIN_IDS[@]}" >&2
+  exit 1
+fi
+
+# ---------- Pre-Flight Read-Only System Probe ----------
+SYS_DISTRO="Unknown Linux"
+SYS_ID="unknown"
+SYS_ID_LIKE=""
+SYS_KERNEL="$(uname -r 2>/dev/null || echo unknown)"
+SYS_ARCH="$(uname -m 2>/dev/null || echo unknown)"
+SYS_IMMUTABLE=0
+SYS_IMMUTABLE_REASON=""
+SYS_PKG_MGR="unknown"
+SYS_AUR_HELPER=""
+SYS_CPU="unknown"
+SYS_CORES=1
+SYS_RAM_MB=0
+SYS_RAM_AVAIL_MB=0
+SYS_GPU="unknown"
+SYS_VRAM_MB=0
+RECOMMEND_ECO=0
+SYS_SESSION="${XDG_SESSION_TYPE:-unknown}"
+SYS_WAYLAND="${WAYLAND_DISPLAY:-}"
+SYS_HYPR_VER=""
+SYS_HYPR_MAJOR=0
+SYS_HYPR_MINOR=0
+SYS_HYPR_MODERN=1
+SYS_HYPR_DETECTED_MODE="none"
+SYS_QS_VER=""
+SYS_QT_ABI_WARN=""
+SYS_PAM_SVC=""
+SYS_DISK_FREE_MB=0
+SYS_WRITABLE_OK=1
+SYS_WRITABLE_ERRS=()
+EXISTING_INSTALL=0
+EXISTING_MODE=""
+EXISTING_REPO=""
+EXISTING_BACKUP=""
+EXISTING_GIT_REV=""
+EXISTING_GIT_DIRTY=0
+EXISTING_BOOT_FAILS=0
+EXISTING_SERVICE=0
+RUNNING_CONFLICTS=()
+BIND_CONFLICTS=()
+
+probe_system() {
   if [[ -r /etc/os-release ]]; then
     # shellcheck disable=SC1091
     . /etc/os-release
-    echo "${ID:-unknown}"
-  else
-    echo "unknown"
+    SYS_DISTRO="${PRETTY_NAME:-${NAME:-Linux}}"
+    SYS_ID="${ID:-unknown}"
+    SYS_ID_LIKE="${ID_LIKE:-}"
   fi
+
+  # Immutable / declarative detection
+  if [[ -e /etc/NIXOS ]]; then
+    SYS_IMMUTABLE=1; SYS_IMMUTABLE_REASON="NixOS (declarative)"
+  elif command -v rpm-ostree >/dev/null 2>&1 && [[ -d /ostree ]]; then
+    SYS_IMMUTABLE=1; SYS_IMMUTABLE_REASON="rpm-ostree immutable image"
+  elif [[ ! -w /usr && -e /run/ostree-booted ]]; then
+    SYS_IMMUTABLE=1; SYS_IMMUTABLE_REASON="read-only ostree /usr"
+  fi
+
+  # Package manager + AUR helper
+  if command -v pacman >/dev/null 2>&1; then SYS_PKG_MGR="pacman"
+  elif command -v dnf >/dev/null 2>&1; then SYS_PKG_MGR="dnf"
+  elif command -v apt-get >/dev/null 2>&1; then SYS_PKG_MGR="apt"
+  elif command -v zypper >/dev/null 2>&1; then SYS_PKG_MGR="zypper"
+  elif command -v xbps-install >/dev/null 2>&1; then SYS_PKG_MGR="xbps"
+  elif command -v apk >/dev/null 2>&1; then SYS_PKG_MGR="apk"
+  elif command -v nix >/dev/null 2>&1; then SYS_PKG_MGR="nix"
+  else SYS_PKG_MGR="unknown"
+  fi
+  if [[ "$SYS_PKG_MGR" == "pacman" ]]; then
+    if command -v paru >/dev/null 2>&1; then SYS_AUR_HELPER="paru"
+    elif command -v yay >/dev/null 2>&1; then SYS_AUR_HELPER="yay"
+    fi
+  fi
+
+  # CPU & RAM
+  SYS_CORES="$(nproc 2>/dev/null || echo 1)"
+  if [[ -r /proc/cpuinfo ]]; then
+    SYS_CPU="$(awk -F: '/^model name/{sub(/^ +/,"",$2); print $2; exit}' /proc/cpuinfo 2>/dev/null || echo unknown)"
+  fi
+  if [[ -r /proc/meminfo ]]; then
+    local mem_kb avail_kb
+    mem_kb="$(awk '/^MemTotal:/{print $2; exit}' /proc/meminfo 2>/dev/null || echo 0)"
+    avail_kb="$(awk '/^MemAvailable:/{print $2; exit}' /proc/meminfo 2>/dev/null || echo 0)"
+    SYS_RAM_MB=$(( ${mem_kb:-0} / 1024 ))
+    SYS_RAM_AVAIL_MB=$(( ${avail_kb:-0} / 1024 ))
+  fi
+
+  # GPU & VRAM (sysfs first, zero root needed; lspci fallback for name)
+  if command -v lspci >/dev/null 2>&1; then
+    SYS_GPU="$(lspci 2>/dev/null | awk -F': ' '/VGA|3D|Display/{print $2; exit}' | sed 's/ (rev .*//' || echo unknown)"
+  fi
+  local vram_file
+  for vram_file in /sys/class/drm/card*/device/mem_info_vram_total; do
+    [[ -r "$vram_file" ]] || continue
+    local vb
+    vb="$(cat "$vram_file" 2>/dev/null || echo 0)"
+    if [[ "$vb" =~ ^[0-9]+$ && "$vb" -gt 0 ]]; then
+      local vmb=$(( vb / 1024 / 1024 ))
+      (( vmb > SYS_VRAM_MB )) && SYS_VRAM_MB=$vmb
+    fi
+  done
+  if [[ $SYS_VRAM_MB -eq 0 ]] && command -v nvidia-smi >/dev/null 2>&1; then
+    local nv
+    nv="$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null | head -n1 || echo 0)"
+    [[ "$nv" =~ ^[0-9]+$ ]] && SYS_VRAM_MB=$nv
+  fi
+
+  if [[ ( $SYS_RAM_MB -gt 0 && $SYS_RAM_MB -le 6144 ) || ( $SYS_VRAM_MB -gt 0 && $SYS_VRAM_MB -le 512 ) ]]; then
+    RECOMMEND_ECO=1
+  fi
+
+  # Hyprland version & config mode
+  local hv_raw=""
+  if command -v hyprctl >/dev/null 2>&1 && [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+    hv_raw="$(hyprctl version 2>/dev/null | head -n1 || true)"
+  fi
+  if [[ -z "$hv_raw" ]] && command -v Hyprland >/dev/null 2>&1; then
+    hv_raw="$(Hyprland --version 2>/dev/null | head -n1 || true)"
+  fi
+  if [[ "$hv_raw" =~ ([0-9]+)\.([0-9]+)(\.([0-9]+))? ]]; then
+    SYS_HYPR_MAJOR="${BASH_REMATCH[1]}"
+    SYS_HYPR_MINOR="${BASH_REMATCH[2]}"
+    SYS_HYPR_VER="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}${BASH_REMATCH[3]:-}"
+    if [[ $SYS_HYPR_MAJOR -eq 0 && $SYS_HYPR_MINOR -lt 45 ]]; then
+      SYS_HYPR_MODERN=0
+    fi
+  fi
+  if [[ -f "$HYPR_DIR/hyprland.lua" ]]; then SYS_HYPR_DETECTED_MODE="lua"
+  elif [[ -f "$HYPR_DIR/hyprland.conf" ]]; then SYS_HYPR_DETECTED_MODE="conf"
+  else SYS_HYPR_DETECTED_MODE="none"
+  fi
+
+  # Quickshell & Qt ABI mismatch detection
+  if command -v qs >/dev/null 2>&1; then
+    SYS_QS_VER="$(qs --version 2>/dev/null | head -n1 || true)"
+    local qs_log=""
+    for f in "/run/user/${UID:-$(id -u)}/quickshell/by-id/"*/log.log; do
+      [[ -r "$f" ]] || continue
+      if [[ -z "$qs_log" || "$f" -nt "$qs_log" ]]; then qs_log="$f"; fi
+    done
+    if [[ -n "$qs_log" ]]; then
+      SYS_QT_ABI_WARN="$(grep -i 'built against qt' "$qs_log" 2>/dev/null | head -n1 | sed 's/^.*WARN[^:]*: *//' || true)"
+    fi
+  fi
+
+  # PAM check via repo helper
+  if [[ -x "$SRC_SHELL/scripts/check-pam.sh" ]]; then
+    SYS_PAM_SVC="$("$SRC_SHELL/scripts/check-pam.sh" 2>/dev/null || echo login)"
+  else
+    SYS_PAM_SVC="login"
+  fi
+
+  # Disk free space & writable XDG dirs
+  local check_path="$XDG_DATA_HOME"
+  while [[ ! -e "$check_path" && "$check_path" != "/" ]]; do check_path="$(dirname "$check_path")"; done
+  SYS_DISK_FREE_MB="$(df -Pm "$check_path" 2>/dev/null | awk 'NR>1{val=$(NF-2)} END{print val+0}' || echo 0)"
+  [[ "$SYS_DISK_FREE_MB" =~ ^[0-9]+$ ]] || SYS_DISK_FREE_MB=0
+  SYS_WRITABLE_OK=1
+  SYS_WRITABLE_ERRS=()
+  local xd
+  for xd in "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"; do
+    local p="$xd"
+    while [[ ! -e "$p" && "$p" != "/" ]]; do p="$(dirname "$p")"; done
+    if [[ ! -w "$p" ]]; then
+      SYS_WRITABLE_OK=0
+      SYS_WRITABLE_ERRS+=("$xd (via $p)")
+    fi
+  done
+
+  # Existing install & git state
+  if [[ -L "$TARGET_SHELL" && "$(readlink -f "$TARGET_SHELL" 2>/dev/null || true)" == "$(readlink -f "$SRC_SHELL")" ]]; then
+    EXISTING_INSTALL=1; EXISTING_MODE="link"
+  elif [[ -f "$MANIFEST" ]]; then
+    EXISTING_INSTALL=1
+    EXISTING_MODE="$(grep '^mode=' "$MANIFEST" | cut -d= -f2- || echo copy)"
+  elif [[ -d "$TARGET_SHELL" && -f "$TARGET_SHELL/shell.qml" ]]; then
+    EXISTING_INSTALL=1; EXISTING_MODE="copy"
+  fi
+  if [[ -f "$MANIFEST" ]]; then
+    EXISTING_REPO="$(grep '^repo_dir=' "$MANIFEST" | cut -d= -f2- || true)"
+    EXISTING_BACKUP="$(grep '^backup_dir=' "$MANIFEST" | cut -d= -f2- || true)"
+  fi
+  if [[ -d "$REPO_DIR/.git" ]] && command -v git >/dev/null 2>&1; then
+    EXISTING_GIT_REV="$(git -C "$REPO_DIR" rev-parse --short HEAD 2>/dev/null || true)"
+    EXISTING_GIT_DIRTY="$(git -C "$REPO_DIR" status --porcelain 2>/dev/null | wc -l | tr -d ' ' || echo 0)"
+  fi
+  if [[ -r "$BOOT_GUARD" ]]; then
+    EXISTING_BOOT_FAILS="$(grep -oE '"failures"[[:space:]]*:[[:space:]]*[0-9]+' "$BOOT_GUARD" 2>/dev/null | grep -oE '[0-9]+' | head -n1 || echo 0)"
+  fi
+  [[ -f "$SERVICE_FILE" ]] && EXISTING_SERVICE=1
+
+  # Running competing shells/daemons
+  RUNNING_CONFLICTS=()
+  local proc
+  for proc in waybar swaync dunst mako ags hyprpaper swww-daemon awww-daemon cliphist nm-applet; do
+    if pgrep -x "$proc" >/dev/null 2>&1; then
+      RUNNING_CONFLICTS+=("$proc")
+    fi
+  done
 }
 
-# ---------- Sanity check ----------
-[[ -d "$SRC_SHELL" && -f "$SRC_SHELL/shell.qml" ]] || {
-  fail "Could not find dotz shell at $SRC_SHELL"
-  exit 1
+# Scoped dotz process detection (NEVER matches other qs configs!)
+dotz_running_pids() {
+  local p cmd target_real src_real
+  target_real="$(readlink -f "$TARGET_SHELL" 2>/dev/null || echo "$TARGET_SHELL")"
+  src_real="$(readlink -f "$SRC_SHELL" 2>/dev/null || echo "$SRC_SHELL")"
+  for p in $(pgrep -x qs 2>/dev/null || true) $(pgrep -x quickshell 2>/dev/null || true); do
+    [[ "$p" =~ ^[0-9]+$ ]] || continue
+    cmd="$(tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null || true)"
+    if [[ "$cmd" == *"quickshell/dotz"* || "$cmd" == *"$target_real"* || "$cmd" == *"$src_real"* ]]; then
+      echo "$p"
+    fi
+  done
 }
 
-if [[ -n "$INIT_THEME" && ! -f "$SRC_SHELL/theme/themes/${INIT_THEME}.json" ]]; then
-  fail "Unknown theme '$INIT_THEME'. Available themes:"
-  ls "$SRC_SHELL/theme/themes"/*.json | xargs -n1 basename | sed 's/\.json$//' | sort | sed 's/^/    - /'
-  exit 1
-fi
-
-banner
-
-# ---------- ACT 1: Universal Dependency Doctor & Auto-Installer ----------
-act 1 6 "Checking & Installing System Dependencies"
-
-MISSING_REQ=()
-MISSING_OPT=()
-MISSING_IDS=()
-
-check_cmd() {
-  local id="$1" cmd="$2" label="$3" req="$4"
-  if command -v "$cmd" >/dev/null 2>&1; then
-    ok "$label"
-  elif [[ "$req" == "req" ]]; then
-    fail "$label (missing)"
-    MISSING_REQ+=("$cmd")
-    MISSING_IDS+=("$id")
-  else
-    warn "$label (optional, missing)"
-    MISSING_OPT+=("$cmd")
-    MISSING_IDS+=("$id")
+stop_dotz_processes() {
+  local pids=() p
+  while read -r p; do [[ -n "$p" ]] && pids+=("$p"); done < <(dotz_running_pids | sort -u)
+  if [[ ${#pids[@]} -gt 0 ]]; then
+    for p in "${pids[@]}"; do
+      kill "$p" 2>/dev/null || true
+    done
+    sleep 0.25
+    for p in "${pids[@]}"; do
+      kill -0 "$p" 2>/dev/null && kill -9 "$p" 2>/dev/null || true
+    done
   fi
+  # Clean strictly dotz-owned orphan helpers
+  for p in $(pgrep -x wl-paste 2>/dev/null || true); do
+    tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -qF '__DOTZ_CLIP__' && kill "$p" 2>/dev/null || true
+  done
+  for p in $(pgrep -x cava 2>/dev/null || true); do
+    if [[ "$(awk '/^PPid:/{print $2}' "/proc/$p/status" 2>/dev/null || true)" == "1" ]]; then
+      tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -qF 'dotz-cava.conf' && kill "$p" 2>/dev/null || true
+    fi
+  done
+  for p in $(pgrep -x taskmgr-probe 2>/dev/null || true); do
+    [[ "$(awk '/^PPid:/{print $2}' "/proc/$p/status" 2>/dev/null || true)" == "1" ]] && kill "$p" 2>/dev/null || true
+  done
 }
 
-check_cmd "hyprland"      "hyprland"      "Hyprland compositor" req
-check_cmd "quickshell"    "qs"            "Quickshell (qs)" req
-check_cmd "python3"       "python3"       "Python 3" req
-check_cmd "wl-clipboard"  "wl-copy"       "wl-clipboard (wl-copy / wl-paste)" req
-check_cmd "pipewire"      "pw-play"       "PipeWire audio (pw-play)" req
-check_cmd "playerctl"     "playerctl"     "playerctl (MPRIS media control)" opt
-check_cmd "cava"          "cava"          "CAVA audio visualizer" opt
-check_cmd "brightnessctl" "brightnessctl" "brightnessctl (backlight OSD)" opt
-check_cmd "nm-applet"     "nm-applet"     "network-manager-applet (Wi-Fi tray)" opt
+# ---------- Keybind Preset & Conflict Scanner ----------
+# Each entry: "key_combo|shortcut_name|flags|desc"
+get_preset_binds() {
+  local preset="$1"
+  local list=()
+  case "$preset" in
+    none) return 0 ;;
+    minimal)
+      list=(
+        "SUPER + A|dotz:toggleLauncher||Smart Spotlight Launcher"
+        "SUPER + V|dotz:toggleClipboard||Clipboard & Vault Studio"
+        "SUPER + L|dotz:lock||Lock Screen"
+        "CTRL + SHIFT + Escape|dotz:toggleTaskManager||Task Manager"
+        "XF86PowerOff|dotz:togglePower|locked|Power Menu"
+        "SUPER + SHIFT + E|dotz:toggleEditMode||Depth Widget Edit Mode"
+      ) ;;
+    full)
+      list=(
+        "SUPER + A|dotz:toggleLauncher||Smart Spotlight Launcher"
+        "SUPER + D|dotz:toggleDashboard||Expanding Hub Dashboard"
+        "SUPER + N|dotz:toggleNotifications||Notification Center"
+        "SUPER + O|dotz:toggleControlCenter||Control Center"
+        "SUPER + M|dotz:toggleMedia||Media Popup"
+        "SUPER + comma|dotz:toggleSettings||Settings Window"
+        "SUPER + V|dotz:toggleClipboard||Clipboard & Vault Studio"
+        "SUPER + SHIFT + V|dotz:toggleFavorites||Pinned Clipboard / Vault"
+        "SUPER + semicolon|dotz:toggleEmoji||Emoji Picker"
+        "SUPER + ALT + K|dotz:toggleKaomoji||Kaomoji Picker"
+        "SUPER + equal|dotz:toggleCalc||Calculator Tape"
+        "SUPER + SHIFT + P|dotz:toggleCommands||Command Palette"
+        "SUPER + SHIFT + W|dotz:toggleWallpaperPicker||Wallpaper Picker"
+        "SUPER + SHIFT + T|dotz:toggleThemePicker||Theme Picker"
+        "SUPER + SHIFT + E|dotz:toggleEditMode||Depth Widget Edit Mode"
+        "SUPER + SHIFT + D|dotz:toggleDepth||Toggle Depth Wallpaper"
+        "SUPER + L|dotz:lock||Lock Screen"
+        "CTRL + SHIFT + Escape|dotz:toggleTaskManager||Task Manager"
+        "CTRL + ALT + DELETE|dotz:togglePower||Power Menu"
+        "XF86PowerOff|dotz:togglePower|locked|Power Menu"
+        "SUPER + Escape|dotz:closePanel||Close Active Overlay"
+        "Print|dotz:captureRegion||Screenshot Region"
+        "SHIFT + Print|dotz:captureScreen||Screenshot Full Screen"
+        "ALT + Print|dotz:captureWindow||Screenshot Active Window"
+        "SUPER + SHIFT + R|dotz:toggleRecording||Toggle Screen Recording"
+        "XF86AudioMicMute|dotz:toggleMicMute|locked|Toggle Mic Mute"
+      ) ;;
+  esac
+  printf '%s\n' "${list[@]}"
+}
 
-NEED_PY_IMGS=0
-if command -v python3 >/dev/null 2>&1; then
-  if python3 -c "import PIL, numpy" >/dev/null 2>&1; then
-    ok "Python Pillow + NumPy (depth cutouts & link previews)"
-  else
-    warn "Python Pillow / NumPy (missing — needed for cutouts, palette & link icons)"
-    MISSING_OPT+=("python-pillow/numpy")
-    MISSING_IDS+=("python-pillow" "python-numpy")
-    NEED_PY_IMGS=1
+norm_bind_key() {
+  # Normalize "SUPER + SHIFT + V" / "SUPER SHIFT, V" -> sorted lowercase mods + ":" + lowercase key
+  local raw="$1"
+  raw="${raw//MOD/SUPER}"
+  raw="${raw// /}"
+  raw="${raw//\"/}"
+  raw="${raw//\'/}"
+  raw="${raw//../}"
+  local parts=()
+  IFS='+,' read -ra parts <<< "$raw"
+  local mods=() key="" tok low
+  for tok in "${parts[@]}"; do
+    [[ -n "$tok" ]] || continue
+    low="$(printf '%s' "$tok" | tr '[:upper:]' '[:lower:]')"
+    case "$low" in
+      super|mainmod|logo|win) mods+=("super") ;;
+      ctrl|control)           mods+=("ctrl") ;;
+      shift)                  mods+=("shift") ;;
+      alt|meta)               mods+=("alt") ;;
+      *)                      key="$low" ;;
+    esac
+  done
+  local sorted=""
+  if [[ ${#mods[@]} -gt 0 ]]; then
+    sorted="$(printf '%s\n' "${mods[@]}" | sort -u | paste -sd+ -)"
   fi
-else
-  MISSING_IDS+=("python-pillow" "python-numpy")
-  NEED_PY_IMGS=1
-fi
+  printf '%s:%s' "$sorted" "$key"
+}
 
-NEED_FONT=0
-if command -v fc-list >/dev/null 2>&1 && fc-list | grep -qi "JetBrainsMono Nerd Font"; then
-  ok "JetBrainsMono Nerd Font"
-else
-  warn "JetBrainsMono Nerd Font (missing — recommended for crisp UI text)"
-  MISSING_OPT+=("jetbrains-mono-nerd")
-  MISSING_IDS+=("nerd-font")
-  NEED_FONT=1
-fi
+scan_bind_conflicts() {
+  local preset="$1"
+  BIND_CONFLICTS=()
+  [[ "$preset" == "none" ]] && return 0
+  [[ -d "$HYPR_DIR" ]] || return 0
+  local existing_keys=""
+  # Collect binds from user's Hyprland files, excluding dotz.lua/dotz.conf and fenced blocks
+  if command -v python3 >/dev/null 2>&1; then
+    existing_keys="$(python3 - "$HYPR_DIR" <<'PY'
+import glob, os, re, sys
+hdir = sys.argv[1]
+found = set()
+def norm(s):
+    s = s.replace("MOD", "SUPER").replace("..", "").replace('"', "").replace("'", "")
+    toks = [t.strip().lower() for t in re.split(r"[+,]", s) if t.strip()]
+    mods, key = [], ""
+    for t in toks:
+        if t in ("super", "mainmod", "logo", "win", "$mainmod"): mods.append("super")
+        elif t in ("ctrl", "control"): mods.append("ctrl")
+        elif t == "shift": mods.append("shift")
+        elif t in ("alt", "meta"): mods.append("alt")
+        else: key = t
+    return "+".join(sorted(set(mods))) + ":" + key
 
-detect_pkg_mgr() {
-  if command -v pacman >/dev/null 2>&1; then echo "pacman"
-  elif command -v dnf >/dev/null 2>&1; then echo "dnf"
-  elif command -v apt-get >/dev/null 2>&1; then echo "apt"
-  elif command -v zypper >/dev/null 2>&1; then echo "zypper"
-  elif command -v xbps-install >/dev/null 2>&1; then echo "xbps"
-  elif command -v apk >/dev/null 2>&1; then echo "apk"
-  else echo "unknown"
+for ext in ("*.lua", "*.conf"):
+    for p in glob.glob(os.path.join(hdir, ext)):
+        bn = os.path.basename(p)
+        if bn in ("dotz.lua", "dotz.conf"):
+            continue
+        try:
+            txt = open(p, encoding="utf-8", errors="ignore").read()
+        except Exception:
+            continue
+        txt = re.sub(r"(?:--|#)\s*>>> dotz >>>[\s\S]*?(?:--|#)\s*<<< dotz <<<", "", txt)
+        if p.endswith(".lua"):
+            for m in re.finditer(r'hl\.bind\s*\(\s*([^,]+),', txt):
+                if "dotz:" in txt[m.start():m.start()+120]:
+                    continue
+                found.add(norm(m.group(1)))
+        else:
+            for m in re.finditer(r'^\s*bind[lerm]*\s*=\s*([^,]+),\s*([^,]+),', txt, re.M):
+                line = txt[m.start():m.start()+140]
+                if "dotz:" in line:
+                    continue
+                found.add(norm(m.group(1) + "," + m.group(2)))
+for k in sorted(found):
+    print(k)
+PY
+)"
   fi
+  [[ -n "$existing_keys" ]] || return 0
+  local entry key sc fl desc nk
+  while IFS= read -r entry; do
+    [[ -n "$entry" ]] || continue
+    IFS='|' read -r key sc fl desc <<< "$entry"
+    nk="$(norm_bind_key "$key")"
+    if grep -Fxq "$nk" <<< "$existing_keys"; then
+      BIND_CONFLICTS+=("$key ($sc)")
+    fi
+  done < <(get_preset_binds "$preset")
+}
+
+# ---------- Distro Package Matrix ----------
+# Packs: core, build, cc, media, capture, spot, py
+pack_label() {
+  case "$1" in
+    core)    echo "Core (Hyprland, Quickshell, wl-clipboard, PipeWire, systemd)" ;;
+    build)   echo "Native C11 Build Toolchain (gcc, pkg-config, sodium, png/jpeg/webp, curl)" ;;
+    cc)      echo "Control Center & Hardware (NM, BlueZ, rfkill, brightness, hyprsunset, power)" ;;
+    media)   echo "Media, Fonts & Previews (cava, playerctl, JetBrainsMono Nerd, rsvg, unzip)" ;;
+    capture) echo "Screenshots & Recording (grim, slurp, jq, gpu-screen-recorder)" ;;
+    spot)    echo "Spotlight & Clipboard Tools (fd, wtype, tesseract, qrencode)" ;;
+    py)      echo "Python Fallbacks (python3, Pillow, NumPy)" ;;
+  esac
+}
+
+pack_ids() {
+  case "$1" in
+    core)    echo "hyprland quickshell wl-clipboard pipewire" ;;
+    build)   echo "gcc pkgconfig libsodium libpng libjpeg libwebp libcurl" ;;
+    cc)      echo "networkmanager bluez rfkill brightnessctl hyprsunset power-profiles-daemon" ;;
+    media)   echo "cava playerctl nerd-font librsvg unzip" ;;
+    capture) echo "grim slurp jq gpu-screen-recorder" ;;
+    spot)    echo "fd wtype tesseract tesseract-eng qrencode" ;;
+    py)      echo "python3 python-pillow python-numpy" ;;
+  esac
+}
+
+id_installed() {
+  local id="$1"
+  case "$id" in
+    hyprland)      command -v hyprland >/dev/null 2>&1 || command -v Hyprland >/dev/null 2>&1 ;;
+    quickshell)    command -v qs >/dev/null 2>&1 || command -v quickshell >/dev/null 2>&1 ;;
+    wl-clipboard)  command -v wl-copy >/dev/null 2>&1 && command -v wl-paste >/dev/null 2>&1 ;;
+    pipewire)      command -v pw-play >/dev/null 2>&1 || command -v wpctl >/dev/null 2>&1 ;;
+    gcc)           command -v gcc >/dev/null 2>&1 ;;
+    pkgconfig)     command -v pkg-config >/dev/null 2>&1 ;;
+    libsodium)     pkg-config --exists libsodium 2>/dev/null || [[ -f /usr/include/sodium.h ]] ;;
+    libpng)        pkg-config --exists libpng 2>/dev/null || [[ -f /usr/include/png.h ]] ;;
+    libjpeg)       pkg-config --exists libjpeg 2>/dev/null || [[ -f /usr/include/jpeglib.h ]] ;;
+    libwebp)       pkg-config --exists libwebp 2>/dev/null || [[ -f /usr/include/webp/decode.h ]] ;;
+    libcurl)       pkg-config --exists libcurl 2>/dev/null ;;
+    networkmanager) command -v nmcli >/dev/null 2>&1 ;;
+    bluez)         command -v bluetoothctl >/dev/null 2>&1 ;;
+    rfkill)        command -v rfkill >/dev/null 2>&1 ;;
+    brightnessctl) command -v brightnessctl >/dev/null 2>&1 ;;
+    hyprsunset)    command -v hyprsunset >/dev/null 2>&1 ;;
+    power-profiles-daemon) command -v powerprofilesctl >/dev/null 2>&1 ;;
+    cava)          command -v cava >/dev/null 2>&1 ;;
+    playerctl)     command -v playerctl >/dev/null 2>&1 ;;
+    nerd-font)     command -v fc-list >/dev/null 2>&1 && fc-list 2>/dev/null | grep -qiE "JetBrains ?Mono Nerd Font" ;;
+    librsvg)       command -v rsvg-convert >/dev/null 2>&1 || [[ -f /usr/lib/libsvg-2.so || -f /usr/lib/librsvg-2.so ]] ;;
+    unzip)         command -v unzip >/dev/null 2>&1 ;;
+    grim)          command -v grim >/dev/null 2>&1 ;;
+    slurp)         command -v slurp >/dev/null 2>&1 ;;
+    jq)            command -v jq >/dev/null 2>&1 ;;
+    gpu-screen-recorder) command -v gpu-screen-recorder >/dev/null 2>&1 ;;
+    fd)            command -v fd >/dev/null 2>&1 || command -v fdfind >/dev/null 2>&1 ;;
+    wtype)         command -v wtype >/dev/null 2>&1 ;;
+    tesseract)     command -v tesseract >/dev/null 2>&1 ;;
+    tesseract-eng) command -v tesseract >/dev/null 2>&1 && tesseract --list-langs 2>/dev/null | grep -qx "eng" ;;
+    qrencode)      command -v qrencode >/dev/null 2>&1 ;;
+    python3)       command -v python3 >/dev/null 2>&1 ;;
+    python-pillow) command -v python3 >/dev/null 2>&1 && python3 -c "import PIL" >/dev/null 2>&1 ;;
+    python-numpy)  command -v python3 >/dev/null 2>&1 && python3 -c "import numpy" >/dev/null 2>&1 ;;
+    *)             return 1 ;;
+  esac
 }
 
 map_pkg() {
   local mgr="$1" id="$2"
   case "$mgr:$id" in
-    pacman:hyprland)       echo "hyprland" ;;
-    pacman:quickshell)     echo "quickshell" ;;
-    pacman:python3)        echo "python" ;;
-    pacman:python-pillow)  echo "python-pillow" ;;
-    pacman:python-numpy)   echo "python-numpy" ;;
-    pacman:wl-clipboard)   echo "wl-clipboard" ;;
-    pacman:pipewire)       echo "pipewire" ;;
-    pacman:playerctl)      echo "playerctl" ;;
-    pacman:cava)           echo "cava" ;;
-    pacman:brightnessctl)  echo "brightnessctl" ;;
-    pacman:nm-applet)      echo "network-manager-applet" ;;
-    pacman:nerd-font)      echo "ttf-jetbrains-mono-nerd" ;;
+    pacman:hyprland)              echo "hyprland" ;;
+    pacman:quickshell)            echo "quickshell" ;;
+    pacman:wl-clipboard)          echo "wl-clipboard" ;;
+    pacman:pipewire)              echo "pipewire" ;;
+    pacman:gcc)                   echo "gcc" ;;
+    pacman:pkgconfig)             echo "pkgconf" ;;
+    pacman:libsodium)             echo "libsodium" ;;
+    pacman:libpng)                echo "libpng" ;;
+    pacman:libjpeg)               echo "libjpeg-turbo" ;;
+    pacman:libwebp)               echo "libwebp" ;;
+    pacman:libcurl)               echo "curl" ;;
+    pacman:networkmanager)        echo "networkmanager" ;;
+    pacman:bluez)                 echo "bluez-utils" ;;
+    pacman:rfkill)                echo "util-linux" ;;
+    pacman:brightnessctl)         echo "brightnessctl" ;;
+    pacman:hyprsunset)            echo "hyprsunset" ;;
+    pacman:power-profiles-daemon) echo "power-profiles-daemon" ;;
+    pacman:cava)                  echo "cava" ;;
+    pacman:playerctl)             echo "playerctl" ;;
+    pacman:nerd-font)             echo "ttf-jetbrains-mono-nerd" ;;
+    pacman:librsvg)               echo "librsvg" ;;
+    pacman:unzip)                 echo "unzip" ;;
+    pacman:grim)                  echo "grim" ;;
+    pacman:slurp)                 echo "slurp" ;;
+    pacman:jq)                    echo "jq" ;;
+    pacman:gpu-screen-recorder)   echo "gpu-screen-recorder" ;;
+    pacman:fd)                    echo "fd" ;;
+    pacman:wtype)                 echo "wtype" ;;
+    pacman:tesseract)             echo "tesseract" ;;
+    pacman:tesseract-eng)         echo "tesseract-data-eng" ;;
+    pacman:qrencode)              echo "qrencode" ;;
+    pacman:python3)               echo "python" ;;
+    pacman:python-pillow)         echo "python-pillow" ;;
+    pacman:python-numpy)          echo "python-numpy" ;;
 
-    dnf:hyprland)          echo "hyprland" ;;
-    dnf:quickshell)        echo "quickshell" ;;
-    dnf:python3)           echo "python3" ;;
-    dnf:python-pillow)     echo "python3-pillow" ;;
-    dnf:python-numpy)      echo "python3-numpy" ;;
-    dnf:wl-clipboard)      echo "wl-clipboard" ;;
-    dnf:pipewire)          echo "pipewire-utils" ;;
-    dnf:playerctl)         echo "playerctl" ;;
-    dnf:cava)              echo "cava" ;;
-    dnf:brightnessctl)     echo "brightnessctl" ;;
-    dnf:nm-applet)         echo "network-manager-applet" ;;
-    dnf:nerd-font)         echo "" ;;
+    dnf:hyprland)                 echo "hyprland" ;;
+    dnf:quickshell)               echo "quickshell" ;;
+    dnf:wl-clipboard)             echo "wl-clipboard" ;;
+    dnf:pipewire)                 echo "pipewire-utils" ;;
+    dnf:gcc)                      echo "gcc" ;;
+    dnf:pkgconfig)                echo "pkgconf-pkg-config" ;;
+    dnf:libsodium)                echo "libsodium-devel" ;;
+    dnf:libpng)                   echo "libpng-devel" ;;
+    dnf:libjpeg)                  echo "libjpeg-turbo-devel" ;;
+    dnf:libwebp)                  echo "libwebp-devel" ;;
+    dnf:libcurl)                  echo "libcurl-devel" ;;
+    dnf:networkmanager)           echo "NetworkManager" ;;
+    dnf:bluez)                    echo "bluez" ;;
+    dnf:rfkill)                   echo "util-linux" ;;
+    dnf:brightnessctl)            echo "brightnessctl" ;;
+    dnf:hyprsunset)               echo "hyprsunset" ;;
+    dnf:power-profiles-daemon)    echo "power-profiles-daemon" ;;
+    dnf:cava)                     echo "cava" ;;
+    dnf:playerctl)                echo "playerctl" ;;
+    dnf:nerd-font)                echo "" ;;
+    dnf:librsvg)                  echo "librsvg2-tools" ;;
+    dnf:unzip)                    echo "unzip" ;;
+    dnf:grim)                     echo "grim" ;;
+    dnf:slurp)                    echo "slurp" ;;
+    dnf:jq)                       echo "jq" ;;
+    dnf:gpu-screen-recorder)      echo "gpu-screen-recorder" ;;
+    dnf:fd)                       echo "fd-find" ;;
+    dnf:wtype)                    echo "wtype" ;;
+    dnf:tesseract)                echo "tesseract" ;;
+    dnf:tesseract-eng)            echo "tesseract-langpack-eng" ;;
+    dnf:qrencode)                 echo "qrencode" ;;
+    dnf:python3)                  echo "python3" ;;
+    dnf:python-pillow)            echo "python3-pillow" ;;
+    dnf:python-numpy)             echo "python3-numpy" ;;
 
-    apt:hyprland)          echo "hyprland" ;;
-    apt:quickshell)        echo "" ;;
-    apt:python3)           echo "python3" ;;
-    apt:python-pillow)     echo "python3-pil" ;;
-    apt:python-numpy)      echo "python3-numpy" ;;
-    apt:wl-clipboard)      echo "wl-clipboard" ;;
-    apt:pipewire)          echo "pipewire-bin" ;;
-    apt:playerctl)         echo "playerctl" ;;
-    apt:cava)              echo "cava" ;;
-    apt:brightnessctl)     echo "brightnessctl" ;;
-    apt:nm-applet)         echo "network-manager-gnome" ;;
-    apt:nerd-font)         echo "" ;;
+    apt:hyprland)                 echo "hyprland" ;;
+    apt:quickshell)               echo "" ;;
+    apt:wl-clipboard)             echo "wl-clipboard" ;;
+    apt:pipewire)                 echo "pipewire-bin" ;;
+    apt:gcc)                      echo "gcc" ;;
+    apt:pkgconfig)                echo "pkg-config" ;;
+    apt:libsodium)                echo "libsodium-dev" ;;
+    apt:libpng)                   echo "libpng-dev" ;;
+    apt:libjpeg)                  echo "libjpeg-dev" ;;
+    apt:libwebp)                  echo "libwebp-dev" ;;
+    apt:libcurl)                  echo "libcurl4-openssl-dev" ;;
+    apt:networkmanager)           echo "network-manager" ;;
+    apt:bluez)                    echo "bluez" ;;
+    apt:rfkill)                   echo "rfkill" ;;
+    apt:brightnessctl)            echo "brightnessctl" ;;
+    apt:hyprsunset)               echo "" ;;
+    apt:power-profiles-daemon)    echo "power-profiles-daemon" ;;
+    apt:cava)                     echo "cava" ;;
+    apt:playerctl)                echo "playerctl" ;;
+    apt:nerd-font)                echo "" ;;
+    apt:librsvg)                  echo "librsvg2-bin" ;;
+    apt:unzip)                    echo "unzip" ;;
+    apt:grim)                     echo "grim" ;;
+    apt:slurp)                    echo "slurp" ;;
+    apt:jq)                       echo "jq" ;;
+    apt:gpu-screen-recorder)      echo "" ;;
+    apt:fd)                       echo "fd-find" ;;
+    apt:wtype)                    echo "wtype" ;;
+    apt:tesseract)                echo "tesseract-ocr" ;;
+    apt:tesseract-eng)            echo "tesseract-ocr-eng" ;;
+    apt:qrencode)                 echo "qrencode" ;;
+    apt:python3)                  echo "python3" ;;
+    apt:python-pillow)            echo "python3-pil" ;;
+    apt:python-numpy)             echo "python3-numpy" ;;
 
-    zypper:hyprland)       echo "hyprland" ;;
-    zypper:quickshell)     echo "quickshell" ;;
-    zypper:python3)        echo "python3" ;;
-    zypper:python-pillow)  echo "python3-Pillow" ;;
-    zypper:python-numpy)   echo "python3-numpy" ;;
-    zypper:wl-clipboard)   echo "wl-clipboard" ;;
-    zypper:pipewire)       echo "pipewire-tools" ;;
-    zypper:playerctl)      echo "playerctl" ;;
-    zypper:cava)           echo "cava" ;;
-    zypper:brightnessctl)  echo "brightnessctl" ;;
-    zypper:nm-applet)      echo "NetworkManager-applet" ;;
-    zypper:nerd-font)      echo "" ;;
+    zypper:hyprland)              echo "hyprland" ;;
+    zypper:quickshell)            echo "quickshell" ;;
+    zypper:wl-clipboard)          echo "wl-clipboard" ;;
+    zypper:pipewire)              echo "pipewire-tools" ;;
+    zypper:gcc)                   echo "gcc" ;;
+    zypper:pkgconfig)             echo "pkg-config" ;;
+    zypper:libsodium)             echo "libsodium-devel" ;;
+    zypper:libpng)                echo "libpng16-devel" ;;
+    zypper:libjpeg)               echo "libjpeg-turbo-devel" ;;
+    zypper:libwebp)               echo "libwebp-devel" ;;
+    zypper:libcurl)               echo "libcurl-devel" ;;
+    zypper:networkmanager)        echo "NetworkManager" ;;
+    zypper:bluez)                 echo "bluez" ;;
+    zypper:rfkill)                echo "util-linux" ;;
+    zypper:brightnessctl)         echo "brightnessctl" ;;
+    zypper:hyprsunset)            echo "hyprsunset" ;;
+    zypper:power-profiles-daemon) echo "power-profiles-daemon" ;;
+    zypper:cava)                  echo "cava" ;;
+    zypper:playerctl)             echo "playerctl" ;;
+    zypper:nerd-font)             echo "" ;;
+    zypper:librsvg)               echo "rsvg-convert" ;;
+    zypper:unzip)                 echo "unzip" ;;
+    zypper:grim)                  echo "grim" ;;
+    zypper:slurp)                 echo "slurp" ;;
+    zypper:jq)                    echo "jq" ;;
+    zypper:gpu-screen-recorder)   echo "" ;;
+    zypper:fd)                    echo "fd" ;;
+    zypper:wtype)                 echo "wtype" ;;
+    zypper:tesseract)             echo "tesseract-ocr" ;;
+    zypper:tesseract-eng)         echo "tesseract-ocr-traineddata-english" ;;
+    zypper:qrencode)              echo "qrencode" ;;
+    zypper:python3)               echo "python3" ;;
+    zypper:python-pillow)         echo "python3-Pillow" ;;
+    zypper:python-numpy)          echo "python3-numpy" ;;
 
-    xbps:hyprland)         echo "hyprland" ;;
-    xbps:quickshell)       echo "quickshell" ;;
-    xbps:python3)          echo "python3" ;;
-    xbps:python-pillow)    echo "python3-Pillow" ;;
-    xbps:python-numpy)     echo "python3-numpy" ;;
-    xbps:wl-clipboard)     echo "wl-clipboard" ;;
-    xbps:pipewire)         echo "pipewire" ;;
-    xbps:playerctl)        echo "playerctl" ;;
-    xbps:cava)             echo "cava" ;;
-    xbps:brightnessctl)    echo "brightnessctl" ;;
-    xbps:nm-applet)        echo "network-manager-applet" ;;
-    xbps:nerd-font)        echo "nerd-fonts-symbols-ttf" ;;
+    xbps:hyprland)                echo "hyprland" ;;
+    xbps:quickshell)              echo "quickshell" ;;
+    xbps:wl-clipboard)            echo "wl-clipboard" ;;
+    xbps:pipewire)                echo "pipewire" ;;
+    xbps:gcc)                     echo "gcc" ;;
+    xbps:pkgconfig)               echo "pkg-config" ;;
+    xbps:libsodium)               echo "libsodium-devel" ;;
+    xbps:libpng)                  echo "libpng-devel" ;;
+    xbps:libjpeg)                 echo "libjpeg-turbo-devel" ;;
+    xbps:libwebp)                 echo "libwebp-devel" ;;
+    xbps:libcurl)                 echo "libcurl-devel" ;;
+    xbps:networkmanager)          echo "NetworkManager" ;;
+    xbps:bluez)                   echo "bluez" ;;
+    xbps:rfkill)                  echo "util-linux" ;;
+    xbps:brightnessctl)           echo "brightnessctl" ;;
+    xbps:hyprsunset)              echo "hyprsunset" ;;
+    xbps:power-profiles-daemon)   echo "power-profiles-daemon" ;;
+    xbps:cava)                    echo "cava" ;;
+    xbps:playerctl)               echo "playerctl" ;;
+    xbps:nerd-font)               echo "nerd-fonts-symbols-ttf" ;;
+    xbps:librsvg)                 echo "librsvg-utils" ;;
+    xbps:unzip)                   echo "unzip" ;;
+    xbps:grim)                    echo "grim" ;;
+    xbps:slurp)                   echo "slurp" ;;
+    xbps:jq)                      echo "jq" ;;
+    xbps:gpu-screen-recorder)     echo "" ;;
+    xbps:fd)                      echo "fd" ;;
+    xbps:wtype)                   echo "wtype" ;;
+    xbps:tesseract)               echo "tesseract-ocr" ;;
+    xbps:tesseract-eng)           echo "tesseract-ocr-eng" ;;
+    xbps:qrencode)                echo "qrencode" ;;
+    xbps:python3)                 echo "python3" ;;
+    xbps:python-pillow)           echo "python3-Pillow" ;;
+    xbps:python-numpy)            echo "python3-numpy" ;;
 
-    apk:hyprland)          echo "hyprland" ;;
-    apk:quickshell)        echo "quickshell" ;;
-    apk:python3)           echo "python3" ;;
-    apk:python-pillow)     echo "py3-pillow" ;;
-    apk:python-numpy)      echo "py3-numpy" ;;
-    apk:wl-clipboard)      echo "wl-clipboard" ;;
-    apk:pipewire)          echo "pipewire-tools" ;;
-    apk:playerctl)         echo "playerctl" ;;
-    apk:cava)              echo "cava" ;;
-    apk:brightnessctl)     echo "brightnessctl" ;;
-    apk:nm-applet)         echo "network-manager-applet" ;;
-    apk:nerd-font)         echo "" ;;
-    *)                     echo "" ;;
+    apk:hyprland)                 echo "hyprland" ;;
+    apk:quickshell)               echo "quickshell" ;;
+    apk:wl-clipboard)             echo "wl-clipboard" ;;
+    apk:pipewire)                 echo "pipewire-tools" ;;
+    apk:gcc)                      echo "gcc" ;;
+    apk:pkgconfig)                echo "pkgconf" ;;
+    apk:libsodium)                echo "libsodium-dev" ;;
+    apk:libpng)                   echo "libpng-dev" ;;
+    apk:libjpeg)                  echo "libjpeg-turbo-dev" ;;
+    apk:libwebp)                  echo "libwebp-dev" ;;
+    apk:libcurl)                  echo "curl-dev" ;;
+    apk:networkmanager)           echo "networkmanager" ;;
+    apk:bluez)                    echo "bluez" ;;
+    apk:rfkill)                   echo "rfkill" ;;
+    apk:brightnessctl)            echo "brightnessctl" ;;
+    apk:hyprsunset)               echo "hyprsunset" ;;
+    apk:power-profiles-daemon)    echo "power-profiles-daemon" ;;
+    apk:cava)                     echo "cava" ;;
+    apk:playerctl)                echo "playerctl" ;;
+    apk:nerd-font)                echo "" ;;
+    apk:librsvg)                  echo "librsvg" ;;
+    apk:unzip)                    echo "unzip" ;;
+    apk:grim)                     echo "grim" ;;
+    apk:slurp)                    echo "slurp" ;;
+    apk:jq)                       echo "jq" ;;
+    apk:gpu-screen-recorder)      echo "" ;;
+    apk:fd)                       echo "fd" ;;
+    apk:wtype)                    echo "wtype" ;;
+    apk:tesseract)                echo "tesseract-ocr" ;;
+    apk:tesseract-eng)            echo "tesseract-ocr-data-eng" ;;
+    apk:qrencode)                 echo "qrencode" ;;
+    apk:python3)                  echo "python3" ;;
+    apk:python-pillow)            echo "py3-pillow" ;;
+    apk:python-numpy)             echo "py3-numpy" ;;
+    *)                            echo "" ;;
   esac
 }
 
-install_missing_packages() {
-  local mgr="$1"
-  local pkgs=() unmapped=()
-  local id p
+SELECTED_PACKS=(core build cc media capture spot py)
+MISSING_IDS=()
+
+collect_missing_deps() {
+  MISSING_IDS=()
+  local pack id
+  for pack in "${SELECTED_PACKS[@]}"; do
+    for id in $(pack_ids "$pack"); do
+      if ! id_installed "$id"; then
+        MISSING_IDS+=("$id")
+      fi
+    done
+  done
+}
+
+resolve_packs_from_spec() {
+  local spec="$1"
+  SELECTED_PACKS=()
+  case "$spec" in
+    none) SELECTED_PACKS=() ;;
+    all)  SELECTED_PACKS=(core build cc media capture spot py) ;;
+    *)
+      local p
+      IFS=',' read -ra _p <<< "$spec"
+      for p in "${_p[@]}"; do
+        case "$p" in
+          core|build|cc|media|capture|spot|py) SELECTED_PACKS+=("$p") ;;
+          *) warn "Ignoring unknown dep pack '$p'" ;;
+        esac
+      done ;;
+  esac
+}
+
+# ---------- Pre-Flight Dashboard Rendering ----------
+render_preflight() {
+  local cols w
+  cols="$(term_cols)"
+  w=74
+  (( cols - 4 < w )) && w=$(( cols - 4 ))
+  box_top "$w"
+  box_line "$w" "${C_GOLD}PRE-FLIGHT SYSTEM DASHBOARD${C_RST}"
+  box_mid "$w"
+  box_line "$w" "${C_BOLD}System:${C_RST}    $SYS_DISTRO  ${C_DIM}(${SYS_KERNEL} • ${SYS_ARCH})${C_RST}"
+  local pm_str="$SYS_PKG_MGR"
+  [[ -n "$SYS_AUR_HELPER" ]] && pm_str+=" + ${SYS_AUR_HELPER}"
+  [[ $SYS_IMMUTABLE -eq 1 ]] && pm_str+=" ${C_GOLD}[${SYS_IMMUTABLE_REASON}]${C_RST}"
+  box_line "$w" "${C_BOLD}Packages:${C_RST}  $pm_str"
+  box_line "$w" "${C_BOLD}CPU/RAM:${C_RST}   $SYS_CPU (${SYS_CORES}T) • ${SYS_RAM_MB} MB RAM (${SYS_RAM_AVAIL_MB} MB free)"
+  local gpu_str="$SYS_GPU"
+  [[ $SYS_VRAM_MB -gt 0 ]] && gpu_str+=" (${SYS_VRAM_MB} MB VRAM)"
+  box_line "$w" "${C_BOLD}GPU:${C_RST}       $gpu_str"
+  if [[ $RECOMMEND_ECO -eq 1 ]]; then
+    box_line "$w" "${C_GOLD}${ICO_WARN} Hint:${C_RST}     Low RAM/VRAM detected — consider ${C_CYAN}--profile eco${C_RST} (QSG_RENDER_LOOP=basic)"
+  fi
+  local hypr_str="${SYS_HYPR_VER:-not detected} (config: ${SYS_HYPR_DETECTED_MODE})"
+  box_line "$w" "${C_BOLD}Desktop:${C_RST}   ${SYS_SESSION} (${SYS_WAYLAND:-no wayland}) • Hyprland ${hypr_str}"
+  box_line "$w" "${C_BOLD}Shell:${C_RST}     ${SYS_QS_VER:-quickshell missing} • PAM: ${SYS_PAM_SVC}"
+  if [[ -n "$SYS_QT_ABI_WARN" ]]; then
+    box_line "$w" "${C_GOLD}${ICO_WARN} Qt ABI:${C_RST}   ${C_DIM}${SYS_QT_ABI_WARN}${C_RST}"
+  fi
+  local disk_color="$C_GREEN"
+  if [[ "$SYS_DISK_FREE_MB" -lt 250 || ( $DO_DEPTH_AI -eq 1 && "$SYS_DISK_FREE_MB" -lt 2048 ) ]]; then
+    disk_color="$C_GOLD"
+  fi
+  local wr_str="${C_GREEN}all writable${C_RST}"
+  [[ $SYS_WRITABLE_OK -eq 0 ]] && wr_str="${C_RED}not writable: ${SYS_WRITABLE_ERRS[*]}${C_RST}"
+  box_line "$w" "${C_BOLD}Storage:${C_RST}   ${disk_color}${SYS_DISK_FREE_MB} MB free${C_RST} • XDG dirs: ${wr_str}"
+  if [[ $EXISTING_INSTALL -eq 1 ]]; then
+    local ex_str="mode=${EXISTING_MODE}"
+    [[ -n "$EXISTING_GIT_REV" ]] && ex_str+=" • git=${EXISTING_GIT_REV}"
+    [[ "$EXISTING_GIT_DIRTY" -gt 0 ]] && ex_str+=" (${EXISTING_GIT_DIRTY} dirty)"
+    [[ $EXISTING_SERVICE -eq 1 ]] && ex_str+=" • dotz.service"
+    [[ "$EXISTING_BOOT_FAILS" -gt 0 ]] && ex_str+=" • ${C_RED}boot-guard failures=${EXISTING_BOOT_FAILS}${C_RST}"
+    box_line "$w" "${C_BOLD}Existing:${C_RST}  ${C_CYAN}${ex_str}${C_RST}"
+    [[ -n "$EXISTING_BACKUP" ]] && box_line "$w" "${C_BOLD}Backup:${C_RST}    ${C_DIM}${EXISTING_BACKUP}${C_RST}"
+  fi
+  if [[ ${#RUNNING_CONFLICTS[@]} -gt 0 ]]; then
+    box_line "$w" "${C_GOLD}Conflicts:${C_RST} Running: ${RUNNING_CONFLICTS[*]} ${C_DIM}(not disabled automatically)${C_RST}"
+  fi
+  if [[ ${#BIND_CONFLICTS[@]} -gt 0 ]]; then
+    box_line "$w" "${C_GOLD}Keybinds:${C_RST}  ${#BIND_CONFLICTS[@]} collision(s) vs existing Hyprland config"
+  fi
+  box_bot "$w"
+  echo ""
+}
+
+# ---------- Pure-Bash Interactive TUI Widgets ----------
+tui_enter() {
+  [[ $IN_ALT_SCREEN -eq 1 ]] && return 0
+  SAVED_STTY="$(stty -g 2>/dev/null || true)"
+  printf '\033[?1049h\033[?25l'
+  IN_ALT_SCREEN=1
+  CURSOR_HIDDEN=1
+}
+
+tui_leave() {
+  cleanup_terminal
+}
+
+read_key() {
+  local k="" k2="" k3=""
+  IFS= read -rsn1 k 2>/dev/null || { echo "EOF"; return 0; }
+  if [[ -z "$k" ]]; then echo "ENTER"; return 0; fi
+  if [[ "$k" == $'\x1b' ]]; then
+    IFS= read -rsn1 -t 0.05 k2 2>/dev/null || { echo "ESC"; return 0; }
+    if [[ "$k2" == "[" ]]; then
+      IFS= read -rsn1 -t 0.05 k3 2>/dev/null || { echo "ESC"; return 0; }
+      case "$k3" in
+        A) echo "UP" ;;
+        B) echo "DOWN" ;;
+        C) echo "RIGHT" ;;
+        D) echo "LEFT" ;;
+        *) echo "OTHER" ;;
+      esac
+    else
+      echo "ESC"
+    fi
+    return 0
+  fi
+  case "$k" in
+    " ") echo "SPACE" ;;
+    k)   echo "UP" ;;
+    j)   echo "DOWN" ;;
+    q|Q) echo "QUIT" ;;
+    b|B) echo "BACK" ;;
+    a|A) echo "ALL" ;;
+    n|N) echo "NONE" ;;
+    "?") echo "HELP" ;;
+    *)   echo "CHAR:$k" ;;
+  esac
+}
+
+TUI_RESULT=-1
+tui_menu() {
+  # Args: title subtitle default_idx item_count
+  # Uses global arrays: MENU_LABELS[], MENU_DESCS[], MENU_BADGES[], MENU_SWATCHES[]
+  local title="$1" subtitle="$2" sel="$3" count="$4"
+  local allow_back="${5:-1}"
+  local scroll=0 show_help=0 key cols lines view_h i
+  tui_enter
+  while true; do
+    cols="$(term_cols)"
+    lines="$(term_lines)"
+    view_h=$(( lines - 10 ))
+    (( view_h < 4 )) && view_h=4
+    (( sel < scroll )) && scroll=$sel
+    (( sel >= scroll + view_h )) && scroll=$(( sel - view_h + 1 ))
+
+    printf '\033[H\033[2J'
+    echo ""
+    echo "  ${C_GOLD}${C_BOLD}${title}${C_RST}"
+    echo "  ${C_DIM}${subtitle}${C_RST}"
+    echo "  ${C_BLUE}$(repeat_ch "$BX_H" "$(( cols > 76 ? 72 : cols - 4 ))")${C_RST}"
+
+    for (( i = scroll; i < scroll + view_h && i < count; i++ )); do
+      local sw="${MENU_SWATCHES[$i]:-}"
+      local bd="${MENU_BADGES[$i]:-}"
+      local desc="${MENU_DESCS[$i]:-}"
+      local lbl="${MENU_LABELS[$i]}"
+      if [[ $i -eq $sel ]]; then
+        printf '  %s%s %s%s' "$C_BG_SEL" "$C_GOLD$ICO_SEL" "${C_BOLD}${lbl}" "$C_RST"
+        [[ -n "$bd" ]] && printf ' %s[%s]%s' "$C_CYAN" "$bd" "$C_RST"
+        [[ -n "$sw" ]] && printf '  %s' "$sw"
+        printf '\n'
+        if [[ $show_help -eq 1 && -n "$desc" ]]; then
+          echo "     ${C_DIM}${desc}${C_RST}"
+        fi
+      else
+        printf '    %s' "$lbl"
+        [[ -n "$bd" ]] && printf ' %s[%s]%s' "$C_DIM" "$bd" "$C_RST"
+        [[ -n "$sw" ]] && printf '  %s' "$sw"
+        printf '\n'
+      fi
+    done
+
+    # Selected item description pinned cleanly
+    if [[ $show_help -eq 0 && -n "${MENU_DESCS[$sel]:-}" ]]; then
+      echo ""
+      echo "  ${C_CYAN}${ICO_INFO}${C_RST} ${C_DIM}${MENU_DESCS[$sel]}${C_RST}"
+    fi
+    echo ""
+    local foot="  ${C_DIM}↑/↓ or j/k Move   Enter Confirm   ? Details"
+    [[ $allow_back -eq 1 ]] && foot+="   b Back"
+    foot+="   q Quit${C_RST}"
+    echo "$foot"
+
+    key="$(read_key)"
+    case "$key" in
+      UP)    (( sel > 0 )) && sel=$(( sel - 1 )) || sel=$(( count - 1 )) ;;
+      DOWN)  (( sel < count - 1 )) && sel=$(( sel + 1 )) || sel=0 ;;
+      HELP)  show_help=$(( 1 - show_help )) ;;
+      ENTER) TUI_RESULT=$sel; return 0 ;;
+      BACK|ESC)
+        if [[ $allow_back -eq 1 ]]; then TUI_RESULT=-2; return 0; fi ;;
+      QUIT|EOF)
+        TUI_RESULT=-1; return 0 ;;
+    esac
+  done
+}
+
+tui_checklist() {
+  # Uses globals: CHK_LABELS[], CHK_DESCS[], CHK_STATE[] (0/1)
+  local title="$1" subtitle="$2" count="$3"
+  local sel=0 key cols lines view_h scroll=0 i
+  tui_enter
+  while true; do
+    cols="$(term_cols)"
+    lines="$(term_lines)"
+    view_h=$(( lines - 10 ))
+    (( view_h < 4 )) && view_h=4
+    (( sel < scroll )) && scroll=$sel
+    (( sel >= scroll + view_h )) && scroll=$(( sel - view_h + 1 ))
+
+    printf '\033[H\033[2J'
+    echo ""
+    echo "  ${C_GOLD}${C_BOLD}${title}${C_RST}"
+    echo "  ${C_DIM}${subtitle}${C_RST}"
+    echo "  ${C_BLUE}$(repeat_ch "$BX_H" "$(( cols > 76 ? 72 : cols - 4 ))")${C_RST}"
+
+    for (( i = scroll; i < scroll + view_h && i < count; i++ )); do
+      local mark="${C_DIM}${ICO_CHK_OFF}${C_RST}"
+      [[ "${CHK_STATE[$i]}" -eq 1 ]] && mark="${C_GREEN}${ICO_CHK_ON}${C_RST}"
+      if [[ $i -eq $sel ]]; then
+        printf '  %s%s %s %s%s\n' "$C_BG_SEL" "$C_GOLD$ICO_SEL" "$mark" "${C_BOLD}${CHK_LABELS[$i]}" "$C_RST"
+      else
+        printf '    %s %s\n' "$mark" "${CHK_LABELS[$i]}"
+      fi
+    done
+
+    if [[ -n "${CHK_DESCS[$sel]:-}" ]]; then
+      echo ""
+      echo "  ${C_CYAN}${ICO_INFO}${C_RST} ${C_DIM}${CHK_DESCS[$sel]}${C_RST}"
+    fi
+    echo ""
+    echo "  ${C_DIM}↑/↓ Move   Space Toggle   a All   n None   Enter Confirm   b Back   q Quit${C_RST}"
+
+    key="$(read_key)"
+    case "$key" in
+      UP)    (( sel > 0 )) && sel=$(( sel - 1 )) || sel=$(( count - 1 )) ;;
+      DOWN)  (( sel < count - 1 )) && sel=$(( sel + 1 )) || sel=0 ;;
+      SPACE) CHK_STATE[$sel]=$(( 1 - CHK_STATE[$sel] )) ;;
+      ALL)   for (( i=0; i<count; i++ )); do CHK_STATE[$i]=1; done ;;
+      NONE)  for (( i=0; i<count; i++ )); do CHK_STATE[$i]=0; done ;;
+      ENTER) TUI_RESULT=0; return 0 ;;
+      BACK|ESC) TUI_RESULT=-2; return 0 ;;
+      QUIT|EOF) TUI_RESULT=-1; return 0 ;;
+    esac
+  done
+}
+
+# Live 5-line rolling runner for long tasks (e.g. C11 builds)
+run_with_spinner() {
+  local label="$1"
+  shift
+  if [[ $DRY_RUN -eq 1 ]]; then
+    info "${C_DIM}[dry-run] $label${C_RST}"
+    return 0
+  fi
+  if [[ $USE_TUI -eq 0 && ! -t 1 ]]; then
+    "$@" 2>&1 | tee -a "${TX_LOG_FILE:-/dev/null}"
+    return "${PIPESTATUS[0]}"
+  fi
+  local tmp_out t0 fi=0 spin_n="${#SPINNER_FRAMES[@]}" rc=0
+  tmp_out="$(mktemp -t dotz-step-XXXXXX.log)"
+  t0="$(date +%s)"
+  "$@" >"$tmp_out" 2>&1 &
+  local pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    local elapsed=$(( $(date +%s) - t0 ))
+    local last=""
+    last="$(tail -n1 "$tmp_out" 2>/dev/null | cut -c1-60 || true)"
+    printf '\r\033[K  %s%s%s %s %s(%ds)%s %s%s%s' \
+      "$C_CYAN" "${SPINNER_FRAMES[$fi]}" "$C_RST" "$label" "$C_DIM" "$elapsed" "$C_RST" "$C_DIM" "$last" "$C_RST"
+    fi=$(( (fi + 1) % spin_n ))
+    sleep 0.12
+  done
+  wait "$pid" || rc=$?
+  local elapsed=$(( $(date +%s) - t0 ))
+  if [[ -n "$TX_LOG_FILE" ]]; then cat "$tmp_out" >> "$TX_LOG_FILE" 2>/dev/null || true; fi
+  if [[ $rc -eq 0 ]]; then
+    printf '\r\033[K  %s%s%s %s %s(%ds)%s\n' "$C_GREEN" "$ICO_OK" "$C_RST" "$label" "$C_DIM" "$elapsed" "$C_RST"
+  else
+    printf '\r\033[K  %s%s%s %s %s(failed in %ds)%s\n' "$C_RED" "$ICO_ERR" "$C_RST" "$label" "$C_RED" "$elapsed" "$C_RST"
+    tail -n 6 "$tmp_out" | sed 's/^/      /' >&2
+  fi
+  rm -f "$tmp_out"
+  return "$rc"
+}
+
+# ---------- Interactive Wizard ----------
+run_interactive_wizard() {
+  local step=0
+
+  # If existing install, show Mode Hub first
+  if [[ $EXISTING_INSTALL -eq 1 ]]; then
+    MENU_LABELS=("Update / Sync" "Repair / Doctor" "Reconfigure" "Fresh Reinstall")
+    MENU_DESCS=(
+      "Fast: rebuild changed C11 binaries, refresh permissions & drop-in, reload."
+      "Rebuild binaries, fix permissions, reset boot-guard.json, verify configs."
+      "Re-run skin, theme, profile, keybind & startup wizard (keeps data & backup)."
+      "Full fresh wizard including dependency check."
+    )
+    MENU_BADGES=("FAST" "FIX" "CONFIG" "FULL")
+    MENU_SWATCHES=("" "" "" "")
+    tui_menu "dotz Already Installed (mode: ${EXISTING_MODE})" "Choose what you'd like to do:" 0 4 0
+    case "$TUI_RESULT" in
+      -1) tui_leave; echo "Cancelled."; exit 0 ;;
+      0)  ACTION="update"; tui_leave; return 0 ;;
+      1)  ACTION="repair"; tui_leave; return 0 ;;
+      2)  ACTION="install" ;;
+      3)  ACTION="install" ;;
+    esac
+  fi
+
+  # Determine default indices
+  local def_skin_idx=0 def_theme_idx=0 i
+  [[ -z "$INIT_SKIN" && ${#SKIN_IDS[@]} -gt 0 ]] && INIT_SKIN="${SKIN_IDS[0]}"
+  for ((i=0; i<${#SKIN_IDS[@]}; i++)); do [[ "${SKIN_IDS[$i]}" == "$INIT_SKIN" ]] && def_skin_idx=$i; done
+
+  step=1
+  while [[ $step -le 7 ]]; do
+    case "$step" in
+      1) # Install mode
+        if [[ $CLI_MODE -eq 1 ]]; then step=2; continue; fi
+        MENU_LABELS=("Symlink (Recommended)" "Standalone Copy")
+        MENU_DESCS=(
+          "Links ~/.config/quickshell/dotz -> repo. Instant updates via 'git pull'."
+          "Copies shell files into ~/.config/quickshell/dotz. Fully decoupled from repo."
+        )
+        MENU_BADGES=("LIVE" "COPY")
+        MENU_SWATCHES=("" "")
+        tui_menu "Step 1/7 — Install Mode" "How should dotz be installed?" 0 2 0
+        [[ $TUI_RESULT -eq -1 ]] && { tui_leave; echo "Cancelled."; exit 0; }
+        [[ $TUI_RESULT -eq 0 ]] && MODE="link" || MODE="copy"
+        step=2 ;;
+
+      2) # Performance profile
+        if [[ $CLI_PROFILE -eq 1 ]]; then step=3; continue; fi
+        local def_p=0
+        [[ $RECOMMEND_ECO -eq 1 ]] && def_p=3
+        MENU_LABELS=("Balanced / Smooth" "Snappy" "Battery Saver" "Eco / Low-VRAM")
+        MENU_DESCS=(
+          "Full animations, 2s meters, 320ms overlay hold, 2.5s GC."
+          "Fast 1.5s meters and longer 700ms overlay cache for instant reopen."
+          "5s meters, reduced motion, no ambient rings, fast 1s GC cleanup."
+          "Enables QSG_RENDER_LOOP=basic (~halves VRAM, disables Depth/previews/OCR, clip cap 100; may hitch slightly)."
+        )
+        MENU_BADGES=("DEFAULT" "FAST" "POWER" "$( [[ $RECOMMEND_ECO -eq 1 ]] && echo REC || echo LOW-RAM )")
+        MENU_SWATCHES=("" "" "" "")
+        tui_menu "Step 2/7 — Performance Profile" "Tuned for your ${SYS_RAM_MB} MB RAM / ${SYS_VRAM_MB} MB VRAM hardware" "$def_p" 4 1
+        case "$TUI_RESULT" in
+          -1) tui_leave; echo "Cancelled."; exit 0 ;;
+          -2) step=1; continue ;;
+          0)  PROFILE="balanced"; LOW_VRAM=0 ;;
+          1)  PROFILE="snappy"; LOW_VRAM=0 ;;
+          2)  PROFILE="battery"; LOW_VRAM=0 ;;
+          3)  PROFILE="eco"; LOW_VRAM=1 ;;
+        esac
+        step=3 ;;
+
+      3) # UI Skin (orthogonal!)
+        if [[ $CLI_SKIN -eq 1 || ${#SKIN_IDS[@]} -eq 0 ]]; then step=4; continue; fi
+        MENU_LABELS=(); MENU_DESCS=(); MENU_BADGES=(); MENU_SWATCHES=()
+        for ((i=0; i<${#SKIN_IDS[@]}; i++)); do
+          MENU_LABELS+=("${SKIN_NAMES[$i]}")
+          MENU_DESCS+=("${SKIN_DESCS[$i]} (bar: ${SKIN_BARPOS[$i]}, rec theme: ${SKIN_REC_THEME[$i]:-any})")
+          MENU_BADGES+=("${SKIN_BARPOS[$i]^} • ${SKIN_STATUS[$i]}")
+          MENU_SWATCHES+=("")
+        done
+        tui_menu "Step 3/7 — UI Shell Skin" "Orthogonal from color themes — switch anytime in Settings" "$def_skin_idx" "${#SKIN_IDS[@]}" 1
+        case "$TUI_RESULT" in
+          -1) tui_leave; echo "Cancelled."; exit 0 ;;
+          -2) step=2; continue ;;
+          *)  INIT_SKIN="${SKIN_IDS[$TUI_RESULT]}"; def_skin_idx=$TUI_RESULT ;;
+        esac
+        step=4 ;;
+
+      4) # Color Theme (live ANSI swatches!)
+        if [[ $CLI_THEME -eq 1 || ${#THEME_IDS[@]} -eq 0 ]]; then step=5; continue; fi
+        local rec_t
+        rec_t="$(skin_rec_theme "$INIT_SKIN")"
+        MENU_LABELS=(); MENU_DESCS=(); MENU_BADGES=(); MENU_SWATCHES=()
+        def_theme_idx=0
+        for ((i=0; i<${#THEME_IDS[@]}; i++)); do
+          MENU_LABELS+=("${THEME_NAMES[$i]}")
+          MENU_DESCS+=("${THEME_DESCS[$i]:-${THEME_IDS[$i]}} (${THEME_KINDS[$i]})")
+          local badge="${THEME_KINDS[$i]}"
+          if [[ -n "$rec_t" && "${THEME_IDS[$i]}" == "$rec_t" ]]; then
+            badge="REC • ${THEME_KINDS[$i]}"
+            def_theme_idx=$i
+          fi
+          MENU_BADGES+=("$badge")
+          MENU_SWATCHES+=("$(hex_swatch "${THEME_SWATCH_BG[$i]}")$(hex_swatch "${THEME_SWATCH_ACCENT[$i]}")$(hex_swatch "${THEME_SWATCH_SEC[$i]}")")
+        done
+        tui_menu "Step 4/7 — Color Theme (${#THEME_IDS[@]} palettes)" "WCAG >= 4.5:1 audited pure v2 palettes" "$def_theme_idx" "${#THEME_IDS[@]}" 1
+        case "$TUI_RESULT" in
+          -1) tui_leave; echo "Cancelled."; exit 0 ;;
+          -2) step=3; continue ;;
+          *)  INIT_THEME="${THEME_IDS[$TUI_RESULT]}" ;;
+        esac
+        step=5 ;;
+
+      5) # Feature Dependency Packs
+        if [[ $CLI_DEPS -eq 1 || $SYS_IMMUTABLE -eq 1 ]]; then step=6; continue; fi
+        local all_packs=(core build cc media capture spot py)
+        CHK_LABELS=(); CHK_DESCS=(); CHK_STATE=()
+        for p in "${all_packs[@]}"; do
+          CHK_LABELS+=("$(pack_label "$p")")
+          local miss_cnt=0 id
+          for id in $(pack_ids "$p"); do id_installed "$id" || miss_cnt=$(( miss_cnt + 1 )); done
+          if [[ $miss_cnt -eq 0 ]]; then
+            CHK_DESCS+=("All packages in this pack are already installed.")
+            CHK_STATE+=(0)
+          else
+            CHK_DESCS+=("${miss_cnt} missing package(s) in this pack.")
+            CHK_STATE+=(1)
+          fi
+        done
+        CHK_LABELS+=("AI Depth Cutouts (rembg venv, ~1.2 GB)")
+        CHK_DESCS+=("Optional neural cutout backend installed into ~/.local/share/dotz/depth-venv.")
+        CHK_STATE+=("$DO_DEPTH_AI")
+        tui_checklist "Step 5/7 — Feature Dependency Packs" "Auto-install missing packages via ${SYS_PKG_MGR}" 8
+        case "$TUI_RESULT" in
+          -1) tui_leave; echo "Cancelled."; exit 0 ;;
+          -2) step=4; continue ;;
+          0)
+            SELECTED_PACKS=()
+            for ((i=0; i<7; i++)); do
+              [[ "${CHK_STATE[$i]}" -eq 1 ]] && SELECTED_PACKS+=("${all_packs[$i]}")
+            done
+            DO_DEPTH_AI="${CHK_STATE[7]}" ;;
+        esac
+        step=6 ;;
+
+      6) # Hyprland integration & keybind preset
+        if [[ $CLI_HYPR -eq 1 && $CLI_BINDS -eq 1 ]]; then step=7; continue; fi
+        MENU_LABELS=(
+          "Full Preset (Recommended)"
+          "Minimal Preset"
+          "Rules & Autostart Only (No Binds)"
+          "Skip Hyprland Changes"
+        )
+        MENU_DESCS=(
+          "Layer/window rules (incl. no_screen_share) + smart binds for all 25 GlobalShortcuts (skips collisions)."
+          "Rules + 6 essentials: Launcher, Clipboard, Lock, Task Manager, Power, Edit Mode."
+          "Only adds layer/window rules (no keybinds touched)."
+          "Leaves ~/.config/hypr completely untouched."
+        )
+        MENU_BADGES=("25" "6" "RULES" "NONE")
+        MENU_SWATCHES=("" "" "" "")
+        tui_menu "Step 6/7 — Hyprland Integration (${SYS_HYPR_DETECTED_MODE})" "Rules include ^dotz-rec-.* no_screen_share = true" 0 4 1
+        case "$TUI_RESULT" in
+          -1) tui_leave; echo "Cancelled."; exit 0 ;;
+          -2) step=5; continue ;;
+          0)  HYPR_MODE="auto"; BINDS_PRESET="full" ;;
+          1)  HYPR_MODE="auto"; BINDS_PRESET="minimal" ;;
+          2)  HYPR_MODE="auto"; BINDS_PRESET="none" ;;
+          3)  HYPR_MODE="none"; BINDS_PRESET="none" ;;
+        esac
+        step=7 ;;
+
+      7) # Startup method
+        if [[ $CLI_STARTUP -eq 1 ]]; then break; fi
+        MENU_LABELS=("systemd --user dotz.service (Recommended)" "Hyprland Autostart" "Manual Start Only")
+        MENU_DESCS=(
+          "Crash-safe restart limits, clean journalctl logs, makes Settings 'RESTART SHELL' work natively."
+          "Starts dotz from dotz.lua / dotz.conf (no systemd user unit created)."
+          "No autostart configured — run start-dotz.sh whenever you want."
+        )
+        MENU_BADGES=("REC" "HYPR" "MANUAL")
+        MENU_SWATCHES=("" "" "")
+        tui_menu "Step 7/7 — Startup Method" "How should dotz start on login?" 0 3 1
+        case "$TUI_RESULT" in
+          -1) tui_leave; echo "Cancelled."; exit 0 ;;
+          -2) step=6; continue ;;
+          0)  STARTUP_MODE="systemd" ;;
+          1)  STARTUP_MODE="hyprland" ;;
+          2)  STARTUP_MODE="manual" ;;
+        esac
+        break ;;
+    esac
+  done
+
+  tui_leave
+}
+
+# ---------- Resolve Effective Modes ----------
+resolve_effective_hypr_mode() {
+  if [[ "$HYPR_MODE" == "auto" ]]; then
+    if [[ "$SYS_HYPR_DETECTED_MODE" == "lua" ]]; then HYPR_MODE="lua"
+    elif [[ "$SYS_HYPR_DETECTED_MODE" == "conf" ]]; then HYPR_MODE="conf"
+    elif [[ $SYS_HYPR_MAJOR -eq 0 && $SYS_HYPR_MINOR -lt 45 && $SYS_HYPR_MAJOR -gt 0 ]]; then HYPR_MODE="conf"
+    else HYPR_MODE="lua"
+    fi
+  fi
+}
+
+resolve_effective_startup() {
+  if [[ "$STARTUP_MODE" == "auto" ]]; then
+    if command -v systemctl >/dev/null 2>&1 && systemctl --user list-units >/dev/null 2>&1; then
+      STARTUP_MODE="systemd"
+    elif [[ "$HYPR_MODE" != "none" ]]; then
+      STARTUP_MODE="hyprland"
+    else
+      STARTUP_MODE="manual"
+    fi
+  fi
+}
+
+# ---------- Package Installer ----------
+install_deps() {
+  resolve_packs_from_spec "$DEPS_SPEC"
+  if [[ ${#SELECTED_PACKS[@]} -eq 0 ]]; then
+    info "Skipped dependency installation."
+    return 0
+  fi
+  collect_missing_deps
+  if [[ ${#MISSING_IDS[@]} -eq 0 ]]; then
+    ok "All selected dependencies are already installed!"
+    return 0
+  fi
+  if [[ $SYS_IMMUTABLE -eq 1 ]]; then
+    warn "Immutable/declarative system detected ($SYS_IMMUTABLE_REASON) — skipping imperative install."
+    info "Please add these dependencies declaratively/layered: ${C_GOLD}${MISSING_IDS[*]}${C_RST}"
+    return 0
+  fi
+  if [[ "$SYS_PKG_MGR" == "unknown" || "$SYS_PKG_MGR" == "nix" ]]; then
+    warn "Package manager '$SYS_PKG_MGR' requires manual install for: ${MISSING_IDS[*]}"
+    return 0
+  fi
+
+  local pkgs=() unmapped=() id p
   for id in "${MISSING_IDS[@]}"; do
-    p="$(map_pkg "$mgr" "$id")"
-    if [[ -n "$p" ]]; then pkgs+=("$p")
-    else unmapped+=("$id")
+    p="$(map_pkg "$SYS_PKG_MGR" "$id")"
+    if [[ -n "$p" ]]; then
+      # Dedupe
+      local seen=0 x
+      for x in "${pkgs[@]:-}"; do [[ "$x" == "$p" ]] && seen=1; done
+      [[ $seen -eq 0 ]] && pkgs+=("$p")
+    else
+      unmapped+=("$id")
     fi
   done
 
+  local sudo_cmd=""
+  [[ $EUID -ne 0 ]] && command -v sudo >/dev/null 2>&1 && sudo_cmd="sudo"
+
   if [[ ${#pkgs[@]} -gt 0 ]]; then
-    local sudo_cmd=""
-    [[ $EUID -ne 0 ]] && command -v sudo >/dev/null 2>&1 && sudo_cmd="sudo"
-    info "Detected package manager: ${C_CYAN}${mgr}${C_RST}"
-    info "Packages to install: ${C_GOLD}${pkgs[*]}${C_RST}"
-    case "$mgr" in
+    info "Installing via ${C_CYAN}${SYS_PKG_MGR}${C_RST}: ${C_GOLD}${pkgs[*]}${C_RST}"
+    case "$SYS_PKG_MGR" in
       pacman)
-        # Prefer pacman; if quickshell isn't in sync DB, fall back to yay/paru if installed
         local repo_pkgs=() aur_pkgs=()
         for p in "${pkgs[@]}"; do
           if pacman -Si "$p" >/dev/null 2>&1; then repo_pkgs+=("$p")
           else aur_pkgs+=("$p")
           fi
         done
-        [[ ${#repo_pkgs[@]} -gt 0 ]] && run $sudo_cmd pacman -S --needed --noconfirm "${repo_pkgs[@]}"
-        if [[ ${#aur_pkgs[@]} -gt 0 ]]; then
-          if command -v paru >/dev/null 2>&1; then run paru -S --needed --noconfirm "${aur_pkgs[@]}"
-          elif command -v yay >/dev/null 2>&1; then run yay -S --needed --noconfirm "${aur_pkgs[@]}"
-          else warn "Install AUR packages manually: ${aur_pkgs[*]}"
-          fi
+        if [[ ${#repo_pkgs[@]} -gt 0 ]]; then
+          run_cmd ${sudo_cmd:+$sudo_cmd} pacman -S --needed --noconfirm "${repo_pkgs[@]}" || warn "Some pacman packages failed to install."
         fi
-        ;;
-      dnf)    run $sudo_cmd dnf install -y "${pkgs[@]}" ;;
-      apt)    run $sudo_cmd apt-get update && run $sudo_cmd apt-get install -y "${pkgs[@]}" ;;
-      zypper) run $sudo_cmd zypper install -y "${pkgs[@]}" ;;
-      xbps)   run $sudo_cmd xbps-install -Sy "${pkgs[@]}" ;;
-      apk)    run $sudo_cmd apk add "${pkgs[@]}" ;;
-      *)      warn "Unknown package manager — please install: ${pkgs[*]}" ;;
+        for p in "${aur_pkgs[@]:-}"; do
+          [[ -n "$p" ]] || continue
+          if [[ -n "$SYS_AUR_HELPER" ]]; then
+            run_cmd "$SYS_AUR_HELPER" -S --needed --noconfirm "$p" || warn "Optional AUR package '$p' failed."
+          else
+            warn "Install AUR package manually: $p"
+          fi
+        done ;;
+      dnf)
+        run_cmd ${sudo_cmd:+$sudo_cmd} dnf install -y "${pkgs[@]}" || warn "Some dnf packages failed (enable COPR for quickshell/gpu-screen-recorder)." ;;
+      apt)
+        run_cmd ${sudo_cmd:+$sudo_cmd} apt-get update || true
+        run_cmd ${sudo_cmd:+$sudo_cmd} apt-get install -y "${pkgs[@]}" || warn "Some apt packages failed."
+        [[ " ${pkgs[*]} " == *" fd-find "* ]] && info "Note: Debian/Ubuntu installs fd as 'fdfind'." ;;
+      zypper)
+        run_cmd ${sudo_cmd:+$sudo_cmd} zypper install -y "${pkgs[@]}" || warn "Some zypper packages failed." ;;
+      xbps)
+        run_cmd ${sudo_cmd:+$sudo_cmd} xbps-install -Sy "${pkgs[@]}" || warn "Some xbps packages failed." ;;
+      apk)
+        run_cmd ${sudo_cmd:+$sudo_cmd} apk add "${pkgs[@]}" || warn "Some apk packages failed." ;;
     esac
   fi
 
-  # Handle distro-specific manual packages gracefully (e.g., Quickshell / Nerd Font)
-  for id in "${unmapped[@]}"; do
+  for id in "${unmapped[@]:-}"; do
+    [[ -n "$id" ]] || continue
     case "$id" in
-      quickshell)
-        warn "Quickshell is not in default $mgr repos — install from https://quickshell.org/ (or COPR errornointernet/quickshell on Fedora)." ;;
-      nerd-font)
-        warn "Install JetBrainsMono Nerd Font manually from https://www.nerdfonts.com/ (or ~/.local/share/fonts)." ;;
+      quickshell) warn "Install Quickshell manually: https://quickshell.org/ (Fedora COPR: errornointernet/quickshell)" ;;
+      nerd-font)  warn "Install JetBrainsMono Nerd Font: https://www.nerdfonts.com/" ;;
+      gpu-screen-recorder) warn "Optional: install gpu-screen-recorder for hardware-accelerated recording" ;;
+      hyprsunset) warn "Optional: install hyprsunset for Night Light support" ;;
     esac
   done
 
-  if [[ $NEED_FONT -eq 1 && $DRY_RUN -eq 0 ]] && command -v fc-cache >/dev/null 2>&1; then
+  if [[ $DRY_RUN -eq 0 ]] && command -v fc-cache >/dev/null 2>&1; then
     fc-cache -f >/dev/null 2>&1 || true
   fi
 }
 
-if [[ ${#MISSING_IDS[@]} -gt 0 ]]; then
-  PKG_MGR="$(detect_pkg_mgr)"
-  echo ""
-  if [[ $DO_DEPS -eq 0 ]]; then
-    warn "Skipped auto-install (--skip-deps). Missing: ${MISSING_IDS[*]}"
-  elif [[ "$PKG_MGR" == "unknown" ]]; then
-    warn "Could not detect package manager. Install manually: ${MISSING_IDS[*]}"
-  elif [[ $DRY_RUN -eq 1 ]]; then
-    install_missing_packages "$PKG_MGR"
-  elif confirm "Automatically install missing packages via ${PKG_MGR}?" "y"; then
-    install_missing_packages "$PKG_MGR"
-    echo ""
-    info "Re-checking critical tools..."
-    command -v qs >/dev/null 2>&1 && ok "Quickshell (qs) ready" || warn "Quickshell (qs) still missing"
-    command -v hyprland >/dev/null 2>&1 && ok "Hyprland ready" || warn "Hyprland still missing"
-    command -v wl-copy >/dev/null 2>&1 && ok "wl-clipboard ready" || warn "wl-clipboard still missing"
-    [[ $NEED_PY_IMGS -eq 1 ]] && (python3 -c "import PIL, numpy" >/dev/null 2>&1 && ok "Pillow + NumPy ready" || warn "Pillow/NumPy still missing")
-  else
-    warn "Continuing without auto-installing missing packages."
-  fi
-else
-  ok "All required and recommended dependencies are already installed!"
-fi
-
-# ---------- Interactive install choices (when TTY & not -y) ----------
-if [[ $ASSUME_YES -eq 0 && $DRY_RUN -eq 0 && -t 0 ]]; then
-  echo ""
-  echo "  ${C_BOLD}Install mode:${C_RST} [1] Symlink (easy git pull updates)  [2] Standalone copy"
-  read -r -p "  ${C_GOLD}?${C_RST} Choose mode ${C_DIM}[1]${C_RST} " m_ans || m_ans=""
-  [[ "$m_ans" == "2" ]] && MODE="copy" || MODE="link"
-
-  if [[ -z "$INIT_THEME" ]]; then
-    echo ""
-    echo "  ${C_BOLD}Starter theme:${C_RST} [1] Keep current/Mania Classic  [2] Mania Enhanced (zero eyestrain)  [3] Tokyo Night  [4] Catppuccin Mocha"
-    read -r -p "  ${C_GOLD}?${C_RST} Choose theme ${C_DIM}[1]${C_RST} " t_ans || t_ans=""
-    case "$t_ans" in
-      2) INIT_THEME="mania-enhanced" ;;
-      3) INIT_THEME="tokyo-night" ;;
-      4) INIT_THEME="catppuccin-mocha" ;;
-      *) INIT_THEME="" ;;
-    esac
-  fi
-fi
-
-# ---------- ACT 2: Safe Timestamped Backup ----------
-act 2 6 "Creating Timestamped Backup"
-
+# ---------- Backup Helpers ----------
 STAMP="$(date +%Y-%m-%d_%H%M%S)"
 BACKUP_DIR="$BACKUP_ROOT/$STAMP"
-if [[ -e "$BACKUP_DIR" ]]; then
-  n=2
-  while [[ -e "${BACKUP_DIR}-${n}" ]]; do n=$((n + 1)); done
-  BACKUP_DIR="${BACKUP_DIR}-${n}"
-fi
 BACKED_UP=0
 
-# Detect if dotz is already installed so re-installs keep the user's original backup intact
-PREV_MANIFEST="$DOTZ_DATA_DIR/install-manifest.txt"
-ALREADY_OURS=0
-if [[ -L "$TARGET_SHELL" && "$(readlink -f "$TARGET_SHELL" 2>/dev/null || true)" == "$(readlink -f "$SRC_SHELL")" ]]; then
-  ALREADY_OURS=1
-elif [[ -f "$PREV_MANIFEST" ]]; then
-  ALREADY_OURS=1
-fi
+ensure_unique_backup_dir() {
+  local base="$BACKUP_ROOT/$STAMP" n=2
+  BACKUP_DIR="$base"
+  while [[ -e "$BACKUP_DIR" ]]; do
+    BACKUP_DIR="${base}-${n}"
+    n=$(( n + 1 ))
+  done
+}
 
 backup_path() {
   local p="$1"
+  [[ $DO_BACKUP -eq 1 ]] || return 0
+  [[ -e "$p" || -L "$p" ]] || return 0
   local rel="${p#$HOME/}"
-  if [[ -e "$p" || -L "$p" ]]; then
-    local dest="$BACKUP_DIR/$rel"
-    run mkdir -p "$(dirname "$dest")"
-    if [[ -L "$p" ]]; then
-      if [[ $DRY_RUN -eq 1 ]]; then
-        info "[dry-run] record symlink $p -> $(readlink "$p")"
-      else
-        cp -P "$p" "$dest"
-      fi
-    else
-      run cp -a "$p" "$dest"
-    fi
+  local dest="$BACKUP_DIR/$rel"
+  if [[ $DRY_RUN -eq 1 ]]; then
+    info "${C_DIM}[dry-run] backup ~/$rel -> $BACKUP_DIR/${C_RST}"
     BACKED_UP=1
-    ok "Backed up ~/$rel"
+    return 0
   fi
+  mkdir -p "$(dirname "$dest")"
+  if [[ -L "$p" ]]; then
+    cp -P "$p" "$dest"
+  else
+    cp -a "$p" "$dest"
+  fi
+  BACKED_UP=1
+  ok "Backed up ~/$rel"
 }
 
-if [[ $ALREADY_OURS -eq 0 ]]; then
-  backup_path "$TARGET_SHELL"
-  [[ -f "$HYPR_DIR/hyprland.lua" ]]  && ! grep -q ">>> dotz >>>" "$HYPR_DIR/hyprland.lua"  && backup_path "$HYPR_DIR/hyprland.lua"
-  [[ -f "$HYPR_DIR/hyprland.conf" ]] && ! grep -q ">>> dotz >>>" "$HYPR_DIR/hyprland.conf" && backup_path "$HYPR_DIR/hyprland.conf"
-else
-  info "Existing dotz install detected — preserving your original pre-dotz backup."
-fi
-[[ -f "$DOTZ_CFG_DIR/config.json" && -n "$INIT_THEME" ]] && backup_path "$DOTZ_CFG_DIR/config.json"
-
-if [[ $BACKED_UP -eq 0 ]]; then
-  ok "Fresh install — nothing needed backing up"
-else
-  info "Backup folder: ${C_CYAN}$BACKUP_DIR${C_RST}"
-fi
-
-# ---------- ACT 3: Install dotz Shell ----------
-act 3 6 "Installing dotz Shell (${MODE} mode)"
-
-run mkdir -p "$XDG_CONFIG_HOME/quickshell" "$DOTZ_CFG_DIR" "$DOTZ_DATA_DIR"
-run chmod +x "$SRC_SHELL/scripts/start-dotz.sh" "$REPO_DIR/install.sh" "$REPO_DIR/uninstall.sh" 2>/dev/null || true
-
-if [[ -L "$TARGET_SHELL" || -e "$TARGET_SHELL" ]]; then
-  run rm -rf "$TARGET_SHELL"
-fi
-
-if [[ "$MODE" == "link" ]]; then
-  run ln -s "$SRC_SHELL" "$TARGET_SHELL"
-  ok "Linked $TARGET_SHELL -> $SRC_SHELL"
-else
-  run cp -a "$SRC_SHELL" "$TARGET_SHELL"
-  # Remove Python bytecode cache from standalone copy
-  if [[ $DRY_RUN -eq 0 ]]; then
-    find "$TARGET_SHELL" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
-    chmod +x "$TARGET_SHELL/scripts/start-dotz.sh" 2>/dev/null || true
-  fi
-  ok "Copied dotz shell to $TARGET_SHELL"
-fi
-
-# Optionally write initial theme into config.json (preserving all existing keys!)
-if [[ -n "$INIT_THEME" ]]; then
+# ---------- Safe Atomic JSON Merger ----------
+merge_config_json() {
+  local cfg_path="$DOTZ_CFG_DIR/config.json"
   if [[ $DRY_RUN -eq 1 ]]; then
-    info "[dry-run] set theme.active=\"$INIT_THEME\" in $DOTZ_CFG_DIR/config.json"
-  else
-    python3 - "$DOTZ_CFG_DIR/config.json" "$INIT_THEME" << 'PY'
-import json, os, sys
-cfg_path, theme = sys.argv[1], sys.argv[2]
+    info "${C_DIM}[dry-run] merge theme='${INIT_THEME:-keep}', skin='${INIT_SKIN:-keep}', profile='${PROFILE}' into $cfg_path (0600)${C_RST}"
+    return 0
+  fi
+  mkdir -p "$DOTZ_CFG_DIR"
+  if ! command -v python3 >/dev/null 2>&1; then
+    if [[ ! -f "$cfg_path" ]]; then
+      tx_record_create "$cfg_path"
+      umask 0077
+      printf '{\n  "theme": {"active": "%s"},\n  "plugins": {"ui": "%s"}\n}\n' \
+        "${INIT_THEME:-mania-enhanced}" "${INIT_SKIN:-mania}" > "$cfg_path"
+      chmod 0600 "$cfg_path"
+      ok "Created minimal $cfg_path (python3 missing)"
+    else
+      warn "python3 not installed — left existing $cfg_path untouched."
+    fi
+    return 0
+  fi
+
+  if [[ -f "$cfg_path" ]]; then tx_record_replace "$cfg_path"; else tx_record_create "$cfg_path"; fi
+  python3 - "$cfg_path" "$INIT_THEME" "$INIT_SKIN" "$PROFILE" "$LOW_VRAM" "$STAMP" <<'PY'
+import json, os, shutil, sys, tempfile
+cfg_path, theme, skin, profile, low_vram_s, stamp = sys.argv[1:7]
+low_vram = (low_vram_s == "1")
 data = {}
 if os.path.isfile(cfg_path):
     try:
-        data = json.load(open(cfg_path))
+        with open(cfg_path, "r", encoding="utf-8") as fh:
+            loaded = json.load(fh)
+        if isinstance(loaded, dict):
+            data = loaded
     except Exception:
+        broken = f"{cfg_path}.broken-{stamp}"
+        shutil.copy2(cfg_path, broken)
+        print(f"WARN_BROKEN:{broken}", flush=True)
         data = {}
-if not isinstance(data, dict):
-    data = {}
-data.setdefault("theme", {})
-if isinstance(data["theme"], dict):
-    data["theme"]["active"] = theme
-else:
-    data["theme"] = {"active": theme}
-os.makedirs(os.path.dirname(cfg_path), exist_ok=True)
-with open(cfg_path, "w") as f:
-    json.dump(data, f, indent=2)
-    f.write("\n")
-PY
-    ok "Set initial theme to ${C_GOLD}${INIT_THEME}${C_RST}"
-  fi
-fi
 
-# Record manifest for ultra-clean uninstall (preserve original pre-dotz backup_dir on re-install!)
-MANIFEST="$DOTZ_DATA_DIR/install-manifest.txt"
-FINAL_BACKUP=""
-if [[ $BACKED_UP -eq 1 && $ALREADY_OURS -eq 0 ]]; then
-  FINAL_BACKUP="$BACKUP_DIR"
-elif [[ -f "$MANIFEST" ]]; then
-  FINAL_BACKUP="$(grep '^backup_dir=' "$MANIFEST" | cut -d= -f2- || true)"
-elif [[ $BACKED_UP -eq 1 ]]; then
-  FINAL_BACKUP="$BACKUP_DIR"
-fi
-if [[ $DRY_RUN -eq 0 ]]; then
+def set_nested(root, key, val):
+    parts = key.split(".")
+    cur = root
+    for p in parts[:-1]:
+        if not isinstance(cur.get(p), dict):
+            cur[p] = {}
+        cur = cur[p]
+    cur[parts[-1]] = val
+
+if theme:
+    set_nested(data, "theme.active", theme)
+if skin:
+    set_nested(data, "plugins.ui", skin)
+
+profiles = {
+    "balanced": {
+        "stats.intervalMs": 2000,
+        "motion.reduced": False,
+        "motion.ambientRings": True,
+        "motion.overlayUnloadHoldMs": 320,
+        "motion.idleGcDelayMs": 2500,
+    },
+    "snappy": {
+        "stats.intervalMs": 1500,
+        "motion.reduced": False,
+        "motion.ambientRings": True,
+        "motion.overlayUnloadHoldMs": 700,
+        "motion.idleGcDelayMs": 4000,
+    },
+    "battery": {
+        "stats.intervalMs": 5000,
+        "motion.reduced": True,
+        "motion.ambientRings": False,
+        "motion.overlayUnloadHoldMs": 120,
+        "motion.idleGcDelayMs": 1000,
+    },
+    "eco": {
+        "stats.intervalMs": 4000,
+        "motion.reduced": True,
+        "motion.ambientRings": False,
+        "motion.overlayUnloadHoldMs": 120,
+        "motion.idleGcDelayMs": 1000,
+        "clipboard.maxEntries": 100,
+        "clipboard.linkPreviews": False,
+        "clipboard.autoOcr": False,
+    },
+}
+for k, v in profiles.get(profile, {}).items():
+    set_nested(data, k, v)
+
+d = os.path.dirname(cfg_path)
+os.makedirs(d, exist_ok=True)
+fd, tmp = tempfile.mkstemp(prefix=".config-", suffix=".tmp", dir=d)
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, indent=2)
+        fh.write("\n")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, cfg_path)
+except Exception:
+    try: os.unlink(tmp)
+    except OSError: pass
+    raise
+PY
+  ok "Merged settings into $cfg_path (profile=${PROFILE}, 0600)"
+
+  # Manage low-vram flag
+  if [[ $LOW_VRAM -eq 1 ]]; then
+    if [[ ! -f "$LOW_VRAM_FLAG" ]]; then tx_record_create "$LOW_VRAM_FLAG"; fi
+    : > "$LOW_VRAM_FLAG"
+    chmod 0600 "$LOW_VRAM_FLAG"
+    ok "Enabled Ultra-Low VRAM flag ($LOW_VRAM_FLAG)"
+  elif [[ $CLI_PROFILE -eq 1 && "$PROFILE" != "eco" && -f "$LOW_VRAM_FLAG" ]]; then
+    tx_record_replace "$LOW_VRAM_FLAG"
+    rm -f "$LOW_VRAM_FLAG"
+    info "Disabled Ultra-Low VRAM flag ($LOW_VRAM_FLAG)"
+  fi
+}
+
+# ---------- Write Manifest ----------
+write_manifest() {
+  local final_backup="" built_bins=""
+  if [[ $BACKED_UP -eq 1 && $EXISTING_INSTALL -eq 0 ]]; then
+    final_backup="$BACKUP_DIR"
+  elif [[ -n "$EXISTING_BACKUP" ]]; then
+    final_backup="$EXISTING_BACKUP"
+  elif [[ $BACKED_UP -eq 1 ]]; then
+    final_backup="$BACKUP_DIR"
+  fi
+  local b
+  for b in taskmgr-probe/taskmgr-probe theme-engine/dotz-theme dotz-vault/dotz-vault \
+           extract-palette/dotz-palette depth-mask/dotz-mask dotz-clip/dotz-clip \
+           dotz-discover/dotz-discover dotz-link/dotz-link; do
+    if [[ -x "$SRC_SHELL/scripts/$b" ]]; then
+      built_bins+="${built_bins:+,}$(basename "$b")"
+    fi
+  done
+  if [[ $DRY_RUN -eq 1 ]]; then
+    info "${C_DIM}[dry-run] write $MANIFEST (mode=$MODE, profile=$PROFILE, hypr=$HYPR_MODE, binds=$BINDS_PRESET, startup=$STARTUP_MODE)${C_RST}"
+    return 0
+  fi
+  mkdir -p "$DOTZ_DATA_DIR"
+  if [[ -f "$MANIFEST" ]]; then tx_record_replace "$MANIFEST"; else tx_record_create "$MANIFEST"; fi
   cat > "$MANIFEST" <<EOF
 installed_at=$STAMP
 repo_dir=$REPO_DIR
+git_rev=$EXISTING_GIT_REV
 mode=$MODE
 target_shell=$TARGET_SHELL
-backup_dir=$FINAL_BACKUP
-hypr_mode=none
+backup_dir=$final_backup
+profile=$PROFILE
+skin=${INIT_SKIN}
+theme=${INIT_THEME}
+hypr_mode=$HYPR_MODE
+binds_mode=$BINDS_PRESET
+systemd_enabled=$( [[ "$STARTUP_MODE" == "systemd" ]] && echo 1 || echo 0 )
+low_vram=$LOW_VRAM
+built_binaries=$built_bins
 EOF
-fi
+  chmod 0600 "$MANIFEST"
+}
 
-# ---------- ACT 4: Hyprland Integration (Lua & Conf) ----------
-act 4 6 "Configuring Hyprland Integration"
-
-HYPR_MODE="none"
-write_lua_dropin() {
+# ---------- Write Hyprland Drop-In ----------
+write_hypr_lua() {
   local drop="$HYPR_DIR/dotz.lua"
   local main="$HYPR_DIR/hyprland.lua"
-  run mkdir -p "$HYPR_DIR"
-  if [[ $DRY_RUN -eq 1 ]]; then
-    info "[dry-run] write $drop and add fenced dofile() block to $main"
-    HYPR_MODE="lua"
-    return
-  fi
-  cat > "$drop" << 'LUA'
--- Generated by dotz/install.sh — edit freely or run dotz/uninstall.sh to remove.
-local dotz_dir = os.getenv("HOME") .. "/.config/quickshell/dotz"
-local dotz_start = dotz_dir .. "/scripts/start-dotz.sh"
-local dotz_ipc = "qs -p " .. dotz_dir .. " ipc call dotz "
+  local skipped_binds=()
 
--- Start dotz on login & restart cleanly on reload
-hl.on("config.reloaded", function()
-    hl.exec_cmd("if pgrep -x qs >/dev/null; then pkill -x qs && sleep 0.1; fi; " .. dotz_start .. " &")
-end)
+  if [[ $DRY_RUN -eq 1 ]]; then
+    info "${C_DIM}[dry-run] write $drop (rules + no_screen_share + binds=$BINDS_PRESET)${C_RST}"
+    info "${C_DIM}[dry-run] wire fenced block in $main${C_RST}"
+    return 0
+  fi
+  mkdir -p "$HYPR_DIR"
+  if [[ -f "$drop" ]]; then tx_record_replace "$drop"; else tx_record_create "$drop"; fi
+
+  {
+    cat <<'LUA'
+-- Generated by dotz/install.sh — edit freely or run dotz/uninstall.sh to remove.
+local dotz_dir = (os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")) .. "/quickshell/dotz"
+local dotz_start = dotz_dir .. "/scripts/start-dotz.sh"
 
 -- Disable double compositor animations on dotz layer surfaces
 hl.layer_rule({
     name = "dotz-no-anim",
     match = { namespace = "^dotz-.*" },
     no_anim = true,
+})
+
+-- Keep recording HUD, countdown & flash invisible in screen shares / recordings
+hl.layer_rule({
+    name = "dotz-rec-hidden",
+    match = { namespace = "^dotz-rec-.*" },
+    no_screen_share = true,
 })
 
 -- Float and center all detached dotz / Quickshell windows (Settings, Task Manager, etc.)
@@ -584,166 +2211,685 @@ hl.window_rule({
     float = true,
     center = true,
 })
-
--- Native zero-spawn Hyprland GlobalShortcuts (0ms instant response — never drops presses!)
-hl.bind("SUPER + A",                 hl.dsp.global("dotz:toggleLauncher"))
-hl.bind("SUPER + V",                 hl.dsp.global("dotz:toggleClipboard"))
-hl.bind("SUPER + SHIFT + V",         hl.dsp.global("dotz:toggleFavorites"))
-hl.bind("SUPER + semicolon",         hl.dsp.global("dotz:toggleEmoji"))
-hl.bind("SUPER + SHIFT + semicolon", hl.dsp.global("dotz:toggleEmoji"))
-hl.bind("SUPER + ALT + K",           hl.dsp.global("dotz:toggleKaomoji"))
-hl.bind("SUPER + equal",             hl.dsp.global("dotz:toggleCalc"))
-hl.bind("SUPER + SHIFT + P",         hl.dsp.global("dotz:toggleCommands"))
-hl.bind("SUPER + SHIFT + E",         hl.dsp.global("dotz:toggleEditMode"))
-hl.bind("SUPER + L",                 hl.dsp.global("dotz:lock"))
-hl.bind("CTRL + SHIFT + Escape",     hl.dsp.global("dotz:toggleTaskManager"))
-hl.bind("XF86PowerOff",              hl.dsp.global("dotz:togglePower"), { locked = true })
 LUA
 
+    if [[ "$STARTUP_MODE" == "hyprland" ]]; then
+      cat <<'LUA'
+
+-- Autostart dotz when Hyprland loads (managed by Hyprland mode)
+hl.on("config.reloaded", function()
+    hl.exec_cmd("if ! pgrep -af 'quickshell/dotz' >/dev/null 2>&1; then " .. dotz_start .. " & fi")
+end)
+LUA
+    fi
+
+    if [[ "$BINDS_PRESET" != "none" ]]; then
+      printf '\n-- Native zero-spawn Hyprland GlobalShortcuts (preset: %s)\n' "$BINDS_PRESET"
+      local entry key sc fl desc conflict_hit c
+      while IFS= read -r entry; do
+        [[ -n "$entry" ]] || continue
+        IFS='|' read -r key sc fl desc <<< "$entry"
+        conflict_hit=0
+        if [[ $FORCE_BINDS -eq 0 && ${#BIND_CONFLICTS[@]} -gt 0 ]]; then
+          for c in "${BIND_CONFLICTS[@]}"; do
+            [[ "$c" == "$key ($sc)" ]] && conflict_hit=1
+          done
+        fi
+        if [[ $conflict_hit -eq 1 ]]; then
+          printf -- '-- SKIPPED (conflict): hl.bind("%s", hl.dsp.global("%s"))\n' "$key" "$sc"
+          skipped_binds+=("$key")
+          continue
+        fi
+        if [[ "$fl" == "locked" ]]; then
+          printf 'hl.bind("%s", hl.dsp.global("%s"), { locked = true })\n' "$key" "$sc"
+        else
+          printf 'hl.bind("%s", hl.dsp.global("%s"))\n' "$key" "$sc"
+        fi
+      done < <(get_preset_binds "$BINDS_PRESET")
+    fi
+  } > "$drop"
+
   if [[ -f "$main" ]]; then
-    if grep -q ">>> dotz >>>" "$main"; then
-      ok "hyprland.lua already wired to dotz.lua"
-    else
-      cat >> "$main" << 'EOF'
+    if ! grep -q ">>> dotz >>>" "$main"; then
+      tx_record_replace "$main"
+      cat >> "$main" <<'EOF'
 
 -- >>> dotz >>>
-pcall(dofile, os.getenv("HOME") .. "/.config/hypr/dotz.lua")
+pcall(dofile, (os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")) .. "/hypr/dotz.lua")
 -- <<< dotz <<<
 EOF
-      ok "Added fenced dotz loader to $main"
+      ok "Wired fenced dotz loader into $main"
+    else
+      ok "$main already wired to dotz.lua"
     fi
   else
-    cat > "$main" << 'EOF'
+    tx_record_create "$main"
+    cat > "$main" <<'EOF'
 -- >>> dotz >>>
-pcall(dofile, os.getenv("HOME") .. "/.config/hypr/dotz.lua")
+pcall(dofile, (os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")) .. "/hypr/dotz.lua")
 -- <<< dotz <<<
 EOF
     ok "Created $main with fenced dotz loader"
   fi
-  ok "Wrote $drop (float rules + keybinds + auto-start)"
-  HYPR_MODE="lua"
+  ok "Wrote $drop (rules + no_screen_share + binds=$BINDS_PRESET)"
+  if [[ ${#skipped_binds[@]} -gt 0 ]]; then
+    warn "Skipped ${#skipped_binds[@]} colliding bind(s): ${skipped_binds[*]} (use --force-binds to override)"
+  fi
 }
 
-write_conf_dropin() {
+write_hypr_conf() {
   local drop="$HYPR_DIR/dotz.conf"
   local main="$HYPR_DIR/hyprland.conf"
-  run mkdir -p "$HYPR_DIR"
+  local skipped_binds=()
+
   if [[ $DRY_RUN -eq 1 ]]; then
-    info "[dry-run] write $drop and add fenced source line to $main"
-    HYPR_MODE="conf"
-    return
+    info "${C_DIM}[dry-run] write $drop (rules + no_screen_share + binds=$BINDS_PRESET)${C_RST}"
+    info "${C_DIM}[dry-run] wire fenced source in $main${C_RST}"
+    return 0
   fi
-  cat > "$drop" << 'CONF'
+  mkdir -p "$HYPR_DIR"
+  if [[ -f "$drop" ]]; then tx_record_replace "$drop"; else tx_record_create "$drop"; fi
+
+  {
+    cat <<'CONF'
 # Generated by dotz/install.sh — edit freely or run dotz/uninstall.sh to remove.
 $dotz_dir = ~/.config/quickshell/dotz
-$dotz_ipc = qs -p $dotz_dir ipc call dotz
+CONF
+    if [[ "$STARTUP_MODE" == "hyprland" ]]; then
+      echo 'exec-once = $dotz_dir/scripts/start-dotz.sh'
+    fi
+    if [[ $SYS_HYPR_MODERN -eq 1 ]]; then
+      cat <<'CONF'
 
-exec-once = $dotz_dir/scripts/start-dotz.sh
-
-# Disable double animations on dotz layer surfaces
+# Layer rules (modern Hyprland syntax)
 layerrule = noanim, ^dotz-.*
+layerrule = noscreenshare, ^dotz-rec-.*
 
-# Float & center all detached dotz / Quickshell windows (Settings, Task Manager, etc.)
+# Float & center detached dotz windows
 windowrulev2 = float, class:^(org\.quickshell|quickshell|qs)$
 windowrulev2 = center, class:^(org\.quickshell|quickshell|qs)$
 windowrulev2 = float, title:^(dotz Settings|Task Manager)$
 windowrulev2 = center, title:^(dotz Settings|Task Manager)$
-
-# Native zero-spawn Hyprland GlobalShortcuts (0ms instant response — never drops presses!)
-bind  = SUPER, A, global, dotz:toggleLauncher
-bind  = SUPER, V, global, dotz:toggleClipboard
-bind  = SUPER SHIFT, V, global, dotz:toggleFavorites
-bind  = SUPER, semicolon, global, dotz:toggleEmoji
-bind  = SUPER SHIFT, semicolon, global, dotz:toggleEmoji
-bind  = SUPER ALT, K, global, dotz:toggleKaomoji
-bind  = SUPER, equal, global, dotz:toggleCalc
-bind  = SUPER SHIFT, P, global, dotz:toggleCommands
-bind  = SUPER SHIFT, E, global, dotz:toggleEditMode
-bind  = SUPER, L, global, dotz:lock
-bind  = CTRL SHIFT, Escape, global, dotz:toggleTaskManager
-bindl = , XF86PowerOff, global, dotz:togglePower
 CONF
+    else
+      cat <<'CONF'
+
+# Layer rules (legacy Hyprland syntax)
+layerrule = noanim, ^dotz-.*
+
+# Float & center detached dotz windows
+windowrulev2 = float, class:^(org\.quickshell|quickshell|qs)$
+windowrulev2 = center, class:^(org\.quickshell|quickshell|qs)$
+windowrulev2 = float, title:^(dotz Settings|Task Manager)$
+windowrulev2 = center, title:^(dotz Settings|Task Manager)$
+CONF
+    fi
+
+    if [[ "$BINDS_PRESET" != "none" ]]; then
+      printf '\n# Native zero-spawn Hyprland GlobalShortcuts (preset: %s)\n' "$BINDS_PRESET"
+      local entry key sc fl desc conflict_hit c conf_key kw="bind"
+      while IFS= read -r entry; do
+        [[ -n "$entry" ]] || continue
+        IFS='|' read -r key sc fl desc <<< "$entry"
+        conflict_hit=0
+        if [[ $FORCE_BINDS -eq 0 && ${#BIND_CONFLICTS[@]} -gt 0 ]]; then
+          for c in "${BIND_CONFLICTS[@]}"; do
+            [[ "$c" == "$key ($sc)" ]] && conflict_hit=1
+          done
+        fi
+        # Split "MOD1 + MOD2 + KEY" -> "MOD1 MOD2, KEY"
+        local parts=() mods="" kpart="" tok
+        IFS='+' read -ra parts <<< "${key// /}"
+        for (( idx=0; idx<${#parts[@]}; idx++ )); do
+          tok="${parts[$idx]}"
+          if (( idx == ${#parts[@]} - 1 )); then
+            kpart="$tok"
+          else
+            mods+="${mods:+ }$tok"
+          fi
+        done
+        conf_key="$mods, $kpart"
+        kw="bind"
+        [[ "$fl" == "locked" ]] && kw="bindl"
+        if [[ $conflict_hit -eq 1 ]]; then
+          printf '# SKIPPED (conflict): %s = %s, global, %s\n' "$kw" "$conf_key" "$sc"
+          skipped_binds+=("$key")
+          continue
+        fi
+        printf '%s = %s, global, %s\n' "$kw" "$conf_key" "$sc"
+      done < <(get_preset_binds "$BINDS_PRESET")
+    fi
+  } > "$drop"
 
   if [[ -f "$main" ]]; then
-    if grep -q ">>> dotz >>>" "$main"; then
-      ok "hyprland.conf already wired to dotz.conf"
-    else
-      cat >> "$main" << 'EOF'
+    if ! grep -q ">>> dotz >>>" "$main"; then
+      tx_record_replace "$main"
+      cat >> "$main" <<'EOF'
 
 # >>> dotz >>>
 source = ~/.config/hypr/dotz.conf
 # <<< dotz <<<
 EOF
-      ok "Added fenced dotz source to $main"
+      ok "Wired fenced dotz source into $main"
+    else
+      ok "$main already wired to dotz.conf"
     fi
+  else
+    tx_record_create "$main"
+    cat > "$main" <<'EOF'
+# >>> dotz >>>
+source = ~/.config/hypr/dotz.conf
+# <<< dotz <<<
+EOF
+    ok "Created $main with fenced dotz source"
   fi
-  ok "Wrote $drop (float rules + keybinds + auto-start)"
-  HYPR_MODE="conf"
+  ok "Wrote $drop (rules + no_screen_share + binds=$BINDS_PRESET)"
+  if [[ ${#skipped_binds[@]} -gt 0 ]]; then
+    warn "Skipped ${#skipped_binds[@]} colliding bind(s): ${skipped_binds[*]}"
+  fi
 }
 
-if [[ $DO_HYPR -eq 0 ]]; then
-  warn "Skipped Hyprland integration (--no-hypr). Add layer/window rules from README.md manually."
-elif [[ -f "$HYPR_DIR/hyprland.lua" ]]; then
-  write_lua_dropin
-elif [[ -f "$HYPR_DIR/hyprland.conf" ]]; then
-  write_conf_dropin
-else
-  warn "No existing hyprland.lua or hyprland.conf found in $HYPR_DIR"
-  write_lua_dropin
-fi
-
-if [[ $DRY_RUN -eq 0 && -f "$MANIFEST" ]]; then
-  sed -i "s/^hypr_mode=.*/hypr_mode=$HYPR_MODE/" "$MANIFEST"
-fi
-
-# ---------- ACT 5: Optional AI Depth Cutout Venv ----------
-act 5 6 "Optional Depth Wallpaper AI Setup"
-
-if [[ $DO_DEPTH_AI -eq 1 ]]; then
-  VENV="$DOTZ_DATA_DIR/depth-venv"
-  if [[ -x "$VENV/bin/python" ]]; then
-    ok "AI venv already exists at $VENV"
-  else
-    run python3 -m venv "$VENV"
-    run "$VENV/bin/pip" install --upgrade pip
-    run "$VENV/bin/pip" install "rembg[cpu,cli]"
-    ok "Installed rembg AI cutout backend into $VENV"
+# ---------- Write systemd User Unit ----------
+write_systemd_unit() {
+  if [[ "$STARTUP_MODE" != "systemd" ]]; then
+    return 0
   fi
-else
-  info "Skipped (fast auto-edge cutouts work out of the box!)."
-  info "Add AI fallback anytime with: ${C_CYAN}./install.sh --depth-ai${C_RST}"
-fi
+  if [[ $DRY_RUN -eq 1 ]]; then
+    info "${C_DIM}[dry-run] write $SERVICE_FILE and run systemctl --user daemon-reload && enable dotz.service${C_RST}"
+    return 0
+  fi
+  mkdir -p "$SYSTEMD_USER_DIR"
+  if [[ -f "$SERVICE_FILE" ]]; then tx_record_replace "$SERVICE_FILE"; else tx_record_create "$SERVICE_FILE"; fi
+  cat > "$SERVICE_FILE" <<EOF
+[Unit]
+Description=dotz Quickshell Desktop Shell
+Documentation=file://${REPO_DIR}/README.md
+After=graphical-session.target
+PartOf=graphical-session.target
+StartLimitIntervalSec=30
+StartLimitBurst=5
 
-# ---------- ACT 6: Stage Clear! ----------
-act 6 6 "STAGE CLEAR!"
+[Service]
+Type=simple
+ExecStart=${TARGET_SHELL}/scripts/start-dotz.sh
+Restart=on-failure
+RestartSec=1
+KillMode=control-group
+TimeoutStopSec=5
+StandardOutput=journal
+StandardError=journal
 
-if [[ $DO_LAUNCH -eq 1 && $DRY_RUN -eq 0 ]]; then
-  if command -v qs >/dev/null 2>&1; then
-    pkill -x qs >/dev/null 2>&1 || true
+[Install]
+WantedBy=graphical-session.target
+EOF
+  if command -v systemctl >/dev/null 2>&1; then
+    systemctl --user daemon-reload 2>/dev/null || warn "systemctl --user daemon-reload skipped (no user bus?)"
+    systemctl --user enable dotz.service 2>/dev/null || warn "Could not enable dotz.service right now (run 'systemctl --user enable dotz.service' inside your session)."
+  fi
+  ok "Configured systemd user unit ($SERVICE_FILE)"
+}
+
+# ---------- Build Native C11 Helpers ----------
+build_native_helpers() {
+  local bscript="$SRC_SHELL/scripts/build-native.sh"
+  [[ -f "$bscript" ]] || { warn "build-native.sh not found"; return 0; }
+  chmod +x "$bscript" 2>/dev/null || true
+  local args=()
+  [[ $DO_REBUILD -eq 1 ]] && args+=("--rebuild")
+  if [[ $DRY_RUN -eq 1 ]]; then
+    info "${C_DIM}[dry-run] $bscript ${args[*]:-}${C_RST}"
+    return 0
+  fi
+  run_with_spinner "Building native C11 helpers" "$bscript" "${args[@]}" || {
+    warn "Some native C11 helpers failed to build (check output above or log)."
+    return 1
+  }
+}
+
+# ---------- Theme Engine Wiring Assistant ----------
+theme_engine_assistant() {
+  local tbin="$SRC_SHELL/scripts/theme-engine/dotz-theme"
+  [[ -x "$tbin" ]] || return 0
+  command -v python3 >/dev/null 2>&1 || return 0
+  local doc_json
+  doc_json="$("$tbin" doctor 2>/dev/null || true)"
+  [[ -n "$doc_json" ]] || return 0
+  python3 - "$doc_json" "$DO_WIRE_APPS" "$DRY_RUN" <<'PY'
+import json, os, sys
+raw, wire_s, dry_s = sys.argv[1:4]
+wire = (wire_s == "1")
+dry = (dry_s == "1")
+try:
+    d = json.loads(raw)
+except Exception:
+    sys.exit(0)
+targets = d.get("targets") or []
+needs = [t for t in targets if t.get("state") in ("unavailable", "staged") and t.get("hint")]
+if not needs:
+    print("  ✔ Theme Engine targets are all active/wired.")
+    sys.exit(0)
+print(f"  • Optional Theme Engine wiring hints ({len(needs)} target(s)):")
+for t in needs[:8]:
+    print(f"    - {t.get('id'):10s} [{t.get('state')}] {t.get('hint')}")
+if wire and not dry:
+    # Only apply safe fenced 1-line includes to files that already exist
+    home = os.path.expanduser("~")
+    xcfg = os.environ.get("XDG_CONFIG_HOME", os.path.join(home, ".config"))
+    wired = []
+    candidates = [
+        (os.path.join(home, ".zshrc"), "source ~/.config/zsh/dotz-theme.zsh", "# >>> dotz-theme >>>", "# <<< dotz-theme <<<"),
+        (os.path.join(xcfg, "alacritty", "alacritty.toml"), 'general.import = ["~/.config/alacritty/dotz.toml"]', "# >>> dotz-theme >>>", "# <<< dotz-theme <<<"),
+        (os.path.join(xcfg, "foot", "foot.ini"), "include=~/.config/foot/dotz.ini", "# >>> dotz-theme >>>", "# <<< dotz-theme <<<"),
+        (os.path.join(xcfg, "tmux", "tmux.conf"), "source-file ~/.config/tmux/dotz-theme.conf", "# >>> dotz-theme >>>", "# <<< dotz-theme <<<"),
+        (os.path.join(xcfg, "rofi", "config.rasi"), '@import "~/.config/rofi/dotz-theme.rasi"', "/* >>> dotz-theme >>> */", "/* <<< dotz-theme <<< */"),
+    ]
+    for path, line, m1, m2 in candidates:
+        if not os.path.isfile(path):
+            continue
+        txt = open(path, encoding="utf-8", errors="ignore").read()
+        if "dotz-theme" in txt or "dotz.toml" in txt or "dotz.ini" in txt:
+            continue
+        with open(path + ".dotz-bak", "w", encoding="utf-8") as bf:
+            bf.write(txt)
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(f"\n{m1}\n{line}\n{m2}\n")
+        wired.append(os.path.basename(path))
+    if wired:
+        print(f"  ✔ Wired (with .dotz-bak): {', '.join(wired)}")
+PY
+}
+
+# ---------- Verification / Doctor ----------
+run_self_checks() {
+  local pass=0 fail_n=0
+  local db="$SRC_SHELL/scripts/dotz-discover/dotz-discover"
+  local vb="$SRC_SHELL/scripts/dotz-vault/dotz-vault"
+  local tb="$SRC_SHELL/scripts/theme-engine/dotz-theme"
+
+  local r_themes="skip" r_plugins="skip" r_colors="skip" r_man="skip" r_vault="skip" r_hypr="skip"
+
+  if [[ -x "$db" ]]; then
+    if "$db" themes "$SRC_SHELL/colors" "$DOTZ_CFG_DIR/colors" >/dev/null 2>&1; then
+      r_themes="ok"; pass=$((pass+1)); ok "dotz-discover themes"
+    else r_themes="fail"; fail_n=$((fail_n+1)); fail "dotz-discover themes"; fi
+
+    if "$db" plugins "$SRC_SHELL/plugins" "$DOTZ_CFG_DIR/plugins" >/dev/null 2>&1; then
+      r_plugins="ok"; pass=$((pass+1)); ok "dotz-discover plugins"
+    else r_plugins="fail"; fail_n=$((fail_n+1)); fail "dotz-discover plugins"; fi
+
+    if "$db" audit-colors "$SRC_SHELL/colors" >/dev/null 2>&1; then
+      r_colors="ok"; pass=$((pass+1)); ok "WCAG >= 4.5:1 pure color palettes (${#THEME_IDS[@]} checked)"
+    else r_colors="fail"; fail_n=$((fail_n+1)); fail "audit-colors failed"; fi
+
+    if "$db" validate-manifests "$SRC_SHELL/plugins" >/dev/null 2>&1; then
+      r_man="ok"; pass=$((pass+1)); ok "Plugin manifests valid (${#SKIN_IDS[@]} UI skins)"
+    else r_man="fail"; fail_n=$((fail_n+1)); fail "validate-manifests failed"; fi
+  else
+    warn "dotz-discover binary missing — run ./install.sh --repair"
+  fi
+
+  if [[ -x "$vb" ]]; then
+    if "$vb" status >/dev/null 2>&1; then
+      r_vault="ok"; pass=$((pass+1)); ok "dotz-vault (Argon2id + XChaCha20-Poly1305) ready"
+    else r_vault="fail"; fail_n=$((fail_n+1)); fail "dotz-vault status failed"; fi
+  fi
+
+  if [[ -x "$tb" ]]; then
+    if "$tb" doctor >/dev/null 2>&1; then
+      ok "dotz-theme doctor OK"
+    else warn "dotz-theme doctor returned nonzero"; fi
+  fi
+
+  if command -v hyprctl >/dev/null 2>&1 && [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+    local cerrs
+    cerrs="$(hyprctl configerrors 2>/dev/null || true)"
+    if [[ -z "$cerrs" ]]; then
+      r_hypr="ok"; ok "hyprctl configerrors: clean"
+    else
+      r_hypr="warn"; warn "hyprctl configerrors: $cerrs"
+    fi
+  fi
+
+  if [[ $JSON_OUT -eq 1 ]]; then
+    printf '{"ok":%s,"passed":%d,"failed":%d,"themes":"%s","plugins":"%s","auditColors":"%s","manifests":"%s","vault":"%s","hyprConfig":"%s"}\n' \
+      "$( [[ $fail_n -eq 0 ]] && echo true || echo false )" "$pass" "$fail_n" \
+      "$r_themes" "$r_plugins" "$r_colors" "$r_man" "$r_vault" "$r_hypr"
+  fi
+  [[ $fail_n -eq 0 ]]
+}
+
+emit_doctor_json() {
+  local conflicts_json="[" first=1 c
+  for c in "${RUNNING_CONFLICTS[@]:-}"; do
+    [[ -n "$c" ]] || continue
+    [[ $first -eq 0 ]] && conflicts_json+=","
+    conflicts_json+="\"$(json_esc "$c")\""
+    first=0
+  done
+  conflicts_json+="]"
+  local bconf_json="["
+  first=1
+  for c in "${BIND_CONFLICTS[@]:-}"; do
+    [[ -n "$c" ]] || continue
+    [[ $first -eq 0 ]] && bconf_json+=","
+    bconf_json+="\"$(json_esc "$c")\""
+    first=0
+  done
+  bconf_json+="]"
+  local miss_json="["
+  first=1
+  for c in "${MISSING_IDS[@]:-}"; do
+    [[ -n "$c" ]] || continue
+    [[ $first -eq 0 ]] && miss_json+=","
+    miss_json+="\"$(json_esc "$c")\""
+    first=0
+  done
+  miss_json+="]"
+
+  printf '{\n'
+  printf '  "action": "%s",\n' "$(json_esc "$ACTION")"
+  printf '  "dryRun": %s,\n' "$( [[ $DRY_RUN -eq 1 ]] && echo true || echo false )"
+  printf '  "system": {"distro":"%s","kernel":"%s","arch":"%s","pkgMgr":"%s","aurHelper":"%s","immutable":%s},\n' \
+    "$(json_esc "$SYS_DISTRO")" "$(json_esc "$SYS_KERNEL")" "$(json_esc "$SYS_ARCH")" \
+    "$(json_esc "$SYS_PKG_MGR")" "$(json_esc "$SYS_AUR_HELPER")" "$( [[ $SYS_IMMUTABLE -eq 1 ]] && echo true || echo false )"
+  printf '  "hardware": {"cpu":"%s","cores":%d,"ramMb":%d,"ramAvailMb":%d,"gpu":"%s","vramMb":%d,"recommendEco":%s},\n' \
+    "$(json_esc "$SYS_CPU")" "$SYS_CORES" "$SYS_RAM_MB" "$SYS_RAM_AVAIL_MB" \
+    "$(json_esc "$SYS_GPU")" "$SYS_VRAM_MB" "$( [[ $RECOMMEND_ECO -eq 1 ]] && echo true || echo false )"
+  printf '  "desktop": {"session":"%s","hyprland":"%s","hyprMode":"%s","quickshell":"%s","pam":"%s","qtAbiWarn":"%s"},\n' \
+    "$(json_esc "$SYS_SESSION")" "$(json_esc "$SYS_HYPR_VER")" "$(json_esc "$HYPR_MODE")" \
+    "$(json_esc "$SYS_QS_VER")" "$(json_esc "$SYS_PAM_SVC")" "$(json_esc "$SYS_QT_ABI_WARN")"
+  printf '  "existing": {"installed":%s,"mode":"%s","service":%s,"bootFailures":%d,"backup":"%s"},\n' \
+    "$( [[ $EXISTING_INSTALL -eq 1 ]] && echo true || echo false )" "$(json_esc "$EXISTING_MODE")" \
+    "$( [[ $EXISTING_SERVICE -eq 1 ]] && echo true || echo false )" "$EXISTING_BOOT_FAILS" "$(json_esc "$EXISTING_BACKUP")"
+  printf '  "plan": {"mode":"%s","profile":"%s","skin":"%s","theme":"%s","binds":"%s","startup":"%s","lowVram":%s,"themesAvailable":%d,"skinsAvailable":%d},\n' \
+    "$(json_esc "$MODE")" "$(json_esc "$PROFILE")" "$(json_esc "$INIT_SKIN")" "$(json_esc "$INIT_THEME")" \
+    "$(json_esc "$BINDS_PRESET")" "$(json_esc "$STARTUP_MODE")" "$( [[ $LOW_VRAM -eq 1 ]] && echo true || echo false )" \
+    "${#THEME_IDS[@]}" "${#SKIN_IDS[@]}"
+  printf '  "missingDeps": %s,\n' "$miss_json"
+  printf '  "runningConflicts": %s,\n' "$conflicts_json"
+  printf '  "bindConflicts": %s\n' "$bconf_json"
+  printf '}\n'
+}
+
+# ---------- Launch & 2.5s Health Check ----------
+launch_and_check() {
+  [[ $DO_LAUNCH -eq 1 && $DRY_RUN -eq 0 ]] || return 0
+  if ! command -v qs >/dev/null 2>&1; then
+    warn "Cannot launch: 'qs' (Quickshell) not found in PATH."
+    return 0
+  fi
+  info "Launching dotz and running 2.5s startup health check..."
+  if [[ "$STARTUP_MODE" == "systemd" ]] && command -v systemctl >/dev/null 2>&1 && [[ -f "$SERVICE_FILE" ]]; then
+    stop_dotz_processes
+    systemctl --user restart dotz.service 2>/dev/null || nohup "$TARGET_SHELL/scripts/start-dotz.sh" >/dev/null 2>&1 &
+  else
+    stop_dotz_processes
     nohup "$TARGET_SHELL/scripts/start-dotz.sh" >/dev/null 2>&1 &
-    ok "Launched dotz!"
+  fi
+  sleep 2.5
+  local alive=""
+  alive="$(dotz_running_pids | head -n1 || true)"
+  if [[ -n "$alive" ]]; then
+    ok "dotz is alive (PID $alive)"
   else
-    warn "Cannot launch: 'qs' not found in PATH."
+    fail "dotz exited during startup!"
+    return 1
+  fi
+  local latest_log=""
+  for f in "/run/user/${UID:-$(id -u)}/quickshell/by-id/"*/log.log; do
+    [[ -r "$f" ]] || continue
+    if [[ -z "$latest_log" || "$f" -nt "$latest_log" ]]; then latest_log="$f"; fi
+  done
+  if [[ -n "$latest_log" ]]; then
+    local bad
+    bad="$(grep -iE 'fatal|critical|error:|typeerror|referenceerror' "$latest_log" 2>/dev/null | head -n 5 || true)"
+    if [[ -n "$bad" ]]; then
+      warn "Startup log notices ($latest_log):"
+      printf '%s\n' "$bad" | sed 's/^/      /'
+    else
+      ok "Startup log clean ($latest_log)"
+    fi
+  fi
+}
+
+# ---------- Stage Clear Summary ----------
+print_stage_clear() {
+  [[ $JSON_OUT -eq 1 ]] && return 0
+  local cols w
+  cols="$(term_cols)"
+  w=70
+  (( cols - 4 < w )) && w=$(( cols - 4 ))
+  echo ""
+  box_top "$w"
+  box_line "$w" "${C_GOLD}★  STAGE CLEAR!  dotz is installed and ready!  ★${C_RST}"
+  box_mid "$w"
+  box_line "$w" "${C_BOLD}Mode / Profile:${C_RST}  ${C_CYAN}${MODE}${C_RST} • ${C_CYAN}${PROFILE}${C_RST}$( [[ $LOW_VRAM -eq 1 ]] && echo " [low-vram]" )"
+  box_line "$w" "${C_BOLD}Skin / Theme:${C_RST}    ${C_GOLD}${INIT_SKIN:-current}${C_RST} • ${C_GOLD}${INIT_THEME:-current}${C_RST}"
+  box_line "$w" "${C_BOLD}Integration:${C_RST}     Hyprland=${HYPR_MODE} (binds=${BINDS_PRESET}) • Startup=${STARTUP_MODE}"
+  if [[ "$BINDS_PRESET" != "none" ]]; then
+    box_line "$w" "${C_BOLD}Shortcuts:${C_RST}       SUPER+A Spotlight • SUPER+V Clipboard • SUPER+L Lock"
+    [[ "$BINDS_PRESET" == "full" ]] && box_line "$w" "                 SUPER+; Emoji • SUPER+SHIFT+E Edit • CTRL+SHIFT+Esc Tasks"
+  fi
+  box_mid "$w"
+  if [[ "$STARTUP_MODE" == "systemd" ]]; then
+    box_line "$w" "${C_BOLD}Restart / Logs:${C_RST}  systemctl --user restart dotz.service"
+    box_line "$w" "                 journalctl --user -u dotz.service -f"
+  else
+    box_line "$w" "${C_BOLD}Start / Reload:${C_RST}  $TARGET_SHELL/scripts/start-dotz.sh"
+  fi
+  [[ "$HYPR_MODE" != "none" ]] && box_line "$w" "${C_BOLD}Reload Hyprland:${C_RST} hyprctl reload"
+  box_line "$w" "${C_BOLD}Diagnostics:${C_RST}     ./install.sh --doctor  •  scripts/dotz-diag.sh"
+  [[ $BACKED_UP -eq 1 ]] && box_line "$w" "${C_BOLD}Backup Saved:${C_RST}    ${C_CYAN}${BACKUP_DIR}${C_RST}"
+  [[ -n "$TX_LOG_FILE" ]] && box_line "$w" "${C_BOLD}Install Log:${C_RST}     ${C_DIM}${TX_LOG_FILE}${C_RST}"
+  box_line "$w" "${C_BOLD}Uninstall:${C_RST}       ${C_CYAN}${REPO_DIR}/uninstall.sh${C_RST}"
+  box_bot "$w"
+  echo ""
+}
+
+# ---------- Main Execution Flow ----------
+probe_system
+resolve_effective_hypr_mode
+resolve_effective_startup
+scan_bind_conflicts "$BINDS_PRESET"
+resolve_packs_from_spec "$DEPS_SPEC"
+collect_missing_deps
+
+# Handle read-only / utility actions immediately
+case "$ACTION" in
+  doctor)
+    if [[ $JSON_OUT -eq 1 ]]; then
+      emit_doctor_json
+      exit 0
+    fi
+    print_banner
+    render_preflight
+    section_hdr 1 1 "Doctor Self-Checks (read-only)"
+    run_self_checks || true
+    exit 0 ;;
+  verify)
+    if [[ $JSON_OUT -eq 0 ]]; then
+      print_banner
+      section_hdr 1 1 "Verification Gates"
+    fi
+    run_self_checks
+    exit $? ;;
+  export)
+    acquire_lock
+    db="$SRC_SHELL/scripts/dotz-discover/dotz-discover"
+    [[ -x "$db" ]] || { echo "Error: dotz-discover binary missing — run ./install.sh --repair first." >&2; exit 1; }
+    if [[ $DRY_RUN -eq 1 ]]; then
+      info "[dry-run] $db export-state $STATE_FILE"
+    else
+      "$db" export-state "$STATE_FILE"
+      chmod 0600 "$STATE_FILE" 2>/dev/null || true
+      ok "Exported dotz state to $STATE_FILE (0600)"
+    fi
+    exit 0 ;;
+  import)
+    acquire_lock
+    db="$SRC_SHELL/scripts/dotz-discover/dotz-discover"
+    [[ -x "$db" ]] || { echo "Error: dotz-discover binary missing — run ./install.sh --repair first." >&2; exit 1; }
+    [[ -f "$STATE_FILE" ]] || { echo "Error: state file not found: $STATE_FILE" >&2; exit 1; }
+    if [[ $DRY_RUN -eq 1 ]]; then
+      info "[dry-run] $db import-state $STATE_FILE"
+    else
+      "$db" import-state "$STATE_FILE"
+      ok "Imported dotz state from $STATE_FILE"
+    fi
+    exit 0 ;;
+esac
+
+# Interactive wizard if applicable
+if [[ $USE_TUI -eq 1 ]]; then
+  run_interactive_wizard
+  resolve_effective_hypr_mode
+  resolve_effective_startup
+  scan_bind_conflicts "$BINDS_PRESET"
+fi
+
+# Dry-run JSON output
+if [[ $DRY_RUN -eq 1 && $JSON_OUT -eq 1 ]]; then
+  emit_doctor_json
+  exit 0
+fi
+
+acquire_lock
+init_log_file
+if [[ $DRY_RUN -eq 0 ]]; then
+  TX_BACKUP_TMP="$(mktemp -d -t dotz-tx-XXXXXX)"
+  TX_ACTIVE=1
+fi
+
+print_banner
+render_preflight
+
+# Fast --update / --repair paths
+if [[ "$ACTION" == "update" || "$ACTION" == "repair" ]]; then
+  total=4
+  section_hdr 1 "$total" "Fixing Permissions & Boot Guard"
+  run_cmd chmod +x "$REPO_DIR/install.sh" "$REPO_DIR/uninstall.sh" 2>/dev/null || true
+  if [[ $DRY_RUN -eq 0 ]]; then
+    find "$SRC_SHELL/scripts" -maxdepth 2 \( -name "*.sh" -o -name "*.py" \) -exec chmod +x {} + 2>/dev/null || true
+  fi
+  if [[ "$ACTION" == "repair" && -f "$BOOT_GUARD" ]]; then
+    run_cmd rm -f "$BOOT_GUARD"
+    ok "Cleared boot-guard.json crash counter"
+  fi
+  [[ "$ACTION" == "repair" ]] && DO_REBUILD=1
+
+  section_hdr 2 "$total" "Building Native C11 Helpers"
+  build_native_helpers || true
+
+  section_hdr 3 "$total" "Refreshing Shell & Integrations"
+  if [[ "$ACTION" == "repair" ]]; then
+    if [[ "$HYPR_MODE" == "lua" ]]; then write_hypr_lua
+    elif [[ "$HYPR_MODE" == "conf" ]]; then write_hypr_conf; fi
+    write_systemd_unit
+  else
+    ok "Existing install intact (mode=${EXISTING_MODE:-$MODE})"
+  fi
+
+  section_hdr 4 "$total" "Self-Checks"
+  run_self_checks || true
+  TX_ACTIVE=0
+  launch_and_check || true
+  print_stage_clear
+  exit 0
+fi
+
+# Full install / reconfigure
+TOTAL_ACTS=6
+
+# ACT 1: Dependencies
+section_hdr 1 "$TOTAL_ACTS" "Dependencies"
+if [[ "$DEPS_SPEC" == "none" ]]; then
+  warn "Skipped dependency install (--skip-deps)."
+else
+  install_deps
+fi
+
+# ACT 2: Timestamped Backup
+section_hdr 2 "$TOTAL_ACTS" "Safe Timestamped Backup"
+ensure_unique_backup_dir
+if [[ $DO_BACKUP -eq 0 ]]; then
+  warn "Backup skipped (--no-backup)."
+else
+  if [[ $EXISTING_INSTALL -eq 0 ]]; then
+    backup_path "$TARGET_SHELL"
+    [[ -f "$HYPR_DIR/hyprland.lua" ]]  && ! grep -q ">>> dotz >>>" "$HYPR_DIR/hyprland.lua"  && backup_path "$HYPR_DIR/hyprland.lua"
+    [[ -f "$HYPR_DIR/hyprland.conf" ]] && ! grep -q ">>> dotz >>>" "$HYPR_DIR/hyprland.conf" && backup_path "$HYPR_DIR/hyprland.conf"
+  else
+    info "Existing dotz install detected — preserving original pre-dotz backup."
+  fi
+  [[ -f "$DOTZ_CFG_DIR/config.json" ]] && backup_path "$DOTZ_CFG_DIR/config.json"
+  [[ $BACKED_UP -eq 0 ]] && ok "Fresh install — nothing needed backing up."
+fi
+
+# ACT 3: Shell Install + Permissions + Native C11 Build
+section_hdr 3 "$TOTAL_ACTS" "Installing Shell & Compiling Native C11 Helpers"
+if [[ $DRY_RUN -eq 1 ]]; then
+  info "${C_DIM}[dry-run] chmod +x install.sh uninstall.sh scripts/*.{sh,py}${C_RST}"
+  info "${C_DIM}[dry-run] install ($MODE): $SRC_SHELL -> $TARGET_SHELL${C_RST}"
+else
+  mkdir -p "$XDG_CONFIG_HOME/quickshell" "$DOTZ_CFG_DIR" "$DOTZ_DATA_DIR" "$DOTZ_CACHE_DIR" "$DOTZ_STATE_DIR"
+  chmod +x "$REPO_DIR/install.sh" "$REPO_DIR/uninstall.sh" 2>/dev/null || true
+  find "$SRC_SHELL/scripts" -maxdepth 2 \( -name "*.sh" -o -name "*.py" \) -exec chmod +x {} + 2>/dev/null || true
+  if [[ -e "$TARGET_SHELL" || -L "$TARGET_SHELL" ]]; then
+    tx_record_replace "$TARGET_SHELL"
+    rm -rf "$TARGET_SHELL"
+  else
+    tx_record_create "$TARGET_SHELL"
+  fi
+  if [[ "$MODE" == "link" ]]; then
+    ln -s "$SRC_SHELL" "$TARGET_SHELL"
+    ok "Linked $TARGET_SHELL -> $SRC_SHELL"
+  else
+    cp -a "$SRC_SHELL" "$TARGET_SHELL"
+    find "$TARGET_SHELL" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
+    ok "Copied dotz shell to $TARGET_SHELL"
   fi
 fi
 
-echo ""
-echo "${C_GREEN}  +==================================================================+${C_RST}"
-echo "${C_GREEN}  |${C_GOLD}   ★  STAGE CLEAR!  dotz is installed and ready to roll!  ★       ${C_GREEN}|${C_RST}"
-echo "${C_GREEN}  +==================================================================+${C_RST}"
-echo ""
-echo "  ${C_BOLD}Start / Reload:${C_RST}  ${C_CYAN}$TARGET_SHELL/scripts/start-dotz.sh${C_RST}"
-if [[ "$HYPR_MODE" != "none" ]]; then
-  echo "  ${C_BOLD}Reload Hyprland:${C_RST} ${C_CYAN}hyprctl reload${C_RST}"
+merge_config_json
+build_native_helpers || true
+write_manifest
+
+# ACT 4: Hyprland + systemd Integration
+section_hdr 4 "$TOTAL_ACTS" "Compositor & Startup Integration"
+case "$HYPR_MODE" in
+  lua)  write_hypr_lua ;;
+  conf) write_hypr_conf ;;
+  none) warn "Skipped Hyprland integration (--hypr-mode none)." ;;
+esac
+write_systemd_unit
+if [[ "$STARTUP_MODE" == "manual" ]]; then
+  info "Manual startup selected — launch anytime with $TARGET_SHELL/scripts/start-dotz.sh"
 fi
-if [[ "$MODE" == "link" ]]; then
-  echo "  ${C_BOLD}Update later:${C_RST}    ${C_CYAN}cd $REPO_DIR && git pull${C_RST}"
+
+# ACT 5: Optional AI Depth Venv & Theme Engine Wiring Hints
+section_hdr 5 "$TOTAL_ACTS" "Optional Extras & Theme Engine Wiring"
+if [[ $DO_DEPTH_AI -eq 1 ]]; then
+  if [[ -x "$DEPTH_VENV/bin/python" ]]; then
+    ok "AI cutout venv already exists at $DEPTH_VENV"
+  elif [[ $DRY_RUN -eq 1 ]]; then
+    info "${C_DIM}[dry-run] create rembg venv at $DEPTH_VENV (~1.2 GB)${C_RST}"
+  else
+    run_with_spinner "Creating Python venv for AI cutouts" python3 -m venv "$DEPTH_VENV"
+    run_with_spinner "Installing rembg[cpu,cli]" "$DEPTH_VENV/bin/pip" install --upgrade pip "rembg[cpu,cli]"
+  fi
+else
+  info "AI cutout venv skipped (fast native flood-fill works out of the box; add with --depth-ai)."
 fi
-if [[ $BACKED_UP -eq 1 ]]; then
-  echo "  ${C_BOLD}Backup saved:${C_RST}    ${C_CYAN}$BACKUP_DIR${C_RST}"
+theme_engine_assistant || true
+
+# ACT 6: Self-Checks & Stage Clear
+section_hdr 6 "$TOTAL_ACTS" "Verification & Stage Clear"
+if [[ $DRY_RUN -eq 1 ]]; then
+  info "${C_DIM}[dry-run] would run dotz-discover / dotz-vault / dotz-theme / hyprctl configerrors checks${C_RST}"
+else
+  run_self_checks || true
 fi
-echo "  ${C_BOLD}Uninstall:${C_RST}       ${C_CYAN}$REPO_DIR/uninstall.sh${C_RST}"
-echo ""
-echo "  ${C_GOLD}Quick Shortcuts:${C_RST} Super (Spotlight) • SUPER+V (Clipboard) • SUPER+; (Emoji)"
-echo "                   SUPER+SHIFT+E (Widget Edit) • CTRL+SHIFT+Esc (Task Mgr)"
-echo ""
+
+TX_ACTIVE=0
+launch_and_check || true
+print_stage_clear
