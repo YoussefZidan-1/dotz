@@ -4,6 +4,7 @@ import Quickshell.Widgets
 import qs.theme
 import qs.components
 import qs.services
+import qs.core.kit
 
 // Drill-in Audio Studio:
 //   - Master output slider + Mute + 150% Boost toggle + Sink radio list
@@ -54,11 +55,17 @@ Column {
             }
         }
 
-        Text {
+        Row {
             visible: Audio.boostEnabled && Audio.volume > 1.0
-            width: parent.width; wrapMode: Text.Wrap
-            text: "⚠ Volume above 100% may clip or distort speakers."
-            color: Theme.warning; font.family: Theme.uiMonoFamily; font.pixelSize: 9; font.bold: true
+            width: parent.width
+            spacing: 6
+            DotzIcon { anchors.verticalCenter: parent.verticalCenter; kind: "warning"; size: 12; color: Theme.warning }
+            Text {
+                width: Math.max(80, parent.width - 18)
+                wrapMode: Text.Wrap
+                text: "Volume above 100% may clip or distort speakers."
+                color: Theme.warning; font.family: Theme.uiMonoFamily; font.pixelSize: 9; font.bold: true
+            }
         }
 
         Column {

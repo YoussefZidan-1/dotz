@@ -95,7 +95,7 @@ Column {
                 : (Power.hasBattery ? (Power.percentage + "% " + Power.statusText) : "AC Power")
             active: Power.activeProfile === "performance"
             accentColor: Theme.crimson
-            glyph: Power.activeProfile === "power-saver" ? "◇" : (Power.activeProfile === "performance" ? "⚡" : "◈")
+            glyph: Power.activeProfile === "power-saver" ? "◇" : (Power.activeProfile === "performance" ? "◆" : "◈")
             onToggled: {
                 if (Power.profilesAvailable) Power.cycleProfile()
                 else home.host.navigate("power")

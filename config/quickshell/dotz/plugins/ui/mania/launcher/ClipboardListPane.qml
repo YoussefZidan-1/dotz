@@ -329,7 +329,7 @@ Item {
                                     if (wrap.lockedMasked) return rel + " · VAULT"
                                     if (!!wrap.modelData.isImage) return rel + " · " + Clipboard.formatBytes(wrap.modelData.imgBytes) + (wrap.modelData.ocrText ? " · OCR" : "")
                                     if (!!wrap.modelData.isUrl) return rel + " · " + (wrap.modelData.domain || "LINK")
-                                    if (!!wrap.modelData.sensitive) return "⚠ SECRET · " + rel
+                                    if (!!wrap.modelData.sensitive) return "SECRET · " + rel
                                     if (wrap.modelData.clipType === "jwt") return "JWT · " + rel
                                     if (wrap.modelData.clipType === "epoch") return "EPOCH · " + rel
                                     if (wrap.modelData.codeLang) return wrap.modelData.codeLang + " · " + rel

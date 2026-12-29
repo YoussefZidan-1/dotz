@@ -4,6 +4,7 @@ import Quickshell.Widgets
 import qs.theme
 import qs.components
 import qs.services
+import qs.core.kit
 
 // Rich Next-Level Clipboard Studio Inspector:
 //   - Secret Shield 1-click LOCK NOW banner
@@ -265,10 +266,11 @@ Rectangle {
                 border.color: Theme.red; border.width: 1
                 Row {
                     anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 6; spacing: 6
+                    DotzIcon { anchors.verticalCenter: parent.verticalCenter; kind: "warning"; size: 12; color: Theme.warning }
                     Text {
-                        width: Math.max(60, parent.width - 82)
+                        width: Math.max(60, parent.width - 100)
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "⚠ Potential API key / secret detected"
+                        text: "Potential API key / secret detected"
                         color: Theme.uiText; font.family: Theme.uiMonoFamily; font.pixelSize: 9; font.bold: true
                         elide: Text.ElideRight
                     }

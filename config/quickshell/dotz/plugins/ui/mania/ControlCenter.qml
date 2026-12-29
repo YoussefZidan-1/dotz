@@ -3,6 +3,7 @@ import Quickshell
 import qs.theme
 import qs.components
 import qs.services
+import qs.core.kit
 import "controlcenter"
 
 // Redesigned Sonic Mania Control Center — Home Bento + Slide-In Drill-In Subpages.
@@ -213,16 +214,27 @@ Item {
                         border.color: Power.hasBattery && Power.charging ? Theme.green : (Network.online ? Theme.cyan : Theme.gridLine)
                         border.width: 1.5
 
-                        Text {
+                        Row {
                             id: batTxt
                             anchors.centerIn: parent
-                            text: Power.hasBattery
-                                ? ((Power.charging ? "⚡ " : "") + Power.percentage + "%")
-                                : (Network.online ? "● ONLINE" : "○ OFFLINE")
-                            color: Power.hasBattery && Power.charging ? Theme.green : (Network.online ? Theme.cyan : Theme.uiTextSub)
-                            font.family: Theme.uiMonoFamily
-                            font.pixelSize: 10
-                            font.bold: true
+                            spacing: 4
+                            DotzIcon {
+                                visible: Power.hasBattery && Power.charging
+                                anchors.verticalCenter: parent.verticalCenter
+                                kind: "bolt"
+                                size: 11
+                                color: Theme.green
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: Power.hasBattery
+                                    ? (Power.percentage + "%")
+                                    : (Network.online ? "● ONLINE" : "○ OFFLINE")
+                                color: Power.hasBattery && Power.charging ? Theme.green : (Network.online ? Theme.cyan : Theme.uiTextSub)
+                                font.family: Theme.uiMonoFamily
+                                font.pixelSize: 10
+                                font.bold: true
+                            }
                         }
                     }
                 }
