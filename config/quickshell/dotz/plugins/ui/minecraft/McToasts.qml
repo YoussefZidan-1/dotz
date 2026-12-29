@@ -45,6 +45,7 @@ PanelWindow {
             required property string summary
             required property string body
             required property string image
+            required property string appIcon
             required property int expireMs
             property real remainingMs: Math.max(2000, expireMs)
             onSummaryChanged: remainingMs = Math.max(2000, expireMs)
@@ -52,9 +53,15 @@ PanelWindow {
             onExpireMsChanged: remainingMs = Math.max(2000, expireMs)
             readonly property real ttl: Math.max(0, Math.min(1, remainingMs / Math.max(2000, expireMs)))
             readonly property string imgUrl: {
-                if (!image) return ""
-                if (image.indexOf("/") === 0) return PluginManager.fileUrl(image)
-                if (image.indexOf("file:") === 0 || image.indexOf("image:") === 0) return image
+                if (image) {
+                    if (image.indexOf("/") === 0) return PluginManager.fileUrl(image)
+                    if (image.indexOf("file:") === 0 || image.indexOf("image:") === 0) return image
+                }
+                if (appIcon) {
+                    if (appIcon.indexOf("/") === 0) return PluginManager.fileUrl(appIcon)
+                    if (appIcon.indexOf("file:") === 0 || appIcon.indexOf("image:") === 0) return appIcon
+                    return Quickshell.iconPath(appIcon, "")
+                }
                 return ""
             }
             readonly property var actionList: Notifs.actionsFor(uid)

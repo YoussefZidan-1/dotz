@@ -76,10 +76,11 @@ PanelWindow {
                         Rectangle { x: 0; y: parent.height - 2; width: parent.width; height: 2; color: Theme.chromeInsetLight }
                         Rectangle { x: parent.width - 2; y: 0; width: 2; height: parent.height; color: Theme.chromeInsetLight }
 
-                        Image {
+                            Image {
                             visible: Media.artUrl.length > 0
                             anchors.fill: parent; anchors.margins: 3
                             source: Media.artUrl
+                            sourceSize.width: 136; sourceSize.height: 136
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
                             cache: false

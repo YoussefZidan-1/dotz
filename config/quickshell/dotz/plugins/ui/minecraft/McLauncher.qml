@@ -60,7 +60,7 @@ PanelWindow {
         searchInput.forceActiveFocus()
     }
 
-    function activateAt(idx) {
+    function activateAt(idx, opts) {
         if (idx < 0 || idx >= win.results.length) return
         const item = win.results[idx]
         SpotlightEngine.activate(item, (id) => {
@@ -70,7 +70,7 @@ PanelWindow {
             pwInput.text = ""
             win.pwOpen = true
             pwFocusTimer.restart()
-        })
+        }, opts || {})
     }
 
     function openPw(kind, id) {
@@ -118,8 +118,20 @@ PanelWindow {
         if (win.results.length === 0 || win.selIdx >= win.results.length) return ""
         const it = win.results[win.selIdx]
         if (!it) return ""
-        if (it.kind === "clip") return it.locked && !it.unlocked ? "Click or Enter to unlock" : "Click or Enter to copy"
-        if (it.kind === "app") return "Click or Enter to launch"
+        if (it.kind === "clip") return it.locked && !it.unlocked ? "Click or Enter to unlock" : "Enter copy · Shift+Enter paste"
+        if (it.kind === "app") return "Enter launch · Shift+Enter in terminal"
+        if (it.kind === "window") return "Enter to focus window"
+        if (it.kind === "file") return "Enter open · Shift+Enter reveal folder"
+        if (it.kind === "web") return "Enter to open in browser"
+        if (it.kind === "setting") return "Enter to open setting"
+        if (it.kind === "note") return "Enter to open note"
+        if (it.kind === "alarm") return "Enter to toggle alarm"
+        if (it.kind === "ssh") return "Enter to connect via SSH"
+        if (it.kind === "kill") return "Enter SIGTERM · Shift+Enter SIGKILL"
+        if (it.kind === "svc") return "Enter to start/restart service"
+        if (it.kind === "shell") return "Enter run · Shift+Enter keep open"
+        if (it.kind === "pkg") return "Enter to inspect package"
+        if (it.kind === "snippet") return "Enter to expand snippet"
         if (it.kind === "cmd") return String(it.sub || "Run command")
         if (it.kind === "calc") return "Enter to copy result"
         return "Click or Enter to copy"
@@ -221,7 +233,9 @@ PanelWindow {
                                 win.cycleMode((ev.modifiers & Qt.ShiftModifier) ? -1 : 1)
                                 ev.accepted = true
                             } else if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter) {
-                                win.activateAt(win.selIdx)
+                                const ctrl = (ev.modifiers & Qt.ControlModifier) !== 0
+                                const shift = (ev.modifiers & Qt.ShiftModifier) !== 0
+                                win.activateAt(win.selIdx, { keepOpen: ctrl, directPaste: shift, inTerminal: shift })
                                 ev.accepted = true
                             } else if (win.isGridMode) {
                                 const cols = win.gridCols
