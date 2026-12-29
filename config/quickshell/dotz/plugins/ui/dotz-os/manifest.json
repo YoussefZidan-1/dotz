@@ -1,4 +1,5 @@
 {
+  "apiVersion": 2,
   "id": "dotz-os",
   "kind": "ui",
   "name": "Dotz OS",
