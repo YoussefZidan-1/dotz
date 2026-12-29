@@ -287,7 +287,7 @@ Item {
                             Rectangle {
                                 x: 2; y: 2; height: parent.height - 4
                                 width: Math.max(0, (parent.width - 4) * hudWin.xpFraction)
-                                color: root.xpSource === "cpu" ? Theme.info : (root.xpSource === "ram" ? Theme.warning : Theme.success)
+                                color: Theme.success
                                 Rectangle {
                                     anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
                                     height: 2
@@ -296,7 +296,7 @@ Item {
                                 Rectangle {
                                     anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
                                     height: 2
-                                    color: root.xpSource === "cpu" ? Theme.infoDeep : (root.xpSource === "ram" ? Theme.secondaryDeep : Theme.successDeep)
+                                    color: Theme.successDeep
                                 }
                             }
                             Row {
@@ -311,7 +311,7 @@ Item {
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 5
                             text: String(hudWin.xpLevel)
-                            color: root.xpSource === "cpu" ? Theme.info : (root.xpSource === "ram" ? Theme.warning : Theme.success)
+                            color: Theme.success
                             style: Text.Outline; styleColor: Theme.borderStrong
                             font.family: Theme.uiMonoFamily; font.pixelSize: 13; font.bold: true
                         }
