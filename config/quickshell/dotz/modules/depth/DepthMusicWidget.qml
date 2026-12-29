@@ -46,6 +46,25 @@ Item {
     readonly property real prog: previewMode ? 0.42 : Media.progress
     readonly property string artSrc: previewMode ? "" : (Media.artUrl || "")
     readonly property bool isPlaying: previewMode ? true : Media.playing
+    property bool _countingTimeline: false
+    readonly property bool _wantTimeline: !root.previewMode && root.visible && root.showProgress
+    function _syncTimelineConsumer() {
+        if (root._wantTimeline && !root._countingTimeline) {
+            root._countingTimeline = true
+            Media.timelineConsumers++
+        } else if (!root._wantTimeline && root._countingTimeline) {
+            root._countingTimeline = false
+            Media.timelineConsumers = Math.max(0, Media.timelineConsumers - 1)
+        }
+    }
+    on_WantTimelineChanged: root._syncTimelineConsumer()
+    Component.onCompleted: root._syncTimelineConsumer()
+    Component.onDestruction: {
+        if (root._countingTimeline) {
+            root._countingTimeline = false
+            Media.timelineConsumers = Math.max(0, Media.timelineConsumers - 1)
+        }
+    }
 
     // Reusable Album Art / Spinning Vinyl sub-component
     component ArtDisc: Item {
