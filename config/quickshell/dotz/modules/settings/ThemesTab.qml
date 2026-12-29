@@ -17,6 +17,7 @@ Item {
     property string extractScheme: "tonal"
     property string extractName: "Wallpaper Adaptive"
     property bool showCustomNote: false
+    property bool editorOpen: false
 
     readonly property var schemes: SettingsRegistry.paletteSchemes()
     readonly property int customCount: tabRoot.host.themeCatalog.filter(t => t.source === "user" || t.source === "user-legacy" || String(t.path || "").indexOf("/.config/dotz/themes/") >= 0).length
@@ -53,11 +54,30 @@ Item {
                 statusText: ThemeEngine.enabled ? "OS SYNC: ON" : "DOTZ ONLY"
                 statusColor: ThemeEngine.enabled ? Theme.green : Theme.cyan
                 ManiaButton {
+                    text: tabRoot.editorOpen ? "Close Editor" : "+ Theme Editor"
+                    iconKind: "gear"
+                    accent: tabRoot.editorOpen
+                    quiet: !tabRoot.editorOpen
+                    popOut: false; fontSize: 11; barHeight: 26; minWidth: 114; slant: Theme.chromeIsSlanted ? 5 : 0; shadowSize: 1
+                    onClicked: tabRoot.editorOpen = !tabRoot.editorOpen
+                }
+                ManiaButton {
                     text: "Random"
                     iconKind: "star"
                     accent: true
                     popOut: false; fontSize: 11; barHeight: 26; minWidth: 88; slant: Theme.chromeIsSlanted ? 5 : 0; shadowSize: 1
                     onClicked: tabRoot.host.applyRandomTheme()
+                }
+            }
+
+            // Lazy-loaded Live Theme Editor (0 RAM while closed!)
+            Loader {
+                width: parent.width
+                active: tabRoot.editorOpen
+                sourceComponent: Component {
+                    ThemeEditorCard {
+                        host: tabRoot.host
+                    }
                 }
             }
 

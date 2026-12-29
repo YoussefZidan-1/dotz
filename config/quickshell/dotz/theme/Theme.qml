@@ -55,6 +55,161 @@ Singleton {
         return ""
     }
 
+    signal themeSaved(string themeId, bool ok, string message)
+
+    Process {
+        id: saveUserThemeProc
+        property string targetId: ""
+        property bool activateAfter: true
+        property string payloadJson: ""
+        stdinEnabled: true
+        onStarted: {
+            write(saveUserThemeProc.payloadJson)
+            stdinEnabled = false
+        }
+        onExited: (code) => {
+            stdinEnabled = true
+            const id = saveUserThemeProc.targetId
+            const act = saveUserThemeProc.activateAfter
+            saveUserThemeProc.payloadJson = ""
+            if (code === 0) {
+                root.refreshCatalog()
+                if (act && id) Config.setValue("theme.active", id)
+                root.themeSaved(id, true, "Saved " + id + ".json")
+            } else {
+                root.themeSaved(id, false, "Failed saving theme (exit " + code + ")")
+            }
+        }
+    }
+
+    function slugifyThemeId(rawName) {
+        const s = String(rawName || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
+        return s.length > 0 ? s.slice(0, 48) : "custom-theme"
+    }
+
+    function buildV2Palette(kind, core) {
+        const isLight = (String(kind || "dark").toLowerCase() === "light")
+        const bg = ColorMath.normalizeHex(core.bg, isLight ? "#F2F4F8" : "#161D3A")
+        const surface = ColorMath.normalizeHex(core.surface, isLight ? "#FFFFFF" : "#111730")
+        const border = ColorMath.normalizeHex(core.border, isLight ? "#CBD5E1" : "#283766")
+        const accent = ColorMath.normalizeHex(core.accent, "#2149C9")
+        const secondary = ColorMath.normalizeHex(core.secondary, "#EBC846")
+        const success = ColorMath.normalizeHex(core.success, "#28AD5C")
+        const danger = ColorMath.normalizeHex(core.danger, "#D93E32")
+        const info = ColorMath.normalizeHex(core.info, "#48CBF2")
+        const rawText = ColorMath.normalizeHex(core.text, isLight ? "#181E2E" : "#E8EEF8")
+        const text = ColorMath.ensureContrast(rawText, surface, 4.5)
+        const textOnBg = ColorMath.ensureContrast(rawText, bg, 4.5)
+        const rawDim = ColorMath.normalizeHex(core.textDim, ColorMath.mix(text, surface, 0.42))
+        const textDim = ColorMath.ensureContrast(rawDim, surface, 4.5)
+        const textSub = ColorMath.ensureContrast(ColorMath.mix(text, surface, 0.20), surface, 4.5)
+        const textBody = ColorMath.ensureContrast(ColorMath.mix(text, surface, 0.10), surface, 4.5)
+        const pole = isLight ? "#FFFFFF" : "#000000"
+        const invPole = isLight ? "#000000" : "#FFFFFF"
+        const badgeInk = ColorMath.bestOn(secondary, "#14121A", "#F8FAFC")
+        const bgAlt = ColorMath.mix(bg, pole, isLight ? 0.15 : 0.45)
+        const surfDeep = ColorMath.mix(surface, pole, isLight ? 0.08 : 0.28)
+        const surfHover = ColorMath.mix(surface, accent, isLight ? 0.16 : 0.28)
+        return {
+            bg: bg,
+            bgAlt: bgAlt,
+            surface: surface,
+            border: border,
+            borderStrong: ColorMath.mix(border, invPole, isLight ? 0.35 : 0.25),
+            scrim: ColorMath.mix(bg, "#000000", 0.55),
+            shadow: ColorMath.mix(bg, "#000000", isLight ? 0.60 : 0.72),
+            textOnBg: textOnBg,
+            accent: accent,
+            accentDeep: ColorMath.mix(accent, "#000000", 0.32),
+            secondary: secondary,
+            secondaryDeep: ColorMath.mix(secondary, "#000000", 0.28),
+            danger: danger,
+            dangerDeep: ColorMath.mix(danger, "#000000", 0.28),
+            success: success,
+            successDeep: ColorMath.mix(success, "#000000", 0.28),
+            info: info,
+            infoDeep: ColorMath.mix(info, "#000000", 0.28),
+            surfaceDeep: surfDeep,
+            surfaceNav: ColorMath.mix(surface, bg, 0.35),
+            surfaceRow: ColorMath.mix(surface, bg, 0.18),
+            surfaceRowAlt: ColorMath.mix(surface, invPole, isLight ? 0.04 : 0.05),
+            surfaceHover: surfHover,
+            surfaceDisabled: ColorMath.mix(surface, bg, 0.48),
+            track: ColorMath.mix(surface, border, 0.52),
+            tagFill: ColorMath.mix(surface, accent, isLight ? 0.12 : 0.22),
+            text: text,
+            textBody: textBody,
+            textSub: textSub,
+            textDim: textDim,
+            textPlaceholder: textDim,
+            textDisabled: ColorMath.mix(text, surface, 0.52),
+            white: isLight ? "#1B202C" : ColorMath.mix(text, "#FFFFFF", 0.25),
+            muted: textSub,
+            crimson: ColorMath.mix(danger, "#000000", 0.22),
+            ringAmber: ColorMath.mix(secondary, surface, 0.72),
+            ringSlate: ColorMath.mix(border, surface, 0.28),
+            checkerA: isLight ? ColorMath.mix(bg, "#000000", 0.10) : ColorMath.mix(text, "#FFFFFF", 0.15),
+            checkerB: surfDeep,
+            panel: bg,
+            panelTop: ColorMath.mix(bg, invPole, 0.06),
+            panelBottom: bgAlt,
+            cardTop: surface,
+            cardBottom: surfDeep,
+            cardInk: surfDeep,
+            iconMetalShade: ColorMath.mix(text, border, 0.45),
+            badgeInk: badgeInk,
+            spaceTop: bgAlt,
+            spaceBottom: ColorMath.mix(bg, accent, isLight ? 0.10 : 0.22),
+            cavaIdle: ColorMath.mix(surface, border, 0.45),
+            warning: secondary
+        }
+    }
+
+    function saveUserTheme(rawId, name, kind, description, coreColors, activateAfter) {
+        const id = root.slugifyThemeId(rawId || name)
+        if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) {
+            root.themeSaved(id, false, "Invalid theme id")
+            return false
+        }
+        if (saveUserThemeProc.running) {
+            root.themeSaved(id, false, "Save already in progress")
+            return false
+        }
+        const safeKind = (String(kind || "dark").toLowerCase() === "light") ? "light" : "dark"
+        const doc = {
+            schema: 2,
+            id: id,
+            name: String(name || id).trim() || id,
+            kind: safeKind,
+            author: "user",
+            description: String(description || "Custom color palette.").trim(),
+            colors: root.buildV2Palette(safeKind, coreColors || ({}))
+        }
+        const dest = root.userColorsDir + id + ".json"
+        saveUserThemeProc.targetId = id
+        saveUserThemeProc.activateAfter = (activateAfter !== false)
+        saveUserThemeProc.payloadJson = JSON.stringify(doc, null, 2) + "\n"
+        saveUserThemeProc.command = [
+            "python3", "-c",
+            "import os,sys,tempfile; p=sys.argv[1]; d=os.path.dirname(p); os.makedirs(d,exist_ok=True); data=sys.stdin.read(); fd,t=tempfile.mkstemp(prefix='.theme-',suffix='.tmp',dir=d); f=os.fdopen(fd,'w',encoding='utf-8'); f.write(data); f.close(); os.chmod(t,0o600); os.replace(t,p)",
+            dest
+        ]
+        saveUserThemeProc.running = true
+        return true
+    }
+
+    function deleteUserTheme(rawId) {
+        const id = String(rawId || "").trim()
+        if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) return false
+        const dest = root.userColorsDir + id + ".json"
+        Quickshell.execDetached(["rm", "-f", dest])
+        if (root.requested === id) {
+            Config.setValue("theme.active", "mania-enhanced")
+        }
+        Qt.callLater(() => root.refreshCatalog())
+        return true
+    }
+
     function refreshCatalog() {
         if (!catalogProc.running) catalogProc.running = true
     }
