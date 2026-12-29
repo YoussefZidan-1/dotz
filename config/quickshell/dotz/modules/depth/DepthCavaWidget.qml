@@ -339,8 +339,11 @@ Item {
             readonly property real baseLine: root.mirrorY ? height / 2 : height - 4
             readonly property real ampScale: root.mirrorY ? (height * 0.46) : (height * 0.88)
 
-            property var _ptsTop: []
-            property var _ptsBot: []
+            property var _ptsTopA: []
+            property var _ptsTopB: []
+            property var _ptsBotA: []
+            property var _ptsBotB: []
+            property bool _flipBuf: false
 
             function buildWavePoints(vals, sign, buf) {
                 const n = vals.length
@@ -375,8 +378,13 @@ Item {
             }
 
             function updateWave(vals) {
-                topPoly.path = buildWavePoints(vals, 1, waveBox._ptsTop)
-                if (root.mirrorY) botPoly.path = buildWavePoints(vals, -1, waveBox._ptsBot)
+                waveBox._flipBuf = !waveBox._flipBuf
+                const tBuf = waveBox._flipBuf ? waveBox._ptsTopA : waveBox._ptsTopB
+                topPoly.path = buildWavePoints(vals, 1, tBuf)
+                if (root.mirrorY) {
+                    const bBuf = waveBox._flipBuf ? waveBox._ptsBotA : waveBox._ptsBotB
+                    botPoly.path = buildWavePoints(vals, -1, bBuf)
+                }
             }
 
             onWidthChanged: updateWave(root.activeVals())

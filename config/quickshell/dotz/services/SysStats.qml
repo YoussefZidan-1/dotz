@@ -71,9 +71,9 @@ Singleton {
         && (root.consumers > 0 || ShellState.panel === "dashboard" || ShellState.settingsOpen || TaskMgr.open || !!PluginManager.getSetting(PluginManager.activeUiId, "showMeters", true))
 
     // Zero-fork /proc reads via FileView (fallback to awk only if /proc returns empty on Qt)
-    FileView { id: statFile; path: "/proc/stat"; printErrors: false; watchChanges: false }
-    FileView { id: memFile; path: "/proc/meminfo"; printErrors: false; watchChanges: false }
-    FileView { id: upFile; path: "/proc/uptime"; printErrors: false; watchChanges: false }
+    FileView { id: statFile; path: "/proc/stat"; blockLoading: true; printErrors: false; watchChanges: false }
+    FileView { id: memFile; path: "/proc/meminfo"; blockLoading: true; printErrors: false; watchChanges: false }
+    FileView { id: upFile; path: "/proc/uptime"; blockLoading: true; printErrors: false; watchChanges: false }
 
     function sampleFromProc() {
         statFile.reload()
