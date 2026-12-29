@@ -8,3 +8,4 @@ MediaView 1.0 MediaView.qml
 HubSurface 1.0 HubSurface.qml
 ThemePicker 1.0 ThemePicker.qml
 OverlayHost 1.0 OverlayHost.qml
+RecordingHud 1.0 RecordingHud.qml
