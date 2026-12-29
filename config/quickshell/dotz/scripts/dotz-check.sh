@@ -3,12 +3,19 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DOTZ_DIR="$(dirname "$SCRIPT_DIR")"
+REPO_DIR="$(cd "$DOTZ_DIR/../../.." && pwd)"
 FAIL=0
-TMP_PROBE=/tmp/dotz-check-probe
-TMP_THEME=/tmp/dotz-check-theme
-TMP_DISCOVER=/tmp/dotz-check-discover
+TMP_DIR="$(mktemp -d -t dotz-check-XXXXXX)"
+TMP_PROBE="$TMP_DIR/taskmgr-probe"
+TMP_THEME="$TMP_DIR/dotz-theme"
+TMP_DISCOVER="$TMP_DIR/dotz-discover"
+TMP_VAULT="$TMP_DIR/dotz-vault"
+TMP_PALETTE="$TMP_DIR/dotz-palette"
+TMP_MASK="$TMP_DIR/dotz-mask"
+TMP_CLIP="$TMP_DIR/dotz-clip"
+TMP_LINK="$TMP_DIR/dotz-link"
 cleanup_tmp_bins() {
-    rm -f "$TMP_PROBE" "$TMP_THEME" "$TMP_DISCOVER" /tmp/dotz-check-vault /tmp/dotz-check-palette /tmp/dotz-check-mask /tmp/dotz-check-clip /tmp/dotz-check-link
+    rm -rf "$TMP_DIR"
 }
 trap cleanup_tmp_bins EXIT
 
@@ -33,46 +40,42 @@ else
 fi
 
 if gcc -std=c11 -O2 -Wall -Wextra -Werror -Wpedantic -D_POSIX_C_SOURCE=200809L \
-    -o /tmp/dotz-check-vault "$DOTZ_DIR/scripts/dotz-vault/dotz-vault.c" -lsodium; then
-    rm -f /tmp/dotz-check-vault
+    -o "$TMP_VAULT" "$DOTZ_DIR/scripts/dotz-vault/dotz-vault.c" -lsodium; then
     ok "dotz-vault.c (-Wall -Wextra -Werror -Wpedantic)"
 else
     err "dotz-vault.c failed strict compile"
 fi
 
 if gcc -std=c11 -O2 -Wall -Wextra -Werror -Wpedantic -D_POSIX_C_SOURCE=200809L \
-    -o /tmp/dotz-check-palette "$DOTZ_DIR/scripts/extract-palette/dotz-palette.c" -lpng -ljpeg -lwebp -lm; then
-    rm -f /tmp/dotz-check-palette
+    -o "$TMP_PALETTE" "$DOTZ_DIR/scripts/extract-palette/dotz-palette.c" -lpng -ljpeg -lwebp -lm; then
     ok "dotz-palette.c (-Wall -Wextra -Werror -Wpedantic)"
 else
     err "dotz-palette.c failed strict compile"
 fi
 
 if gcc -std=c11 -O2 -Wall -Wextra -Werror -Wpedantic -D_POSIX_C_SOURCE=200809L \
-    -o /tmp/dotz-check-mask "$DOTZ_DIR/scripts/depth-mask/dotz-mask.c" -lpng -ljpeg -lwebp -lm; then
-    rm -f /tmp/dotz-check-mask
+    -o "$TMP_MASK" "$DOTZ_DIR/scripts/depth-mask/dotz-mask.c" -lpng -ljpeg -lwebp -lm; then
     ok "dotz-mask.c (-Wall -Wextra -Werror -Wpedantic)"
 else
     err "dotz-mask.c failed strict compile"
 fi
 
 if gcc -std=c11 -O2 -Wall -Wextra -Werror -Wpedantic -D_POSIX_C_SOURCE=200809L \
-    -o /tmp/dotz-check-clip "$DOTZ_DIR/scripts/dotz-clip/dotz-clip.c" -lpng -ljpeg -lwebp -lsodium -lm; then
-    rm -f /tmp/dotz-check-clip
+    -o "$TMP_CLIP" "$DOTZ_DIR/scripts/dotz-clip/dotz-clip.c" -lpng -ljpeg -lwebp -lsodium -lm; then
     ok "dotz-clip.c (-Wall -Wextra -Werror -Wpedantic)"
 else
     err "dotz-clip.c failed strict compile"
 fi
 
 if gcc -std=c11 -O2 -Wall -Wextra -Werror -Wpedantic \
-    -o /tmp/dotz-check-discover "$DOTZ_DIR/scripts/dotz-discover/dotz-discover.c" -lm; then
+    -o "$TMP_DISCOVER" "$DOTZ_DIR/scripts/dotz-discover/dotz-discover.c" -lm; then
     ok "dotz-discover.c (-Wall -Wextra -Werror -Wpedantic)"
-    if /tmp/dotz-check-discover audit-colors "$DOTZ_DIR/colors"; then
+    if "$TMP_DISCOVER" audit-colors "$DOTZ_DIR/colors"; then
         ok "Pure Color Theme Schema v2 & WCAG >= 4.5:1 gate passed"
     else
         err "Pure Color Theme Schema v2 / WCAG gate failed"
     fi
-    if /tmp/dotz-check-discover validate-manifests "$DOTZ_DIR/plugins"; then
+    if "$TMP_DISCOVER" validate-manifests "$DOTZ_DIR/plugins"; then
         ok "Plugin manifest validation gate passed"
     else
         err "Plugin manifest validation gate failed"
@@ -91,8 +94,7 @@ fi
 
 if pkg-config --exists libcurl 2>/dev/null; then
     if gcc -std=c11 -O2 -Wall -Wextra -Werror -Wpedantic -D_POSIX_C_SOURCE=200809L \
-        -o /tmp/dotz-check-link "$DOTZ_DIR/scripts/dotz-link/dotz-link.c" -lcurl -lpng -ljpeg -lwebp -lsodium -lm; then
-        rm -f /tmp/dotz-check-link
+        -o "$TMP_LINK" "$DOTZ_DIR/scripts/dotz-link/dotz-link.c" -lcurl -lpng -ljpeg -lwebp -lsodium -lm; then
         ok "dotz-link.c (-Wall -Wextra -Werror -Wpedantic)"
     else
         err "dotz-link.c failed strict compile"
@@ -126,6 +128,8 @@ if sh -n "$DOTZ_DIR/scripts/check-pam.sh" \
     && bash -n "$DOTZ_DIR/scripts/dotz-shot.sh" \
     && bash -n "$DOTZ_DIR/scripts/start-dotz.sh" \
     && bash -n "$DOTZ_DIR/scripts/dotz-diag.sh" \
+    && { [ ! -f "$REPO_DIR/install.sh" ] || bash -n "$REPO_DIR/install.sh"; } \
+    && { [ ! -f "$REPO_DIR/uninstall.sh" ] || bash -n "$REPO_DIR/uninstall.sh"; } \
     && python3 -m py_compile \
         "$DOTZ_DIR/scripts/toggle-autostart.py" \
         "$DOTZ_DIR/scripts/fetch-link-preview.py" \
@@ -152,10 +156,83 @@ if [ -x "$DISCOVER_BIN" ] \
     && [ -x "$THEME_BIN" ] \
     && "$THEME_BIN" doctor | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("ok") is True and isinstance(d.get("targets"),list)' \
     && [ -x "$PROBE_BIN" ] \
-    && "$PROBE_BIN" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert "cpu" in d or "mem" in d or "procs" in d'; then
+    && "$PROBE_BIN" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert "processes" in d and ("cpu" in d or "mem" in d)'; then
     ok "dotz-discover, dotz-theme doctor, taskmgr-probe JSON smoke tests OK"
 else
     err "native CLI smoke test failed"
+fi
+
+# Cross-file QML/JS contract audit (catches errors qmllint misses!)
+python3 - "$DOTZ_DIR" <<'PY' || FAIL=1
+import glob, os, re, sys
+root = sys.argv[1]
+qml_files = []
+for dp, _, fns in os.walk(root):
+    for fn in fns:
+        if fn.endswith(".qml"):
+            qml_files.append(os.path.join(dp, fn))
+
+# 1. ShellState properties/functions/signals
+ss_txt = open(os.path.join(root, "services", "ShellState.qml"), encoding="utf-8").read()
+ss_members = set(re.findall(r"^\s*(?:readonly\s+)?property\s+\S+\s+(\w+)", ss_txt, re.M))
+ss_members |= set(re.findall(r"^\s*function\s+(\w+)\s*\(", ss_txt, re.M))
+ss_members |= set(re.findall(r"^\s*signal\s+(\w+)\s*\(", ss_txt, re.M))
+
+# 2. utils/crypto.js exported functions
+crypto_txt = open(os.path.join(root, "utils", "crypto.js"), encoding="utf-8").read()
+crypto_fns = set(re.findall(r"^\s*function\s+(\w+)\s*\(", crypto_txt, re.M))
+
+errs = []
+for f in sorted(qml_files):
+    rel = os.path.relpath(f, root)
+    txt = open(f, encoding="utf-8").read()
+    for m in re.finditer(r"\bShellState\.(\w+)\b", txt):
+        if m.group(1) not in ss_members:
+            errs.append(f"{rel}: unknown ShellState.{m.group(1)}")
+    for m in re.finditer(r"\bCrypto\.(\w+)\s*\(", txt):
+        if m.group(1) not in crypto_fns:
+            errs.append(f"{rel}: unknown Crypto.{m.group(1)}()")
+    if re.search(r'runPowerAction\s*\(\s*"logout"', txt):
+        errs.append(f"{rel}: forbidden runPowerAction(\"logout\") — use exitSession()")
+    if re.search(r"\bd\.procs\b", txt):
+        errs.append(f"{rel}: d.procs mismatch — taskmgr-probe emits d.processes")
+    if re.search(r"cache:\s*true", txt):
+        errs.append(f"{rel}: Image cache: true conflicts with QSG_TRANSIENT_IMAGES=1")
+
+if errs:
+    for e in errs:
+        print(f"  ✗ contract: {e}")
+    sys.exit(1)
+print("  ✓ Cross-file QML/JS contract audit OK (ShellState, Crypto, logout, probe, cache)")
+PY
+
+# Depth cutout .rect.json sidecar smoke test
+if [ -x "$DOTZ_DIR/scripts/depth-mask/dotz-mask" ]; then
+    if python3 - "$DOTZ_DIR" <<'PY'
+import json, os, subprocess, sys, tempfile
+try:
+    from PIL import Image, ImageDraw
+except Exception:
+    print("  ! Pillow not installed — skipping .rect.json smoke test")
+    sys.exit(0)
+dotz_dir = sys.argv[1]
+with tempfile.TemporaryDirectory() as td:
+    bg = os.path.join(td, "test.png")
+    im = Image.new("RGB", (200, 200), (120, 200, 250))
+    ImageDraw.Draw(im).rectangle([50, 50, 149, 149], fill=(220, 60, 60), outline=(10, 10, 10), width=4)
+    im.save(bg)
+    env = dict(os.environ, XDG_CACHE_HOME=td)
+    r = subprocess.run([sys.executable, os.path.join(dotz_dir, "scripts", "gen-depth-mask.py"), bg, "--model", "flood", "--max-w", "200", "--max-h", "200"], env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    fg = json.loads(r.stdout)["fgPath"]
+    rect = fg + ".rect.json"
+    assert os.path.isfile(fg) and os.path.isfile(rect), f"Missing sidecar: {rect}"
+PY
+    then
+        ok "Depth cutout .rect.json sidecar smoke test OK"
+    else
+        err "Depth cutout .rect.json sidecar smoke test failed"
+    fi
 fi
 
 # Solo UI plugin isolation test: each UI plugin must validate & discover cleanly alone
@@ -416,8 +493,6 @@ assert.strictEqual(cal.buildMonthGrid(2026, 0, new Date(2026, 0, 15)).length, 42
 assert.strictEqual(cal.stepMonth(2025, 11, 1).year, 2026);
 assert.strictEqual(cal.stepMonth(2025, 11, 1).month0, 0);
 
-assert.strictEqual(cal.stepMonth(2025, 11, 1).month0, 0);
-
 // New clipUtils.js helpers (JWT, epoch, query params, sort/dedupe, diff, secrets, WCAG)
 assert.strictEqual(cu.isSensitiveText("glpat-1234567890abcdefghijklmnop"), true);
 assert.strictEqual(cu.isSensitiveText("postgres://user:secret@localhost/db"), true);
@@ -425,6 +500,7 @@ const fakeJwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJkb3R6IiwiZXhwIjoyMDAwMDAwMDAwfQ
 assert.strictEqual(cu.detectType(fakeJwt), "jwt");
 assert.strictEqual(cu.decodeJwt(fakeJwt).alg, "HS256");
 assert.strictEqual(cu.parseEpoch("1766924400").isMs, false);
+assert.ok(typeof cu.parseEpoch("1766924400").iso === "string" && cu.parseEpoch("1766924400").iso.length > 0);
 assert.strictEqual(cu.parseQueryParams("https://x.com/a?utm_source=t&id=7").length, 2);
 assert.strictEqual(cu.buildUrlWithoutParams("https://x.com/a?utm_source=t&id=7", { utm_source: true }), "https://x.com/a?id=7");
 assert.strictEqual(cu.transformText("sort_lines", "c\na\nb"), "a\nb\nc");
@@ -476,7 +552,10 @@ assert.strictEqual(nlp.evalNlp("random words here"), null);
 const mth = loadPragmaLib("math.js");
 assert.strictEqual(mth.evalMath("7!"), "5040");
 assert.strictEqual(mth.evalMath("cbrt(27)"), "3");
+assert.strictEqual(mth.evalMath("2cbrt(27)"), "6");
 assert.strictEqual(mth.evalMath("log2(1024)"), "10");
+assert.strictEqual(mth.evalMath("2log2(8)"), "6");
+assert.strictEqual(mth.evalMath("exp(0)"), "1");
 assert.ok(mth.evalMath("100 km/h to mph").startsWith("62.13"));
 assert.strictEqual(mth.evalMath("1000 ml to l"), "1 l");
 assert.strictEqual(mth.evalMath("1 atm to kpa"), "101.325 kpa");
