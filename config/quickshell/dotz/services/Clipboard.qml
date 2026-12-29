@@ -50,6 +50,20 @@ Singleton {
     readonly property string previewScript: Qt.resolvedUrl("../scripts/fetch-link-preview.py").toString().replace(/^file:\/\//, "")
     readonly property string helperScript: Qt.resolvedUrl("../scripts/clip-helper.py").toString().replace(/^file:\/\//, "")
     readonly property string launchScript: Qt.resolvedUrl("../scripts/launch-app.sh").toString().replace(/^file:\/\//, "")
+
+    // Pure clipboard utility facades so standalone UI plugins never need
+    // relative imports (`../../../utils/clipUtils.js`) outside their folder.
+    function decodeJwt(text) { return ClipUtils.decodeJwt(text) }
+    function parseEpoch(text) { return ClipUtils.parseEpoch(text) }
+    function parseQueryParams(text) { return ClipUtils.parseQueryParams(text) }
+    function buildUrlWithoutParams(url, skipMap) { return ClipUtils.buildUrlWithoutParams(url, skipMap) }
+    function wcagBadges(colorInfo) { return ClipUtils.wcagBadges(colorInfo) }
+    function colorShades(colorInfo) { return ClipUtils.colorShades(colorInfo) }
+    function statsFor(text) { return ClipUtils.statsFor(text) }
+    function computeLineDiff(aText, bText) { return ClipUtils.computeLineDiff(aText, bText) }
+    function relativeTime(ts, nowMs) { return ClipUtils.relativeTime(ts, nowMs) }
+    function tokenEstimate(text) { return ClipUtils.tokenEstimate(text) }
+    function formatBytes(bytes) { return ClipUtils.formatBytes(bytes) }
     property bool _usePyHelperFallback: false
     property bool _usePyLinkFallback: false
     readonly property int maxEntries: Config.clipboardMaxEntries
