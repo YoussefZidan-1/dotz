@@ -51,6 +51,8 @@ Singleton {
 
     property string _delayedMode: ""
     property string _countdownMode: ""
+    property string _pendingShotMode: ""
+    property string _pendingRecMode: ""
 
     Timer {
         id: recTick
@@ -86,33 +88,38 @@ Singleton {
     }
 
     function capture(mode) {
-        if (proc.running) return
+        const m = String(mode || "region")
+        if (m === "record-toggle" || m === "record-pause" || m === "record-status") {
+            if (recProc.running) return
+            root._pendingRecMode = m
+            if (m === "record-toggle") {
+                recProc.command = ["sh", root.scriptPath, "record-toggle", String(root.captureFps), root.captureAudio, root.captureBackend]
+            } else {
+                recProc.command = ["sh", root.scriptPath, m]
+            }
+            recProc.running = true
+            return
+        }
         delayTimer.stop()
         countdownTimer.stop()
         root.countdownSeconds = 0
-        root.busy = true
-        const m = String(mode || "region")
-        if (m === "record-toggle") {
-            proc.command = ["sh", root.scriptPath, "record-toggle", String(root.captureFps), root.captureAudio, root.captureBackend]
-        } else if (m === "record-pause") {
-            proc.command = ["sh", root.scriptPath, "record-pause"]
-        } else if (m === "record-status") {
-            proc.command = ["sh", root.scriptPath, "record-status"]
-        } else {
-            proc.command = ["sh", root.scriptPath, m]
+        if (shotProc.running) {
+            Quickshell.execDetached(["pkill", "-x", "slurp"])
+            return
         }
-        proc.running = true
+        root.busy = true
+        root._pendingShotMode = m
+        shotProc.command = ["sh", root.scriptPath, m]
+        shotProc.running = true
     }
 
     function captureDelayed(mode, delayMs) {
-        if (proc.running) return
         root._delayedMode = String(mode || "region")
         delayTimer.interval = Math.max(50, Number(delayMs) || 400)
         delayTimer.restart()
     }
 
     function captureWithTimer(mode, secs) {
-        if (proc.running) return
         const s = Math.max(1, Math.min(10, Math.round(Number(secs) || 3)))
         root._countdownMode = String(mode || "screen")
         root.countdownSeconds = s
@@ -163,16 +170,66 @@ Singleton {
     }
 
     function deleteLastShot() {
-        if (!root.lastShotPath || proc.running) return
-        proc.command = ["sh", root.scriptPath, "delete", root.lastShotPath]
-        proc.running = true
+        if (!root.lastShotPath || shotProc.running) return
+        root._pendingShotMode = "delete"
+        shotProc.command = ["sh", root.scriptPath, "delete", root.lastShotPath]
+        shotProc.running = true
     }
 
     Process {
-        id: proc
+        id: shotProc
         stdout: StdioCollector {
             onStreamFinished: {
                 root.busy = false
+                root._pendingShotMode = ""
+                const raw = (this.text || "").trim()
+                if (!raw) return
+                try {
+                    const res = JSON.parse(raw)
+                    if (!res.ok) {
+                        if (res.error === "no_active_window") {
+                            Notifs.notifySystem("SCREENSHOT", "NO ACTIVE WINDOW", "Focus a window first.", 2)
+                        } else if (res.error === "jq_missing") {
+                            Notifs.notifySystem("SCREENSHOT", "MISSING DEPENDENCY", "Install jq for active window capture.", 2)
+                        }
+                        return
+                    }
+                    if (res.deleted) {
+                        root.lastShotPath = ""
+                        Notifs.notifySystem("SCREENSHOT", "DELETED", "Removed last screenshot.", 1)
+                    } else if (res.path) {
+                        const savedShot = String(res.path)
+                        root.lastShotPath = savedShot
+                        root.flashToken++
+                        Notifs.notifyRich({
+                            appName: "SCREENSHOT",
+                            summary: "COPIED & SAVED",
+                            body: savedShot.split("/").pop(),
+                            image: savedShot,
+                            urgency: 1,
+                            expireMs: 6000,
+                            actions: [
+                                { text: "OPEN", run: () => root.openPath(savedShot) },
+                                { text: "FOLDER", run: () => root.revealPathFolder(savedShot) },
+                                { text: "COPY", run: () => root.copyLastShotImage() }
+                            ]
+                        })
+                    }
+                } catch (e) {}
+            }
+        }
+        onExited: {
+            root.busy = false
+            root._pendingShotMode = ""
+        }
+    }
+
+    Process {
+        id: recProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const mode = root._pendingRecMode
+                root._pendingRecMode = ""
                 const raw = (this.text || "").trim()
                 if (!raw) return
                 try {
@@ -182,18 +239,13 @@ Singleton {
                             Notifs.notifySystem("RECORDER", "MISSING DEPENDENCY", "Install gpu-screen-recorder to record.", 2)
                         } else if (res.error === "gsr_failed") {
                             Notifs.notifySystem("RECORDER", "FAILED TO START", "gpu-screen-recorder exited immediately.", 2)
-                        } else if (res.error === "no_active_window") {
-                            Notifs.notifySystem("SCREENSHOT", "NO ACTIVE WINDOW", "Focus a window first.", 2)
                         } else if (res.error === "not_recording") {
                             root.recording = false
                             root.recordingPaused = false
                         }
                         return
                     }
-                    if (res.deleted) {
-                        root.lastShotPath = ""
-                        Notifs.notifySystem("SCREENSHOT", "DELETED", "Removed last screenshot.", 1)
-                    } else if (res.paused !== undefined && res.recording === true && proc.command && proc.command[2] === "record-pause") {
+                    if (mode === "record-pause" && res.paused !== undefined) {
                         root.recordingPaused = !!res.paused
                         Notifs.notifySystem(
                             "RECORDER",
@@ -201,7 +253,7 @@ Singleton {
                             root.recordingPaused ? ("Paused at " + root.recordingTimeText) : ("Resumed at " + root.recordingTimeText),
                             1
                         )
-                    } else if (res.recording !== undefined && proc.command && proc.command[2] === "record-status") {
+                    } else if (mode === "record-status" && res.recording !== undefined) {
                         root.recording = !!res.recording
                         root.recordingPaused = !!res.paused
                         if (res.path) root.lastRecordingPath = String(res.path)
@@ -236,26 +288,12 @@ Singleton {
                                 ] : []
                             })
                         }
-                    } else if (res.path) {
-                        const savedShot = String(res.path)
-                        root.lastShotPath = savedShot
-                        root.flashToken++
-                        Notifs.notifyRich({
-                            appName: "SCREENSHOT",
-                            summary: "COPIED & SAVED",
-                            body: savedShot.split("/").pop(),
-                            image: savedShot,
-                            urgency: 1,
-                            expireMs: 6000,
-                            actions: [
-                                { text: "OPEN", run: () => root.openPath(savedShot) },
-                                { text: "FOLDER", run: () => root.revealPathFolder(savedShot) },
-                                { text: "COPY", run: () => root.copyLastShotImage() }
-                            ]
-                        })
                     }
                 } catch (e) {}
             }
+        }
+        onExited: {
+            root._pendingRecMode = ""
         }
     }
 }
