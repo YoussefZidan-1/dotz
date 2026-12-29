@@ -6,7 +6,8 @@ import Quickshell.Services.UPower
 import Quickshell.Wayland
 import Quickshell.Widgets
 import qs.theme
-import qs.components
+import qs.core.kit
+import "components"
 import qs.services
 import qs.core.behaviors
 import "bar"

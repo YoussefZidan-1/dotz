@@ -1,6 +1,7 @@
 import QtQuick
 import qs.theme
-import qs.components
+import qs.core.kit
+import "../components"
 import qs.services
 
 // Always-visible compact media chip on the right side of the Bar:

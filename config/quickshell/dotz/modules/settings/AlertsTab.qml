@@ -1,7 +1,7 @@
 import QtQuick
 import Quickshell
 import qs.theme
-import qs.components
+import qs.core.kit
 import qs.services
 
 // Focused Notifications settings: DND, Muted Apps manager, toast sizing, and safe cleanup.

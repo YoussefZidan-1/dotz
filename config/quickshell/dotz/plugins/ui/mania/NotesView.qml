@@ -1,6 +1,7 @@
 import QtQuick
 import qs.theme
-import qs.components
+import qs.core.kit
+import "components"
 import qs.services
 
 // Persistent Sonic Mania Notes editor backed by Notes singleton (~/.local/share/dotz/notes.json).

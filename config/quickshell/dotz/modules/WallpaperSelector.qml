@@ -3,7 +3,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import qs.theme
-import qs.components
+import qs.core.kit
 import qs.services
 
 // Standalone SUPER+SHIFT+W animated Wallpaper Selector Overlay.

@@ -1,6 +1,6 @@
 import QtQuick
 import qs.theme
-import qs.components
+import qs.core.kit
 
 // Compact, searchable, expandable sub-menu picker for system assets
 // (cursor themes, icon packs, GTK themes) so hundreds of installed items

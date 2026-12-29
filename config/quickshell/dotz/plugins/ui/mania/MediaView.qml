@@ -2,7 +2,8 @@ import QtQuick
 import QtQuick.Shapes
 import Quickshell
 import qs.theme
-import qs.components
+import qs.core.kit
+import "components"
 import qs.services
 
 // Embedded Sonic Mania "SOUND TEST" Media View living right inside the unified

@@ -1,6 +1,6 @@
 import QtQuick
 import qs.theme
-import qs.components
+import qs.core.kit
 
 // Standard responsive page header shared by all Settings sections.
 // Wraps status pill & stacks action buttons cleanly underneath on narrow viewports.

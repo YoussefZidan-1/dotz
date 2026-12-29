@@ -1,7 +1,7 @@
 import QtQuick
 import Quickshell
 import qs.theme
-import qs.components
+import qs.core.kit
 import qs.services
 
 // Calm, chrome-adaptive System Apps page wrapping native `dotz-theme`.

@@ -1,6 +1,6 @@
 import QtQuick
 import qs.theme
-import qs.components
+import qs.core.kit
 
 // Slanted split-action Quick Setting tile (76% toggle hitzone / 24% drill-in › hitzone).
 // Generous 58px height with 11px bold title + 10px status — zero clipped labels!

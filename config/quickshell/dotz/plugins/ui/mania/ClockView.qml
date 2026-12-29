@@ -1,6 +1,7 @@
 import QtQuick
 import qs.theme
-import qs.components
+import qs.core.kit
+import "components"
 import qs.services
 
 // Custom Sonic Mania Clocks, Alarm Clock & Time Attack Stopwatch view:

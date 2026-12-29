@@ -2,7 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.theme
-import qs.components
+import qs.core.kit
 import qs.services
 import "settings"
 import "../utils/settingsRegistry.js" as SettingsRegistry

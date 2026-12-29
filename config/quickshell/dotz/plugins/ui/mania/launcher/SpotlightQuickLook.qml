@@ -2,7 +2,7 @@ import QtQuick
 import Quickshell.Io
 import Quickshell.Widgets
 import qs.theme
-import qs.components
+import qs.core.kit
 import qs.services
 
 // Expressive Sonic Mania Ctrl+Y Quick Look side preview pane.

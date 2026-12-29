@@ -1,6 +1,6 @@
 import QtQuick
 import qs.theme
-import qs.components
+import qs.core.kit
 
 // Reusable ON/OFF toggle pill driven by Chrome Contract toggleStyle:
 //   - "pill" (Mania): slanted green/slate pill with sliding white knob

@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Effects
 import qs.theme
-import "../utils/depthPresets.js" as Presets
+import "../../utils/depthPresets.js" as Presets
 
 // Smooth digit-morphing clock text with optional Sonic Mania 3D internal shading
 // (two-tone vertical gradient + hard 3D digit extrusion on the letters themselves,

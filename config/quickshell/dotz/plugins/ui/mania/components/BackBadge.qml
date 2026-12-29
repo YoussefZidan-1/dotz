@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Shapes
 import qs.theme
+import qs.core.kit
 
 // Iconic Sonic Mania "(B) BACK" badge:
 // Red circle (#D81800) with black border, outer slate ring (#88A0B8), bold

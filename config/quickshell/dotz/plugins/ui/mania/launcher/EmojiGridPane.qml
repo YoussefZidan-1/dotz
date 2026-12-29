@@ -1,6 +1,6 @@
 import QtQuick
 import qs.theme
-import qs.components
+import qs.core.kit
 import qs.services
 
 // Expressive Sonic Mania Visual Emoji Grid (with Recent row!) and Kaomoji Slant chip grid.

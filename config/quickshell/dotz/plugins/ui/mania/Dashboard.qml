@@ -4,7 +4,8 @@ import Quickshell
 import Quickshell.Services.UPower
 import Quickshell.Wayland
 import qs.theme
-import qs.components
+import qs.core.kit
+import "components"
 import qs.services
 
 // Inline Sonic Mania Hub content rendered INSIDE Bar.qml itself so the

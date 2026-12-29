@@ -1,6 +1,6 @@
 import QtQuick
 import qs.theme
-import qs.components
+import qs.core.kit
 
 // Reusable inline 2-step confirmation button for destructive Settings actions.
 // First click arms for 3.5s ("Click again to confirm"); second click emits confirmed().

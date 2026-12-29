@@ -2,7 +2,7 @@ import QtQuick
 import Quickshell.Services.SystemTray
 import Quickshell.Widgets
 import qs.theme
-import qs.components
+import qs.core.kit
 import qs.services
 
 // Unified right-end utility dock: SystemTray icons + Volume/Mute + Notification Bell.

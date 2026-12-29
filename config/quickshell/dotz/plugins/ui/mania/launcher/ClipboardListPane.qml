@@ -1,7 +1,7 @@
 import QtQuick
 import Quickshell.Widgets
 import qs.theme
-import qs.components
+import qs.core.kit
 import qs.services
 
 // Expressive Sonic Mania Two-Pane Clipboard Studio List:

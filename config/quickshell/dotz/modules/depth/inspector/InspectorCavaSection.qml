@@ -1,6 +1,6 @@
 import QtQuick
 import qs.theme
-import qs.components
+import qs.core.kit
 import qs.services
 
 // Lazy-loaded CAVA Visualizer + Per-Widget DSP + Live Engine settings for DepthWidgetInspector.

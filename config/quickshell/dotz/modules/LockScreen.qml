@@ -6,7 +6,7 @@ import Quickshell.Services.Pam
 import Quickshell.Services.UPower
 import Quickshell.Wayland
 import qs.theme
-import qs.components
+import qs.core.kit
 import qs.services
 import "lock"
 

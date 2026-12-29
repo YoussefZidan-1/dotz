@@ -1,6 +1,6 @@
 import QtQuick
 import qs.theme
-import qs.components
+import qs.core.kit
 import qs.services
 
 // Centered Mania clock chip with seconds/AM-PM pill synced to Time.qml.

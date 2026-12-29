@@ -3,7 +3,8 @@ import QtQuick.Shapes
 import Quickshell
 import Quickshell.Wayland
 import qs.theme
-import qs.components
+import qs.core.kit
+import "components"
 import qs.services
 
 // Compact Sonic Mania Media Dropdown popup:

@@ -1,6 +1,6 @@
 import QtQuick
 import qs.theme
-import qs.components
+import qs.core.kit
 import qs.services
 import "../../utils/barWidgets.js" as BarWidgets
 

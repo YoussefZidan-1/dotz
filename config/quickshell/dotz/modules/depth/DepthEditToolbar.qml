@@ -1,6 +1,6 @@
 import QtQuick
 import qs.theme
-import qs.components
+import qs.core.kit
 import qs.services
 
 // Floating KDE Plasma 6 style Edit Mode top toolbar extracted from DepthWallpaper.qml.

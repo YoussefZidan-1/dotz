@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Shapes
 import Quickshell.Widgets
 import qs.theme
-import qs.components
+import qs.core.kit
 import qs.services
 import "../../utils/depthPresets.js" as Presets
 

@@ -1,7 +1,7 @@
 import QtQuick
 import Quickshell
 import qs.theme
-import qs.components
+
 import qs.services
 import qs.core.kit
 import "controlcenter"

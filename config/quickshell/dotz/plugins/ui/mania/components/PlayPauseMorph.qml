@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Shapes
 import qs.theme
+import qs.core.kit
 
 // Expressive Sonic Mania morphing PLAY <-> PAUSE button!
 // Pure GPU Scene Graph (Shape + LinearGradient): zero Canvas FBOs!

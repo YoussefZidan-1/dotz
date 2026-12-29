@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Shapes
 import qs.theme
+import qs.core.kit
 
 // Sonic Mania interactive header carousel:
 // - Fixed-position Left (<) and Right (>) slanted Mania cursor arrows so you

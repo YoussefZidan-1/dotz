@@ -1,6 +1,6 @@
 import QtQuick
 import qs.theme
-import qs.components
+import qs.core.kit
 
 // Lazy-loaded Music player widget settings section for DepthWidgetInspector.
 Slant {

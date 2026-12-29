@@ -1,7 +1,7 @@
 import QtQuick
 import Quickshell
 import qs.theme
-import qs.components
+import qs.core.kit
 import "../../utils/settingsRegistry.js" as SettingsRegistry
 
 // Data-driven searchable cheat sheet of global shell hotkeys, Spotlight prefixes, and gestures.

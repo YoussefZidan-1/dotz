@@ -1,6 +1,6 @@
 import QtQuick
 import qs.theme
-import qs.components
+import qs.core.kit
 import qs.services
 
 // Expressive Sonic Mania searchable Ctrl+K Universal Action Panel.

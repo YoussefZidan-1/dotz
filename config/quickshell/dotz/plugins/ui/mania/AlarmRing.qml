@@ -2,7 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import qs.theme
-import qs.components
+import qs.core.kit
 import qs.services
 
 // Expressive Sonic Mania Alarm Ringing overlay:

@@ -11,3 +11,16 @@ DotzMeter 1.0 DotzMeter.qml
 DotzTooltip 1.0 DotzTooltip.qml
 DotzIcon 1.0 DotzIcon.qml
 DotzEqBars 1.0 DotzEqBars.qml
+Card 1.0 Card.qml
+CheckerWipe 1.0 CheckerWipe.qml
+CutoutText 1.0 CutoutText.qml
+LiveWaveBar 1.0 LiveWaveBar.qml
+ManiaButton 1.0 ManiaButton.qml
+ManiaHeader 1.0 ManiaHeader.qml
+ManiaScrollBar 1.0 ManiaScrollBar.qml
+ManiaSlideItem 1.0 ManiaSlideItem.qml
+ManiaSlider 1.0 ManiaSlider.qml
+MorphingClockText 1.0 MorphingClockText.qml
+PanelFrame 1.0 PanelFrame.qml
+PixelIcon 1.0 PixelIcon.qml
+Slant 1.0 Slant.qml

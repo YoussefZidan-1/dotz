@@ -1,6 +1,6 @@
 import QtQuick
 import qs.theme
-import qs.components
+import qs.core.kit
 
 // Inline password modal for locking, unlocking, or removing protection on
 // sensitive Clipboard Favorites vault entries inside Spotlight.

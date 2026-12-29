@@ -1,6 +1,6 @@
 import QtQuick
 import qs.theme
-import qs.components
+import qs.core.kit
 
 // Calm slanted section card container used across Control Center Home & Subpages.
 Slant {

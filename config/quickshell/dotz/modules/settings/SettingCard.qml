@@ -1,6 +1,6 @@
 import QtQuick
 import qs.theme
-import qs.components
+import qs.core.kit
 
 // Calm, chrome-adaptive Settings card container with optional collapsible header
 // and jump-to-section highlight pulse (used by built-in tabs and plugin pages).

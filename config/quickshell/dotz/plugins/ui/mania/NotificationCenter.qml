@@ -3,7 +3,8 @@ import Quickshell
 import Quickshell.Wayland
 import Quickshell.Widgets
 import qs.theme
-import qs.components
+import qs.core.kit
+import "components"
 import qs.services
 
 // Sonic Mania Notification Center drawer:

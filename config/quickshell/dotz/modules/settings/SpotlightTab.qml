@@ -1,7 +1,7 @@
 import QtQuick
 import Quickshell
 import qs.theme
-import qs.components
+import qs.core.kit
 import qs.services
 
 // Launcher & Clipboard settings split into 3 calm cards with inline 2-step wipe confirm.

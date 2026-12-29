@@ -80,10 +80,8 @@ if gcc -std=c11 -O2 -Wall -Wextra -Werror -Wpedantic \
     else
         err "Plugin manifest validation gate failed"
     fi
-    # Zero UI plugins may import qs.modules!
-    # --allow-components=mania is temporary until the 7 host modules in shell.qml move off qs.components
-    # so components/ can move directly into plugins/ui/mania/components/.
-    if "$TMP_DISCOVER" audit-isolation "$DOTZ_DIR" --allow-components=mania; then
+    # Zero UI plugins may import qs.components or qs.modules!
+    if "$TMP_DISCOVER" audit-isolation "$DOTZ_DIR"; then
         ok "Plugin isolation, core-leak & hex-leak gate passed"
     else
         err "Plugin isolation / leak gate failed"
@@ -699,7 +697,6 @@ if command -v qmllint >/dev/null 2>&1; then
     if qmllint \
         "$DOTZ_DIR"/services/*.qml \
         "$DOTZ_DIR"/theme/*.qml \
-        "$DOTZ_DIR"/components/*.qml \
         "$DOTZ_DIR"/core/kit/*.qml \
         "$DOTZ_DIR"/core/behaviors/*.qml \
         "$DOTZ_DIR"/core/surfaces/*.qml \
