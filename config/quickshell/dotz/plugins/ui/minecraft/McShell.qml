@@ -179,9 +179,25 @@ Item {
                         }
                     }
 
-                    // Held-item style Active Window Title above the XP bar!
+                    // Held-item style Active Window Title (or crisp Enchanted Tooltip when hovering Hearts / Armor / XP!)
+                    readonly property string hudTipText: heartMouse.containsMouse
+                        ? (hudWin._hasBat ? ("Battery  •  " + Math.round(hudWin.heartFraction * 100) + "%") : ("CPU Free  •  " + Math.round(hudWin.heartFraction * 100) + "%"))
+                        : (armorMouse.containsMouse
+                            ? ("RAM Free  •  " + Math.round(hudWin.armorFraction * 100) + "%  (" + SysStats.memText + ")")
+                            : (xpMouse.containsMouse
+                                ? ("XP (" + root.xpSource.toUpperCase() + ")  •  " + hudWin.xpLevel + "%")
+                                : ""))
+
+                    McTooltip {
+                        visible: hotbarWrap.hudTipText.length > 0
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: hotbarWrap.hudTipText
+                        bgColor: PluginManager.skinColor("tooltipBg", Qt.alpha(Theme.bgAlt, 0.94))
+                        borderColor: PluginManager.skinColor("tooltipBorder", Theme.accent)
+                    }
+
                     Rectangle {
-                        visible: root.showActiveTitle && Workspaces.activeTitle.length > 0
+                        visible: hotbarWrap.hudTipText.length === 0 && root.showActiveTitle && Workspaces.activeTitle.length > 0
                         anchors.horizontalCenter: parent.horizontalCenter
                         width: Math.min(560, titleLbl.implicitWidth + 16)
                         height: titleLbl.implicitHeight + 6
@@ -214,6 +230,7 @@ Item {
                         anchors.horizontalCenter: parent.horizontalCenter
 
                         McPixelBar {
+                            id: heartBar
                             anchors.left: parent.left
                             anchors.verticalCenter: parent.verticalCenter
                             kind: "heart"
@@ -221,9 +238,17 @@ Item {
                             pulseLow: hudWin.heartFraction <= 0.2
                             iconSize: 10
                             iconGap: 1
+                            MouseArea {
+                                id: heartMouse
+                                anchors.fill: parent
+                                anchors.margins: -3
+                                hoverEnabled: true
+                                acceptedButtons: Qt.NoButton
+                            }
                         }
 
                         McPixelBar {
+                            id: armorBar
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
                             kind: "armor"
@@ -231,6 +256,13 @@ Item {
                             fillColor: Theme.info
                             iconSize: 10
                             iconGap: 1
+                            MouseArea {
+                                id: armorMouse
+                                anchors.fill: parent
+                                anchors.margins: -3
+                                hoverEnabled: true
+                                acceptedButtons: Qt.NoButton
+                            }
                         }
                     }
 
@@ -240,6 +272,13 @@ Item {
                         width: Math.max(300, Math.min(640, barRow.implicitWidth))
                         height: 18
                         anchors.horizontalCenter: parent.horizontalCenter
+
+                        MouseArea {
+                            id: xpMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            acceptedButtons: Qt.NoButton
+                        }
 
                         Rectangle {
                             anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
