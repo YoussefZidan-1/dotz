@@ -99,6 +99,22 @@ ShellRoot {
     property bool osdArmed: false
     property bool holdWallpaperPicker: false
     property bool holdThemePicker: false
+    property bool shotFlashActive: false
+
+    Timer {
+        id: shotFlashTimer
+        interval: 220
+        onTriggered: root.shotFlashActive = false
+    }
+
+    Connections {
+        target: Screenshot
+        function onFlashTokenChanged() {
+            if (Screenshot.flashToken <= 0) return
+            root.shotFlashActive = true
+            shotFlashTimer.restart()
+        }
+    }
 
     Timer {
         interval: Config.osdArmDelayMs
@@ -220,6 +236,34 @@ ShellRoot {
     LazyLoader {
         active: ShellState.themePickerOpen || root.holdThemePicker
         ThemeSelector { shown: ShellState.themePickerOpen }
+    }
+    LazyLoader {
+        active: Screenshot.recording
+        RecordingHud {}
+    }
+    LazyLoader {
+        active: root.shotFlashActive
+        PanelWindow {
+            screen: ShellState.overlayScreen()
+            anchors { top: true; bottom: true; left: true; right: true }
+            color: "transparent"
+            exclusionMode: ExclusionMode.Ignore
+            WlrLayershell.layer: WlrLayer.Overlay
+            WlrLayershell.namespace: "dotz-rec-flash"
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+            mask: Region {}
+
+            Rectangle {
+                anchors.fill: parent
+                color: Theme.white
+                opacity: 0.42
+                Component.onCompleted: { if (!Config.reducedMotion) opacity = 0 }
+                Behavior on opacity {
+                    enabled: !Config.reducedMotion
+                    NumberAnimation { duration: 190; easing.type: Easing.OutQuad }
+                }
+            }
+        }
     }
 
     // Native Hyprland GlobalShortcuts (zero subprocess spawn! Bind in Hyprland as:
@@ -516,6 +560,9 @@ ShellRoot {
         }
         function toggleRecording(): void {
             Screenshot.toggleRecording()
+        }
+        function togglePauseRecording(): void {
+            Screenshot.togglePauseRecording()
         }
         function toggleMicMute(): void {
             Audio.toggleMicMute()
