@@ -1,12 +1,17 @@
 #!/usr/bin/env sh
 # Lossless PNG screenshot & gpu-screen-recorder wrapper for dotz.
-# Modes: region | screen | window | record-toggle [fps] [audio:none|output|both] | delete <path> | reveal <path>
+# Modes: region | screen | window | record-toggle [fps] [audio:none|output|both] [backend:screen|portal] | record-pause | record-status | delete <path> | reveal <path>
 set -eu
 
 mode="${1:-region}"
 pic_dir="${XDG_PICTURES_DIR:-$HOME/Pictures}/Screenshots"
 vid_dir="${XDG_VIDEOS_DIR:-$HOME/Videos}/Recordings"
-pid_file="${XDG_RUNTIME_DIR:-/tmp}/dotz-recorder.pid"
+rt_dir="${XDG_RUNTIME_DIR:-/tmp}"
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/dotz"
+pid_file="$rt_dir/dotz-recorder.pid"
+paused_file="$rt_dir/dotz-recorder.paused"
+path_file="$rt_dir/dotz-recorder.path"
+token_file="$state_dir/gsr-portal.token"
 stamp="$(date +%Y-%m-%d_%H-%M-%S)"
 
 json_esc() {
@@ -40,47 +45,103 @@ case "$mode" in
         wl-copy --type image/png < "$out" 2>/dev/null || true
         printf '{"ok":true,"mode":"window","path":"%s"}\n' "$(json_esc "$out")"
         ;;
-    record-toggle)
+    record-status)
         if [ -f "$pid_file" ]; then
             rpid="$(cat "$pid_file" 2>/dev/null || true)"
             if [ -n "$rpid" ] && kill -0 "$rpid" 2>/dev/null; then
+                is_paused="false"
+                [ -f "$paused_file" ] && is_paused="true"
+                rpath="$(cat "$path_file" 2>/dev/null || true)"
+                printf '{"ok":true,"recording":true,"paused":%s,"path":"%s"}\n' "$is_paused" "$(json_esc "$rpath")"
+                exit 0
+            fi
+            rm -f "$pid_file" "$paused_file" "$path_file"
+        fi
+        echo '{"ok":true,"recording":false,"paused":false,"path":""}'
+        ;;
+    record-pause)
+        if [ -f "$pid_file" ]; then
+            rpid="$(cat "$pid_file" 2>/dev/null || true)"
+            if [ -n "$rpid" ] && kill -0 "$rpid" 2>/dev/null; then
+                kill -USR2 "$rpid" 2>/dev/null || true
+                if [ -f "$paused_file" ]; then
+                    rm -f "$paused_file"
+                    echo '{"ok":true,"recording":true,"paused":false}'
+                else
+                    : > "$paused_file"
+                    echo '{"ok":true,"recording":true,"paused":true}'
+                fi
+                exit 0
+            fi
+            rm -f "$pid_file" "$paused_file" "$path_file"
+        fi
+        echo '{"ok":false,"error":"not_recording"}'
+        ;;
+    record-toggle)
+        if [ -f "$pid_file" ]; then
+            rpid="$(cat "$pid_file" 2>/dev/null || true)"
+            saved_path="$(cat "$path_file" 2>/dev/null || true)"
+            if [ -n "$rpid" ] && kill -0 "$rpid" 2>/dev/null; then
+                # Unpause before INT so gpu-screen-recorder finalizes the container cleanly
+                if [ -f "$paused_file" ]; then
+                    kill -USR2 "$rpid" 2>/dev/null || true
+                    sleep 0.1
+                fi
                 kill -INT "$rpid" 2>/dev/null || true
                 i=0
                 while kill -0 "$rpid" 2>/dev/null && [ "$i" -lt 40 ]; do
                     sleep 0.1
                     i=$((i + 1))
                 done
-                rm -f "$pid_file"
-                echo '{"ok":true,"recording":false}'
+                rm -f "$pid_file" "$paused_file" "$path_file"
+                printf '{"ok":true,"recording":false,"path":"%s"}\n' "$(json_esc "$saved_path")"
                 exit 0
             fi
-            rm -f "$pid_file"
+            rm -f "$pid_file" "$paused_file" "$path_file"
         fi
         command -v gpu-screen-recorder >/dev/null 2>&1 || { echo '{"ok":false,"error":"gsr_missing"}'; exit 1; }
         fps="${2:-60}"
         audio="${3:-output}"
+        backend="${4:-screen}"
         case "$fps" in 30|60) ;; *) fps="60" ;; esac
-        mkdir -p "$vid_dir"
+        case "$backend" in portal|screen) ;; *) backend="screen" ;; esac
+        mkdir -p "$vid_dir" "$state_dir"
         out="$vid_dir/rec-$stamp.mp4"
-        case "$audio" in
-            none)
-                gpu-screen-recorder -w screen -f "$fps" -o "$out" >/dev/null 2>&1 &
-                ;;
-            both)
-                gpu-screen-recorder -w screen -f "$fps" -a "default_output|default_input" -o "$out" >/dev/null 2>&1 &
-                ;;
-            *)
-                gpu-screen-recorder -w screen -f "$fps" -a default_output -o "$out" >/dev/null 2>&1 &
-                ;;
-        esac
+        if [ "$backend" = "portal" ]; then
+            case "$audio" in
+                none)
+                    gpu-screen-recorder -w portal -restore-portal-session yes -portal-session-token-filepath "$token_file" -f "$fps" -o "$out" >/dev/null 2>&1 &
+                    ;;
+                both)
+                    gpu-screen-recorder -w portal -restore-portal-session yes -portal-session-token-filepath "$token_file" -f "$fps" -a "default_output|default_input" -o "$out" >/dev/null 2>&1 &
+                    ;;
+                *)
+                    gpu-screen-recorder -w portal -restore-portal-session yes -portal-session-token-filepath "$token_file" -f "$fps" -a default_output -o "$out" >/dev/null 2>&1 &
+                    ;;
+            esac
+        else
+            case "$audio" in
+                none)
+                    gpu-screen-recorder -w screen -f "$fps" -o "$out" >/dev/null 2>&1 &
+                    ;;
+                both)
+                    gpu-screen-recorder -w screen -f "$fps" -a "default_output|default_input" -o "$out" >/dev/null 2>&1 &
+                    ;;
+                *)
+                    gpu-screen-recorder -w screen -f "$fps" -a default_output -o "$out" >/dev/null 2>&1 &
+                    ;;
+            esac
+        fi
         rpid="$!"
         sleep 0.35
         if ! kill -0 "$rpid" 2>/dev/null; then
             echo '{"ok":false,"error":"gsr_failed"}'
             exit 1
         fi
+        rm -f "$paused_file"
         echo "$rpid" > "$pid_file"
-        printf '{"ok":true,"recording":true,"fps":%s,"path":"%s"}\n' "$fps" "$(json_esc "$out")"
+        printf '%s' "$out" > "$path_file"
+        printf '{"ok":true,"recording":true,"paused":false,"fps":%s,"backend":"%s","path":"%s"}\n' "$fps" "$backend" "$(json_esc "$out")"
         ;;
     delete)
         target="${2:-}"
@@ -108,7 +169,7 @@ case "$mode" in
         echo '{"ok":true}'
         ;;
     *)
-        echo "usage: dotz-shot.sh <region|screen|window|record-toggle [fps] [audio]|delete <path>|reveal <path>>" >&2
+        echo "usage: dotz-shot.sh <region|screen|window|record-toggle [fps] [audio] [backend]|record-pause|record-status|delete <path>|reveal <path>>" >&2
         exit 2
         ;;
 esac
