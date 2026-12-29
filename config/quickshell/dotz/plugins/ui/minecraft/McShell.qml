@@ -22,7 +22,7 @@ Item {
     readonly property bool showXpBar: !!PluginManager.getSetting(uiId, "showXpBar", PluginManager.barStyleVal("showXpBar", true))
     readonly property bool showMediaWidget: !!PluginManager.getSetting(uiId, "showMediaWidget", true)
     readonly property bool advancementToasts: !!PluginManager.getSetting(uiId, "advancementToasts", true)
-    readonly property string xpSource: String(PluginManager.getSetting(uiId, "xpSource", "battery"))
+    readonly property string xpSource: String(PluginManager.getSetting(uiId, "xpSource", "cpu"))
     readonly property int slotCount: Math.max(5, Math.min(10, Math.round(Number(PluginManager.getSetting(uiId, "slotCount", 9)) || 9)))
     readonly property real guiScale: Math.max(0.8, Math.min(1.25, (Number(PluginManager.getSetting(uiId, "barScale", 100)) || 100) / 100.0))
 
