@@ -48,9 +48,10 @@ Item {
         ? ((hovered || danger || Theme.isDark) ? Theme.white : Theme.uiText)
         : ((accent && !danger) ? Theme.gold : Theme.white)
 
-    readonly property real effectiveBarH: Math.max(barHeight, (!popOut || !Theme.chromeIsSlanted) ? (row.implicitHeight + 8) : barHeight)
+    readonly property bool isIconOnly: root.dotzIcon !== "" && root.text === "" && root.glyph === ""
+    readonly property real effectiveBarH: Math.max(barHeight, (!popOut || isIconOnly || !Theme.chromeIsSlanted) ? (row.implicitHeight + 8) : barHeight)
     implicitWidth: Math.max(minWidth, row.implicitWidth + hPadding * 2 + (isBevel ? 6 : (Theme.chromeIsSlanted ? slant * 1.15 : 8)))
-    implicitHeight: Math.max(minHeight, effectiveBarH + (popOut && Theme.chromeIsSlanted ? popRoom : 4))
+    implicitHeight: Math.max(minHeight, effectiveBarH + (popOut && !isIconOnly && Theme.chromeIsSlanted ? popRoom : 4))
     opacity: enabled ? 1 : 0.45
     z: elevated ? 5 : 0
 
@@ -77,8 +78,8 @@ Item {
     // Cutout or crisp flat button label driven by Chrome Contract
     Row {
         id: row
-        readonly property real restY: (root.popOut && Theme.chromeIsSlanted) ? (bar.y - implicitHeight * 0.42) : (bar.y + (bar.height - implicitHeight) / 2)
-        readonly property real liftY: (root.popOut && Theme.chromeIsSlanted) ? (bar.y - implicitHeight * 0.66) : (bar.y + (bar.height - implicitHeight) / 2)
+        readonly property real restY: (root.popOut && !root.isIconOnly && Theme.chromeIsSlanted) ? (bar.y - implicitHeight * 0.42) : (bar.y + (bar.height - implicitHeight) / 2)
+        readonly property real liftY: (root.popOut && !root.isIconOnly && Theme.chromeIsSlanted) ? (bar.y - implicitHeight * 0.66) : (bar.y + (bar.height - implicitHeight) / 2)
         readonly property real targetY: root.held ? (restY + 1) : (root.elevated ? liftY : restY)
 
         anchors.horizontalCenter: parent.horizontalCenter
