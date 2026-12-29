@@ -147,13 +147,13 @@ PanelWindow {
                 Row {
                     anchors.horizontalCenter: parent.horizontalCenter
                     spacing: 5
-                    McButton { text: "⏮"; minWidth: 34; barHeight: 28; fontSize: 11; onClicked: Media.previous() }
-                    McButton { text: Media.playing ? "⏸" : "▶"; minWidth: 46; barHeight: 28; fontSize: 11; darkMode: true; onClicked: Media.toggle() }
-                    McButton { text: "⏭"; minWidth: 34; barHeight: 28; fontSize: 11; onClicked: Media.next() }
-                    McButton { visible: Media.shuffleSupported; text: "SHF"; minWidth: 38; barHeight: 28; fontSize: 9; darkMode: Media.shuffle; onClicked: Media.toggleShuffle() }
-                    McButton { visible: Media.loopSupported; text: Media.loopLabel; minWidth: 38; barHeight: 28; fontSize: 9; darkMode: Media.loopState !== 0; onClicked: Media.cycleLoop() }
-                    McButton { visible: Media.playerCount > 1; text: "⇄" + Media.playerCount; minWidth: 36; barHeight: 28; fontSize: 9; onClicked: Media.nextPlayer() }
-                    McButton { text: "Test"; minWidth: 52; barHeight: 28; fontSize: 10; onClicked: ShellState.openDashboardTab("media") }
+                    McButton { iconKind: "prev"; iconSize: 12; minWidth: 32; barHeight: 28; onClicked: Media.previous() }
+                    McButton { iconKind: Media.playing ? "pause" : "play"; iconSize: 12; minWidth: 44; barHeight: 28; darkMode: true; onClicked: Media.toggle() }
+                    McButton { iconKind: "next"; iconSize: 12; minWidth: 32; barHeight: 28; onClicked: Media.next() }
+                    McButton { visible: Media.shuffleSupported; iconKind: "shuffle"; iconSize: 12; minWidth: 32; barHeight: 28; darkMode: Media.shuffle; onClicked: Media.toggleShuffle() }
+                    McButton { visible: Media.loopSupported; iconKind: Media.loopState === 1 ? "loop_one" : "loop"; iconSize: 12; minWidth: 32; barHeight: 28; darkMode: Media.loopState !== 0; onClicked: Media.cycleLoop() }
+                    McButton { visible: Media.playerCount > 1; iconKind: "swap"; iconSize: 11; text: String(Media.playerCount); minWidth: 36; barHeight: 28; fontSize: 9; onClicked: Media.nextPlayer() }
+                    McButton { iconKind: "expand"; iconSize: 12; minWidth: 32; barHeight: 28; onClicked: ShellState.openDashboardTab("media") }
                 }
             }
         }

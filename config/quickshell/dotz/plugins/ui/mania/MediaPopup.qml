@@ -273,23 +273,23 @@ Item {
                         CavaBars { anchors.fill: parent; bars: 20; segments: 7; gap: 4; segGap: 2 }
                     }
 
-                    // Transport buttons + FULL VIEW
+                    // Transport buttons + expand to Sound Test (compact pixel icons — zero overlap!)
                     Item {
                         width: parent.width; height: 46
 
                         Row {
-                            anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; spacing: 8
-                            ManiaButton { text: "<"; quiet: true; fontSize: 15; barHeight: 26; popRoom: 12; minWidth: 38; slant: 7; shadowSize: 3; enabled: Media.canPrevious; onClicked: Media.previous() }
-                            PlayPauseMorph { playing: Media.playing; enabled: Media.hasPlayer; barWidth: 56; barHeight: 30; slant: 8; iconSize: 20; shadowSize: 4; anchors.verticalCenter: parent.verticalCenter; onClicked: Media.toggle() }
-                            ManiaButton { text: ">"; quiet: true; fontSize: 15; barHeight: 26; popRoom: 12; minWidth: 38; slant: 7; shadowSize: 3; enabled: Media.canNext; onClicked: Media.next() }
-                            ManiaButton { visible: Media.shuffleSupported; text: "SHF"; accent: Media.shuffle; quiet: !Media.shuffle; fontSize: 9; barHeight: 24; popRoom: 8; minWidth: 38; slant: 5; shadowSize: 2; onClicked: Media.toggleShuffle() }
-                            ManiaButton { visible: Media.loopSupported; text: Media.loopLabel; accent: Media.loopState !== 0; quiet: Media.loopState === 0; fontSize: 9; barHeight: 24; popRoom: 8; minWidth: 38; slant: 5; shadowSize: 2; onClicked: Media.cycleLoop() }
-                            ManiaButton { visible: Media.playerCount > 1; text: "⇄" + Media.playerCount; quiet: true; fontSize: 9; barHeight: 24; popRoom: 8; minWidth: 34; slant: 5; shadowSize: 2; onClicked: Media.nextPlayer() }
+                            anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; spacing: 6
+                            ManiaButton { dotzIcon: "prev"; dotzIconSize: 14; hPadding: 8; quiet: true; fontSize: 12; barHeight: 26; popRoom: 10; minWidth: 32; slant: 6; shadowSize: 2; enabled: Media.canPrevious; onClicked: Media.previous() }
+                            PlayPauseMorph { playing: Media.playing; enabled: Media.hasPlayer; barWidth: 52; barHeight: 30; slant: 7; iconSize: 20; shadowSize: 3; anchors.verticalCenter: parent.verticalCenter; onClicked: Media.toggle() }
+                            ManiaButton { dotzIcon: "next"; dotzIconSize: 14; hPadding: 8; quiet: true; fontSize: 12; barHeight: 26; popRoom: 10; minWidth: 32; slant: 6; shadowSize: 2; enabled: Media.canNext; onClicked: Media.next() }
+                            ManiaButton { visible: Media.shuffleSupported; dotzIcon: "shuffle"; dotzIconSize: 13; hPadding: 7; accent: Media.shuffle; quiet: !Media.shuffle; fontSize: 10; barHeight: 24; popRoom: 8; minWidth: 30; slant: 5; shadowSize: 2; onClicked: Media.toggleShuffle() }
+                            ManiaButton { visible: Media.loopSupported; dotzIcon: Media.loopState === 1 ? "loop_one" : "loop"; dotzIconSize: 13; hPadding: 7; accent: Media.loopState !== 0; quiet: Media.loopState === 0; fontSize: 10; barHeight: 24; popRoom: 8; minWidth: 30; slant: 5; shadowSize: 2; onClicked: Media.cycleLoop() }
+                            ManiaButton { visible: Media.playerCount > 1; dotzIcon: "swap"; dotzIconSize: 12; text: String(Media.playerCount); hPadding: 6; quiet: true; fontSize: 9; barHeight: 24; popRoom: 8; minWidth: 34; slant: 5; shadowSize: 2; onClicked: Media.nextPlayer() }
                         }
 
                         ManiaButton {
                             anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                            text: "FULL"; quiet: true; fontSize: 11; barHeight: 26; popRoom: 12; minWidth: 68; slant: 7; shadowSize: 3
+                            dotzIcon: "expand"; dotzIconSize: 14; hPadding: 9; quiet: true; fontSize: 11; barHeight: 26; popRoom: 10; minWidth: 34; slant: 6; shadowSize: 2
                             onClicked: ShellState.openDashboardTab("media")
                         }
                     }

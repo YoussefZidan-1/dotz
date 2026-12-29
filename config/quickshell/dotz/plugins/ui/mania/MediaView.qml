@@ -367,14 +367,15 @@ Item {
                 spacing: 16
 
                 ManiaButton {
-                    text: "PREV"
+                    dotzIcon: "prev"
+                    dotzIconSize: 20
                     quiet: true
                     fontSize: 17
                     barHeight: 34
-                    popRoom: 14
-                    minWidth: 108
-                    slant: 11
-                    shadowSize: 5
+                    popRoom: 12
+                    minWidth: 74
+                    slant: 10
+                    shadowSize: 4
                     enabled: Media.canPrevious
                     anchors.verticalCenter: parent.verticalCenter
                     onClicked: Media.previous()
@@ -391,14 +392,15 @@ Item {
                     onClicked: Media.toggle()
                 }
                 ManiaButton {
-                    text: "NEXT"
+                    dotzIcon: "next"
+                    dotzIconSize: 20
                     quiet: true
                     fontSize: 17
                     barHeight: 34
-                    popRoom: 14
-                    minWidth: 108
-                    slant: 11
-                    shadowSize: 5
+                    popRoom: 12
+                    minWidth: 74
+                    slant: 10
+                    shadowSize: 4
                     enabled: Media.canNext
                     anchors.verticalCenter: parent.verticalCenter
                     onClicked: Media.next()

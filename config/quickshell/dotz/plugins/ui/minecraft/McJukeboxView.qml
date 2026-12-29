@@ -203,12 +203,12 @@ Item {
                 anchors.centerIn: parent
                 spacing: 8
 
-                McButton { visible: Media.shuffleSupported; text: "SHF"; minWidth: 56; barHeight: 38; fontSize: 11; darkMode: Media.shuffle; onClicked: Media.toggleShuffle() }
-                McButton { text: "⏮"; minWidth: 56; barHeight: 38; fontSize: 14; onClicked: Media.previous() }
-                McButton { text: Media.playing ? "⏸  Pause" : "▶  Play"; minWidth: 132; barHeight: 42; fontSize: 13; darkMode: true; onClicked: Media.toggle() }
-                McButton { text: "⏭"; minWidth: 56; barHeight: 38; fontSize: 14; onClicked: Media.next() }
-                McButton { visible: Media.loopSupported; text: Media.loopLabel; minWidth: 66; barHeight: 38; fontSize: 11; darkMode: Media.loopState !== 0; onClicked: Media.cycleLoop() }
-                McButton { visible: Media.playerCount > 1; text: "⇄ " + Media.playerCount; minWidth: 56; barHeight: 38; fontSize: 11; onClicked: Media.nextPlayer() }
+                McButton { visible: Media.shuffleSupported; iconKind: "shuffle"; iconSize: 15; minWidth: 48; barHeight: 38; darkMode: Media.shuffle; onClicked: Media.toggleShuffle() }
+                McButton { iconKind: "prev"; iconSize: 16; minWidth: 52; barHeight: 38; onClicked: Media.previous() }
+                McButton { iconKind: Media.playing ? "pause" : "play"; iconSize: 16; text: Media.playing ? "Pause" : "Play"; minWidth: 116; barHeight: 42; fontSize: 13; darkMode: true; onClicked: Media.toggle() }
+                McButton { iconKind: "next"; iconSize: 16; minWidth: 52; barHeight: 38; onClicked: Media.next() }
+                McButton { visible: Media.loopSupported; iconKind: Media.loopState === 1 ? "loop_one" : "loop"; iconSize: 15; minWidth: 48; barHeight: 38; darkMode: Media.loopState !== 0; onClicked: Media.cycleLoop() }
+                McButton { visible: Media.playerCount > 1; iconKind: "swap"; iconSize: 14; text: String(Media.playerCount); minWidth: 52; barHeight: 38; fontSize: 11; onClicked: Media.nextPlayer() }
             }
         }
 

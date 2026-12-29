@@ -333,10 +333,12 @@ Column {
                     }
                     CcActionBtn {
                         visible: Media.playerCount > 1
-                        width: 62
+                        width: 66
                         height: 18
                         fontSize: 9
-                        label: "⇄ " + (Media.source || "SRC").slice(0, 6).toUpperCase()
+                        iconKind: "swap"
+                        iconSize: 10
+                        label: (Media.source || "SRC").slice(0, 5).toUpperCase()
                         onClicked: Media.nextPlayer()
                     }
                 }
@@ -353,11 +355,11 @@ Column {
 
                 Row {
                     spacing: 5
-                    CcActionBtn { width: 32; height: 22; fontSize: 10; label: "⏮"; onClicked: Media.previous() }
-                    CcActionBtn { width: 42; height: 22; fontSize: 10; active: Media.playing; label: Media.playing ? "⏸" : "▶"; onClicked: Media.toggle() }
-                    CcActionBtn { width: 32; height: 22; fontSize: 10; label: "⏭"; onClicked: Media.next() }
-                    CcActionBtn { visible: Media.shuffleSupported; width: 34; height: 22; fontSize: 9; active: Media.shuffle; label: "SHF"; onClicked: Media.toggleShuffle() }
-                    CcActionBtn { visible: Media.loopSupported; width: 34; height: 22; fontSize: 9; active: Media.loopState !== 0; label: Media.loopLabel; onClicked: Media.cycleLoop() }
+                    CcActionBtn { width: 32; height: 22; iconKind: "prev"; iconSize: 11; onClicked: Media.previous() }
+                    CcActionBtn { width: 42; height: 22; active: Media.playing; iconKind: Media.playing ? "pause" : "play"; iconSize: 11; onClicked: Media.toggle() }
+                    CcActionBtn { width: 32; height: 22; iconKind: "next"; iconSize: 11; onClicked: Media.next() }
+                    CcActionBtn { visible: Media.shuffleSupported; width: 32; height: 22; active: Media.shuffle; iconKind: "shuffle"; iconSize: 11; onClicked: Media.toggleShuffle() }
+                    CcActionBtn { visible: Media.loopSupported; width: 32; height: 22; active: Media.loopState !== 0; iconKind: Media.loopState === 1 ? "loop_one" : "loop"; iconSize: 11; onClicked: Media.cycleLoop() }
                 }
             }
         }

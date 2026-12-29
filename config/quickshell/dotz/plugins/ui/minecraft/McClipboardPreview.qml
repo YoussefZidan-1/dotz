@@ -482,32 +482,32 @@ Rectangle {
                 }
             }
 
-            // Primary action bar
+            // Primary action bar (crisp DotzIcon pixel sprites + concise labels)
             Flow {
                 width: parent.width; spacing: 5
-                McButton { text: "Copy"; minWidth: 54; barHeight: 24; fontSize: 9; darkMode: true; onClicked: { if (root.isImage) Clipboard.copyImage(root.itemId); else Clipboard.copyText(root.rawText, "COPIED", false) } }
-                McButton { visible: !root.isImage; text: "Paste"; minWidth: 54; barHeight: 24; fontSize: 9; onClicked: { Clipboard.pasteTextDirect(root.rawText, "PASTED", false); ShellState.closePanel() } }
-                McButton { visible: !root.isImage && !root.item.locked; text: "Edit"; minWidth: 48; barHeight: 24; fontSize: 9; onClicked: root.openEdit() }
-                McButton { text: "Tags"; minWidth: 48; barHeight: 24; fontSize: 9; darkMode: root.tagMode; onClicked: root.toggleTags() }
-                McButton { visible: !root.isImage; text: Clipboard.diffMarkId === root.itemId ? "Diff A" : (Clipboard.diffMarkId >= 0 ? "Compare" : "Diff A"); minWidth: 62; barHeight: 24; fontSize: 9; darkMode: Clipboard.diffMarkId === root.itemId || root.showDiff; onClicked: { if (Clipboard.diffMarkId >= 0 && Clipboard.diffMarkId !== root.itemId) root.showDiff = !root.showDiff; else Clipboard.toggleDiffMark(root.itemId) } }
-                McButton { text: root.item && Clipboard.stackPosition(root.itemId) > 0 ? ("Stack #" + Clipboard.stackPosition(root.itemId)) : "+ Stack"; minWidth: 64; barHeight: 24; fontSize: 9; onClicked: Clipboard.toggleStack(root.itemId) }
-                McButton { visible: !root.isImage; text: "Note"; minWidth: 48; barHeight: 24; fontSize: 9; onClicked: Clipboard.sendToNote(root.itemId) }
-                McButton { visible: !root.isImage; text: "QR"; minWidth: 40; barHeight: 24; fontSize: 9; onClicked: Clipboard.generateQr(root.rawText, function(r) { if (r && r.ok && r.path) root.qrPath = r.path }) }
-                McButton { visible: root.isUrl; text: "Clean URL"; minWidth: 74; barHeight: 24; fontSize: 9; onClicked: Clipboard.copyTransformed(root.rawText, "clean_url", "CLEAN URL") }
-                McButton { visible: !root.isImage; text: "Sort"; minWidth: 46; barHeight: 24; fontSize: 9; onClicked: Clipboard.copyTransformed(root.rawText, "sort_lines", "SORTED") }
-                McButton { visible: !root.isImage; text: "Dedupe"; minWidth: 56; barHeight: 24; fontSize: 9; onClicked: Clipboard.copyTransformed(root.rawText, "dedupe_lines", "DEDUPED") }
-                McButton { visible: !root.isImage; text: "Strip MD"; minWidth: 64; barHeight: 24; fontSize: 9; onClicked: Clipboard.copyTransformed(root.rawText, "strip_md", "PLAIN TEXT") }
-                McButton { visible: !root.isImage; text: "JSON"; minWidth: 48; barHeight: 24; fontSize: 9; onClicked: Clipboard.copyTransformed(root.rawText, "json_pretty", "JSON") }
-                McButton { visible: !root.isImage; text: "B64"; minWidth: 42; barHeight: 24; fontSize: 9; onClicked: Clipboard.copyTransformed(root.rawText, "b64_encode", "BASE64") }
-                McButton { visible: root.isImage; text: "Open"; minWidth: 48; barHeight: 24; fontSize: 9; onClicked: { if (root.item && root.item.imagePath) Clipboard.openFile(root.item.imagePath) } }
-                McButton { text: "Delete"; minWidth: 54; barHeight: 24; fontSize: 9; onClicked: Clipboard.removeEntry(root.itemId) }
+                McButton { iconKind: "copy"; iconSize: 11; text: "Copy"; minWidth: 62; barHeight: 24; fontSize: 9; darkMode: true; onClicked: { if (root.isImage) Clipboard.copyImage(root.itemId); else Clipboard.copyText(root.rawText, "COPIED", false) } }
+                McButton { visible: !root.isImage; iconKind: "paste"; iconSize: 11; text: "Paste"; minWidth: 64; barHeight: 24; fontSize: 9; onClicked: { Clipboard.pasteTextDirect(root.rawText, "PASTED", false); ShellState.closePanel() } }
+                McButton { visible: !root.isImage && !root.item.locked; iconKind: "edit"; iconSize: 11; text: "Edit"; minWidth: 56; barHeight: 24; fontSize: 9; onClicked: root.openEdit() }
+                McButton { iconKind: "tag"; iconSize: 11; text: "Tags"; minWidth: 58; barHeight: 24; fontSize: 9; darkMode: root.tagMode; onClicked: root.toggleTags() }
+                McButton { visible: !root.isImage; iconKind: "diff"; iconSize: 11; text: Clipboard.diffMarkId === root.itemId ? "Diff A" : (Clipboard.diffMarkId >= 0 ? "Compare" : "Diff A"); minWidth: 70; barHeight: 24; fontSize: 9; darkMode: Clipboard.diffMarkId === root.itemId || root.showDiff; onClicked: { if (Clipboard.diffMarkId >= 0 && Clipboard.diffMarkId !== root.itemId) root.showDiff = !root.showDiff; else Clipboard.toggleDiffMark(root.itemId) } }
+                McButton { iconKind: "stack"; iconSize: 11; text: root.item && Clipboard.stackPosition(root.itemId) > 0 ? ("#" + Clipboard.stackPosition(root.itemId)) : "Stack"; minWidth: 60; barHeight: 24; fontSize: 9; onClicked: Clipboard.toggleStack(root.itemId) }
+                McButton { visible: !root.isImage; iconKind: "doc"; iconSize: 11; text: "Note"; minWidth: 58; barHeight: 24; fontSize: 9; onClicked: Clipboard.sendToNote(root.itemId) }
+                McButton { visible: !root.isImage; iconKind: "qr"; iconSize: 11; text: "QR"; minWidth: 48; barHeight: 24; fontSize: 9; onClicked: Clipboard.generateQr(root.rawText, function(r) { if (r && r.ok && r.path) root.qrPath = r.path }) }
+                McButton { visible: root.isUrl; iconKind: "clean"; iconSize: 11; text: "Clean"; minWidth: 62; barHeight: 24; fontSize: 9; onClicked: Clipboard.copyTransformed(root.rawText, "clean_url", "CLEAN URL") }
+                McButton { visible: !root.isImage; iconKind: "sort"; iconSize: 11; text: "Sort"; minWidth: 54; barHeight: 24; fontSize: 9; onClicked: Clipboard.copyTransformed(root.rawText, "sort_lines", "SORTED") }
+                McButton { visible: !root.isImage; iconKind: "dedupe"; iconSize: 11; text: "Dedupe"; minWidth: 66; barHeight: 24; fontSize: 9; onClicked: Clipboard.copyTransformed(root.rawText, "dedupe_lines", "DEDUPED") }
+                McButton { visible: !root.isImage; iconKind: "clean"; iconSize: 11; text: "Plain"; minWidth: 58; barHeight: 24; fontSize: 9; onClicked: Clipboard.copyTransformed(root.rawText, "strip_md", "PLAIN TEXT") }
+                McButton { visible: !root.isImage; iconKind: "code"; iconSize: 11; text: "JSON"; minWidth: 56; barHeight: 24; fontSize: 9; onClicked: Clipboard.copyTransformed(root.rawText, "json_pretty", "JSON") }
+                McButton { visible: !root.isImage; iconKind: "code"; iconSize: 11; text: "B64"; minWidth: 50; barHeight: 24; fontSize: 9; onClicked: Clipboard.copyTransformed(root.rawText, "b64_encode", "BASE64") }
+                McButton { visible: root.isImage; iconKind: "open"; iconSize: 11; text: "Open"; minWidth: 58; barHeight: 24; fontSize: 9; onClicked: { if (root.item && root.item.imagePath) Clipboard.openFile(root.item.imagePath) } }
+                McButton { iconKind: "trash"; iconSize: 11; text: "Del"; minWidth: 50; barHeight: 24; fontSize: 9; onClicked: Clipboard.removeEntry(root.itemId) }
             }
 
             // Friendly one-line legend for power actions (always readable for new users!)
             Text {
                 width: parent.width
                 wrapMode: Text.Wrap
-                text: "Tip: Diff A marks Clip A to compare lines  •  + Stack queues items to paste in order  •  Strip MD removes Markdown  •  B64 encodes Base64"
+                text: "Tip: Diff A marks Clip A to compare lines  •  Stack queues items to paste in order  •  Plain strips Markdown  •  B64 encodes Base64"
                 color: Qt.alpha(Theme.white, 0.58)
                 font.family: Theme.uiMonoFamily
                 font.pixelSize: 9
