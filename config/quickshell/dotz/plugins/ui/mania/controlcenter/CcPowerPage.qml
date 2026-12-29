@@ -16,6 +16,8 @@ Column {
     spacing: 10
 
     property string confirmAction: ""
+    onConfirmActionChanged: if (confirmAction) confirmDisarm.restart()
+    Timer { id: confirmDisarm; interval: 3500; onTriggered: pg.confirmAction = "" }
 
     Component.onCompleted: Power.refresh()
 

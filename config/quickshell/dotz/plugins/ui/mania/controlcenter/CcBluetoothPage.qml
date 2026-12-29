@@ -15,6 +15,8 @@ Column {
     spacing: 10
 
     property string confirmForgetMac: ""
+    onConfirmForgetMacChanged: if (confirmForgetMac) confirmDisarm.restart()
+    Timer { id: confirmDisarm; interval: 3500; onTriggered: pg.confirmForgetMac = "" }
 
     readonly property var connectedDevs: (Network.btDevices || []).filter(d => d.connected)
     readonly property var pairedDevs: (Network.btDevices || []).filter(d => !d.connected && d.paired)

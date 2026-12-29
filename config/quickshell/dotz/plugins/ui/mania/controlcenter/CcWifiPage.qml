@@ -20,6 +20,8 @@ Column {
     property string hiddenSec: "wpa"
     property bool showHiddenPw: false
     property string confirmForgetId: ""
+    onConfirmForgetIdChanged: if (confirmForgetId) confirmDisarm.restart()
+    Timer { id: confirmDisarm; interval: 3500; onTriggered: pg.confirmForgetId = "" }
     property string qrPath: ""
     property string qrError: ""
     property bool qrLoading: false

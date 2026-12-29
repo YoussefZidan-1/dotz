@@ -15,6 +15,8 @@ Column {
     spacing: 10
 
     property bool confirmDelete: false
+    onConfirmDeleteChanged: if (confirmDelete) confirmDisarm.restart()
+    Timer { id: confirmDisarm; interval: 3500; onTriggered: pg.confirmDelete = false }
 
     // Screenshot 2x2 cards
     CcSectionCard {
