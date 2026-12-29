@@ -77,8 +77,8 @@ ShellRoot {
     // Falls back cleanly to built-in neutral RecoveryShell on crash/error/empty plugins/ui/.
     Loader {
         id: uiPluginLoader
-        active: !PluginManager.safeMode && PluginManager.activeUiEntry.length > 0
-        source: (!PluginManager.safeMode && PluginManager.activeUiEntry.length > 0) ? PluginManager.fileUrl(PluginManager.activeUiEntry) : ""
+        active: !PluginManager.safeMode && !PluginManager.reloading && PluginManager.activeUiEntry.length > 0
+        source: (!PluginManager.safeMode && !PluginManager.reloading && PluginManager.activeUiEntry.length > 0) ? PluginManager.fileUrl(PluginManager.activeUiEntry) : ""
         onStatusChanged: {
             if (status === Loader.Error) {
                 const failedUrl = String(source)
@@ -532,6 +532,18 @@ ShellRoot {
         }
         function muteApp(appName: string): void {
             Notifs.toggleMuteApp(appName)
+        }
+        function toggleControlCenter(): void {
+            ShellState.togglePanel("controlCenter")
+        }
+        function listUiPlugins(): string {
+            return JSON.stringify(PluginManager.listUiPluginsSummary())
+        }
+        function setUiPlugin(id: string): void {
+            PluginManager.setUiPlugin(id)
+        }
+        function reloadPlugin(): void {
+            PluginManager.reloadActivePlugin()
         }
     }
 }
